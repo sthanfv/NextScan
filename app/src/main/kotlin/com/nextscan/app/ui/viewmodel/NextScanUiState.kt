@@ -134,6 +134,7 @@ sealed interface PdfEditorToolAction {
   data class ExtractRange(val fromPage1Based: Int, val toPage1Based: Int) : PdfEditorToolAction
   data class AppendExternalPdf(val uri: Uri) : PdfEditorToolAction
   data object AppendScanBatch : PdfEditorToolAction
+  data object AppendBlankPage : PdfEditorToolAction
   data class StampSignature(
     val signaturePng: ByteArray,
     val placement: PdfSignaturePlacement,

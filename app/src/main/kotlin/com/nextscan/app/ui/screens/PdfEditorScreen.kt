@@ -67,6 +67,7 @@ fun PdfEditorScreen(
   onExtractRange: (Int, Int) -> Unit,
   onAppendExternalPdf: () -> Unit,
   onAppendScanBatch: () -> Unit,
+  onAppendBlankPage: () -> Unit = {},
   onStampSignature: (ByteArray, PdfSignaturePlacement) -> Unit,
   onAddTextAnnotation: (PdfTextAnnotation) -> Unit,
   onAddHighlight: (PdfHighlightPlacement) -> Unit,
@@ -199,17 +200,15 @@ fun PdfEditorScreen(
       title = { Text("Añadir páginas al PDF") },
       text = {
         Text(
-          text = "Elige si deseas anexar otro archivo PDF del dispositivo o las páginas del lote actual del escáner.",
+          text = "Elige si deseas anexar otro PDF del dispositivo, una hoja en blanco A4 (para notas o firmas) o el lote del escáner.",
           style = MaterialTheme.typography.bodySmall,
         )
       },
       confirmButton = {
-        TextButton(
-          onClick = {
-            showAppendDialog = false
-            onAppendExternalPdf()
-          },
-        ) { Text("Desde otro PDF") }
+        Row {
+          TextButton(onClick = { showAppendDialog = false; onAppendBlankPage() }) { Text("Hoja en blanco") }
+          TextButton(onClick = { showAppendDialog = false; onAppendExternalPdf() }) { Text("Otro PDF") }
+        }
       },
       dismissButton = {
         Row {

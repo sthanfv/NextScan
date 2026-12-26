@@ -8,6 +8,7 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import com.googlecode.tesseract.android.TessBaseAPI
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.pdf.PdfViewerSession
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import java.io.File
@@ -23,6 +24,7 @@ import kotlinx.coroutines.withContext
 class OfflineOcrEngine(
   private val context: Context,
   private val scheduler: ProcessingScheduler? = null,
+  private val nativeEngine: NativeScanEngine? = null,
 ) {
 
   private val tessDataRoot: File
@@ -40,6 +42,13 @@ class OfflineOcrEngine(
     if (!DocumentVaultRepository.isPathConfinedToVault(context, filePath)) {
       return Result.failure(SecurityException("Por tu seguridad, solo se pueden leer archivos guardados dentro de NextScan."))
     }
+    // 1. Si el PDF tiene texto digital embebido (Word/PC), extraerlo en Rust sin OCR en milisegundos
+    val embeddedText = tryExtractEmbeddedPdfText(File(filePath), pageIndex0Based)
+    if (!embeddedText.isNullOrBlank()) {
+      return Result.success(embeddedText)
+    }
+
+    // 2. Si la página es escaneada (solo imagen), ejecutar Tesseract 4.9 offline en español
     val modelReady = ensureSpanishModelReady()
     if (modelReady.isFailure) {
       return Result.failure(modelReady.exceptionOrNull() ?: IOException(MISSING_MODEL_MESSAGE))
@@ -60,6 +69,17 @@ class OfflineOcrEngine(
       scheduler.runCpuTask { executeBlock() }
     } else {
       withContext(Dispatchers.Default) { executeBlock() }
+    }
+  }
+
+  private suspend fun tryExtractEmbeddedPdfText(file: File, pageIndex0Based: Int): String? {
+    val engine = nativeEngine ?: return null
+    if (!file.exists() || file.length() > MAX_EMBEDDED_EXTRACT_BYTES) return null
+    return withContext(Dispatchers.IO) {
+      runCatching {
+        val bytes = file.readBytes()
+        engine.extractPdfPageText(bytes, pageIndex0Based + 1).getOrNull()?.trim()
+      }.getOrNull()
     }
   }
 
@@ -142,6 +162,7 @@ class OfflineOcrEngine(
     private const val SPANISH_MODEL_FILE = "spa.traineddata"
     private const val DEFAULT_LANGUAGE = "spa"
     private const val DEFAULT_OCR_SIDE_PX = 1400
+    private const val MAX_EMBEDDED_EXTRACT_BYTES = 25L * 1024 * 1024
     private const val MIN_MODEL_BYTES = 1024L
 
     const val MISSING_MODEL_MESSAGE =

@@ -45,6 +45,9 @@ interface NativeScanEngine {
   fun compressExistingPdf(pdfBytes: ByteArray, maxSidePx: Int, jpegQuality: Int): Result<ByteArray>
   fun detectLiveQuadLuma(lumaBytes: ByteArray, width: Int, height: Int): DocumentQuadModel?
   fun splitBookSpreadJpeg(jpegBytes: ByteArray): Result<Pair<ByteArray, ByteArray>>
+  fun extractPdfPageText(pdfBytes: ByteArray, page1Based: Int): Result<String> = Result.success("")
+  fun buildBlankA4Pdf(): Result<ByteArray> =
+    Result.failure(UnsupportedOperationException("Página en blanco no disponible en este motor."))
 }
 
 /**
@@ -280,4 +283,12 @@ object NextScanNativeBridge : NativeScanEngine {
   private external fun nativeCompressExistingPdf(pdfBytes: ByteArray, maxImageSide: Int, jpegQuality: Int): ByteArray
   private external fun nativeDetectLiveQuadLuma(lumaBytes: ByteArray, width: Int, height: Int): FloatArray?
   private external fun nativeSplitBookSpreadJpeg(jpegBytes: ByteArray): Array<ByteArray>
+  private external fun nativeExtractPdfPageText(pdfBytes: ByteArray, page1Based: Int): String
+  private external fun nativeBuildBlankA4Pdf(): ByteArray
+
+  override fun extractPdfPageText(pdfBytes: ByteArray, page1Based: Int): Result<String> =
+    ensureLoaded().mapCatching { nativeExtractPdfPageText(pdfBytes, page1Based) }
+
+  override fun buildBlankA4Pdf(): Result<ByteArray> =
+    ensureLoaded().mapCatching { nativeBuildBlankA4Pdf() }
 }

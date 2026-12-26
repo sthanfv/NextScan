@@ -14,3 +14,6 @@ NextScan está licenciado bajo **GNU General Public License v3.0 (GPL-3.0)** y u
 - **`image`** — MIT / Apache License 2.0
 - **`lopdf`** — MIT License
 - **`jni`** — MIT / Apache License 2.0
+
+- **tesseract-ocr/tessdata_fast (`spa.traineddata`)** — Apache License 2.0 (modelo de reconocimiento de texto en español 100 % offline).
+- **AndroidX Fragment (`androidx.fragment:fragment-ktx`)** — Apache License 2.0.

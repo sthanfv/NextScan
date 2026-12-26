@@ -10,7 +10,18 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [1.6.4] — Compilación `11` (Actual)
+## [1.7.0] — Compilación `12` (Actual)
+
+### OCR Español Integrado, Menús Modernos BottomSheet, Fecha/Hora por Actividad y Cámara Adaptativa
+- **OCR 100 % offline listo de fábrica + extracción nativa de texto PDF:** incluido el diccionario oficial `spa.traineddata` (*tessdata_fast*, Apache-2.0) en `assets/tessdata/` para páginas escaneadas, y extracción vectorial directa en Rust (`pdf_text.rs`, `lopdf`) para copiar texto de PDFs digitales en milisegundos sin OCR.
+- **Menús modernos redondeados (`ModalBottomSheet`):** reemplazados los menús desplegables grises cuadrados (`⋮`) tanto en el **Editor PDF** (`EditorToolsBottomSheet`) como en la **Biblioteca de Documentos** (`DocumentActionsBottomSheet`) por paneles inferiores con el tema oscuro/claro de NextScan, secciones agrupadas e íconos en cápsulas.
+- **Fecha y hora exacta + subida automática al tope:** cada documento muestra su hora de última actividad (`Hoy 17:12`, `Ayer 14:30`, `26 dic 17:12`) y al abrirlo o editarlo se promueve automáticamente al primer lugar de la lista; subtítulo de cabecera limpiado (sin `"• 100 % local"`).
+- **Optimización adaptativa de cámara por hardware (`CameraHardwareProfile`):** consulta oficial de `CameraCharacteristics` (resolución del sensor, enfoque continuo PDAF y estabilización OIS/EIS) para seleccionar `CAPTURE_MODE_MAXIMIZE_QUALITY` en sensores de alta resolución.
+- **Hoja en blanco A4 y pulido de íconos:** añadida opción *Hoja en blanco* en *Añadir páginas* (`build_blank_a4_pdf` en Rust) e ícono de lápiz simple (`Edit`) para editar desde el Visor HD.
+
+---
+
+## [1.6.4] — Compilación `11`
 
 ### Parche Raíz de Compatibilidad AndroidX Fragment (`Can only use lower 16 bits for requestCode`)
 - **Solución definitiva a todos los selectores y permisos (`+`, Galería, Respaldo ZIP, Guardar copia y Cámara):** fijada explícitamente la dependencia `androidx.fragment:fragment-ktx:1.8.6` para sustituir `androidx.fragment:1.1.0` (traída transitivamente por `androidx.biometric:1.1.0`), eliminando el choque de `requestCode` de 32 bits con `androidx.activity:activity-compose:1.13.1`.

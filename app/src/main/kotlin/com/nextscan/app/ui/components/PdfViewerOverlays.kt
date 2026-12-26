@@ -16,7 +16,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.TextSnippet
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Share
@@ -111,7 +111,7 @@ fun ViewerTopGlassCapsule(
         )
       }
       IconButton(onClick = onOpenEditor, modifier = Modifier.testTag("visor_btn_editar")) {
-        Icon(Icons.Rounded.EditNote, contentDescription = "Editar PDF", tint = Color.White, modifier = Modifier.size(19.dp))
+        Icon(Icons.Rounded.Edit, contentDescription = "Editar PDF", tint = Color.White, modifier = Modifier.size(19.dp))
       }
       IconButton(onClick = onShare) {
         Icon(Icons.Rounded.Share, contentDescription = "Compartir PDF", tint = Color.White, modifier = Modifier.size(18.dp))

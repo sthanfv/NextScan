@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nextscan.app.core.CameraHardwareProfile
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.ScannedPageItem
 import java.util.concurrent.Executors
@@ -135,8 +136,9 @@ private fun CameraPreviewSurface(
         {
           runCatching {
             val provider = providerFuture.get()
+            val hwProfile = CameraHardwareProfile.inspectBackCamera(ctx)
             val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
-            val capture = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
+            val capture = ImageCapture.Builder().setCaptureMode(hwProfile.captureMode).build()
             val selector =
               when {
                 provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) -> CameraSelector.DEFAULT_BACK_CAMERA

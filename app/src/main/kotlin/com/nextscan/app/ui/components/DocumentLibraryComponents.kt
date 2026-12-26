@@ -14,10 +14,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
@@ -37,11 +40,11 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,6 +65,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.core.DocumentTimeFormatter
 import com.nextscan.app.core.MemoryGuard
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.PdfDocumentEntry
@@ -206,10 +210,11 @@ fun DocumentRowCard(
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
+        val timeLabel = DocumentTimeFormatter.formatActivityTimestamp(entry.updatedAtMs)
         val folderSuffix = if (entry.folder.isNotBlank()) " • ${entry.folder}" else ""
         Text(
           text =
-            "${entry.pageCount} ${if (entry.pageCount == 1) "pág." else "págs."} • " +
+            "$timeLabel • ${entry.pageCount} ${if (entry.pageCount == 1) "pág." else "págs."} • " +
               "${MemoryGuard.formatSizeHuman(entry.sizeBytes)}$folderSuffix",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -218,76 +223,85 @@ fun DocumentRowCard(
         )
       }
 
-      Box {
-        IconButton(
-          onClick = { menuExpanded = true },
-          modifier = Modifier.testTag("doc_menu_${entry.id}"),
-        ) {
-          Icon(
-            Icons.Rounded.MoreVert,
-            contentDescription = "Opciones del documento",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-          DropdownMenuItem(
-            text = { Text("Editar PDF") },
-            leadingIcon = { Icon(Icons.Rounded.EditNote, contentDescription = null) },
-            onClick = {
-              menuExpanded = false
-              onOpenEditor()
-            },
-          )
-          DropdownMenuItem(
-            text = { Text(if (isSelectedForMerge) "Quitar de unión" else "Seleccionar para unir") },
-            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.CallMerge, contentDescription = null) },
-            onClick = {
-              menuExpanded = false
-              onToggleMerge()
-            },
-          )
-          DropdownMenuItem(
-            text = { Text("Renombrar") },
-            leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null) },
-            onClick = { menuExpanded = false; onRequestRename() },
-          )
-          DropdownMenuItem(
-            text = { Text("Mover a carpeta") },
-            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null) },
-            onClick = { menuExpanded = false; onRequestMoveFolder() },
-          )
-          DropdownMenuItem(
-            text = { Text("Comprimir (< 2 MB)") },
-            leadingIcon = { Icon(Icons.Rounded.Compress, contentDescription = null) },
-            onClick = { menuExpanded = false; onCompressPdf() },
-          )
-          DropdownMenuItem(
-            text = { Text("Guardar copia") },
-            leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
-            onClick = {
-              menuExpanded = false
-              onExportSaf()
-            },
-          )
-          DropdownMenuItem(
-            text = { Text("Compartir") },
-            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
-            onClick = {
-              menuExpanded = false
-              onShare()
-            },
-          )
-          DropdownMenuItem(
-            text = { Text("Eliminar", color = MaterialTheme.colorScheme.error) },
-            leadingIcon = {
-              Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-            },
-            onClick = {
-              menuExpanded = false
-              onRequestDelete()
-            },
-          )
-        }
+      IconButton(
+        onClick = { menuExpanded = true },
+        modifier = Modifier.testTag("doc_menu_${entry.id}"),
+      ) {
+        Icon(
+          Icons.Rounded.MoreVert,
+          contentDescription = "Opciones del documento",
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+  }
+
+  if (menuExpanded) {
+    DocumentActionsBottomSheet(
+      entry = entry,
+      isSelectedForMerge = isSelectedForMerge,
+      onDismiss = { menuExpanded = false },
+      onOpenEditor = onOpenEditor,
+      onToggleMerge = onToggleMerge,
+      onRequestRename = onRequestRename,
+      onRequestMoveFolder = onRequestMoveFolder,
+      onCompressPdf = onCompressPdf,
+      onExportSaf = onExportSaf,
+      onShare = onShare,
+      onRequestDelete = onRequestDelete,
+    )
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DocumentActionsBottomSheet(
+  entry: PdfDocumentEntry,
+  isSelectedForMerge: Boolean,
+  onDismiss: () -> Unit,
+  onOpenEditor: () -> Unit,
+  onToggleMerge: () -> Unit,
+  onRequestRename: () -> Unit,
+  onRequestMoveFolder: () -> Unit,
+  onCompressPdf: () -> Unit,
+  onExportSaf: () -> Unit,
+  onShare: () -> Unit,
+  onRequestDelete: () -> Unit,
+) {
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    containerColor = MaterialTheme.colorScheme.surface,
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+  ) {
+    Column(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .verticalScroll(rememberScrollState())
+          .navigationBarsPadding()
+          .padding(horizontal = 18.dp, vertical = 6.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      Text(entry.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      val timestamp = DocumentTimeFormatter.formatActivityTimestamp(entry.updatedAtMs)
+      Text(
+        text = "$timestamp • ${entry.pageCount} págs. • ${MemoryGuard.formatSizeHuman(entry.sizeBytes)}",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 8.dp),
+      )
+      SheetActionRow(Icons.Rounded.EditNote, "Editar PDF") { onDismiss(); onOpenEditor() }
+      SheetActionRow(Icons.AutoMirrored.Rounded.CallMerge, if (isSelectedForMerge) "Quitar de unión" else "Seleccionar para unir") {
+        onDismiss(); onToggleMerge()
+      }
+      SheetActionRow(Icons.Rounded.DriveFileRenameOutline, "Renombrar") { onDismiss(); onRequestRename() }
+      SheetActionRow(Icons.AutoMirrored.Rounded.DriveFileMove, "Mover a carpeta") { onDismiss(); onRequestMoveFolder() }
+      SheetActionRow(Icons.Rounded.Compress, "Comprimir (< 2 MB)") { onDismiss(); onCompressPdf() }
+      SheetActionRow(Icons.Rounded.FileDownload, "Guardar copia") { onDismiss(); onExportSaf() }
+      SheetActionRow(Icons.Rounded.Share, "Compartir") { onDismiss(); onShare() }
+      SheetActionRow(Icons.Rounded.DeleteOutline, "Eliminar", tint = MaterialTheme.colorScheme.error) {
+        onDismiss(); onRequestDelete()
       }
     }
   }

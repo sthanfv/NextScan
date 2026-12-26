@@ -63,6 +63,14 @@ internal class PdfDocumentOperations(
       repository.savePdfAtomic("${doc.displayName}_ampliado", merged, initialFolder = doc.folder)
     }
 
+  suspend fun appendBlankA4Page(doc: PdfDocumentEntry): Result<PdfDocumentEntry> =
+    runCpu {
+      val blank = engine.buildBlankA4Pdf().getOrElse { return@runCpu Result.failure(it) }
+      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val merged = engine.mergePdfs(listOf(raw, blank)).getOrElse { return@runCpu Result.failure(it) }
+      repository.savePdfAtomic("${doc.displayName}_ampliado", merged, initialFolder = doc.folder)
+    }
+
   suspend fun stampSignature(
     doc: PdfDocumentEntry,
     signaturePng: ByteArray,

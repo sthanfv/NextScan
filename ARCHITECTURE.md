@@ -24,27 +24,29 @@ NextScan/
 │       ├── pdf_editor.rs                # Edición estructural real (unir, reordenar, rotar, dividir, limpiar)
 │       ├── pdf_stamp.rs                 # Estampado vectorial de firma PNG transparente (SMask) y sello de fecha
 │       ├── pdf_annotate.rs              # Anotaciones vectoriales: texto + corrector blanco, resaltador, marca de agua y numeración
-│       ├── jni_annotate.rs              # Frontera JNI segura para anotaciones, compresión PDF, visión en vivo y Modo Libro
+│       ├── pdf_text.rs                  # Extracción nativa de texto digital embebido (lopdf) y generación de página A4 en blanco
+│       ├── jni_annotate.rs              # Frontera JNI segura para anotaciones, texto/página en blanco, compresión PDF, visión en vivo y Modo Libro
 │       └── jni_bridge.rs                # Frontera JNI segura (panic=unwind, catch_unwind, JSON escapado)
-├── version.properties                   # Fuente única aislada de versión SemVer 2.0.0 (v1.6.1 / versionCode = 8)
+├── version.properties                   # Fuente única aislada de versión SemVer 2.0.0 (v1.7.0 / versionCode = 12)
 ├── app/
 │   ├── build.gradle.kts                 # AGP 9.1.1, Kotlin 2.3.20, Compose BOM 2026.12.00, minSdk 26, targetSdk 37 (lee version.properties)
 │   ├── proguard-rules.pro               # Reglas R8 protegiendo JNI de NextScanNativeBridge, Tesseract4Android/Leptonica y modelos de dominio
+│   ├── src/main/assets/tessdata/        # Diccionario OCR español offline spa.traineddata (Apache-2.0, tessdata_fast)
 │   └── src/main/kotlin/com/nextscan/app/
 │       ├── NextScanApplication.kt       # AppContainer único (ProcessingScheduler, ResilientScanEngine, OfflineOcrEngine, Vault, ThumbnailLoader) y onTrimMemory
 │       ├── MainActivity.kt              # FragmentActivity Edge-to-Edge, FLAG_SECURE, rebloqueo en onStop, cola FIFO de intents bloqueados (máx. 8) y BiometricLockGate
 │       ├── NextScanRootScreen.kt        # Raíz Compose Content-First (selectores multiarchivo SAF/Photo Picker, Biblioteca + FAB Escanear + Editor/Escáner + OcrResultDialog)
 │       ├── IncomingIntentParser.kt      # Extracción y validación estricta de URIs en ACTION_VIEW / ACTION_SEND / ACTION_SEND_MULTIPLE
-│       ├── core/                        # DocumentSecurityValidator (escudo E/S tipo Zod + traductor español), MemoryGuard, ProcessingScheduler, ExifNormalizer y BiometricLockHelper
+│       ├── core/                        # DocumentSecurityValidator, MemoryGuard, ProcessingScheduler, ExifNormalizer, BiometricLockHelper, CameraHardwareProfile y DocumentTimeFormatter
 │       ├── domain/                      # Modelos @Immutable (ScanModels: carpetas, ordenación, filtros, compresión, visor, firma y anotaciones)
 │       ├── data/
 │       │   ├── nativebridge/            # NextScanNativeBridge, AndroidLocalFallbackEngine y ResilientScanEngine
-│       │   ├── ocr/                     # OfflineOcrEngine (Tesseract4Android 4.9.0 100 % offline con extracción lazy de tessdata)
+│       │   ├── ocr/                     # OfflineOcrEngine (extracción nativa Rust + Tesseract4Android 4.9.0 offline con spa.traineddata incluido)
 │       │   ├── pdf/                     # LocalMultiPagePdfCompiler (streaming), PdfViewerSession, PdfThumbnailLoader y PdfExportAndPrintHelper
 │       │   └── storage/                 # DocumentVaultRepository y VaultMetadataStore (.vault_meta.json atómico, carpetas sanitizadas, renombrado y ZIP streaming)
 │       └── ui/
 │           ├── theme/                   # NextScanTheme (paleta neutra Content-First #0B0B0D/#F4F4F6, acento #0A84FF y cristal sutil)
-│           ├── components/              # PageBoundsMath, BiometricLockGate, DocumentLibraryComponents, DocumentLibraryDialogs, EditorFloatingBar, PdfEditorComponents, PdfAnnotateDialogs, PdfViewerOverlays, OcrResultDialog, QuadStabilityTracker, LiveQuadOverlay, ScannerBatchSheet, ScannerOverlayControls, CropQuadOverlay, ScannedPagePreviewDialog, PdfRangeDialog, SignaturePadDialog, SignaturePlacementStep, ScannerCameraComponents
+│           ├── components/              # PageBoundsMath, BiometricLockGate, DocumentLibraryComponents (BottomSheet), DocumentLibraryDialogs, EditorFloatingBar, EditorToolsBottomSheet, PdfEditorComponents, PdfAnnotateDialogs, PdfViewerOverlays, OcrResultDialog, QuadStabilityTracker, LiveQuadOverlay, ScannerBatchSheet, ScannerOverlayControls, CropQuadOverlay, ScannedPagePreviewDialog, PdfRangeDialog, SignaturePadDialog, SignaturePlacementStep, ScannerCameraComponents
 │           ├── screens/                 # DocumentsLibraryScreen, ScannerScreen, PdfEditorScreen, PdfViewerDialog (HorizontalPager + inmersión)
 │           └── viewmodel/               # NextScanViewModel, NextScanUiState (pila Undo/Redo 20 pasos), PdfEditorMutationResolver, ScanBatchOperations, PdfDocumentOperations
 ├── config/detekt/detekt.yml             # Análisis estático Detekt 2.0

@@ -128,27 +128,21 @@ class NextScanViewModel(
   fun removeScannedPage(pageId: String) {
     val removed = _uiState.value.scannedPages.firstOrNull { it.id == pageId }
     _uiState.update { it.copy(scannedPages = it.scannedPages.filterNot { p -> p.id == pageId }) }
-    if (removed != null) {
-      viewModelScope.launch { repository.deleteDraftPaths(listOf(removed.rawImagePath, removed.processedJpegPath)) }
-    }
+    if (removed != null) viewModelScope.launch { repository.deleteDraftPaths(listOf(removed.rawImagePath, removed.processedJpegPath)) }
   }
 
   fun moveScannedPage(index: Int, delta: Int) {
     val list = _uiState.value.scannedPages.toMutableList()
     val dst = index + delta
     if (index !in list.indices || dst !in list.indices) return
-    list.add(dst, list.removeAt(index))
-    _uiState.update { it.copy(scannedPages = list) }
+    list.add(dst, list.removeAt(index)); _uiState.update { it.copy(scannedPages = list) }
   }
 
   /** Compila las páginas capturadas en un PDF multipágina A4 (o Modo Cédula) y lo guarda localmente. */
   fun exportScanBatchToPdf(documentName: String, idCardMode: Boolean = false) {
     val pages = _uiState.value.scannedPages
     if (pages.isEmpty()) return
-    if (idCardMode && pages.size != 2) {
-      _uiState.update { it.copy(errorMessage = "Modo Cédula requiere exactamente 2 páginas (frente y reverso).") }
-      return
-    }
+    if (idCardMode && pages.size != 2) { reportNotice("Modo Cédula requiere exactamente 2 páginas (frente y reverso).", isError = true); return }
     val profile = _uiState.value.exportProfile
     val busy = if (idCardMode) "Armando hoja A4 de cédula…" else "Compilando PDF (${profile.label})…"
     launchBusyTask(busy, "No se pudo crear el archivo PDF.", {
@@ -168,10 +162,7 @@ class NextScanViewModel(
 
   /** Compila archivos de imágenes capturadas directamente en un PDF multipágina guardado localmente. */
   fun compileImageFilesToPdf(imageFiles: List<File>, documentName: String) {
-    if (imageFiles.isEmpty()) {
-      reportNotice("Selecciona al menos una imagen capturada para compilar el PDF.", isError = true)
-      return
-    }
+    if (imageFiles.isEmpty()) { reportNotice("Selecciona al menos una imagen capturada para compilar el PDF.", isError = true); return }
     val profile = _uiState.value.exportProfile
     runDocumentMutation("Compilando PDF multipágina…", "No se pudo compilar el PDF multipágina.") {
       scanOps.compileCapturedImageFilesToLocalPdf(imageFiles, documentName, profile, onProgress = ::updateBusyProgress)
@@ -189,16 +180,33 @@ class NextScanViewModel(
 
   fun openViewer(entry: PdfDocumentEntry, initialPageIndex: Int = 0, previewExtraRotationDeg: Int = 0) {
     val safePage = initialPageIndex.coerceIn(0, (entry.pageCount - 1).coerceAtLeast(0))
-    _uiState.update { it.copy(viewerRequest = PdfViewerRequest(entry, safePage, previewExtraRotationDeg), errorMessage = null) }
+    val now = System.currentTimeMillis()
+    val touched = entry.copy(updatedAtMs = now)
+    _uiState.update { s ->
+      s.copy(
+        documents = s.documents.map { if (it.id == entry.id) touched else it },
+        viewerRequest = PdfViewerRequest(touched, safePage, previewExtraRotationDeg),
+        errorMessage = null,
+      )
+    }
+    viewModelScope.launch { runCatching { File(entry.filePath).setLastModified(now) } }
   }
 
   fun closeViewer() = _uiState.update { it.copy(viewerRequest = null) }
 
-  fun openInEditor(entry: PdfDocumentEntry) = _uiState.update {
-    it.copy(
-      editorDocument = entry, editorPages = PdfEditorMutationResolver.buildInitialEditorPages(entry.pageCount),
-      editorUndoStack = emptyList(), editorRedoStack = emptyList(), selectedTab = NextScanTab.EDITOR_PDF, errorMessage = null,
-    )
+  fun openInEditor(entry: PdfDocumentEntry) {
+    val now = System.currentTimeMillis()
+    val touched = entry.copy(updatedAtMs = now)
+    _uiState.update { s ->
+      s.copy(
+        documents = s.documents.map { if (it.id == entry.id) touched else it },
+        editorDocument = touched,
+        editorPages = PdfEditorMutationResolver.buildInitialEditorPages(entry.pageCount),
+        editorUndoStack = emptyList(), editorRedoStack = emptyList(),
+        selectedTab = NextScanTab.EDITOR_PDF, errorMessage = null,
+      )
+    }
+    viewModelScope.launch { runCatching { File(entry.filePath).setLastModified(now) } }
   }
 
   fun moveEditorPage(index: Int, delta: Int) {
@@ -307,23 +315,17 @@ class NextScanViewModel(
     }
   }
 
-  fun exportDocumentToSaf(entry: PdfDocumentEntry, destUri: Uri) {
+  fun exportDocumentToSaf(entry: PdfDocumentEntry, destUri: Uri) =
     launchBusyTask("Guardando copia en la carpeta elegida…", "No se pudo guardar el documento en la carpeta elegida.", queueIfBusy = true, block = {
       repository.exportPdfToSafUri(entry.filePath, destUri)
-    }) {
-      _uiState.update { it.copy(isBusy = false, busyMessage = "", statusMessage = "Documento guardado correctamente.", errorMessage = null) }
-    }
-  }
+    }) { _uiState.update { it.copy(isBusy = false, busyMessage = "", statusMessage = "Documento guardado correctamente.", errorMessage = null) } }
 
   private fun runOcrOnPage(doc: PdfDocumentEntry, pageIndex0Based: Int) {
     val ocr = ocrEngine ?: run { reportNotice(OfflineOcrEngine.MISSING_MODEL_MESSAGE, isError = true); return }
+    val dialog = { text: String -> OcrResultState(doc.displayName, pageIndex0Based + 1, text) }
     launchBusyTask("Extrayendo texto sin conexión (pág. ${pageIndex0Based + 1})…", "No se pudo extraer texto de esta página.", {
       ocr.extractTextFromPdfPage(doc.filePath, pageIndex0Based)
-    }) { text ->
-      _uiState.update {
-        it.copy(isBusy = false, busyMessage = "", errorMessage = null, ocrResultDialog = OcrResultState(doc.displayName, pageIndex0Based + 1, text))
-      }
-    }
+    }) { text -> _uiState.update { it.copy(isBusy = false, busyMessage = "", errorMessage = null, ocrResultDialog = dialog(text)) } }
   }
 
   private fun appendScanBatchToEditor(doc: PdfDocumentEntry) {

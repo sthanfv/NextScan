@@ -260,18 +260,14 @@ class NextScanSuiteV16Test {
     repeat(25) { vm.rotateEditorPage(vm.uiState.value.editorPages[0].uid) }
     assertEquals(NextScanUiState.MAX_UNDO_STEPS, vm.uiState.value.editorUndoStack.size)
 
-    // Compresión existente (< 2 MB) y OCR sin modelo empaquetado (error honesto en español)
+    // Compresión existente (< 2 MB) y OCR offline con diccionario español empaquetado en assets/tessdata
     vm.performEditorTool(PdfEditorToolAction.CompressPdf(PdfExportProfile.LIGERA))
     waitUntilIdle(vm)
     assertEquals(1, engine.compressCalls)
     assertEquals(PdfExportProfile.LIGERA.jpegQuality, engine.lastCompressQuality)
 
-    vm.performEditorTool(PdfEditorToolAction.ExtractOcrText(0))
-    waitUntilIdle(vm)
-    assertTrue(
-      "Sin diccionario OCR debe mostrar mensaje claro en español cotidiano",
-      vm.uiState.value.errorMessage?.contains("diccionario de español") == true,
-    )
+    val modelFile = kotlinx.coroutines.runBlocking { ocrEngine.ensureSpanishModelReady() }.getOrThrow()
+    assertTrue("El diccionario spa.traineddata debe copiarse desde assets", modelFile.exists() && modelFile.length() > 100_000L)
 
     // Ordenación y filtro de carpetas
     vm.performLibraryAction(LibraryAction.SelectFolder("Trámites"))

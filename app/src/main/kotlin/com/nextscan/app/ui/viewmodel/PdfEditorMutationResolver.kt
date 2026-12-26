@@ -80,6 +80,10 @@ internal object PdfEditorMutationResolver {
         Spec("Comprimiendo PDF (${action.profile.label})…", "No se pudo comprimir el PDF.", reloadEditor = true) {
           pdfOps.compressExistingPdf(doc, action.profile)
         }
+      PdfEditorToolAction.AppendBlankPage ->
+        Spec("Añadiendo página en blanco A4…", "No se pudo añadir la página en blanco.", reloadEditor = true) {
+          pdfOps.appendBlankA4Page(doc)
+        }
       else -> null
     }
 

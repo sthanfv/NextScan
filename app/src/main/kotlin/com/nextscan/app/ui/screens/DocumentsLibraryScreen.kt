@@ -126,7 +126,7 @@ fun DocumentsLibraryScreen(
           color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
-          text = "${documents.size} ${if (documents.size == 1) "archivo" else "archivos"} • 100 % local",
+          text = if (documents.isEmpty()) "Sin archivos" else "${documents.size} ${if (documents.size == 1) "archivo" else "archivos"}",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

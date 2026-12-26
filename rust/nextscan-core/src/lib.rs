@@ -16,6 +16,7 @@ pub mod pdf_builder;
 pub mod pdf_compress;
 pub mod pdf_editor;
 pub mod pdf_stamp;
+pub mod pdf_text;
 
 use error::{ScanError, ScanResult};
 use geometry::{suggest_document_quad, warp_perspective, DocumentQuad, MAX_INPUT_SIDE};
@@ -36,6 +37,7 @@ pub use pdf_editor::{
     strip_pdf_metadata, PageTransformSpec,
 };
 pub use pdf_stamp::{stamp_signature_on_pdf, PdfStampRequest};
+pub use pdf_text::{build_blank_a4_pdf, extract_pdf_page_text};
 
 /// Límite máximo de archivo de imagen de entrada (25 MB) para evitar ataques o OOM.
 pub const MAX_IMAGE_INPUT_BYTES: usize = 25 * 1024 * 1024;

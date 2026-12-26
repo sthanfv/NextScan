@@ -387,3 +387,37 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 - **Prueba en vivo (Redmi Note 10 Pro `583dcc77`):** instalación y arranque limpios, `0` crashes, `Dalvik Heap` `2.1 MB`, `Native Heap` `9.4 MB`, `TOTAL PSS` `32.4 MB`.
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v1.6.4-R8-instalable.apk`: `18,429,647` bytes (`17.58 MB`) | SHA-256 `D921808777F816E8CFE9D9A9892C6E0005BE54C819FD92EBA240C19D267F6A5F`.
+
+
+---
+
+## Registro de Cierre — OCR Español Integrado, Menús BottomSheet, Fecha/Hora y Cámara Adaptativa `v1.7.0` (`Compilación 12`)
+
+### Qué cambió y por qué
+1. **OCR sin conexión listo de fábrica + extracción nativa de texto digital (`pdf_text.rs`, `OfflineOcrEngine.kt`, `spa.traineddata`):**
+   - Empaquetado el modelo oficial `tesseract-ocr/tessdata_fast/spa.traineddata` (`2.19 MB`, Apache-2.0) en `app/src/main/assets/tessdata/spa.traineddata` (documentado en `NOTICE.md`).
+   - Añadido `extract_pdf_page_text` en Rust (`lopdf`) para extraer instantáneamente el texto de PDFs digitales generados en PC/Word y usar Tesseract 4.9 offline en español como motor óptico para hojas escaneadas.
+2. **Menús modernos redondeados (`EditorToolsBottomSheet.kt`, `DocumentLibraryComponents.kt`, `PdfViewerOverlays.kt`):**
+   - Reemplazado el `DropdownMenu` gris cuadrado de `⋮` tanto en el Editor PDF (herramientas agrupadas en *Edición y texto*, *Páginas y estructura* y *Exportar y privacidad* con subtítulos explicativos) como en la biblioteca de Documentos (`DocumentActionsBottomSheet`).
+   - Simplificado el icono de editar en el visor HD a un lápiz claro (`Icons.Rounded.Edit`).
+3. **Fecha y hora exacta de actividad + cabecera limpia (`DocumentTimeFormatter.kt`, `NextScanViewModel.kt`, `DocumentsLibraryScreen.kt`):**
+   - Cada tarjeta en Documentos muestra `Hoy HH:mm`, `Ayer HH:mm` o `d MMM HH:mm` junto a páginas y peso.
+   - Al abrir un PDF en el visor o editor se actualiza `updatedAtMs` y `File.setLastModified`, promoviéndolo automáticamente a la parte superior de *Recientes*.
+   - Eliminado el texto redundante `• 100 % local` de la cabecera de Documentos.
+4. **Cámara adaptativa según hardware (`CameraHardwareProfile.kt`, `ScannerCameraComponents.kt`):**
+   - Inspecciona las capacidades oficiales de `CameraCharacteristics` (megapíxeles del sensor, nivel de hardware y autoenfoque PDAF/continuo) para activar `CAPTURE_MODE_MAXIMIZE_QUALITY` en sensores de alta resolución (como Redmi Note 10 Pro) sin usar APIs privadas ni permisos extra.
+5. **Hoja en blanco A4 en el Editor PDF (`pdf_text.rs`, `PdfEditorScreen.kt`, `PdfDocumentOperations.kt`):**
+   - Añadida la opción **«Hoja en blanco»** dentro de *Añadir páginas* (`build_blank_a4_pdf` en Rust) para intercalar hojas limpias donde luego escribir texto o firmar.
+
+### Archivos afectados
+- **Rust:** `rust/nextscan-core/src/pdf_text.rs` (nuevo), `lib.rs`, `jni_annotate.rs`, `Cargo.toml`, `tests/engine_real_tests.rs`, `app/src/main/jniLibs/` recompiladas (ARM64 16 KB + ARMv7).
+- **Android / Kotlin:** `core/CameraHardwareProfile.kt` (nuevo), `core/DocumentTimeFormatter.kt` (nuevo), `ui/components/EditorToolsBottomSheet.kt` (nuevo), `app/src/main/assets/tessdata/spa.traineddata` (nuevo), `NextScanNativeBridge.kt`, `ResilientScanEngine.kt`, `OfflineOcrEngine.kt`, `NextScanApplication.kt`, `ScannerCameraComponents.kt`, `PdfViewerOverlays.kt`, `PdfEditorComponents.kt`, `DocumentLibraryComponents.kt`, `DocumentsLibraryScreen.kt`, `NextScanUiState.kt`, `PdfDocumentOperations.kt`, `PdfEditorMutationResolver.kt`, `PdfEditorScreen.kt`, `NextScanRootScreen.kt`, `NextScanViewModel.kt`, `NextScanSuiteV16Test.kt`.
+- **Documentación y versión:** `version.properties` (`1.7.0` / `VERSION_CODE=12`), `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `NOTICE.md`, `MEMORY.md`.
+
+### Estado actual del sistema
+- **Versión:** `1.7.0` (`versionCode = 12`, gestionada en `version.properties`) — `C:\workspace\NextScan` · Repositorio `sthanfv/NextScan`.
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `10/10` pruebas reales aprobadas, `0` warnings.
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 8m 20s` (`:app:detekt` `0` incidencias, `28/28` pruebas reales/seguridad/arquitectura `≤ 400` líneas aprobadas, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **Nota ADB:** Redmi Note 10 Pro (`583dcc77`) desconectado al cierre; APK firmado disponible directamente en GitHub Release `v1.7.0`.
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.7.0-R8-instalable.apk`: `20,055,132` bytes (`19.13 MB`) | SHA-256 `A7472480A1617124676F814D9F60B739E9056F5E052EAC72B5AF9219DEE3308C`.

@@ -79,4 +79,10 @@ class ResilientScanEngine(
 
   override fun splitBookSpreadJpeg(jpegBytes: ByteArray): Result<Pair<ByteArray, ByteArray>> =
     activeEngine().splitBookSpreadJpeg(jpegBytes)
+
+  override fun extractPdfPageText(pdfBytes: ByteArray, page1Based: Int): Result<String> =
+    activeEngine().extractPdfPageText(pdfBytes, page1Based)
+
+  override fun buildBlankA4Pdf(): Result<ByteArray> =
+    activeEngine().buildBlankA4Pdf()
 }

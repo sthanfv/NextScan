@@ -12,9 +12,9 @@ use nextscan_core::geometry::{DocumentQuad, NormalizedPoint};
 use nextscan_core::optics::{analyze_optical_quality, apply_document_filter, ScanFilterMode};
 use nextscan_core::{
     add_highlight_on_pdf, add_page_numbers_to_pdf, add_text_annotation_on_pdf,
-    add_watermark_to_pdf, build_id_card_pdf, build_pdf_from_jpegs, compress_existing_pdf,
-    decode_rgb_checked, detect_live_quad_luma, encode_rgb_jpeg, inspect_image_optical_state,
-    inspect_pdf_page_count, merge_pdfs, process_document_page, reorder_and_transform_pdf,
+    add_watermark_to_pdf, build_blank_a4_pdf, build_id_card_pdf, build_pdf_from_jpegs,
+    compress_existing_pdf, decode_rgb_checked, detect_live_quad_luma, encode_rgb_jpeg,
+    extract_pdf_page_text, inspect_image_optical_state, inspect_pdf_page_count, merge_pdfs, process_document_page, reorder_and_transform_pdf,
     split_book_spread_jpeg, split_pdf_range, stamp_signature_on_pdf, strip_pdf_metadata,
     PageTransformSpec, PdfHighlightRequest, PdfStampRequest, PdfTextAnnotationRequest,
 };
@@ -355,4 +355,28 @@ fn deteccion_en_vivo_luma_y_modo_libro_funcionan_con_precision() {
     let right_rgb = decode_rgb_checked(&right).expect("Derecha decodificable");
     assert_eq!((200, 200), left_rgb.dimensions());
     assert_eq!((200, 200), right_rgb.dimensions());
+}
+
+#[test]
+fn pagina_en_blanco_y_extraccion_de_texto_embebido_en_rust_funcionan() {
+    let blank = build_blank_a4_pdf().expect("Página en blanco A4 válida");
+    assert_eq!(1, inspect_pdf_page_count(&blank).expect("Debe tener 1 página"));
+    let annotated = add_text_annotation_on_pdf(
+        &blank,
+        PdfTextAnnotationRequest {
+            page_1based: 1,
+            x_norm: 0.15,
+            y_norm: 0.25,
+            font_size_pt: 14.0,
+            rgb_color: [15, 23, 42],
+            cover_background: false,
+            text: "Acta oficial NextScan 2026".to_string(),
+        },
+    )
+    .expect("Texto vectorial agregado");
+    let extracted = extract_pdf_page_text(&annotated, 1).expect("Extracción exitosa");
+    assert!(
+        extracted.contains("Acta oficial NextScan 2026"),
+        "El texto embebido extraído debe contener la frase escrita, se obtuvo: {extracted}"
+    );
 }

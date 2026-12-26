@@ -19,27 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.Redo
-import androidx.compose.material.icons.automirrored.rounded.TextSnippet
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Compress
-import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Draw
-import androidx.compose.material.icons.rounded.FormatListNumbered
-import androidx.compose.material.icons.rounded.Highlight
-import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Print
-import androidx.compose.material.icons.rounded.PrivacyTip
-import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.TextSnippet
-import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -145,29 +130,23 @@ fun EditorMinimalHeader(
       ) {
         Icon(Icons.Rounded.MoreVert, contentDescription = "Herramientas del PDF")
       }
-      DropdownMenu(expanded = toolsMenuExpanded, onDismissRequest = { toolsMenuExpanded = false }) {
-        val items =
-          listOf(
-            Triple("Comprimir (< 2 MB)", Icons.Rounded.Compress, onCompressPdf),
-            Triple("Extraer texto (OCR)", Icons.AutoMirrored.Rounded.TextSnippet, onExtractOcr),
-            Triple("Escribir / Corrector", Icons.Rounded.TextFields, onOpenTextAnnotate),
-            Triple("Resaltar texto", Icons.Rounded.Highlight, onOpenHighlight),
-            Triple("Firmar PDF", Icons.Rounded.Draw, onOpenSignature),
-            Triple("Marca de agua", Icons.Rounded.WaterDrop, onOpenWatermark),
-            Triple("Numerar páginas", Icons.Rounded.FormatListNumbered, onAddPageNumbers),
-            Triple("Extraer rango", Icons.Rounded.ContentCut, onOpenRange),
-            Triple("Añadir páginas", Icons.AutoMirrored.Rounded.NoteAdd, onOpenAppend),
-            Triple("Exportar hojas JPG", Icons.Rounded.Image, onExportImages),
-            Triple("Imprimir PDF", Icons.Rounded.Print, onPrintPdf),
-            Triple("Limpiar metadatos", Icons.Rounded.PrivacyTip, onStripMetadata),
-          )
-        items.forEach { (label, icon, action) ->
-          DropdownMenuItem(
-            text = { Text(label) },
-            leadingIcon = { Icon(icon, contentDescription = null) },
-            onClick = { toolsMenuExpanded = false; action() },
-          )
-        }
+      if (toolsMenuExpanded) {
+        EditorToolsBottomSheet(
+          documentName = document.displayName,
+          onDismiss = { toolsMenuExpanded = false },
+          onOpenTextAnnotate = onOpenTextAnnotate,
+          onOpenHighlight = onOpenHighlight,
+          onOpenSignature = onOpenSignature,
+          onExtractOcr = onExtractOcr,
+          onOpenWatermark = onOpenWatermark,
+          onAddPageNumbers = onAddPageNumbers,
+          onOpenRange = onOpenRange,
+          onOpenAppend = onOpenAppend,
+          onCompressPdf = onCompressPdf,
+          onExportImages = onExportImages,
+          onPrintPdf = onPrintPdf,
+          onStripMetadata = onStripMetadata,
+        )
       }
     }
 

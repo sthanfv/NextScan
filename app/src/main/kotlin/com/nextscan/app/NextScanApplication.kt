@@ -26,7 +26,7 @@ class NextScanAppContainer(application: Application) {
   val documentRepository: DocumentVaultRepository =
     DocumentVaultRepository(application, nativeEngine, processingScheduler)
   val thumbnailLoader: PdfThumbnailLoader = PdfThumbnailLoader(processingScheduler)
-  val offlineOcrEngine: OfflineOcrEngine = OfflineOcrEngine(application, processingScheduler)
+  val offlineOcrEngine: OfflineOcrEngine = OfflineOcrEngine(application, processingScheduler, nativeEngine)
 }
 
 class NextScanApplication : Application() {

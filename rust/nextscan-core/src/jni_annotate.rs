@@ -5,11 +5,11 @@ use crate::error::ScanError;
 use crate::jni_bridge::handle_result;
 use crate::{
     add_highlight_on_pdf, add_page_numbers_to_pdf, add_text_annotation_on_pdf,
-    add_watermark_to_pdf, compress_existing_pdf, detect_live_quad_luma, split_book_spread_jpeg,
-    PdfHighlightRequest, PdfTextAnnotationRequest,
+    add_watermark_to_pdf, build_blank_a4_pdf, compress_existing_pdf, detect_live_quad_luma,
+    extract_pdf_page_text, split_book_spread_jpeg, PdfHighlightRequest, PdfTextAnnotationRequest,
 };
 use jni::objects::{JByteArray, JClass, JObject, JString};
-use jni::sys::{jboolean, jfloat, jfloatArray, jint, jobjectArray};
+use jni::sys::{jboolean, jfloat, jfloatArray, jint, jobjectArray, jstring};
 use jni::JNIEnv;
 
 /// Agrega texto libre (con corrector blanco opcional) sobre una página PDF.
@@ -225,6 +225,41 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
         env.set_object_array_element(&out_arr, 1, right_j)
             .map_err(|_| ScanError::ErrorCodificacion("Error asignando página derecha.".to_string()))?;
         Ok(out_arr.into_raw())
+    })
+}
+
+/// Extrae el texto embebido de una página (`1-indexada`) de un PDF digital sin OCR.
+#[no_mangle]
+pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBridge_nativeExtractPdfPageText<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pdf_bytes: JByteArray<'local>,
+    page_1based: jint,
+) -> jstring {
+    handle_result(&mut env, std::ptr::null_mut(), |env| {
+        let raw_pdf = env
+            .convert_byte_array(&pdf_bytes)
+            .map_err(|_| ScanError::PdfCorrupto("No se pudo leer el archivo PDF.".to_string()))?;
+        let text = extract_pdf_page_text(&raw_pdf, page_1based.max(0) as u32)?;
+        let jstr = env
+            .new_string(text)
+            .map_err(|_| ScanError::ErrorCodificacion("No se pudo devolver el texto extraído.".to_string()))?;
+        Ok(jstr.into_raw())
+    })
+}
+
+/// Genera un documento PDF válido de 1 página A4 en blanco.
+#[no_mangle]
+pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBridge_nativeBuildBlankA4Pdf<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> jni::sys::jbyteArray {
+    handle_result(&mut env, std::ptr::null_mut(), |env| {
+        let pdf = build_blank_a4_pdf()?;
+        let arr = env
+            .byte_array_from_slice(&pdf)
+            .map_err(|_| ScanError::ErrorCodificacion("No se pudo crear la página en blanco.".to_string()))?;
+        Ok(arr.into_raw())
     })
 }
 
