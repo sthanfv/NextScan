@@ -38,12 +38,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.nextscan.app.data.pdf.PdfViewerSession
+import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfReaderTheme
 import com.nextscan.app.domain.model.PdfViewerRequest
@@ -70,9 +72,11 @@ fun PdfViewerDialog(
   onShare: () -> Unit = {},
   onPrint: () -> Unit = {},
   onExportPageJpg: (Int) -> Unit = {},
+  onExtractPageOcr: (Int) -> Unit = {},
   initialPageIndex: Int = 0,
   previewExtraRotationDeg: Int = 0,
 ) {
+  val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var session by remember(document.filePath) { mutableStateOf<PdfViewerSession?>(null) }
   var totalPages by remember(document.filePath) { mutableIntStateOf(document.pageCount.coerceAtLeast(1)) }
@@ -90,6 +94,10 @@ fun PdfViewerDialog(
 
   // Cierre determinista en NonCancellable al salir de composición (cero fugas de descriptores nativos)
   LaunchedEffect(document.filePath) {
+    if (!DocumentVaultRepository.isPathConfinedToVault(context, document.filePath)) {
+      errorText = "Ruta fuera de la biblioteca privada de NextScan."
+      return@LaunchedEffect
+    }
     val opened =
       PdfViewerSession.open(File(document.filePath)).fold(
         onSuccess = { it },
@@ -199,9 +207,10 @@ fun PdfViewerDialog(
         val bmp = pageBitmaps[pageIdx]
 
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+          val activeError = errorText
           when {
-            errorText != null ->
-              Text(text = errorText!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
+            activeError != null ->
+              Text(text = activeError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
             bmp != null ->
               Image(
                 bitmap = bmp.asImageBitmap(),
@@ -271,6 +280,7 @@ fun PdfViewerDialog(
               scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
             }
           },
+          onExtractPageOcr = { onExtractPageOcr(pagerState.currentPage) },
         )
       }
     }
@@ -286,6 +296,7 @@ fun PdfViewerDialog(
   onShare: () -> Unit = {},
   onPrint: () -> Unit = {},
   onExportPageJpg: (Int) -> Unit = {},
+  onExtractPageOcr: (Int) -> Unit = {},
 ) {
   PdfViewerDialog(
     document = request.document,
@@ -294,6 +305,7 @@ fun PdfViewerDialog(
     onShare = onShare,
     onPrint = onPrint,
     onExportPageJpg = onExportPageJpg,
+    onExtractPageOcr = onExtractPageOcr,
     initialPageIndex = request.initialPageIndex,
     previewExtraRotationDeg = request.previewExtraRotationDeg,
   )

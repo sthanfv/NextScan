@@ -17,11 +17,15 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.provider.MediaStore
+import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -35,28 +39,36 @@ object PdfExportAndPrintHelper {
 
   /**
    * Exporta una página (`singlePage0Based != null`) o todas las páginas del PDF como imágenes JPG
-   * de alta nitidez en `Pictures/NextScan/` (Android 10+) o en el directorio interno de imágenes.
+   * de alta nitidez en `Pictures/NextScan/`, dosificando el trabajo página a página para no saturar CPU.
    */
   suspend fun exportPdfPagesToGallery(
     context: Context,
     doc: PdfDocumentEntry,
     singlePage0Based: Int? = null,
-  ): Result<Int> =
-    withContext(Dispatchers.IO) {
+    scheduler: ProcessingScheduler? = null,
+  ): Result<Int> {
+    val work: suspend () -> Result<Int> = {
       runCatching {
-        val file = File(doc.filePath)
+        val file = requireConfinedVaultFile(context, doc.filePath)
         require(file.exists() && file.length() > 0L) { "No se encontró el archivo PDF para exportar." }
         var exportedCount = 0
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-          PdfRenderer(pfd).use { renderer ->
+          val renderer =
+            try {
+              PdfRenderer(pfd)
+            } catch (sec: SecurityException) {
+              throw SecurityException(PdfViewerSession.ENCRYPTED_PDF_MESSAGE, sec)
+            }
+          renderer.use { pdfRenderer ->
             val indices =
               if (singlePage0Based != null) {
-                listOf(singlePage0Based.coerceIn(0, (renderer.pageCount - 1).coerceAtLeast(0)))
+                listOf(singlePage0Based.coerceIn(0, (pdfRenderer.pageCount - 1).coerceAtLeast(0)))
               } else {
-                (0 until renderer.pageCount).toList()
+                (0 until pdfRenderer.pageCount).toList()
               }
-            for (idx in indices) {
-              renderer.openPage(idx).use { page ->
+            for ((pos, idx) in indices.withIndex()) {
+              currentCoroutineContext().ensureActive()
+              pdfRenderer.openPage(idx).use { page ->
                 val ratio = page.height.toFloat() / page.width.coerceAtLeast(1).toFloat()
                 val targetW = EXPORT_TARGET_WIDTH_PX
                 val targetH = (targetW * ratio).toInt().coerceIn(400, 3200)
@@ -70,12 +82,17 @@ object PdfExportAndPrintHelper {
                   bmp.recycle()
                 }
               }
+              if (pos + 1 < indices.size) {
+                scheduler?.breatheBetweenHeavySteps()
+              }
             }
           }
         }
         exportedCount
       }
     }
+    return if (scheduler != null) scheduler.runIoTask(work) else withContext(Dispatchers.IO) { work() }
+  }
 
   private fun saveBitmapToGallery(context: Context, bitmap: Bitmap, fileName: String) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -89,11 +106,18 @@ object PdfExportAndPrintHelper {
       val uri =
         context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
           ?: error("No se pudo crear la imagen en la Galería.")
-      context.contentResolver.openOutputStream(uri)?.use { out ->
-        bitmap.compress(Bitmap.CompressFormat.JPEG, EXPORT_JPEG_QUALITY, out)
-      } ?: error("No se pudo escribir la imagen exportada.")
-      val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-      context.contentResolver.update(uri, done, null, null)
+      try {
+        val written =
+          context.contentResolver.openOutputStream(uri)?.use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, EXPORT_JPEG_QUALITY, out)
+          } ?: error("No se pudo escribir la imagen exportada.")
+        if (!written) error("No se pudo comprimir la imagen exportada.")
+        val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+        context.contentResolver.update(uri, done, null, null)
+      } catch (err: Throwable) {
+        runCatching { context.contentResolver.delete(uri, null, null) }
+        throw err
+      }
     } else {
       val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "NextScan").apply { mkdirs() }
       FileOutputStream(File(dir, fileName)).use { out ->
@@ -105,7 +129,7 @@ object PdfExportAndPrintHelper {
   /** Abre el diálogo nativo de impresión de Android para el documento PDF indicado. */
   fun printPdfDocument(context: Context, doc: PdfDocumentEntry): Result<Unit> =
     runCatching {
-      val file = File(doc.filePath)
+      val file = requireConfinedVaultFile(context, doc.filePath)
       require(file.exists() && file.length() > 0L) { "El archivo PDF no existe para imprimir." }
       val printManager =
         context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
@@ -113,6 +137,13 @@ object PdfExportAndPrintHelper {
       val adapter = LocalPdfPrintAdapter(file, doc.displayName)
       printManager.print("NextScan - ${doc.displayName}", adapter, PrintAttributes.Builder().build())
     }
+
+  private fun requireConfinedVaultFile(context: Context, filePath: String): File {
+    if (!DocumentVaultRepository.isPathConfinedToVault(context, filePath)) {
+      throw SecurityException("Ruta fuera de la biblioteca privada de NextScan.")
+    }
+    return File(filePath)
+  }
 
   private class LocalPdfPrintAdapter(
     private val file: File,

@@ -12,11 +12,11 @@ use nextscan_core::geometry::{DocumentQuad, NormalizedPoint};
 use nextscan_core::optics::{analyze_optical_quality, apply_document_filter, ScanFilterMode};
 use nextscan_core::{
     add_highlight_on_pdf, add_page_numbers_to_pdf, add_text_annotation_on_pdf,
-    add_watermark_to_pdf, build_id_card_pdf, build_pdf_from_jpegs, decode_rgb_checked,
-    encode_rgb_jpeg, inspect_image_optical_state, inspect_pdf_page_count, merge_pdfs,
-    process_document_page, reorder_and_transform_pdf, split_pdf_range, stamp_signature_on_pdf,
-    strip_pdf_metadata, PageTransformSpec, PdfHighlightRequest, PdfStampRequest,
-    PdfTextAnnotationRequest,
+    add_watermark_to_pdf, build_id_card_pdf, build_pdf_from_jpegs, compress_existing_pdf,
+    decode_rgb_checked, detect_live_quad_luma, encode_rgb_jpeg, inspect_image_optical_state,
+    inspect_pdf_page_count, merge_pdfs, process_document_page, reorder_and_transform_pdf,
+    split_book_spread_jpeg, split_pdf_range, stamp_signature_on_pdf, strip_pdf_metadata,
+    PageTransformSpec, PdfHighlightRequest, PdfStampRequest, PdfTextAnnotationRequest,
 };
 
 /// Genera una página sintética de documento con fondo claro, sombra fuerte a la derecha,
@@ -310,4 +310,49 @@ fn anotaciones_texto_corrector_resaltado_marca_de_agua_y_numeracion_producen_pdf
     let gs = res_dict.get(b"ExtGState").expect("ExtGState").as_dict().expect("Dict ExtGState");
     assert!(gs.has(b"GSNextScanHi"));
     assert!(gs.has(b"GSNextScanWm"));
+}
+
+#[test]
+fn comprimir_pdf_existente_reduce_tamano_conservando_paginas() {
+    let mut big_img = RgbImage::new(1600, 1200);
+    for y in 0..1200 {
+        for x in 0..1600 {
+            let v = (((x * 13 + y * 7) ^ (x / 5)) & 0xFF) as u8;
+            big_img.put_pixel(x, y, Rgb([v, v.wrapping_add(40), v.wrapping_add(90)]));
+        }
+    }
+    let heavy_jpeg = encode_rgb_jpeg(&big_img, 95).expect("JPEG grande válido");
+    let base_pdf = build_pdf_from_jpegs(&[heavy_jpeg]).expect("PDF base válido");
+
+    let compressed = compress_existing_pdf(&base_pdf, 900, 62).expect("Compresión exitosa");
+    assert_eq!(1, inspect_pdf_page_count(&compressed).expect("Debe conservar 1 página"));
+    assert!(
+        compressed.len() < base_pdf.len(),
+        "El PDF comprimido ({}) debe pesar menos que el original ({})",
+        compressed.len(),
+        base_pdf.len()
+    );
+}
+
+#[test]
+fn deteccion_en_vivo_luma_y_modo_libro_funcionan_con_precision() {
+    // Hoja clara centrada sobre escritorio oscuro en plano Y 160x120
+    let (w, h) = (160u32, 120u32);
+    let mut luma = vec![35u8; (w * h) as usize];
+    for y in 20..100 {
+        for x in 30..130 {
+            luma[(y * w + x) as usize] = 225;
+        }
+    }
+    let quad = detect_live_quad_luma(&luma, w, h).expect("Debe detectar cuadrilátero en luma");
+    assert!(quad.top_left.x > 0.10 && quad.top_left.x < 0.30);
+    assert!(quad.bottom_right.x > 0.70 && quad.bottom_right.x < 0.90);
+
+    // Captura horizontal de libro abierto 400x200 -> 2 mitades 200x200
+    let spread_jpeg = make_sample_jpeg(400, 200, [245, 245, 240]);
+    let (left, right) = split_book_spread_jpeg(&spread_jpeg).expect("División de libro exitosa");
+    let left_rgb = decode_rgb_checked(&left).expect("Izquierda decodificable");
+    let right_rgb = decode_rgb_checked(&right).expect("Derecha decodificable");
+    assert_eq!((200, 200), left_rgb.dimensions());
+    assert_eq!((200, 200), right_rgb.dimensions());
 }

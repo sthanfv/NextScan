@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,12 +40,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -53,10 +59,11 @@ import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfHighlightPlacement
 import com.nextscan.app.domain.model.PdfTextAnnotation
+import kotlin.math.roundToInt
 
 /**
  * Diálogo visual para escribir texto libre (con opción de corrector blanco que tapa texto anterior)
- * y ubicarlo arrastrando directamente sobre la página del PDF.
+ * y ubicarlo arrastrando con proyección exacta 1:1 sobre el área real de la hoja PDF.
  */
 @Composable
 fun PdfTextAnnotateDialog(
@@ -73,10 +80,27 @@ fun PdfTextAnnotateDialog(
   var fontSize by remember { mutableFloatStateOf(14f) }
   var posX by remember { mutableFloatStateOf(0.14f) }
   var posY by remember { mutableFloatStateOf(0.28f) }
+  var previewBoxSize by remember { mutableStateOf(IntSize.Zero) }
 
   val pageBmp by produceState<Bitmap?>(initialValue = null, document.filePath, page) {
     value = thumbnailLoader.loadPdfPageThumbnail(document.filePath, page - 1, document.updatedAtMs, targetWidthPx = 420)
   }
+  val density = LocalDensity.current
+  val paddingPx = with(density) { 8.dp.toPx() }
+  val fittedRect =
+    remember(previewBoxSize, pageBmp, paddingPx) {
+      val bmp = pageBmp
+      if (previewBoxSize.width > 0 && previewBoxSize.height > 0) {
+        computeFittedContentRect(
+          containerSize = Size(previewBoxSize.width.toFloat(), previewBoxSize.height.toFloat()),
+          contentWidth = bmp?.width ?: 595,
+          contentHeight = bmp?.height ?: 842,
+          paddingPx = paddingPx,
+        )
+      } else {
+        Rect.Zero
+      }
+    }
 
   Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -116,16 +140,16 @@ fun PdfTextAnnotateDialog(
               .weight(1f)
               .fillMaxWidth()
               .background(Color(0xFF0B0B0D), RoundedCornerShape(12.dp))
-              .pointerInput(Unit) {
+              .onSizeChanged { previewBoxSize = it }
+              .pointerInput(fittedRect) {
                 detectDragGestures { change, drag ->
                   change.consume()
-                  val w = size.width.coerceAtLeast(1).toFloat()
-                  val h = size.height.coerceAtLeast(1).toFloat()
-                  posX = (posX + drag.x / w).coerceIn(0.04f, 0.86f)
-                  posY = (posY + drag.y / h).coerceIn(0.04f, 0.90f)
+                  val w = fittedRect.width.coerceAtLeast(1f)
+                  val h = fittedRect.height.coerceAtLeast(1f)
+                  posX = (posX + drag.x / w).coerceIn(0.02f, 0.90f)
+                  posY = (posY + drag.y / h).coerceIn(0.02f, 0.92f)
                 }
               },
-          contentAlignment = Alignment.Center,
         ) {
           pageBmp?.let { bmp ->
             Image(
@@ -135,19 +159,20 @@ fun PdfTextAnnotateDialog(
               modifier = Modifier.fillMaxSize().padding(8.dp),
             )
           }
-          Box(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+          if (fittedRect.width > 1f && fittedRect.height > 1f) {
+            val offsetX = (fittedRect.left + posX * fittedRect.width).roundToInt()
+            val offsetY = (fittedRect.top + posY * fittedRect.height).roundToInt()
             Surface(
               shape = RoundedCornerShape(6.dp),
               color = if (coverBg) Color.White else Color.Transparent,
               modifier =
                 Modifier
-                  .align(Alignment.TopStart)
-                  .padding(start = (posX * 260f).dp, top = (posY * 320f).dp)
+                  .offset { IntOffset(offsetX, offsetY) }
                   .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp)),
             ) {
               Text(
                 text = text.ifBlank { "Arrastra para ubicar" },
-                color = Color(0xFF000000 or colorRgb.toLong()),
+                color = Color(0xFF000000L or colorRgb.toLong()),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
@@ -178,7 +203,7 @@ fun PdfTextAnnotateDialog(
   }
 }
 
-/** Diálogo visual para resaltar una banda translúcida sobre cualquier página PDF. */
+/** Diálogo visual para resaltar una banda translúcida proyectada exactamente sobre la hoja PDF. */
 @Composable
 fun PdfHighlightDialog(
   document: PdfDocumentEntry,
@@ -191,11 +216,29 @@ fun PdfHighlightDialog(
   var colorRgb by remember { mutableIntStateOf(0xFFEB3B) }
   var posX by remember { mutableFloatStateOf(0.10f) }
   var posY by remember { mutableFloatStateOf(0.32f) }
-  var widthNorm by remember { mutableFloatStateOf(0.76f) }
+  val widthNorm = 0.76f
+  val heightNorm = 0.045f
+  var previewBoxSize by remember { mutableStateOf(IntSize.Zero) }
 
   val pageBmp by produceState<Bitmap?>(initialValue = null, document.filePath, page) {
     value = thumbnailLoader.loadPdfPageThumbnail(document.filePath, page - 1, document.updatedAtMs, targetWidthPx = 420)
   }
+  val density = LocalDensity.current
+  val paddingPx = with(density) { 8.dp.toPx() }
+  val fittedRect =
+    remember(previewBoxSize, pageBmp, paddingPx) {
+      val bmp = pageBmp
+      if (previewBoxSize.width > 0 && previewBoxSize.height > 0) {
+        computeFittedContentRect(
+          containerSize = Size(previewBoxSize.width.toFloat(), previewBoxSize.height.toFloat()),
+          contentWidth = bmp?.width ?: 595,
+          contentHeight = bmp?.height ?: 842,
+          paddingPx = paddingPx,
+        )
+      } else {
+        Rect.Zero
+      }
+    }
 
   Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -218,16 +261,16 @@ fun PdfHighlightDialog(
               .weight(1f)
               .fillMaxWidth()
               .background(Color(0xFF0B0B0D), RoundedCornerShape(12.dp))
-              .pointerInput(Unit) {
+              .onSizeChanged { previewBoxSize = it }
+              .pointerInput(fittedRect) {
                 detectDragGestures { change, drag ->
                   change.consume()
-                  val w = size.width.coerceAtLeast(1).toFloat()
-                  val h = size.height.coerceAtLeast(1).toFloat()
+                  val w = fittedRect.width.coerceAtLeast(1f)
+                  val h = fittedRect.height.coerceAtLeast(1f)
                   posX = (posX + drag.x / w).coerceIn(0.02f, (0.98f - widthNorm).coerceAtLeast(0.02f))
-                  posY = (posY + drag.y / h).coerceIn(0.04f, 0.90f)
+                  posY = (posY + drag.y / h).coerceIn(0.02f, (0.98f - heightNorm).coerceAtLeast(0.02f))
                 }
               },
-          contentAlignment = Alignment.Center,
         ) {
           pageBmp?.let { bmp ->
             Image(
@@ -237,14 +280,19 @@ fun PdfHighlightDialog(
               modifier = Modifier.fillMaxSize().padding(8.dp),
             )
           }
-          Box(
-            modifier =
-              Modifier
-                .align(Alignment.TopStart)
-                .padding(start = (posX * 260f).dp, top = (posY * 320f).dp)
-                .size(width = (widthNorm * 240f).dp, height = 22.dp)
-                .background(Color(0x66000000L or colorRgb.toLong()), RoundedCornerShape(4.dp)),
-          )
+          if (fittedRect.width > 1f && fittedRect.height > 1f) {
+            val offsetX = (fittedRect.left + posX * fittedRect.width).roundToInt()
+            val offsetY = (fittedRect.top + posY * fittedRect.height).roundToInt()
+            val bandW = with(density) { (fittedRect.width * widthNorm).toDp() }
+            val bandH = with(density) { (fittedRect.height * heightNorm).toDp().coerceAtLeast(14.dp) }
+            Box(
+              modifier =
+                Modifier
+                  .offset { IntOffset(offsetX, offsetY) }
+                  .size(width = bandW, height = bandH)
+                  .background(Color(0x66000000L or colorRgb.toLong()), RoundedCornerShape(4.dp)),
+            )
+          }
         }
 
         Text(
@@ -260,7 +308,7 @@ fun PdfHighlightDialog(
                 xNorm = posX,
                 yNorm = posY,
                 widthNorm = widthNorm,
-                heightNorm = 0.045f,
+                heightNorm = heightNorm,
                 colorRgb = colorRgb,
               ),
             )

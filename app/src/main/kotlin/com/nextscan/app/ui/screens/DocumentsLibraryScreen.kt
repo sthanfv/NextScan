@@ -21,6 +21,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FolderCopy
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -40,14 +43,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
+import com.nextscan.app.domain.model.DEFAULT_DOCUMENT_FOLDERS
+import com.nextscan.app.domain.model.DocumentSortOrder
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.ui.components.DocumentRowCard
+import com.nextscan.app.ui.components.LibraryFilterAndSortBar
 import com.nextscan.app.ui.components.LibrarySearchBar
+import com.nextscan.app.ui.components.MoveToFolderDialog
+import com.nextscan.app.ui.components.RenameDocumentDialog
 import com.nextscan.app.ui.theme.NextScanGlassCard
 
 /**
- * Pantalla principal de Documentos (*Content-First*): cabecera sobria, búsqueda local instantánea
- * y listado limpio con portadas reales y menú contextual.
+ * Pantalla principal de Documentos (*Content-First*): cabecera sobria con candado biométrico,
+ * respaldo ZIP local e importación, búsqueda, carpetas locales, ordenación y portadas reales.
  */
 @Composable
 fun DocumentsLibraryScreen(
@@ -63,20 +71,47 @@ fun DocumentsLibraryScreen(
   onExportSaf: (PdfDocumentEntry) -> Unit,
   onShare: (PdfDocumentEntry) -> Unit,
   onDelete: (PdfDocumentEntry) -> Unit,
+  selectedFolder: String = "",
+  sortOrder: DocumentSortOrder = DocumentSortOrder.RECIENTES,
+  biometricLockEnabled: Boolean = false,
+  onSelectFolder: (String) -> Unit = {},
+  onSelectSortOrder: (DocumentSortOrder) -> Unit = {},
+  onRenameDocument: (PdfDocumentEntry, String) -> Unit = { _, _ -> },
+  onMoveDocumentToFolder: (PdfDocumentEntry, String) -> Unit = { _, _ -> },
+  onCompressDocument: (PdfDocumentEntry) -> Unit = {},
+  onExportZipBackup: () -> Unit = {},
+  onToggleBiometricLock: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var searchQuery by remember { mutableStateOf("") }
   var pendingDelete by remember { mutableStateOf<PdfDocumentEntry?>(null) }
+  var pendingRename by remember { mutableStateOf<PdfDocumentEntry?>(null) }
+  var pendingFolder by remember { mutableStateOf<PdfDocumentEntry?>(null) }
+
+  val availableFolders =
+    remember(documents) {
+      (DEFAULT_DOCUMENT_FOLDERS + documents.map { it.folder }.filter { it.isNotBlank() }).distinct()
+    }
 
   val filteredDocs =
-    remember(documents, searchQuery) {
+    remember(documents, searchQuery, selectedFolder, sortOrder) {
       val q = searchQuery.trim()
-      if (q.isEmpty()) documents else documents.filter { it.displayName.contains(q, ignoreCase = true) }
+      val base =
+        documents.filter { doc ->
+          val folderOk = selectedFolder.isBlank() || doc.folder.equals(selectedFolder, ignoreCase = true)
+          val queryOk = q.isEmpty() || doc.displayName.contains(q, ignoreCase = true)
+          folderOk && queryOk
+        }
+      when (sortOrder) {
+        DocumentSortOrder.RECIENTES -> base.sortedByDescending { it.updatedAtMs }
+        DocumentSortOrder.NOMBRE_AZ -> base.sortedBy { it.displayName.lowercase() }
+        DocumentSortOrder.PESO -> base.sortedByDescending { it.sizeBytes }
+      }
     }
 
   Column(
     modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -84,33 +119,51 @@ fun DocumentsLibraryScreen(
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
       Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = "Documentos",
-          style = MaterialTheme.typography.headlineSmall,
-          fontWeight = FontWeight.Bold,
-        )
+        Text(text = "Documentos", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(
           text = "${documents.size} ${if (documents.size == 1) "archivo" else "archivos"} • 100 % local",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
-      Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
-      ) {
-        IconButton(
-          onClick = onImportPdf,
-          modifier = Modifier.testTag("btn_importar_pdf"),
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onToggleBiometricLock, modifier = Modifier.testTag("btn_candado_biometrico")) {
+          Icon(
+            imageVector = if (biometricLockEnabled) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+            contentDescription = if (biometricLockEnabled) "Desactivar bloqueo biométrico" else "Activar bloqueo biométrico",
+            tint = if (biometricLockEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        if (documents.isNotEmpty()) {
+          IconButton(onClick = onExportZipBackup, modifier = Modifier.testTag("btn_respaldo_zip")) {
+            Icon(
+              Icons.Rounded.FolderZip,
+              contentDescription = "Exportar respaldo local ZIP",
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+        Surface(
+          shape = CircleShape,
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
-          Icon(Icons.Rounded.Add, contentDescription = "Importar PDF")
+          IconButton(onClick = onImportPdf, modifier = Modifier.testTag("btn_importar_pdf")) {
+            Icon(Icons.Rounded.Add, contentDescription = "Importar PDF")
+          }
         }
       }
     }
 
     if (documents.isNotEmpty()) {
       LibrarySearchBar(onQueryChange = { searchQuery = it })
+      LibraryFilterAndSortBar(
+        selectedFolder = selectedFolder,
+        sortOrder = sortOrder,
+        onSelectFolder = onSelectFolder,
+        onSelectSortOrder = onSelectSortOrder,
+        availableFolders = availableFolders,
+      )
     }
 
     if (selectedMergeIds.size >= 2) {
@@ -131,14 +184,14 @@ fun DocumentsLibraryScreen(
           verticalArrangement = Arrangement.spacedBy(8.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          Icon(
-            Icons.Rounded.FolderCopy,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(38.dp),
-          )
+          Icon(Icons.Rounded.FolderCopy, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(38.dp))
           Text(
-            text = if (documents.isEmpty()) "Sin documentos todavía" else "Sin resultados para «$searchQuery»",
+            text =
+              when {
+                documents.isEmpty() -> "Sin documentos todavía"
+                selectedFolder.isNotBlank() && searchQuery.isBlank() -> "Sin archivos en «$selectedFolder»"
+                else -> "Sin resultados para «$searchQuery»"
+              },
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
           )
@@ -147,7 +200,7 @@ fun DocumentsLibraryScreen(
               if (documents.isEmpty()) {
                 "Pulsa «Escanear» o «+» para importar un PDF y trabajar 100 % sin conexión."
               } else {
-                "Prueba con otro nombre de documento."
+                "Prueba otra carpeta o cambia el criterio de búsqueda."
               },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -174,6 +227,9 @@ fun DocumentsLibraryScreen(
             onExportSaf = { onExportSaf(entry) },
             onShare = { onShare(entry) },
             onRequestDelete = { pendingDelete = entry },
+            onRequestRename = { pendingRename = entry },
+            onRequestMoveFolder = { pendingFolder = entry },
+            onCompressPdf = { onCompressDocument(entry) },
             modifier = Modifier.animateItem(),
           )
         }
@@ -196,6 +252,9 @@ fun DocumentsLibraryScreen(
             onExportSaf = { onExportSaf(entry) },
             onShare = { onShare(entry) },
             onRequestDelete = { pendingDelete = entry },
+            onRequestRename = { pendingRename = entry },
+            onRequestMoveFolder = { pendingFolder = entry },
+            onCompressPdf = { onCompressDocument(entry) },
             modifier = Modifier.animateItem(),
           )
         }
@@ -209,16 +268,34 @@ fun DocumentsLibraryScreen(
       title = { Text("Eliminar documento") },
       text = { Text("¿Deseas borrar «${doc.displayName}» de la biblioteca local?") },
       confirmButton = {
-        TextButton(
-          onClick = {
-            pendingDelete = null
-            onDelete(doc)
-          },
-        ) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+        TextButton(onClick = { pendingDelete = null; onDelete(doc) }) {
+          Text("Eliminar", color = MaterialTheme.colorScheme.error)
+        }
       },
-      dismissButton = {
-        TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") }
+      dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") } },
+    )
+  }
+
+  pendingRename?.let { doc ->
+    RenameDocumentDialog(
+      document = doc,
+      onDismiss = { pendingRename = null },
+      onConfirm = { newName ->
+        pendingRename = null
+        onRenameDocument(doc, newName)
       },
+    )
+  }
+
+  pendingFolder?.let { doc ->
+    MoveToFolderDialog(
+      document = doc,
+      onDismiss = { pendingFolder = null },
+      onSelectFolder = { folder ->
+        pendingFolder = null
+        onMoveDocumentToFolder(doc, folder)
+      },
+      availableFolders = availableFolders,
     )
   }
 }

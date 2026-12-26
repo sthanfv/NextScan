@@ -75,6 +75,12 @@ fun PdfEditorScreen(
   onExportImages: (PdfDocumentEntry) -> Unit,
   onPrintPdf: (PdfDocumentEntry) -> Unit,
   onStripMetadata: () -> Unit,
+  canUndo: Boolean = false,
+  canRedo: Boolean = false,
+  onUndo: () -> Unit = {},
+  onRedo: () -> Unit = {},
+  onCompressPdf: () -> Unit = {},
+  onExtractOcr: (Int) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var selectedUid by remember(document?.id) { mutableStateOf(pages.firstOrNull()?.uid) }
@@ -129,6 +135,12 @@ fun PdfEditorScreen(
         onExportImages = { onExportImages(document) },
         onPrintPdf = { onPrintPdf(document) },
         onStripMetadata = onStripMetadata,
+        canUndo = canUndo,
+        canRedo = canRedo,
+        onUndo = onUndo,
+        onRedo = onRedo,
+        onCompressPdf = onCompressPdf,
+        onExtractOcr = { onExtractOcr((selectedPage?.sourcePage1Based ?: 1) - 1) },
       )
 
       LazyVerticalGrid(

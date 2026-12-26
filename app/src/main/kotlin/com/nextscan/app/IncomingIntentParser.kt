@@ -1,0 +1,75 @@
+package com.nextscan.app
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import com.nextscan.app.core.DocumentSecurityValidator
+
+/** Resultado tipado de un `Intent` entrante hacia NextScan (PDFs o imágenes compartidas). */
+sealed interface IncomingSharePayload {
+  data class PdfUris(val uris: List<Uri>) : IncomingSharePayload
+  data class ImageUris(val uris: List<Uri>) : IncomingSharePayload
+}
+
+/**
+ * Extrae, clasifica y valida de forma segura las URIs de `ACTION_VIEW`, `ACTION_SEND` y
+ * `ACTION_SEND_MULTIPLE` respetando las APIs modernas desde Android 13 (API 33+).
+ */
+object IncomingIntentParser {
+
+  /** Extrae y clasifica URIs sin validar contexto (útil para inspección ligera). */
+  fun parse(intent: Intent?): IncomingSharePayload? {
+    val action = intent?.action ?: return null
+    val mime = intent.type.orEmpty()
+    val uris =
+      when (action) {
+        Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+        Intent.ACTION_SEND -> listOfNotNull(extractParcelableUri(intent, Intent.EXTRA_STREAM))
+        Intent.ACTION_SEND_MULTIPLE -> extractParcelableUriList(intent, Intent.EXTRA_STREAM)
+        else -> emptyList()
+      }.distinct()
+    if (uris.isEmpty()) return null
+    intent.action = null
+    return when {
+      mime.contains("pdf", ignoreCase = true) || action == Intent.ACTION_VIEW -> IncomingSharePayload.PdfUris(uris)
+      mime.startsWith("image/", ignoreCase = true) -> IncomingSharePayload.ImageUris(uris)
+      else -> null
+    }
+  }
+
+  /** Extrae y valida esquema, autoridad y límite de lote de cualquier `Intent` entrante. */
+  fun parseValidated(context: Context, intent: Intent?): Result<IncomingSharePayload?> {
+    val parsed = parse(intent) ?: return Result.success(null)
+    return when (parsed) {
+      is IncomingSharePayload.PdfUris ->
+        DocumentSecurityValidator.validateIncomingUris(
+          context = context,
+          uris = parsed.uris,
+          maxCount = DocumentSecurityValidator.MAX_IMPORT_PDF_BATCH,
+        ).map { IncomingSharePayload.PdfUris(it) }
+      is IncomingSharePayload.ImageUris ->
+        DocumentSecurityValidator.validateIncomingUris(
+          context = context,
+          uris = parsed.uris,
+          maxCount = DocumentSecurityValidator.MAX_IMPORT_IMAGE_BATCH,
+        ).map { IncomingSharePayload.ImageUris(it) }
+    }
+  }
+
+  private fun extractParcelableUri(intent: Intent, key: String): Uri? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      intent.getParcelableExtra(key, Uri::class.java)
+    } else {
+      @Suppress("DEPRECATION")
+      intent.getParcelableExtra(key)
+    }
+
+  private fun extractParcelableUriList(intent: Intent, key: String): List<Uri> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      intent.getParcelableArrayListExtra(key, Uri::class.java).orEmpty()
+    } else {
+      @Suppress("DEPRECATION")
+      intent.getParcelableArrayListExtra<Uri>(key).orEmpty()
+    }
+}

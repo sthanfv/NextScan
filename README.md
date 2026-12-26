@@ -1,52 +1,58 @@
 # NextScan
 
-![Estado](https://img.shields.io/badge/versión-v1.4.0-2563EB?style=flat-square)
+![Estado](https://img.shields.io/badge/versión-v1.6.1-2563EB?style=flat-square)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--37)-3DDC84?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=flat-square)
 ![Rust](https://img.shields.io/badge/Rust-Nativo%20JNI-F97316?style=flat-square)
 ![Privacidad](https://img.shields.io/badge/privacidad-100%25%20local-0EA5E9?style=flat-square)
 
-**NextScan** (`com.nextscan.app`) es un **escáner de documentos, visor y editor PDF 100 % local y en español** diseñado para funcionar con fiabilidad incluso en **teléfonos antiguos, con poca RAM, tablets o cámaras con lentes sucias, rayadas o poca luz**.
+**NextScan** (`com.nextscan.app`) es un **escáner de documentos, visor HD, OCR offline y editor PDF 100 % local y en español** diseñado para funcionar con fluidez incluso en **teléfonos antiguos, con poca RAM, tablets o cámaras con lentes sucias, rayadas o poca luz**.
 
-Combina una interfaz nativa **Liquid Glass** en **Kotlin + Jetpack Compose (Material 3 con identidad propia azul zafiro + turquesa y bordes refractivos adaptables al hardware)** con un **núcleo de procesamiento de imagen y PDF escrito en Rust nativo (`nextscan-core`)**.
+Combina una interfaz nativa **Content-First** (minimalismo documental con capas flotantes de cristal sutil en **Kotlin + Jetpack Compose Material 3**) con un **backend resiliente de concurrencia controlada** (`ProcessingScheduler` + `ResilientScanEngine`) respaldado por el **núcleo nativo Rust (`nextscan-core`, alineado a páginas ELF de 16 KB)**, **OCR 100 % local (`Tesseract4Android`)** y un **compilador PDF multipágina en *streaming*** (`LocalMultiPagePdfCompiler`).
 
 ---
 
 ## Principios de Ingeniería y Privacidad
 
-- **100 % local y sin nube:** tus cédulas, facturas, contratos y firmas nunca salen del teléfono. Sin anuncios, sin rastreadores, sin Google Play Services (compatible con F-Droid y GitHub Releases).
+- **100 % local y sin nube:** tus cédulas, facturas, contratos y firmas nunca salen del teléfono. Sin anuncios, sin rastreadores, sin permiso `INTERNET` y sin Google Play Services (compatible con F-Droid y GitHub Releases).
+- **Concurrencia controlada sin saturar el procesador:** `ProcessingScheduler` dosifica tareas de CPU y E/S según el hardware real (`Semaphore` + `limitedParallelism`), cede tiempo entre páginas pesadas (`yield` / respiro térmico ante presión de heap), protege equipos de baja RAM ante PDFs gigantes (`> 40 MB`) y compila PDFs multipágina en *streaming*.
 - **Cero consumo en segundo plano:** cada módulo arranca solo cuando lo usas, verifica su resultado y se detiene al terminar (`ON_STOP` y `DisposableEffect` desvinculan CameraX y liberan memoria al instante).
-- **Cero fallas silenciosas:** el motor Rust prohíbe `.unwrap()`/`.expect()` en producción; todo error se reporta de forma explícita y recuperable en español.
-- **Calidad estricta:** límite inmutable **`≤ 400` líneas** por archivo `.kt` y `.rs`, análisis estático (`Detekt` + `Android Lint` + `cargo clippy`) y pruebas reales de comportamiento (`cargo test` + JUnit/Robolectric/Compose UI).
+- **Cero fallas silenciosas:** el motor Rust prohíbe `.unwrap()`/`.expect()` en producción; PDFs protegidos por contraseña, imágenes rotadas por EXIF o modelos OCR ausentes se gestionan con mensajes claros y recuperables en español.
+- **Escudo estricto de entradas y salidas (`DocumentSecurityValidator`):** valida firma real, integridad (`%PDF-`/`%%EOF` y conteo exacto de bytes), dimensiones seguras de fotos (`≤ 64 MP`), esquemas de URIs entrantes y bloquea PDFs maliciosos con scripts activos, acciones externas (`/JavaScript`, `/JS`, ofuscación `#XX`, `/Launch`, `/SubmitForm`, `/RichMedia`, `/XFA`, `/OpenAction`+`/URI`) o archivos truncados, informando siempre en español cotidiano qué archivo falló y por qué.
+- **Accesos directos Android con colas seguras:** integración directa con otras apps y almacenamiento del equipo mediante selectores nativos multiarchivo (`OpenMultipleDocuments`, `PickMultipleVisualMedia`, `CreateDocument`, `FileProvider`, `ACTION_VIEW`/`ACTION_SEND`/`ACTION_SEND_MULTIPLE`) con colas FIFO serializadas que evitan pérdidas, bloqueos o archivos corruptos.
+- **Calidad estricta:** límite inmutable **`≤ 400` líneas** por archivo `.kt` y `.rs`, versionado aislado en [`version.properties`](version.properties), análisis estático (`Detekt` + `Android Lint` + `cargo clippy`) y pruebas reales de comportamiento y seguridad (`cargo test` + JUnit/Robolectric/Compose UI).
 
 ---
 
-## Capacidades Principales (`v1.4.0`)
+## Capacidades Principales (`v1.6.1`)
 
-1. **Escáner «Realce Pro» (Motor Rust `nextscan-core`):**
-   - **Recorte interactivo de perspectiva (4 esquinas con lupa circular)** mediante homografía matemática exacta.
-   - **Filtros profesionales:** *Realce Pro* (elimina sombras, velo gris y mejora nitidez sin amplificar ruido), *Blanco y negro* (`Sauvola`/`Bradley`), *Color*, *Grises* y *Original*.
-   - **Perfiles de compresión para trámites web:** *Alta*, *Equilibrada* y *Ligera (< 2 MB)*.
-   - **Modo Cédula / Documento de Identidad:** frente y reverso alineados automáticamente en una sola hoja A4.
-   - **Resiliencia de cámara y galería:** detección de poca luz, linterna táctil, respaldo a cámara frontal o Photo Picker sin permisos de almacenamiento, vista previa ampliada por miniatura y liberación determinista de CameraX.
-2. **Visor HD con Swipe e Inmersión y Editor PDF Compacto (100 % Offline):**
-   - **Miniaturas reales nítidas (`ARGB_8888` a 260 px sobre fondo blanco con caché LRU)** en Documentos y Editor PDF, con giro instantáneo al rotar y animaciones físicas (`animateItem`).
-   - **Visor PDF HD con `HorizontalPager`:** desplazamiento lateral fluido con precarga de página vecina sin parpadeos, doble toque `1× ↔ 2.5×`, pellizco/arrastre hasta `5×`, toque simple inmersivo y cápsulas flotantes Liquid Glass (*Normal / Noche / Sepia*).
-   - **Editor estructural compacto en 2 columnas (`lopdf` en Rust, sin rasterizar páginas vectoriales):** cabecera condensada (*Rango*, *Añadir*, *Firmar*, *Limpiar* y *Guardar*), tarjetas con miniatura protagonista y micro-barra directa de 5 acciones (`↑`, `↓`, `↻`, `❐`, `🗑`).
-   - **Firma manuscrita local y sello de fecha:** lienzo táctil con transparencia real (`PNG` + `SMask` en Rust) posicionable sobre cualquier página sin rasterizar el documento.
-3. **Diseño Liquid Glass Responsivo:**
-   - **Teléfono (`< 600 dp`):** 3 orbes de cristal independientes sin píldora sobre degradado inferior (botón central `DocumentScanner` destacado) y telón radial de un solo pase sin blur costoso.
-   - **Tablet / Horizontal (`≥ 600 dp`):** `NavigationRail` transparente con íconos temáticos (`FolderCopy`, `DocumentScanner`, `EditNote`), cuadrículas adaptativas y escáner dividido cámara + controles.
+1. **Escáner Profesional con Visión en Vivo, Modo Libro y Compilación Multipágina PDF:**
+   - **Cámara a pantalla completa (`100 %`):** visor inmersivo sin zonas negras muertas, barra superior flotante (`←`, diagnóstico óptico en vivo y linterna), tira de filtros, importación múltiple desde Galería sin permisos amplios (`PickMultipleVisualMedia`), normalización automática **EXIF** (`ExifNormalizer`) y obturador circular con miniatura/contador del lote.
+   - **Detección de bordes en vivo y Autocaptura (`live_scan.rs` + `LiveQuadOverlay`):** analiza el plano de luminancia Y a `4 fps` sin saturar el procesador, dibuja el cuadrilátero guía suave en pantalla y dispara automáticamente tras `3` fotogramas estables (`Δ < 0.025`).
+   - **Modo Libro (2 páginas por foto):** divide automáticamente un libro abierto en página izquierda y derecha, mejorando cada hoja por separado con el filtro activo.
+   - **Recorte interactivo de perspectiva (4 esquinas con lupa circular)** y filtros profesionales: *Realce Pro*, *Blanco y negro* (`Sauvola`/`Bradley`), *Color*, *Grises* y *Original*.
+   - **Compilación multipágina PDF en *streaming* (`LocalMultiPagePdfCompiler` + Rust `pdf_builder`):** compila lotes hacia PDFs A4 multipágina (o **Modo Cédula** frente/reverso) con perfiles *Alta*, *Equilibrada* y *Ligera (< 2 MB)*.
+2. **Biblioteca Organizada, Privacidad Biométrica y Respaldo Local ZIP:**
+   - **Carpetas, ordenación y renombrado atómico:** organiza tus PDFs en carpetas locales (*Personal*, *Trabajo*, *Trámites* o carpetas personalizadas sanitizadas en `.vault_meta.json`), ordénalos por fecha, nombre o tamaño y renómbralos de forma atómica sincronizando el editor y el visor activos. Las copias generadas en el editor heredan automáticamente la carpeta del original.
+   - **Bloqueo biométrico opcional (`BiometricLockHelper` + `BiometricLockGate`):** protege el acceso a tu bóveda local con huella, rostro o PIN del sistema (`BIOMETRIC_STRONG | DEVICE_CREDENTIAL` en Android 11+, compatibilidad en Android 8–10), activa `FLAG_SECURE` ante capturas/recientes, rebloquea automáticamente al salir a segundo plano, exige confirmación al desactivarlo y pone en cola segura los intents compartidos mientras está bloqueado.
+   - **Respaldo local ZIP en *streaming*:** exporta toda tu bóveda en un archivo `.zip` vía SAF sin cargar todos los PDFs en memoria a la vez.
+3. **Visor HD, OCR Offline y Editor PDF Estructural (`lopdf` en Rust):**
+   - **Visor PDF HD con `HorizontalPager`:** desplazamiento lateral fluido, doble toque `1× ↔ 2.5×`, pellizco/arrastre hasta `5×`, toque inmersivo, *scrubber* rápido, modos *Normal / Noche / Sepia*, verificación estricta de confinamiento local, protección explícita ante PDFs cifrados y acciones directas (*Editar*, *OCR*, *Compartir*, *Imprimir*, *Exportar página a JPG*).
+   - **OCR 100 % sin conexión (`OfflineOcrEngine` + `Tesseract4Android 4.9.0`):** extrae texto en español de cualquier página PDF para copiarlo o compartirlo al instante, con reglas R8/ProGuard dedicadas para sus símbolos JNI. *(Para activar OCR offline en el APK, coloca `spa.traineddata` en `app/src/main/assets/tessdata/` antes de empaquetar).*
+   - **Editor estructural con Deshacer/Rehacer (`20` pasos) y Compresión de PDFs existentes (`< 2 MB`):** barra contextual flotante (*Ver*, *Subir*, *Bajar*, *Rotar*, *Copiar*, *Borrar*), historial *Deshacer / Rehacer*, compresión segura de PDFs ya guardados (`pdf_compress.rs` con protección contra bombas de descompresión), *Escribir + corrector blanco*, *Resaltar*, *Firmar PDF* con proyección exacta `1:1`, *Marca de agua*, *Numerar páginas*, *Extraer rango*, *Añadir páginas*, *OCR*, *Exportar JPG*, *Imprimir* y *Limpiar metadatos*.
+4. **Diseño Responsivo y Accesible:**
+   - **Teléfono (`< 600 dp`):** abre directo en Documentos con FAB principal **«Escanear»**; Escáner y Editor PDF operan a pantalla completa con objetivos táctiles accesibles (`≥ 48 dp`).
+   - **Tablet / Horizontal (`≥ 600 dp`):** `NavigationRail` lateral transparente, ancho máximo equilibrado (`1120 dp`) y cuadrículas adaptativas.
 
 ---
 
-## Versionado Oficial (`SemVer 2.0.0`)
+## Versionado Oficial Aislado (`SemVer 2.0.0`)
 
-NextScan sigue **Versionado Semántico (`MAYOR.MENOR.PARCHE`)** más `versionCode` entero estrictamente creciente en [`app/build.gradle.kts`](app/build.gradle.kts):
+NextScan gestiona su versión de forma aislada en [`version.properties`](version.properties) (`VERSION_MAJOR`, `VERSION_MINOR`, `VERSION_PATCH` y `VERSION_CODE`), consumida por `app/build.gradle.kts` y auditada automáticamente por `ArchitectureStandardsTest` frente a `rust/nextscan-core/Cargo.toml` y `CHANGELOG.md`:
 - **`MAYOR` (`X.0.0`):** cambios arquitectónicos mayores o incompatibles.
 - **`MENOR` (`1.X.0`):** nuevas funciones retrocompatibles.
-- **`PARCHE` (`1.0.X`):** correcciones de fallos, mejoras de seguridad o ajustes internos (progresión continua: `1.0.1` … `1.0.10`, `1.0.11`, etc.).
+- **`PARCHE` (`1.0.X`):** correcciones de fallos, mejoras de seguridad o ajustes internos.
 
 ---
 
@@ -58,12 +64,15 @@ cd rust/nextscan-core
 cargo test
 cargo clippy -- -D warnings
 
-# 2. Compilar librerías nativas Android (.so ARM64 y ARMv7):
+# 2. Compilar librerías nativas Android (.so ARM64 y ARMv7 con alineación ELF 16 KB):
 cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../app/src/main/jniLibs build --release
 
-# 3. Validación Android (Detekt + pruebas unitarias + Lint + Release R8):
+# 3. (Opcional OCR offline) Copiar el diccionario spa.traineddata (tessdata_fast):
+# app/src/main/assets/tessdata/spa.traineddata
+
+# 4. Validación Android (Detekt + pruebas unitarias + Lint + Release R8):
 cd ../..
-./gradlew :app:detekt :app:testDebugUnitTest :app:lintDebug
+./gradlew verifyAll
 ./gradlew :app:assembleRelease
 ```
 

@@ -144,6 +144,18 @@ class NextScanEndToEndFlowTest {
       pageNumbersApplied = true
       return Result.success(pdfBytes)
     }
+
+    override fun compressExistingPdf(pdfBytes: ByteArray, maxSidePx: Int, jpegQuality: Int): Result<ByteArray> {
+      lastMaxSideRequested = maxSidePx
+      lastJpegQualityRequested = jpegQuality
+      return Result.success(pdfBytes)
+    }
+
+    override fun detectLiveQuadLuma(lumaBytes: ByteArray, width: Int, height: Int): DocumentQuadModel? =
+      if (lumaBytes.isNotEmpty() && width > 0 && height > 0) DocumentQuadModel() else null
+
+    override fun splitBookSpreadJpeg(jpegBytes: ByteArray): Result<Pair<ByteArray, ByteArray>> =
+      Result.success(jpegBytes to jpegBytes)
   }
 
   private fun createViewModel(engine: NativeScanEngine = TestableScanEngine()): NextScanViewModel {

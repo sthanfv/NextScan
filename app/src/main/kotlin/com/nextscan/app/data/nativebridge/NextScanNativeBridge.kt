@@ -15,6 +15,9 @@ import org.json.JSONObject
  * Permite ejecutar el motor nativo Rust en producción e inyectar implementaciones verificables en pruebas.
  */
 interface NativeScanEngine {
+  /** Indica si el motor nativo Rust está cargado en memoria para compilación directa de lotes JPEG. */
+  val supportsNativePdfBatch: Boolean get() = false
+
   fun inspectImageOptical(inputBytes: ByteArray): Result<OpticalDiagnosis>
   fun processDocumentPage(
     inputBytes: ByteArray,
@@ -39,6 +42,9 @@ interface NativeScanEngine {
   fun addHighlightOnPdf(pdfBytes: ByteArray, highlight: PdfHighlightPlacement): Result<ByteArray>
   fun addWatermarkToPdf(pdfBytes: ByteArray, text: String, opacity: Float = 0.20f): Result<ByteArray>
   fun addPageNumbersToPdf(pdfBytes: ByteArray): Result<ByteArray>
+  fun compressExistingPdf(pdfBytes: ByteArray, maxSidePx: Int, jpegQuality: Int): Result<ByteArray>
+  fun detectLiveQuadLuma(lumaBytes: ByteArray, width: Int, height: Int): DocumentQuadModel?
+  fun splitBookSpreadJpeg(jpegBytes: ByteArray): Result<Pair<ByteArray, ByteArray>>
 }
 
 /**
@@ -51,11 +57,18 @@ object NextScanNativeBridge : NativeScanEngine {
     try {
       System.loadLibrary("nextscan_core")
       null
-    } catch (err: UnsatisfiedLinkError) {
-      "No se pudo cargar el motor nativo Rust (${err.message ?: "arquitectura no compatible"})."
-    } catch (err: Throwable) {
-      "Error inicializando el motor nativo Rust: ${err.message ?: "desconocido"}."
+    } catch (_: UnsatisfiedLinkError) {
+      "El módulo de procesamiento avanzado no está disponible en este dispositivo."
+    } catch (_: Throwable) {
+      "No se pudo iniciar el módulo de procesamiento avanzado en este dispositivo."
     }
+
+  /** Indica si la librería nativa `libnextscan_core.so` fue cargada correctamente en memoria. */
+  val isNativeLoaded: Boolean
+    get() = loadError == null
+
+  override val supportsNativePdfBatch: Boolean
+    get() = isNativeLoaded
 
   private fun ensureLoaded(): Result<Unit> =
     if (loadError == null) Result.success(Unit) else Result.failure(IllegalStateException(loadError))
@@ -171,6 +184,30 @@ object NextScanNativeBridge : NativeScanEngine {
   override fun addPageNumbersToPdf(pdfBytes: ByteArray): Result<ByteArray> =
     ensureLoaded().mapCatching { nativeAddPageNumbersToPdf(pdfBytes) }
 
+  override fun compressExistingPdf(pdfBytes: ByteArray, maxSidePx: Int, jpegQuality: Int): Result<ByteArray> =
+    ensureLoaded().mapCatching { nativeCompressExistingPdf(pdfBytes, maxSidePx, jpegQuality) }
+
+  override fun detectLiveQuadLuma(lumaBytes: ByteArray, width: Int, height: Int): DocumentQuadModel? {
+    if (!isNativeLoaded || lumaBytes.isEmpty() || width <= 0 || height <= 0) return null
+    val coords = runCatching { nativeDetectLiveQuadLuma(lumaBytes, width, height) }.getOrNull() ?: return null
+    if (coords.size < 8) return null
+    return DocumentQuadModel(
+      topLeft = NormalizedCorner(coords[0].coerceIn(0.01f, 0.99f), coords[1].coerceIn(0.01f, 0.99f)),
+      topRight = NormalizedCorner(coords[2].coerceIn(0.01f, 0.99f), coords[3].coerceIn(0.01f, 0.99f)),
+      bottomRight = NormalizedCorner(coords[4].coerceIn(0.01f, 0.99f), coords[5].coerceIn(0.01f, 0.99f)),
+      bottomLeft = NormalizedCorner(coords[6].coerceIn(0.01f, 0.99f), coords[7].coerceIn(0.01f, 0.99f)),
+    )
+  }
+
+  override fun splitBookSpreadJpeg(jpegBytes: ByteArray): Result<Pair<ByteArray, ByteArray>> =
+    ensureLoaded().mapCatching {
+      val halves = nativeSplitBookSpreadJpeg(jpegBytes)
+      require(halves.size == 2 && halves[0].isNotEmpty() && halves[1].isNotEmpty()) {
+        "No se pudieron separar las dos páginas del libro."
+      }
+      halves[0] to halves[1]
+    }
+
   internal fun parseOpticalDiagnosisJson(jsonText: String): OpticalDiagnosis {
     val obj = JSONObject(jsonText)
     return OpticalDiagnosis(
@@ -240,4 +277,7 @@ object NextScanNativeBridge : NativeScanEngine {
   ): ByteArray
   private external fun nativeAddWatermarkToPdf(pdfBytes: ByteArray, text: String, opacity: Float): ByteArray
   private external fun nativeAddPageNumbersToPdf(pdfBytes: ByteArray): ByteArray
+  private external fun nativeCompressExistingPdf(pdfBytes: ByteArray, maxImageSide: Int, jpegQuality: Int): ByteArray
+  private external fun nativeDetectLiveQuadLuma(lumaBytes: ByteArray, width: Int, height: Int): FloatArray?
+  private external fun nativeSplitBookSpreadJpeg(jpegBytes: ByteArray): Array<ByteArray>
 }

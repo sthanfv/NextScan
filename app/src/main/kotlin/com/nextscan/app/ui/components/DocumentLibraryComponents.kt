@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,8 +26,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.MoreVert
@@ -80,10 +83,10 @@ fun LibrarySearchBar(
     shape = RoundedCornerShape(12.dp),
     color = MaterialTheme.colorScheme.surface,
     border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
-    modifier = modifier.fillMaxWidth().height(42.dp),
+    modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
   ) {
     Row(
-      modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+      modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -110,8 +113,8 @@ fun LibrarySearchBar(
         )
       }
       if (currentText.isNotEmpty()) {
-        IconButton(onClick = { textState.clearText() }, modifier = Modifier.size(28.dp)) {
-          Icon(Icons.Rounded.Close, contentDescription = "Limpiar búsqueda", modifier = Modifier.size(16.dp))
+        IconButton(onClick = { textState.clearText() }) {
+          Icon(Icons.Rounded.Close, contentDescription = "Limpiar búsqueda", modifier = Modifier.size(18.dp))
         }
       }
     }
@@ -134,6 +137,9 @@ fun DocumentRowCard(
   onExportSaf: () -> Unit,
   onShare: () -> Unit,
   onRequestDelete: () -> Unit,
+  onRequestRename: () -> Unit = {},
+  onRequestMoveFolder: () -> Unit = {},
+  onCompressPdf: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var menuExpanded by remember { mutableStateOf(false) }
@@ -199,11 +205,15 @@ fun DocumentRowCard(
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
+        val folderSuffix = if (entry.folder.isNotBlank()) " • ${entry.folder}" else ""
         Text(
-          text = "${entry.pageCount} ${if (entry.pageCount == 1) "pág." else "págs."} • ${MemoryGuard.formatSizeHuman(entry.sizeBytes)}",
+          text =
+            "${entry.pageCount} ${if (entry.pageCount == 1) "pág." else "págs."} • " +
+              "${MemoryGuard.formatSizeHuman(entry.sizeBytes)}$folderSuffix",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
 
@@ -234,6 +244,21 @@ fun DocumentRowCard(
               menuExpanded = false
               onToggleMerge()
             },
+          )
+          DropdownMenuItem(
+            text = { Text("Renombrar") },
+            leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null) },
+            onClick = { menuExpanded = false; onRequestRename() },
+          )
+          DropdownMenuItem(
+            text = { Text("Mover a carpeta") },
+            leadingIcon = { Icon(Icons.Rounded.DriveFileMove, contentDescription = null) },
+            onClick = { menuExpanded = false; onRequestMoveFolder() },
+          )
+          DropdownMenuItem(
+            text = { Text("Comprimir (< 2 MB)") },
+            leadingIcon = { Icon(Icons.Rounded.Compress, contentDescription = null) },
+            onClick = { menuExpanded = false; onCompressPdf() },
           )
           DropdownMenuItem(
             text = { Text("Guardar copia") },

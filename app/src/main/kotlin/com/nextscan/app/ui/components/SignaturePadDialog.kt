@@ -1,17 +1,9 @@
 package com.nextscan.app.ui.components
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas as AndroidCanvas
-import android.graphics.Paint
-import android.graphics.Path as AndroidPath
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -29,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,22 +27,18 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -64,7 +49,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfSignaturePlacement
-import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -74,7 +58,7 @@ private val INK_BLUE = Color(0xFF1D4ED8)
 
 /**
  * Diálogo de firma manuscrita local y sello de fecha sobre PDF:
- * Paso 1 dibuja o reutiliza la firma transparente PNG; Paso 2 elige página, posición y escala visual.
+ * Paso 1 dibuja o reutiliza la firma transparente PNG; Paso 2 delega a [SignaturePlacementStep].
  */
 @Composable
 fun SignaturePadDialog(
@@ -124,16 +108,8 @@ fun SignaturePadDialog(
 
         if (step == 0) {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(
-              selected = inkColor == INK_BLACK,
-              onClick = { inkColor = INK_BLACK },
-              label = { Text("Tinta negra") },
-            )
-            FilterChip(
-              selected = inkColor == INK_BLUE,
-              onClick = { inkColor = INK_BLUE },
-              label = { Text("Tinta azul") },
-            )
+            FilterChip(selected = inkColor == INK_BLACK, onClick = { inkColor = INK_BLACK }, label = { Text("Tinta negra") })
+            FilterChip(selected = inkColor == INK_BLUE, onClick = { inkColor = INK_BLUE }, label = { Text("Tinta azul") })
           }
 
           Surface(
@@ -163,8 +139,7 @@ fun SignaturePadDialog(
                   )
                 },
             ) {
-              val allStrokes = strokes + listOf(currentStroke)
-              allStrokes.forEach { pts ->
+              (strokes + listOf(currentStroke)).forEach { pts ->
                 if (pts.size >= 2) {
                   val path = Path().apply {
                     moveTo(pts.first().x, pts.first().y)
@@ -250,149 +225,4 @@ fun SignaturePadDialog(
       }
     }
   }
-}
-
-@Composable
-private fun SignaturePlacementStep(
-  document: PdfDocumentEntry,
-  signaturePng: ByteArray?,
-  thumbnailLoader: PdfThumbnailLoader,
-  targetPage: Int,
-  posX: Float,
-  posY: Float,
-  sigWidth: Float,
-  dateText: String?,
-  onChangePage: (Int) -> Unit,
-  onDragSignature: (Float, Float) -> Unit,
-  onChangeWidth: (Float) -> Unit,
-  onBack: () -> Unit,
-  onConfirm: () -> Unit,
-) {
-  val pageBmp by produceState<Bitmap?>(initialValue = null, document.filePath, targetPage) {
-    value = thumbnailLoader.loadPdfPageThumbnail(document.filePath, targetPage - 1, document.updatedAtMs, targetWidthPx = 420)
-  }
-  val sigBmp = remember(signaturePng) {
-    signaturePng?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-  }
-  val primary = MaterialTheme.colorScheme.primary
-
-  Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Text("Página destino", style = MaterialTheme.typography.labelLarge)
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onChangePage((targetPage - 1).coerceAtLeast(1)) }, enabled = targetPage > 1) {
-          Icon(Icons.Rounded.Remove, contentDescription = "Página anterior")
-        }
-        Text("$targetPage / ${document.pageCount}", fontWeight = FontWeight.Bold)
-        IconButton(onClick = { onChangePage((targetPage + 1).coerceAtMost(document.pageCount)) }, enabled = targetPage < document.pageCount) {
-          Icon(Icons.Rounded.Add, contentDescription = "Página siguiente")
-        }
-      }
-    }
-
-    Box(
-      modifier = Modifier
-        .weight(1f)
-        .fillMaxWidth()
-        .background(Color(0xFF0F172A))
-        .pointerInput(Unit) {
-          detectDragGestures { change, drag ->
-            change.consume()
-            val w = size.width.coerceAtLeast(1).toFloat()
-            val h = size.height.coerceAtLeast(1).toFloat()
-            onDragSignature(drag.x / w, drag.y / h)
-          }
-        },
-      contentAlignment = Alignment.Center,
-    ) {
-      if (pageBmp != null) {
-        Image(
-          bitmap = pageBmp!!.asImageBitmap(),
-          contentDescription = "Vista previa página $targetPage",
-          contentScale = ContentScale.Fit,
-          modifier = Modifier.fillMaxSize().padding(8.dp),
-        )
-      }
-      Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
-        val boxW = size.width * sigWidth
-        val boxH = (boxW * 0.42f).coerceAtMost(size.height * 0.35f)
-        val left = (size.width * posX).coerceIn(0f, (size.width - boxW).coerceAtLeast(0f))
-        val top = (size.height * posY).coerceIn(0f, (size.height - boxH).coerceAtLeast(0f))
-        drawRect(
-          color = primary.copy(alpha = 0.16f),
-          topLeft = Offset(left, top),
-          size = Size(boxW, boxH),
-        )
-        drawRect(
-          color = primary,
-          topLeft = Offset(left, top),
-          size = Size(boxW, boxH),
-          style = Stroke(width = 2.dp.toPx()),
-        )
-        if (sigBmp != null) {
-          drawImage(
-            image = sigBmp.asImageBitmap(),
-            dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()),
-            dstSize = IntSize(boxW.toInt().coerceAtLeast(1), boxH.toInt().coerceAtLeast(1)),
-          )
-        }
-      }
-    }
-
-    Text(
-      text = if (dateText != null) "Arrastra el recuadro sobre la hoja • $dateText" else "Arrastra el recuadro para mover la firma",
-      style = MaterialTheme.typography.bodySmall,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Slider(
-      value = sigWidth,
-      onValueChange = onChangeWidth,
-      valueRange = 0.18f..0.60f,
-    )
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Redibujar") }
-      Button(
-        onClick = onConfirm,
-        modifier = Modifier.weight(1f).testTag("btn_estampar_firma"),
-      ) { Text("Estampar firma") }
-    }
-  }
-}
-
-private fun renderSignatureToPng(
-  strokes: List<List<Offset>>,
-  sourceSize: IntSize,
-  inkColorArgb: Int,
-): ByteArray? {
-  if (strokes.isEmpty() || sourceSize.width <= 0 || sourceSize.height <= 0) return null
-  val outW = 640
-  val outH = 260
-  val scaleX = outW.toFloat() / sourceSize.width.toFloat()
-  val scaleY = outH.toFloat() / sourceSize.height.toFloat()
-  val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-  val canvas = AndroidCanvas(bmp)
-  val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    color = inkColorArgb
-    style = Paint.Style.STROKE
-    strokeWidth = 9f
-    strokeCap = Paint.Cap.ROUND
-    strokeJoin = Paint.Join.ROUND
-  }
-  strokes.forEach { pts ->
-    if (pts.size >= 2) {
-      val path = AndroidPath().apply {
-        moveTo(pts.first().x * scaleX, pts.first().y * scaleY)
-        pts.drop(1).forEach { lineTo(it.x * scaleX, it.y * scaleY) }
-      }
-      canvas.drawPath(path, paint)
-    }
-  }
-  val out = ByteArrayOutputStream()
-  bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-  bmp.recycle()
-  return out.toByteArray()
 }

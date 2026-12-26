@@ -6,6 +6,9 @@ NextScan está licenciado bajo **GNU General Public License v3.0 (GPL-3.0)** y u
 - **Kotlin Standard Library & Coroutines** — Apache License 2.0
 - **AndroidX Core, Activity, Lifecycle, Jetpack Compose & Material 3** — Apache License 2.0
 - **AndroidX CameraX** — Apache License 2.0
+- **AndroidX ExifInterface (`androidx.exifinterface:exifinterface`)** — Apache License 2.0
+- **AndroidX Biometric (`androidx.biometric:biometric`)** — Apache License 2.0
+- **Tesseract4Android (`cz.adaptech.tesseract4android:tesseract4android`)** — Apache License 2.0
 
 ## Dependencias Rust (`rust/nextscan-core`)
 - **`image`** — MIT / Apache License 2.0

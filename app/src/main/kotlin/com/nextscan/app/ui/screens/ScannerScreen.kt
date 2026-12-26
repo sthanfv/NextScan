@@ -8,36 +8,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.FlashOff
-import androidx.compose.material.icons.rounded.FlashOn
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -48,18 +21,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -70,8 +33,12 @@ import com.nextscan.app.domain.model.PdfExportProfile
 import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.domain.model.ScannedPageItem
 import com.nextscan.app.ui.components.CameraViewportCard
+import com.nextscan.app.ui.components.LiveQuadOverlay
+import com.nextscan.app.ui.components.QuadStabilityTracker
 import com.nextscan.app.ui.components.ScannedPagePreviewDialog
 import com.nextscan.app.ui.components.ScannerBatchReviewDialog
+import com.nextscan.app.ui.components.ScannerBottomControlBar
+import com.nextscan.app.ui.components.ScannerTopFloatingBar
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -80,7 +47,7 @@ import kotlinx.coroutines.withContext
 /**
  * Escáner de cámara profesional a pantalla completa (`100 %`): visor inmersivo sin zonas negras
  * muertas, barra superior flotante (`←` + aviso óptico + linterna) y controles inferiores de cámara
- * real (tira de filtros + Galería + obturador circular blanco + miniatura/contador del lote).
+ * real delegados a [ScannerTopFloatingBar] y [ScannerBottomControlBar].
  */
 @Composable
 fun ScannerScreen(
@@ -101,6 +68,11 @@ fun ScannerScreen(
   onRemovePage: (String) -> Unit,
   onExportPdf: (String, Boolean) -> Unit,
   onCameraError: (String) -> Unit,
+  bookModeEnabled: Boolean = false,
+  autoCaptureEnabled: Boolean = false,
+  onToggleBookMode: () -> Unit = {},
+  onToggleAutoCapture: () -> Unit = {},
+  liveQuadAnalyzer: ((ByteArray, Int, Int) -> DocumentQuadModel?)? = null,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -117,6 +89,8 @@ fun ScannerScreen(
   var activeCamera by remember { mutableStateOf<Camera?>(null) }
   var showBatchDialog by remember { mutableStateOf(false) }
   var inspectingPageId by remember { mutableStateOf<String?>(null) }
+  var detectedLiveQuad by remember { mutableStateOf<DocumentQuadModel?>(null) }
+  val stabilityTracker = remember { QuadStabilityTracker() }
 
   val permissionLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -190,175 +164,74 @@ fun ScannerScreen(
   Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
     CameraViewportCard(
       hasCameraPermission = hasCameraPermission,
-      torchEnabled = torchEnabled,
       onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-      onToggleTorch = toggleTorch,
       onCameraReady = { cam, cap ->
         activeCamera = cam
         imageCapture = cap
       },
       onCameraError = onCameraError,
+      onAnalyzeLuma =
+        liveQuadAnalyzer?.let { analyzer ->
+          { luma, width, height, rotationDegrees ->
+            val rawQuad = runCatching { analyzer(luma, width, height) }.getOrNull()
+            val quad = rawQuad?.let { QuadStabilityTracker.rotateNormalizedQuad(it, rotationDegrees) }
+            scope.launch(Dispatchers.Main.immediate) {
+              detectedLiveQuad = quad
+              val captureReady = autoCaptureEnabled && !isBusy && imageCapture != null
+              val noModalOpen = !showBatchDialog && inspectingPageId == null
+              if (captureReady && noModalOpen) {
+                if (stabilityTracker.record(quad)) {
+                  onCaptureClick()
+                }
+              } else {
+                stabilityTracker.reset()
+              }
+            }
+          }
+        },
       modifier = Modifier.fillMaxSize(),
     )
 
-    // Barra superior flotante sobre la cámara
-    Row(
-      modifier =
-        Modifier
-          .align(Alignment.TopCenter)
-          .fillMaxWidth()
-          .background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent)))
-          .statusBarsPadding()
-          .padding(horizontal = 12.dp, vertical = 10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Surface(shape = CircleShape, color = Color(0x88141418)) {
-        IconButton(onClick = onBack, modifier = Modifier.testTag("btn_volver_documentos")) {
-          Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver a Documentos", tint = Color.White)
-        }
-      }
-      if (opticalAdvice.isNotBlank()) {
-        Surface(
-          shape = RoundedCornerShape(50),
-          color = Color(0xB81C1C21),
-          modifier = Modifier.weight(1f, fill = false).padding(horizontal = 8.dp),
-        ) {
-          Text(
-            text = opticalAdvice,
-            color = Color.White,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-          )
-        }
-      }
-      Surface(shape = CircleShape, color = Color(0x88141418)) {
-        IconButton(onClick = toggleTorch) {
-          Icon(
-            imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-            contentDescription = "Linterna",
-            tint = if (torchEnabled) Color(0xFFFACC15) else Color.White,
-          )
-        }
-      }
+    if (hasCameraPermission) {
+      LiveQuadOverlay(
+        quad = detectedLiveQuad,
+        bookModeEnabled = bookModeEnabled,
+        autoCaptureEnabled = autoCaptureEnabled,
+        modifier = Modifier.fillMaxSize(),
+      )
     }
 
-    // Panel inferior flotante profesional: filtros + Galería + Obturador circular + Lote
-    Column(
-      modifier =
-        Modifier
-          .align(Alignment.BottomCenter)
-          .fillMaxWidth()
-          .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000), Color(0xF2000000))))
-          .navigationBarsPadding()
-          .padding(top = 20.dp, bottom = if (isWideLayout) 16.dp else 18.dp),
-      verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-      LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        items(ScanFilterMode.entries.size) { i ->
-          val mode = ScanFilterMode.entries[i]
-          val selected = activeFilter == mode
-          Surface(
-            shape = RoundedCornerShape(50),
-            color = if (selected) MaterialTheme.colorScheme.primary else Color(0x881C1C21),
-            border = if (selected) null else BorderStroke(0.7.dp, Color.White.copy(alpha = 0.20f)),
-            modifier =
-              Modifier
-                .clip(RoundedCornerShape(50))
-                .clickable(role = Role.RadioButton) { onSelectFilter(mode) },
-          ) {
-            Text(
-              text = mode.label,
-              color = Color.White,
-              fontSize = 12.sp,
-              fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-          }
-        }
-      }
+    ScannerTopFloatingBar(
+      opticalAdvice = opticalAdvice,
+      torchEnabled = torchEnabled,
+      onBack = onBack,
+      onToggleTorch = toggleTorch,
+      bookModeEnabled = bookModeEnabled,
+      autoCaptureEnabled = autoCaptureEnabled,
+      onToggleBookMode = {
+        stabilityTracker.reset()
+        onToggleBookMode()
+      },
+      onToggleAutoCapture = {
+        stabilityTracker.reset()
+        onToggleAutoCapture()
+      },
+      modifier = Modifier.align(Alignment.TopCenter),
+    )
 
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        // Botón Galería a la izquierda
-        Surface(
-          shape = CircleShape,
-          color = Color(0x991C1C21),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-          modifier = Modifier.size(52.dp),
-        ) {
-          IconButton(onClick = onImportFromGallery, enabled = !isBusy, modifier = Modifier.testTag("btn_galeria_escaner")) {
-            Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Importar de galería", tint = Color.White)
-          }
-        }
-
-        // Obturador circular profesional con doble anillo al centro
-        Box(
-          modifier =
-            Modifier
-              .size(76.dp)
-              .clip(CircleShape)
-              .border(3.dp, Color.White, CircleShape)
-              .padding(6.dp)
-              .clip(CircleShape)
-              .background(if (isBusy || !hasCameraPermission) Color.White.copy(alpha = 0.45f) else Color.White)
-              .clickable(enabled = !isBusy && hasCameraPermission, role = Role.Button, onClick = onCaptureClick)
-              .testTag("btn_capturar_camara"),
-        )
-
-        // Miniatura del lote + contador + acción "Listo" a la derecha
-        if (scannedPages.isEmpty()) {
-          Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-            Text("0", color = Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-          }
-        } else {
-          Box(
-            modifier =
-              Modifier
-                .size(54.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White)
-                .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
-                .clickable { showBatchDialog = true }
-                .testTag("btn_revisar_lote"),
-            contentAlignment = Alignment.Center,
-          ) {
-            lastThumb?.let { bmp ->
-              Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = "Revisar lote de ${scannedPages.size} páginas",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-              )
-            }
-            Surface(
-              shape = CircleShape,
-              color = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(22.dp),
-            ) {
-              Box(contentAlignment = Alignment.Center) {
-                Text("${scannedPages.size}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-              }
-            }
-            Surface(
-              shape = RoundedCornerShape(topStart = 6.dp),
-              color = Color(0xCC0A84FF),
-              modifier = Modifier.align(Alignment.BottomEnd),
-            ) {
-              Icon(Icons.Rounded.Check, contentDescription = "Guardar lote", tint = Color.White, modifier = Modifier.size(16.dp))
-            }
-          }
-        }
-      }
-    }
+    ScannerBottomControlBar(
+      activeFilter = activeFilter,
+      scannedCount = scannedPages.size,
+      lastThumb = lastThumb,
+      hasCameraPermission = hasCameraPermission,
+      isBusy = isBusy,
+      isWideLayout = isWideLayout,
+      onSelectFilter = onSelectFilter,
+      onImportFromGallery = onImportFromGallery,
+      onCaptureClick = onCaptureClick,
+      onOpenBatchReview = { showBatchDialog = true },
+      modifier = Modifier.align(Alignment.BottomCenter),
+    )
   }
 
   if (showBatchDialog && scannedPages.isNotEmpty()) {

@@ -3,7 +3,9 @@ package com.nextscan.app.ui.components
 import android.graphics.Bitmap
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -28,8 +30,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.FlashOff
-import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.ScannedPageItem
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Visor de cámara CameraX con desvinculación segura (`unbindAll`) en `onDispose`
@@ -65,11 +68,10 @@ import com.nextscan.app.domain.model.ScannedPageItem
 @Composable
 fun CameraViewportCard(
   hasCameraPermission: Boolean,
-  torchEnabled: Boolean,
   onRequestPermission: () -> Unit,
-  onToggleTorch: () -> Unit,
   onCameraReady: (Camera, ImageCapture) -> Unit,
   onCameraError: (String) -> Unit,
+  onAnalyzeLuma: ((ByteArray, Int, Int, Int) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   Box(
@@ -77,7 +79,11 @@ fun CameraViewportCard(
       .background(Color.Black),
   ) {
     if (hasCameraPermission) {
-      CameraPreviewSurface(onReady = onCameraReady, onError = onCameraError)
+      CameraPreviewSurface(
+        onReady = onCameraReady,
+        onError = onCameraError,
+        onAnalyzeLuma = onAnalyzeLuma,
+      )
     } else {
       Column(
         modifier = Modifier.fillMaxSize().padding(20.dp),
@@ -100,15 +106,23 @@ fun CameraViewportCard(
 private fun CameraPreviewSurface(
   onReady: (Camera, ImageCapture) -> Unit,
   onError: (String) -> Unit,
+  onAnalyzeLuma: ((ByteArray, Int, Int, Int) -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
+  val latestReady by rememberUpdatedState(onReady)
+  val latestError by rememberUpdatedState(onError)
+  val latestAnalyzeLuma by rememberUpdatedState(onAnalyzeLuma)
   var boundProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+  val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+  val lastFrameAtMs = remember { AtomicLong(0L) }
+  val lumaBuffers = remember { LumaScratchBuffers() }
 
   DisposableEffect(Unit) {
     onDispose {
       runCatching { boundProvider?.unbindAll() }
       boundProvider = null
+      runCatching { analysisExecutor.shutdown() }
     }
   }
 
@@ -130,11 +144,28 @@ private fun CameraPreviewSurface(
                 else -> throw IllegalStateException("No se detectó ninguna cámara disponible en este equipo.")
               }
             provider.unbindAll()
-            val cam = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+            val cam =
+              if (latestAnalyzeLuma != null) {
+                val analysis =
+                  ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                  val activeCallback = latestAnalyzeLuma
+                  if (activeCallback != null) {
+                    analyzeLumaFrameThrottled(imageProxy, lastFrameAtMs, lumaBuffers, activeCallback)
+                  } else {
+                    imageProxy.close()
+                  }
+                }
+                provider.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
+              } else {
+                provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+              }
             boundProvider = provider
-            onReady(cam, capture)
+            latestReady(cam, capture)
           }.onFailure { err ->
-            onError(err.message ?: "No se pudo iniciar la cámara; usa «Galería» como respaldo.")
+            latestError(err.message ?: "No se pudo iniciar la cámara; usa «Galería» como respaldo.")
           }
         },
         ContextCompat.getMainExecutor(context),
@@ -142,6 +173,67 @@ private fun CameraPreviewSurface(
       previewView
     },
   )
+}
+
+private const val LIVE_ANALYSIS_MIN_INTERVAL_MS = 250L
+
+private class LumaScratchBuffers {
+  var luma: ByteArray = ByteArray(0)
+  var row: ByteArray = ByteArray(0)
+
+  fun obtainLuma(size: Int): ByteArray {
+    if (luma.size != size) luma = ByteArray(size)
+    return luma
+  }
+
+  fun obtainRow(size: Int): ByteArray {
+    if (row.size < size) row = ByteArray(size)
+    return row
+  }
+}
+
+private fun analyzeLumaFrameThrottled(
+  imageProxy: ImageProxy,
+  lastFrameAtMs: AtomicLong,
+  buffers: LumaScratchBuffers,
+  onAnalyzeLuma: (ByteArray, Int, Int, Int) -> Unit,
+) {
+  try {
+    val now = System.currentTimeMillis()
+    val prev = lastFrameAtMs.get()
+    if (now - prev < LIVE_ANALYSIS_MIN_INTERVAL_MS || !lastFrameAtMs.compareAndSet(prev, now)) {
+      return
+    }
+    val plane = imageProxy.planes.firstOrNull() ?: return
+    val width = imageProxy.width
+    val height = imageProxy.height
+    if (width <= 0 || height <= 0) return
+    val rotationDeg = imageProxy.imageInfo.rotationDegrees
+    val buffer = plane.buffer
+    val rowStride = plane.rowStride
+    val pixelStride = plane.pixelStride
+    val out = buffers.obtainLuma(width * height)
+    if (pixelStride == 1 && rowStride == width) {
+      buffer.rewind()
+      buffer.get(out, 0, minOf(out.size, buffer.remaining()))
+    } else {
+      val rowBytes = buffers.obtainRow(rowStride)
+      buffer.rewind()
+      for (y in 0 until height) {
+        val toRead = minOf(rowStride, buffer.remaining())
+        if (toRead <= 0) break
+        buffer.get(rowBytes, 0, toRead)
+        val dstRow = y * width
+        for (x in 0 until width) {
+          val srcIdx = x * pixelStride
+          if (srcIdx < toRead) out[dstRow + x] = rowBytes[srcIdx]
+        }
+      }
+    }
+    onAnalyzeLuma(out, width, height, rotationDeg)
+  } finally {
+    imageProxy.close()
+  }
 }
 
 /** Tarjeta de miniatura real para una página capturada dentro del lote del escáner. */

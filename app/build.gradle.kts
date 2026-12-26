@@ -6,6 +6,18 @@ plugins {
   alias(libs.plugins.detekt)
 }
 
+val versionPropsFile = rootProject.file("version.properties")
+val versionProps =
+  Properties().apply {
+    require(versionPropsFile.exists()) { "Falta version.properties en la raíz del proyecto." }
+    versionPropsFile.inputStream().use { load(it) }
+  }
+val appVersionMajor = versionProps.getProperty("VERSION_MAJOR").toInt()
+val appVersionMinor = versionProps.getProperty("VERSION_MINOR").toInt()
+val appVersionPatch = versionProps.getProperty("VERSION_PATCH").toInt()
+val appVersionCode = versionProps.getProperty("VERSION_CODE").toInt()
+val appVersionName = "$appVersionMajor.$appVersionMinor.$appVersionPatch"
+
 val releaseKeystorePropsFile = rootProject.file("keystore.properties")
 val releaseKeystoreProps =
   Properties().apply {
@@ -22,8 +34,8 @@ android {
     applicationId = "com.nextscan.app"
     minSdk = 26
     targetSdk = 37
-    versionCode = 5
-    versionName = "1.4.0"
+    versionCode = appVersionCode
+    versionName = appVersionName
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     ndk {
       abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -121,6 +133,9 @@ dependencies {
   implementation(libs.androidx.camera.camera2)
   implementation(libs.androidx.camera.lifecycle)
   implementation(libs.androidx.camera.view)
+  implementation(libs.androidx.exifinterface)
+  implementation(libs.androidx.biometric)
+  implementation(libs.tesseract4android)
 
   implementation(libs.kotlinx.coroutines.android)
 

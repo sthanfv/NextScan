@@ -157,7 +157,7 @@ fun CropQuadOverlay(
               )
             },
         ) {
-          val fitted = computeFittedRect(size, bmp.width, bmp.height)
+          val fitted = computeFittedContentRect(size, bmp.width, bmp.height, paddingPx = 16f)
           imageRect = fitted
 
           drawImage(
@@ -205,18 +205,6 @@ fun CropQuadOverlay(
       }
     }
   }
-}
-
-private fun computeFittedRect(canvasSize: Size, bmpW: Int, bmpH: Int): Rect {
-  val padding = 16f
-  val availW = (canvasSize.width - padding * 2).coerceAtLeast(1f)
-  val availH = (canvasSize.height - padding * 2).coerceAtLeast(1f)
-  val scale = minOf(availW / bmpW.coerceAtLeast(1), availH / bmpH.coerceAtLeast(1))
-  val drawW = bmpW * scale
-  val drawH = bmpH * scale
-  val left = (canvasSize.width - drawW) * 0.5f
-  val top = (canvasSize.height - drawH) * 0.5f
-  return Rect(left, top, left + drawW, top + drawH)
 }
 
 private fun DrawScope.drawQuadOverlay(

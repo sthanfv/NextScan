@@ -8,23 +8,36 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
+import com.nextscan.app.core.DocumentSecurityValidator
+import com.nextscan.app.core.MemoryGuard
+import com.nextscan.app.core.ProcessingScheduler
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 
 /**
  * Repositorio de documentos y firmas locales de NextScan con escrituras atómicas (`.tmp` → `rename`),
- * confinamiento estricto de rutas, conteo ligero de páginas y exportación segura vía SAF/FileProvider.
+ * confinamiento estricto de rutas, caché ligera de conteo de páginas y exportación segura SAF/FileProvider.
  */
 class DocumentVaultRepository(
   private val context: Context,
   private val engine: NativeScanEngine,
+  private val scheduler: ProcessingScheduler? = null,
 ) {
+
+  private val pageCountCache = ConcurrentHashMap<String, Int>()
+  private val metadataStore = VaultMetadataStore { docsDir }
 
   private val docsDir: File
     get() = File(context.filesDir, "documents").apply { mkdirs() }
@@ -35,52 +48,78 @@ class DocumentVaultRepository(
   private val draftDir: File
     get() = File(context.cacheDir, "scan_drafts").apply { mkdirs() }
 
-  /** Lista los PDFs locales sin cargar todos los archivos completos en RAM (prioriza `PdfRenderer` liviano). */
+  private suspend fun <T> runIo(block: suspend () -> T): T =
+    if (scheduler != null) scheduler.runIoTask(block) else withContext(Dispatchers.IO) { block() }
+
+  /** Lista los PDFs locales con caché de páginas por versión y cesión cooperativa para no saturar E/S. */
   suspend fun listSavedDocuments(): List<PdfDocumentEntry> =
-    withContext(Dispatchers.IO) {
+    runIo {
       val files = docsDir.listFiles { f -> f.isFile && f.name.endsWith(".pdf", ignoreCase = true) }
         ?.sortedByDescending { it.lastModified() }
         .orEmpty()
-      files.mapNotNull { file ->
-        val pages = countPdfPagesLightweight(file)
-        if (pages <= 0) return@mapNotNull null
-        PdfDocumentEntry(
-          id = file.name,
-          displayName = file.nameWithoutExtension,
-          filePath = file.absolutePath,
-          pageCount = pages,
-          sizeBytes = file.length(),
-          updatedAtMs = file.lastModified(),
+      val folderMap = metadataStore.loadFolders()
+      val activeKeys = HashSet<String>(files.size)
+      val entries = ArrayList<PdfDocumentEntry>(files.size)
+      for (file in files) {
+        currentCoroutineContext().ensureActive()
+        val metaKey = "${file.absolutePath}#${file.lastModified()}#${file.length()}"
+        activeKeys.add(metaKey)
+        val cached = pageCountCache[metaKey]
+        val pages =
+          if (cached != null) {
+            cached
+          } else {
+            val counted = countPdfPagesLightweight(file)
+            if (counted > 0) pageCountCache[metaKey] = counted
+            yield()
+            counted
+          }
+        if (pages <= 0) continue
+        entries.add(
+          PdfDocumentEntry(
+            id = file.name,
+            displayName = file.nameWithoutExtension,
+            filePath = file.absolutePath,
+            pageCount = pages,
+            sizeBytes = file.length(),
+            updatedAtMs = file.lastModified(),
+            folder = folderMap[file.name].orEmpty(),
+          ),
         )
       }
+      pageCountCache.keys.retainAll(activeKeys)
+      entries
     }
 
-  /** Guarda un PDF de forma atómica verificando antes que tenga al menos 1 página válida. */
-  suspend fun savePdfAtomic(suggestedName: String, pdfBytes: ByteArray): Result<PdfDocumentEntry> =
-    withContext(Dispatchers.IO) {
-      val pageCount = engine.inspectPdfPageCount(pdfBytes).getOrElse { return@withContext Result.failure(it) }
+  /** Guarda un PDF de forma atómica validando seguridad de entrada e integridad post-escritura. */
+  suspend fun savePdfAtomic(
+    suggestedName: String,
+    pdfBytes: ByteArray,
+    initialFolder: String = "",
+  ): Result<PdfDocumentEntry> =
+    runIo {
+      DocumentSecurityValidator.validatePdfBytes(pdfBytes).onFailure { return@runIo Result.failure(it) }
+      val pageCount = engine.inspectPdfPageCount(pdfBytes).getOrElse { return@runIo Result.failure(it) }
       if (pageCount <= 0) {
-        return@withContext Result.failure(IllegalArgumentException("El documento no contiene páginas válidas."))
+        return@runIo Result.failure(IllegalArgumentException("El documento no contiene páginas válidas."))
       }
       val safeBase = sanitizeFileName(suggestedName).ifBlank { "Documento_${System.currentTimeMillis() / 1000}" }
       val target = uniquePdfFile(safeBase)
       val tmp = File(docsDir, "${target.name}.tmp")
+      val cleanFolder = VaultMetadataStore.sanitizeFolderName(initialFolder)
       runCatching {
         tmp.writeBytes(pdfBytes)
-        if (!tmp.renameTo(target)) {
-          target.writeBytes(pdfBytes)
-          tmp.delete()
-        }
+        if (!tmp.renameTo(target)) { target.writeBytes(pdfBytes); tmp.delete() }
+        DocumentSecurityValidator.validateOutputPdfFile(target, pdfBytes.size.toLong()).getOrThrow()
+        if (cleanFolder.isNotEmpty()) metadataStore.setFolder(target.name, cleanFolder)
+        pageCountCache["${target.absolutePath}#${target.lastModified()}#${target.length()}"] = pageCount
         PdfDocumentEntry(
-          id = target.name,
-          displayName = target.nameWithoutExtension,
-          filePath = target.absolutePath,
-          pageCount = pageCount,
-          sizeBytes = target.length(),
-          updatedAtMs = target.lastModified(),
+          id = target.name, displayName = target.nameWithoutExtension, filePath = target.absolutePath,
+          pageCount = pageCount, sizeBytes = target.length(), updatedAtMs = target.lastModified(), folder = cleanFolder,
         )
       }.onFailure {
         runCatching { tmp.delete() }
+        runCatching { if (target.exists() && target.length() != pdfBytes.size.toLong()) target.delete() }
       }
     }
 
@@ -140,13 +179,76 @@ class DocumentVaultRepository(
       runCatching { file.readBytes() }.getOrNull()
     }
 
-  /** Lee los bytes de un PDF confinado estrictamente a la biblioteca local. */
-  suspend fun readDocumentBytes(entry: PdfDocumentEntry): Result<ByteArray> =
+  /** Lee los bytes de un PDF confinado a la biblioteca, protegiendo equipos con poca RAM ante >40 MB. */
+  suspend fun readDocumentBytes(entry: PdfDocumentEntry, isLowRamTier: Boolean = false): Result<ByteArray> =
     withContext(Dispatchers.IO) {
       runCatching {
         val file = requireConfinedDocumentFile(entry.filePath)
         if (!file.exists()) throw IOException("El documento original ya no existe.")
+        if (file.length() > MAX_SAFE_LOW_RAM_PDF_BYTES && (isLowRamTier || MemoryGuard.isHeapPressureHigh())) {
+          throw IllegalStateException(GIANT_FILE_LOW_RAM_MESSAGE)
+        }
         file.readBytes()
+      }
+    }
+
+  /** Asigna o quita una carpeta local para un documento de la biblioteca. */
+  suspend fun setDocumentFolder(docId: String, folder: String) =
+    withContext(Dispatchers.IO) {
+      metadataStore.setFolder(docId, folder)
+    }
+
+  /** Renombra de forma atómica y segura un documento PDF conservando su carpeta y caché de páginas. */
+  suspend fun renameDocument(entry: PdfDocumentEntry, newName: String): Result<PdfDocumentEntry> =
+    runIo {
+      runCatching {
+        val src = requireConfinedDocumentFile(entry.filePath)
+        if (!src.exists()) throw IOException("El documento original ya no existe.")
+        val safeBase = sanitizeFileName(newName)
+        if (safeBase.isBlank()) throw IllegalArgumentException("Escribe un nombre válido para el documento.")
+        if (safeBase.equals(src.nameWithoutExtension, ignoreCase = false)) return@runCatching entry
+        val target = uniquePdfFile(safeBase)
+        if (!src.renameTo(target)) throw IOException("No se pudo renombrar el archivo en almacenamiento local.")
+        metadataStore.renameDocId(entry.id, target.name)
+        val metaKey = "${target.absolutePath}#${target.lastModified()}#${target.length()}"
+        pageCountCache[metaKey] = entry.pageCount
+        entry.copy(
+          id = target.name,
+          displayName = target.nameWithoutExtension,
+          filePath = target.absolutePath,
+          updatedAtMs = target.lastModified(),
+        )
+      }
+    }
+
+  /** Exporta todos los PDFs de la biblioteca en streaming a un archivo ZIP local elegido vía SAF. */
+  suspend fun exportVaultToZipUri(destUri: Uri): Result<Int> =
+    runIo {
+      runCatching {
+        val pdfs = docsDir.listFiles { f -> f.isFile && f.name.endsWith(".pdf", ignoreCase = true) }
+          ?.sortedBy { it.name.lowercase() }
+          .orEmpty()
+        if (pdfs.isEmpty()) throw IllegalStateException("No hay documentos PDF para respaldar todavía.")
+        val rawOut = context.contentResolver.openOutputStream(destUri)
+          ?: throw IOException("No se pudo abrir el destino para guardar el respaldo ZIP.")
+        val buffer = ByteArray(32 * 1024)
+        ZipOutputStream(rawOut).use { zip ->
+          for (file in pdfs) {
+            currentCoroutineContext().ensureActive()
+            zip.putNextEntry(ZipEntry(file.name))
+            file.inputStream().use { input ->
+              while (true) {
+                val n = input.read(buffer)
+                if (n <= 0) break
+                zip.write(buffer, 0, n)
+              }
+            }
+            zip.closeEntry()
+            yield()
+          }
+          zip.finish()
+        }
+        pdfs.size
       }
     }
 
@@ -158,16 +260,18 @@ class DocumentVaultRepository(
         if (file.exists() && !file.delete()) {
           throw IOException("No se pudo eliminar el documento del almacenamiento.")
         }
+        metadataStore.removeDocId(entry.id)
       }
     }
 
-  /** Lee de forma acotada los bytes de una URI compartida o elegida por el usuario (máx. 45 MB). */
+  /** Lee de forma acotada y validada una URI compartida o elegida por el usuario (máx. 45 MB). */
   suspend fun readUriBytesBounded(uri: Uri, maxBytes: Int = MAX_URI_BYTES): Result<Pair<String, ByteArray>> =
     withContext(Dispatchers.IO) {
       runCatching {
+        DocumentSecurityValidator.validateIncomingUris(context, listOf(uri), maxCount = 1, allowPrivateFileScheme = true).getOrThrow()
         val name = queryDisplayName(uri) ?: "archivo_${System.currentTimeMillis() / 1000}"
         val input = context.contentResolver.openInputStream(uri)
-          ?: throw IOException("Android no permitió abrir el archivo seleccionado.")
+          ?: throw IOException("No fue posible leer el archivo elegido. Verifica que siga disponible en tu teléfono.")
         val out = ByteArrayOutputStream()
         val buf = ByteArray(32 * 1024)
         var total = 0
@@ -183,30 +287,34 @@ class DocumentVaultRepository(
           }
         }
         val bytes = out.toByteArray()
-        if (bytes.isEmpty()) throw IOException("El archivo seleccionado está vacío.")
+        if (bytes.isEmpty()) throw IOException("El archivo elegido está vacío.")
         name to bytes
       }
     }
 
-  /** Exporta un PDF guardado hacia un destino elegido por el usuario vía SAF (`CreateDocument`). */
+  /** Exporta un PDF guardado validando integridad hacia la carpeta elegida por el usuario. */
   suspend fun exportPdfToSafUri(sourcePath: String, destUri: Uri): Result<Unit> =
     withContext(Dispatchers.IO) {
       runCatching {
         val src = requireConfinedDocumentFile(sourcePath)
-        if (!src.exists()) throw IOException("El documento original ya no existe.")
+        DocumentSecurityValidator.validatePdfFile(src).getOrThrow()
         val out = context.contentResolver.openOutputStream(destUri)
-          ?: throw IOException("No se pudo abrir el destino seleccionado para guardar el PDF.")
-        out.use { stream ->
-          src.inputStream().use { input -> input.copyTo(stream) }
-          stream.flush()
-        }
+          ?: throw IOException("No se pudo guardar en la carpeta elegida. Prueba con otra ubicación.")
+        val copied =
+          out.use { stream ->
+            val n = src.inputStream().use { input -> input.copyTo(stream) }
+            stream.flush()
+            n
+          }
+        if (copied != src.length()) throw IOException("La copia no se guardó completa. Verifica el espacio libre.")
       }
     }
 
-  /** Construye un Intent seguro con `FileProvider` y `FLAG_GRANT_READ_URI_PERMISSION` para compartir un PDF. */
+  /** Construye un Intent seguro con `FileProvider` y `FLAG_GRANT_READ_URI_PERMISSION` validando integridad. */
   fun createSharePdfIntent(entry: PdfDocumentEntry): Result<Intent> =
     runCatching {
       val file = requireConfinedDocumentFile(entry.filePath)
+      DocumentSecurityValidator.validatePdfFile(file).getOrThrow()
       val contentUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
       val send = Intent(Intent.ACTION_SEND).apply {
         type = "application/pdf"
@@ -216,7 +324,8 @@ class DocumentVaultRepository(
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
       Intent.createChooser(send, "Compartir PDF").apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        clipData = ClipData.newRawUri(entry.displayName, contentUri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
       }
     }
 
@@ -228,6 +337,7 @@ class DocumentVaultRepository(
         }
       }.getOrDefault(0)
     if (viaRenderer > 0) return viaRenderer
+    if (file.length() > MAX_SAFE_LOW_RAM_PDF_BYTES) return 0
     val bytes = runCatching { file.readBytes() }.getOrNull() ?: return 0
     return engine.inspectPdfPageCount(bytes).getOrDefault(0)
   }
@@ -236,7 +346,7 @@ class DocumentVaultRepository(
     val file = File(filePath)
     val canonicalRoot = docsDir.canonicalPath + File.separator
     if (!file.canonicalPath.startsWith(canonicalRoot)) {
-      throw SecurityException("Ruta fuera de la biblioteca privada de NextScan.")
+      throw SecurityException("Por tu seguridad, solo se pueden abrir archivos guardados dentro de NextScan.")
     }
     return file
   }
@@ -255,7 +365,7 @@ class DocumentVaultRepository(
       candidate = File(docsDir, "${baseName}_$suffix.pdf")
       suffix++
     }
-    return candidate
+    return if (candidate.exists()) File(docsDir, "${baseName}_${UUID.randomUUID().toString().take(8)}.pdf") else candidate
   }
 
   private fun sanitizeFileName(raw: String): String =
@@ -267,6 +377,16 @@ class DocumentVaultRepository(
 
   companion object {
     const val MAX_URI_BYTES = 45 * 1024 * 1024
+    const val MAX_SAFE_LOW_RAM_PDF_BYTES = 40L * 1024 * 1024
+    const val GIANT_FILE_LOW_RAM_MESSAGE =
+      "Este PDF supera 40 MB y la memoria disponible es ajustada. Puedes leerlo en el visor HD o dividirlo en partes más pequeñas."
     private const val DEFAULT_SIGNATURE_FILE = "firma_local.png"
+
+    /** Verifica de forma canónica que `filePath` pertenezca al directorio privado `filesDir/documents/`. */
+    fun isPathConfinedToVault(context: Context, filePath: String): Boolean =
+      runCatching {
+        val docsRoot = File(context.filesDir, "documents").canonicalPath + File.separator
+        File(filePath).canonicalPath.startsWith(docsRoot)
+      }.getOrDefault(false)
   }
 }

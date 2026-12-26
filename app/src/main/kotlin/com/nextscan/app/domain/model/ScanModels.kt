@@ -93,7 +93,18 @@ data class PdfDocumentEntry(
   val pageCount: Int,
   val sizeBytes: Long,
   val updatedAtMs: Long,
+  val folder: String = "",
 )
+
+/** Criterios de ordenación local de la biblioteca de documentos. */
+enum class DocumentSortOrder(val label: String) {
+  RECIENTES("Recientes"),
+  NOMBRE_AZ("A–Z"),
+  PESO("Peso"),
+}
+
+/** Carpetas locales sugeridas para clasificar documentos sin dependencias externas. */
+val DEFAULT_DOCUMENT_FOLDERS: List<String> = listOf("Personal", "Trabajo", "Trámites")
 
 /** Estado editable de una página dentro del organizador estructural PDF. */
 @Immutable

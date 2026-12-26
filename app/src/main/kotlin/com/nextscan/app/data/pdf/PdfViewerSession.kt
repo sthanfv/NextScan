@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.util.LruCache
+import com.nextscan.app.core.DocumentSecurityValidator
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -79,19 +80,23 @@ class PdfViewerSession private constructor(
     private const val MAX_RENDER_WIDTH_PX = 1800
     private const val MAX_RENDER_HEIGHT_PX = 2600
 
+    const val ENCRYPTED_PDF_MESSAGE =
+      "Este documento está protegido con contraseña. Quítale la contraseña primero para abrirlo o editarlo."
+
     suspend fun open(pdfFile: File): Result<PdfViewerSession> =
       withContext(Dispatchers.IO) {
         runCatching {
-          if (!pdfFile.exists() || pdfFile.length() == 0L) {
-            throw IllegalArgumentException("El archivo PDF no existe o está vacío.")
-          }
+          DocumentSecurityValidator.validatePdfFile(pdfFile).getOrThrow()
           val descriptor = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
           val renderer =
             try {
               PdfRenderer(descriptor)
+            } catch (sec: SecurityException) {
+              runCatching { descriptor.close() }
+              throw SecurityException(ENCRYPTED_PDF_MESSAGE, sec)
             } catch (err: Throwable) {
               runCatching { descriptor.close() }
-              throw IllegalStateException("No se pudo abrir el PDF (puede estar dañado o cifrado).", err)
+              throw IllegalStateException("No se pudo abrir el documento (puede estar dañado o protegido).", err)
             }
           PdfViewerSession(descriptor, renderer)
         }

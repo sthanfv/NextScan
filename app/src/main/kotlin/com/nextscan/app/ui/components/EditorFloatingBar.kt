@@ -1,0 +1,144 @@
+package com.nextscan.app.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nextscan.app.ui.theme.floatingGlassSurfaceColor
+import com.nextscan.app.ui.theme.liquidGlassBorder
+
+/**
+ * Barra contextual flotante única en cristal sutil para actuar sobre la hoja seleccionada en el
+ * Editor PDF (estándar M3 Expressive FloatingToolbar / Apple Files).
+ */
+@Composable
+fun EditorFloatingActionBar(
+  canMoveUp: Boolean,
+  canMoveDown: Boolean,
+  canDelete: Boolean,
+  onOpenViewer: () -> Unit,
+  onMoveUp: () -> Unit,
+  onMoveDown: () -> Unit,
+  onRotate: () -> Unit,
+  onDuplicate: () -> Unit,
+  onDelete: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    shape = RoundedCornerShape(50),
+    color = floatingGlassSurfaceColor(),
+    border = liquidGlassBorder(selected = false),
+    shadowElevation = 10.dp,
+    modifier =
+      modifier
+        .navigationBarsPadding()
+        .padding(horizontal = 16.dp, vertical = 14.dp)
+        .fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+      horizontalArrangement = Arrangement.SpaceEvenly,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      FloatingBarAction(
+        icon = Icons.Rounded.Visibility,
+        label = "Ver",
+        enabled = true,
+        tint = MaterialTheme.colorScheme.onSurface,
+        testTag = "btn_editor_view",
+        onClick = onOpenViewer,
+      )
+      FloatingBarAction(
+        icon = Icons.Rounded.ArrowUpward,
+        label = "Subir",
+        enabled = canMoveUp,
+        tint = MaterialTheme.colorScheme.onSurface,
+        testTag = "btn_editor_up",
+        onClick = onMoveUp,
+      )
+      FloatingBarAction(
+        icon = Icons.Rounded.ArrowDownward,
+        label = "Bajar",
+        enabled = canMoveDown,
+        tint = MaterialTheme.colorScheme.onSurface,
+        testTag = "btn_editor_down",
+        onClick = onMoveDown,
+      )
+      FloatingBarAction(
+        icon = Icons.AutoMirrored.Rounded.RotateRight,
+        label = "Rotar",
+        enabled = true,
+        tint = MaterialTheme.colorScheme.primary,
+        testTag = "btn_editor_rotate",
+        onClick = onRotate,
+      )
+      FloatingBarAction(
+        icon = Icons.Rounded.ContentCopy,
+        label = "Copiar",
+        enabled = true,
+        tint = MaterialTheme.colorScheme.onSurface,
+        testTag = "btn_editor_dup",
+        onClick = onDuplicate,
+      )
+      FloatingBarAction(
+        icon = Icons.Rounded.DeleteOutline,
+        label = "Borrar",
+        enabled = canDelete,
+        tint = MaterialTheme.colorScheme.error,
+        testTag = "btn_editor_del",
+        onClick = onDelete,
+      )
+    }
+  }
+}
+
+@Composable
+private fun FloatingBarAction(
+  icon: ImageVector,
+  label: String,
+  enabled: Boolean,
+  tint: Color,
+  testTag: String,
+  onClick: () -> Unit,
+) {
+  val effectiveTint = if (enabled) tint else tint.copy(alpha = 0.28f)
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(2.dp),
+    modifier =
+      Modifier
+        .clip(RoundedCornerShape(12.dp))
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .padding(horizontal = 8.dp, vertical = 4.dp)
+        .testTag(testTag),
+  ) {
+    Icon(imageVector = icon, contentDescription = label, tint = effectiveTint, modifier = Modifier.size(20.dp))
+    Text(text = label, fontSize = 10.sp, color = effectiveTint, maxLines = 1)
+  }
+}

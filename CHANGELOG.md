@@ -1,6 +1,6 @@
 # Registro de Cambios y Política de Versionado — NextScan
 
-Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y el estándar oficial de Android (`versionCode` entero estrictamente creciente + `versionName` en formato `MAYOR.MENOR.PARCHE` en `app/build.gradle.kts`).
+Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y el estándar oficial de Android (`versionCode` entero estrictamente creciente + `versionName` en formato `MAYOR.MENOR.PARCHE`), gestionados de forma **aislada** en [`version.properties`](version.properties) (fuente única de verdad auditada automáticamente contra `app/build.gradle.kts`, `rust/nextscan-core/Cargo.toml` y este `CHANGELOG.md`).
 
 ### Reglas de Versionado
 - **`MAYOR` (`X.0.0`):** cambios arquitectónicos mayores o incompatibles (por ejemplo, cambio estructural de formato o salto mayor de plataforma).
@@ -10,7 +10,61 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [1.4.0] — Compilación `5` (Actual)
+## [1.6.1] — Compilación `8` (Actual)
+
+### Escudo Estricto de Entradas/Salidas, Accesos Directos Android sin Pérdidas, Versionado Aislado y Mensajes Claros
+- **Sistema de versionado aislado (`version.properties`):**
+  - Extraídas `VERSION_MAJOR`, `VERSION_MINOR`, `VERSION_PATCH` y `VERSION_CODE` fuera de `app/build.gradle.kts` hacia `version.properties`.
+  - `ArchitectureStandardsTest` valida automáticamente el formato SemVer 2.0.0, su sincronización con `rust/nextscan-core/Cargo.toml` y `CHANGELOG.md`, y que `AndroidManifest.xml` nunca solicite `INTERNET` ni permisos amplios de almacenamiento.
+- **Validación estricta tipo Zod de entradas y salidas (`DocumentSecurityValidator`):**
+  - Escáner lineal `O(n)` de PDFs (sin riesgo de ReDoS y omitiendo cuerpos binarios `stream..endstream`) que verifica firma `%PDF-`, cierre `%%EOF`, bytes nulos iniciales, límite de tamaño (`45 MB`), cifrado `/Encrypt`, y bloquea contenido activo peligroso (`/JavaScript`, `/JS`, nombres ofuscados `#XX`, `/Launch`, `/SubmitForm`, `/ImportData`, `/GoToR`, `/GoToE`, `/RichMedia`, `/XFA` y `/OpenAction`+`/URI`).
+  - Validación de imágenes mediante firma mágica real (JPG, PNG, WEBP, HEIC) y lectura de dimensiones sin asignar píxeles (`≤ 12 000 px` y `≤ 64 MP`), bloqueando archivos renombrados o bombas de píxeles.
+  - Verificación de integridad post-escritura en `savePdfAtomic` (tamaño exacto, cabecera `%PDF-` y cierre `%%EOF`) y conteo exacto de bytes en `exportPdfToSafUri`, además de validación defensiva antes de abrir `PdfRenderer` o compartir con otras apps.
+  - Filtrado estricto de URIs entrantes (`content://` seguro, bloqueo de esquemas peligrosos `http`/`https`/`javascript`/`file` externo, bloqueo de autoreflexión contra el propio `FileProvider`, deduplicación y tope de lote de `12` PDFs / `50` fotos).
+- **Accesos directos Android y colas serializadas sin bloqueos ni reintentos fallidos:**
+  - Actualizados los selectores nativos a selección múltiple (`OpenMultipleDocuments` para PDFs y `PickMultipleVisualMedia` para fotos sin permisos amplios), manteniendo exportación directa vía SAF (`CreateDocument`), impresión nativa, exportación a Galería y apertura/recepción desde otras apps (`ACTION_VIEW`, `ACTION_SEND`, `ACTION_SEND_MULTIPLE`).
+  - Cola FIFO acotada (`MAX_QUEUED_TASKS = 8`) en `NextScanViewModel` y cola de intents bloqueados (`MAX_LOCKED_INTENT_QUEUE = 8`) en `MainActivity` para drenar secuencialmente importaciones y exportaciones sin perder archivos ni atascar la interfaz.
+- **Mensajes cotidianos en español sin tecnicismos:**
+  - Eliminada toda jerga técnica de mensajes visibles al usuario (reemplazando referencias a motores internos, comandos de compilación, rutas internas o excepciones crudas mediante `DocumentSecurityValidator.toFriendlyMessage` y avisos por nombre de archivo `«archivo»: motivo`).
+- **Pruebas estrictas de seguridad e integración E2E (`NextScanSecurityAndIoIntegrationTest`):**
+  - Añadida suite dedicada con pruebas adversariales de PDFs maliciosos/ofuscados/corruptos, imágenes falsas, URIs peligrosas, colas concurrentes serializadas, rechazo E2E en importación y visor, e integridad bit a bit en almacenamiento local, exportación SAF, respaldo ZIP y compartir.
+
+---
+
+## [1.6.0] — Compilación `7`
+
+### Suite Pro Offline: Estándar Android 15+, Carpetas, Biometría, Visión en Vivo, OCR Local y Modo Libro
+- **Fase 1 — Estándares y blindaje cero fallas:**
+  - Alineación nativa **ELF 16 KB** en `rust/nextscan-core/.cargo/config.toml` (`-Wl,-z,max-page-size=16384`) compatible con Android 15+.
+  - Normalización automática **EXIF** (`ExifNormalizer`, `androidx.exifinterface:1.4.0`) con paso directo de coste cero para fotos sin rotación y transformación acotada para capturas `90°/180°/270°` y espejo.
+  - Manejo explícito de PDFs protegidos por contraseña (`SecurityException` → `ENCRYPTED_PDF_MESSAGE`) en `PdfViewerSession` y `PdfThumbnailLoader`, más guardia de memoria (`40 MB`) en equipos de baja RAM al leer PDFs completos.
+- **Fase 2 — Suite PDF Pro y Biblioteca Organizada:**
+  - **Compresión de PDFs existentes (`pdf_compress.rs` + fallback Android):** reduce el peso de cualquier PDF guardado (perfiles *Equilibrada* y *Ligera < 2 MB*) desde la Biblioteca o el Editor.
+  - **Carpetas locales, ordenación y renombrado atómico (`VaultMetadataStore`):** organización en carpetas (*Personal*, *Trabajo*, *Trámites* o personalizadas sanitizadas), filtros de orden (fecha, nombre, tamaño), herencia automática de carpeta en copias editadas y renombrado atómico sincronizado con el editor y visor activos.
+  - **Historial Deshacer / Rehacer (`20` pasos)** en el Editor PDF para reordenamiento, rotaciones, duplicados y eliminaciones.
+  - **Bloqueo biométrico opcional (`BiometricLockHelper` + `BiometricLockGate`)** con `FLAG_SECURE`, rebloqueo al pasar a segundo plano, confirmación al desactivarlo, cola segura para intents compartidos mientras está bloqueado y **respaldo local ZIP en *streaming*** (`exportVaultToZipUri`).
+- **Fase 3 — Visión en Vivo, OCR Offline y Modo Libro:**
+  - **Detección de bordes en tiempo real y Autocaptura (`live_scan.rs` + `QuadStabilityTracker` + `LiveQuadOverlay`):** analiza el plano Y de CameraX a `4 fps` reutilizando búferes, rota coordenadas según la orientación del sensor (`0°/90°/180°/270°`), dibuja un cuadrilátero guía suavizado y dispara captura automática tras `3` fotogramas estables (`Δ < 0.025`).
+  - **OCR 100 % sin conexión (`OfflineOcrEngine` + `Tesseract4Android 4.9.0` + `OcrResultDialog`):** extrae texto en español de cualquier página PDF con copia rápida al portapapeles, compartir directo y reglas ProGuard/R8 JNI dedicadas.
+  - **Modo Libro (2 páginas por captura):** divide automáticamente la doble página en izquierda/derecha (`split_book_spread_jpeg` / fallback Kotlin) y aplica el filtro óptico a ambas páginas.
+- **Blindaje Forense Integral (`C1–C4`, `A1–A4`, `M1–M4`):**
+  - Corregido `rust/nextscan-core/src/pdf_compress.rs` para usar `as_name()` de `lopdf 0.34`, soportar filtros `/DCTDecode` en nombre o arreglo y proteger contra bombas de descompresión (`6000 px` / `36 MB` máx.), alineando `Cargo.toml` a `1.6.0`.
+  - Corregidos `countPdfPagesLightweight` (guardia `> 40 MB` anti-OOM), limpieza de registros `IS_PENDING` huérfanos en `MediaStore`, permisos del chooser al compartir, sufijo UUID anti-colisión en `uniquePdfFile`, reciclaje de `Bitmap` de firma fuera del hilo principal, confinamiento en `PdfViewerDialog` y eliminación de operadores `!!` y acoplamiento estático.
+
+---
+
+## [1.5.0] — Compilación `6`
+
+### Backend de Concurrencia Controlada, Compilación Multipágina en *Streaming* y Pulido de Precisión
+- **Planificador anti-saturación de CPU/E/S (`ProcessingScheduler` + `MemoryGuard`):** limita el paralelismo real según el hardware (`Semaphore` + `limitedParallelism`), monitorea presión de heap (`isHeapPressureHigh`), aplica respiros cooperativos (`yield`/`delay`) entre páginas pesadas y reporta progreso en vivo por página durante importaciones, compilación y unión de PDFs.
+- **Compilación multipágina PDF en *streaming* y motor híbrido (`LocalMultiPagePdfCompiler` + `AndroidLocalFallbackEngine` + `ResilientScanEngine`):** compila imágenes capturadas hacia PDFs A4 multipágina (y Modo Cédula) decodificando una sola página a la vez con reciclaje inmediato de bitmaps y guardado atómico en almacenamiento local (`compileImageFilesToPdf` / `exportScanBatchToPdf`), funcionando incluso sin `.so` nativo mientras prioriza Rust cuando está compilado.
+- **Caché de metadatos y confinamiento de seguridad:** `DocumentVaultRepository` cachea el conteo de páginas por versión de archivo (`path#lastModified#length`) con cesión cooperativa y comparte `isPathConfinedToVault` con `PdfExportAndPrintHelper` para bloquear rutas fuera de la bóveda privada.
+- **Proyección exacta `1:1` en vistas previas (`PageBoundsMath`):** unificado `computeFittedContentRect` en `CropQuadOverlay`, `SignaturePlacementStep` y `PdfAnnotateDialogs` para eliminar desviaciones de coordenadas en texto, resaltador y firma manuscrita.
+- **Accesibilidad y modularización (`≤ 400` líneas):** garantizados objetivos táctiles `≥ 48 dp` en `PdfViewerOverlays` y `DocumentLibraryComponents`, eliminados parámetros/imports muertos en `ScannerCameraComponents` y modularizados `SignaturePlacementStep`, `ScannerOverlayControls` e `IncomingIntentParser`.
+
+---
+
+## [1.4.0] — Compilación `5`
 
 ### Suite PDF Completa, Cámara a Pantalla Completa e Integración Total con Android
 - **Anotaciones vectoriales en Rust (`pdf_annotate.rs`, sin rasterizar el PDF):** escribir texto libre con **corrector blanco opcional** (tapa texto anterior y escribe encima), **resaltador translúcido** (`/ExtGState` `/ca 0.35`), **marca de agua diagonal** en todas las páginas y **numeración automática** (`1 / N`) al pie.

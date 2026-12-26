@@ -173,3 +173,155 @@ Registro técnico vivo de decisiones, cambios y validaciones de **NextScan** (`C
 - `.\gradlew.bat :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 5m 27s` (R8 Full Mode + `lintVitalRelease` limpios).
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v1.4.0-R8-instalable.apk`: `4,897,472` bytes (`4.67 MB`) | SHA-256 `674129766AE3790463036AD546AA615CEABF67148611931F9D62604B94FE94A9`.
+
+---
+
+## Registro de Cierre — Backend Controlado, Compilación Multipágina y Pulido de Precisión `v1.5.0` (`Compilación 6`)
+
+### Qué cambió y por qué
+1. **Concurrencia controlada y anti-saturación de CPU/E/S (`ProcessingScheduler.kt` + `MemoryGuard.kt`):**
+   - `DevicePerformanceProfile` incorpora `maxConcurrentCpuTasks`, `maxConcurrentIoTasks` y `batchBreatherMs`, más `MemoryGuard.isHeapPressureHigh()` (umbral > 78 % del heap máximo).
+   - `ProcessingScheduler` limita el paralelismo real mediante `Dispatchers.Default.limitedParallelism(...)`, `Dispatchers.IO.limitedParallelism(...)` y `Semaphore`, ejecuta el respiro cooperativo (`yield` + `delay`) en el dispatcher de fondo sin bloquear el `MainLooper` y ofrece `mapSequentiallyThrottled` con progreso por página.
+2. **Compilación multipágina PDF en *streaming* y motor híbrido (`LocalMultiPagePdfCompiler.kt` + `AndroidLocalFallbackEngine.kt` + `ResilientScanEngine.kt`):**
+   - `LocalMultiPagePdfCompiler` compila imágenes capturadas hacia documentos PDF 1.4 multipágina A4 (y Modo Cédula) con incrustación directa `/DCTDecode` y tabla `xref` exacta, decodificando una sola página a la vez con reciclaje inmediato en `finally` y produciendo archivos compactos.
+   - `ResilientScanEngine` delega en Rust (`NextScanNativeBridge`) cuando `libnextscan_core.so` está cargado y conmuta de forma determinista a `AndroidLocalFallbackEngine` si el `.so` no fue empaquetado.
+   - `ScanBatchOperations` y `NextScanViewModel` añaden `compileImageFilesToPdf` / `compileCapturedImageFilesToLocalPdf` con progreso en tiempo real y guardado atómico local, además de recorte adaptativo de resolución ante presión de heap.
+3. **Caché de metadatos, cancelación cooperativa y confinamiento de seguridad:**
+   - `DocumentVaultRepository` cachea el conteo de páginas por firma (`path#lastModified#length`) con `ensureActive()`/`yield()`, evitando relecturas redundantes de disco al listar la biblioteca, y expone `isPathConfinedToVault` compartido con `PdfExportAndPrintHelper` (exportación a galería dosificada y confinada a la bóveda).
+   - `PdfThumbnailLoader` opera bajo `ProcessingScheduler` y verifica `ensureActive()` antes y dentro del mutex de renderizado.
+4. **Proyección exacta `1:1`, accesibilidad (`≥ 48 dp`) y modularización (`≤ 400` líneas):**
+   - `PageBoundsMath.kt` unifica `computeFittedContentRect` en `CropQuadOverlay.kt`, `SignaturePlacementStep.kt` y `PdfAnnotateDialogs.kt` para eliminar desalineaciones de coordenadas en texto, resaltador y firma manuscrita.
+   - Eliminados parámetros/imports sin uso en `ScannerCameraComponents.kt`.
+   - Eliminadas restricciones `.size(< 48.dp)` en `IconButton` de `PdfViewerOverlays.kt` y `DocumentLibraryComponents.kt` para garantizar objetivos táctiles accesibles `≥ 48 dp`.
+   - Extraídos `SignaturePlacementStep.kt`, `ScannerOverlayControls.kt` e `IncomingIntentParser.kt` para mantener todos los archivos cómodamente bajo el límite inmutable de `400` líneas.
+
+### Archivos afectados
+- **Nuevos:** `core/ProcessingScheduler.kt`, `data/pdf/LocalMultiPagePdfCompiler.kt`, `data/nativebridge/AndroidLocalFallbackEngine.kt`, `data/nativebridge/ResilientScanEngine.kt`, `ui/components/PageBoundsMath.kt`, `ui/components/SignaturePlacementStep.kt`, `ui/components/ScannerOverlayControls.kt`, `IncomingIntentParser.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanBackendResilienceTest.kt`.
+- **Modificados:** `app/build.gradle.kts` (`versionCode = 6`, `versionName = "1.5.0"`), `NextScanApplication.kt`, `MainActivity.kt`, `core/MemoryGuard.kt`, `data/nativebridge/NextScanNativeBridge.kt`, `data/storage/DocumentVaultRepository.kt`, `data/pdf/PdfThumbnailLoader.kt`, `data/pdf/PdfExportAndPrintHelper.kt`, `ui/viewmodel/NextScanViewModel.kt`, `ui/viewmodel/ScanBatchOperations.kt`, `ui/viewmodel/PdfDocumentOperations.kt`, `ui/components/CropQuadOverlay.kt`, `ui/components/PdfAnnotateDialogs.kt`, `ui/components/SignaturePadDialog.kt`, `ui/components/ScannerCameraComponents.kt`, `ui/components/PdfViewerOverlays.kt`, `ui/components/DocumentLibraryComponents.kt`, `ui/screens/ScannerScreen.kt`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Escritor PDF 1.4 `/DCTDecode` puro en Kotlin:** evita el inflado en RAM/disco de `android.graphics.pdf.PdfDocument` al no expandir JPEGs a RGBA sobre Skia y funciona de manera determinista tanto en teléfonos Android como en pruebas Robolectric JVM.
+- **Respiro cooperativo en dispatcher de fondo:** al ejecutar `delay(pauseMs)` en `cpuDispatcher` en lugar del `MainLooper`, se evita bloquear la UI en dispositivos lentos y se mantiene compatibilidad total con `ShadowLooper` en Robolectric.
+- **Compatibilidad híbrida sin `.so`:** si un entorno de compilación no cuenta con `cargo-ndk`, la app compila y guarda PDFs multipágina de forma local sin fallas, activando automáticamente Rust al empaquetar `libnextscan_core.so`.
+
+### Estado actual del sistema
+- **Versión:** `1.5.0` (`versionCode = 6`).
+- `compile_applet`: ✅ Compilación Android exitosa.
+- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL in 47s` (`:app:detekt` `0` incidencias, `0` warnings Kotlin main, `:app:testDebugUnitTest` `10/10` pruebas reales y arquitectura `≤ 400` líneas aprobadas, `:app:lintDebug` `0` errores).
+- **Sin cambios en Rust:** `rust/nextscan-core/` conserva su motor nativo intacto; para generar el APK Release final con edición estructural Rust basta compilar las librerías `.so` con `cargo ndk` y ejecutar `./gradlew :app:assembleRelease`.
+
+---
+
+## Registro de Cierre — Suite Pro Offline `v1.6.0` (`Compilación 7`)
+
+### Qué cambió y por qué
+1. **Fase 1 — Estándares Android 15+ y blindaje cero fallas:**
+   - Añadido `rust/nextscan-core/.cargo/config.toml` con `-C link-arg=-Wl,-z,max-page-size=16384` para `aarch64-linux-android` y `x86_64-linux-android` (requisito 16 KB Android 15+).
+   - Creado `ExifNormalizer.kt` (`androidx.exifinterface:1.4.0`) integrado en `ScanBatchOperations.processIncomingImage` y `processBookSpread` (paso directo sin decodificar si la orientación es `NORMAL`/`UNDEFINED`; rotación/espejo con `inSampleSize` acotado y reciclaje en `finally` si existe giro EXIF).
+   - `PdfViewerSession.kt` y `PdfThumbnailLoader.kt` capturan `SecurityException` explícitamente y devuelven `ENCRYPTED_PDF_MESSAGE` en español (`verifyPdfReadable`).
+   - `DocumentVaultRepository.kt` aplica la guardia `MAX_SAFE_LOW_RAM_PDF_BYTES` (`40 MB`) en equipos de baja RAM antes de leer un PDF completo a memoria.
+2. **Fase 2 — Suite PDF Pro, Biblioteca con Carpetas y Privacidad Biométrica:**
+   - **Compresión de PDFs existentes:** nuevo módulo Rust `pdf_compress.rs` (`compress_existing_pdf_bytes` + `jni_annotate.rs`) y respaldo híbrido en `AndroidLocalFallbackEngine.kt` / `ResilientScanEngine.kt`, accesible desde el Editor y el menú `⋮` de Documentos.
+   - **Carpetas locales, renombrado atómico y respaldo ZIP en *streaming*:** nuevo `VaultMetadataStore.kt` (`.vault_meta.json` con escritura atómica `.tmp → rename`), `DocumentVaultRepository.setDocumentFolder`, `renameDocument` y `exportVaultToZipUri` (`ZipOutputStream` con búfer `32 KB`), más `DocumentSortOrder` y `DEFAULT_DOCUMENT_FOLDERS` en `ScanModels.kt`.
+   - **Historial Deshacer / Rehacer (`20` pasos):** implementado en `NextScanUiState.kt` (`withEditorPagesChange`, `undoEditorPages`, `redoEditorPages`) y expuesto en `PdfEditorComponents.kt` / `PdfEditorScreen.kt`.
+   - **Bloqueo biométrico opcional:** `BiometricLockHelper.kt` (`androidx.biometric:1.1.0`, `BIOMETRIC_STRONG | DEVICE_CREDENTIAL`), `BiometricLockGate.kt` y migración de `MainActivity.kt` a `FragmentActivity` (con raíz modularizada en `NextScanRootScreen.kt`).
+3. **Fase 3 — Visión en Vivo, OCR 100 % Offline y Modo Libro:**
+   - **Detección de bordes en vivo y Autocaptura:** `rust/nextscan-core/src/live_scan.rs` (`detect_live_quad_luma` sobre plano Y, `split_book_spread_jpeg`), `QuadStabilityTracker.kt` (`3` fotogramas estables `Δ < 0.025`), `LiveQuadOverlay.kt` (interpolación animada suave + halo verde de disparo), análisis CameraX `ImageAnalysis` limitado a `4 fps` en `ScannerCameraComponents.kt` y toggles en `ScannerOverlayControls.kt` / `ScannerScreen.kt`.
+   - **OCR 100 % sin conexión:** `OfflineOcrEngine.kt` (`cz.adaptech.tesseract4android:tesseract4android:4.9.0` resuelto desde JitPack acotado en `settings.gradle.kts`), inicialización *lazy* de `spa.traineddata` desde `assets/tessdata/` y diálogo `OcrResultDialog.kt` accesible desde el Visor HD, Editor PDF y Biblioteca.
+   - **Modo Libro (2 páginas por captura):** `ScanBatchOperations.processBookSpread` + `AndroidLocalFallbackEngine.splitBookSpreadJpeg` + `NextScanViewModel.addImageBytesToScanBatch(..., bookMode)` dividen automáticamente la captura en página izquierda y derecha.
+4. **Suite de pruebas reales ampliada (`15/15` pruebas aprobadas):**
+   - Creado `app/src/test/kotlin/com/nextscan/app/NextScanSuiteV16Test.kt` (`5` pruebas reales cubriendo EXIF `90°`, carpetas/renombrado atómico/ZIP/guardia `40 MB`, Undo-Redo `20` pasos/Modo Libro/compresión/OCR sin modelo, detección Y-plane/`3` frames/división libro/biometría y UI Compose v1.6).
+   - Añadidas pruebas reales Rust en `rust/nextscan-core/tests/engine_real_tests.rs` para compresión PDF, detección de bordes Y-plane y división Modo Libro.
+
+### Archivos afectados
+- **Rust:** `rust/nextscan-core/.cargo/config.toml` (nuevo), `src/pdf_compress.rs` (nuevo), `src/live_scan.rs` (nuevo), `src/geometry.rs`, `src/lib.rs`, `src/jni_annotate.rs`, `tests/engine_real_tests.rs`.
+- **Configuración y avisos:** `settings.gradle.kts`, `gradle/libs.versions.toml`, `app/build.gradle.kts` (`versionCode = 7`, `versionName = "1.6.0"`), `NOTICE.md`.
+- **Kotlin nuevos:** `core/ExifNormalizer.kt`, `core/BiometricLockHelper.kt`, `data/ocr/OfflineOcrEngine.kt`, `data/storage/VaultMetadataStore.kt`, `NextScanRootScreen.kt`, `ui/viewmodel/PdfEditorMutationResolver.kt`, `ui/components/BiometricLockGate.kt`, `ui/components/DocumentLibraryDialogs.kt`, `ui/components/EditorFloatingBar.kt`, `ui/components/LiveQuadOverlay.kt`, `ui/components/QuadStabilityTracker.kt`, `ui/components/OcrResultDialog.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanSuiteV16Test.kt`.
+- **Kotlin modificados:** `NextScanApplication.kt`, `MainActivity.kt`, `domain/model/ScanModels.kt`, `data/nativebridge/NextScanNativeBridge.kt`, `data/nativebridge/AndroidLocalFallbackEngine.kt`, `data/nativebridge/ResilientScanEngine.kt`, `data/pdf/PdfViewerSession.kt`, `data/pdf/PdfThumbnailLoader.kt`, `data/storage/DocumentVaultRepository.kt`, `ui/viewmodel/NextScanUiState.kt`, `ui/viewmodel/NextScanViewModel.kt`, `ui/viewmodel/ScanBatchOperations.kt`, `ui/viewmodel/PdfDocumentOperations.kt`, `ui/components/DocumentLibraryComponents.kt`, `ui/components/PdfEditorComponents.kt`, `ui/components/PdfViewerOverlays.kt`, `ui/components/ScannerCameraComponents.kt`, `ui/components/ScannerOverlayControls.kt`, `ui/screens/DocumentsLibraryScreen.kt`, `ui/screens/PdfEditorScreen.kt`, `ui/screens/PdfViewerDialog.kt`, `ui/screens/ScannerScreen.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanEndToEndFlowTest.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanBackendResilienceTest.kt`.
+- **Documentación:** `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **JitPack estrictamente acotado para `tesseract4android:4.9.0`:** en `settings.gradle.kts` se restringió `maven("https://jitpack.io")` mediante `content { includeGroup("cz.adaptech.tesseract4android") }` para evitar contaminación de resolución y aprovechar la versión `4.9.0` con soporte nativo de alineación 16 KB.
+- **Modularización `≤ 400` líneas y Detekt 2.0 `0` incidencias:** se extrajeron `NextScanRootScreen.kt`, `PdfEditorMutationResolver.kt`, `EditorFloatingBar.kt`, `DocumentLibraryDialogs.kt` y `QuadStabilityTracker.kt` para mantener todos los archivos `.kt` y `.rs` bajo `≤ 400` líneas (`NextScanViewModel.kt` en `385` líneas) y cumplir `MatchingDeclarationName` + `TooManyFunctions`.
+- **OCR sin red y degradación limpia:** `OfflineOcrEngine` jamás descarga modelos ni solicita `INTERNET`; si `spa.traineddata` no está empaquetado en `app/src/main/assets/tessdata/`, devuelve un error claro en español guiando su inclusión.
+
+### Estado actual del sistema
+- **Versión:** `1.6.0` (`versionCode = 7`).
+- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL in 41s` (`:app:detekt` `0` incidencias, `0` warnings Kotlin main, `:app:testDebugUnitTest` `15/15` pruebas reales y arquitectura `≤ 400` líneas aprobadas, `:app:lintDebug` `0` errores).
+- `compile_applet`: ✅ Validado en el cierre de la entrega.
+- **Pendiente en equipo local con Rust/NDK antes del APK Release final:**
+  1. Ejecutar `cargo clippy --all-targets -- -D warnings && cargo test` en `rust/nextscan-core/`.
+  2. Recompilar los binarios `.so` alineados a 16 KB con `cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../app/src/main/jniLibs build --release`.
+  3. Opcionalmente copiar `spa.traineddata` (*tessdata_fast*) en `app/src/main/assets/tessdata/` para habilitar OCR offline de fábrica y compilar `./gradlew :app:assembleRelease`.
+
+---
+
+## Registro de Cierre — Remediación Forense Integral `v1.6.0` (`Compilación 7`)
+
+### Qué cambió y por qué
+Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–A4`) y Medios (`M1–M4`) detectados en la auditoría forense completa:
+1. **Motor Rust (`C1`, `A4`):**
+   - `rust/nextscan-core/src/pdf_compress.rs`: reemplazado el método inexistente `as_name_str()` por la API real de `lopdf 0.34` (`as_name()`), soportados filtros `/DCTDecode` tanto como `Name` como `Array`, impuestas cotas anti-OOM (`6000 px` y `36 MB` RGB) y eliminada la descompresión Flate sin límite (protección contra bombas de descompresión).
+   - `rust/nextscan-core/Cargo.toml`: alineada versión del crate `1.4.0` → `1.6.0`.
+2. **Cámara en vivo y auto-captura (`C2`):**
+   - `QuadStabilityTracker.kt`: añadido `rotateNormalizedQuad(quad, rotationDegrees)` para transformar coordenadas normalizadas del sensor CameraX (`0°/90°/180°/270°`) manteniendo el orden horario canónico de pantalla.
+   - `ScannerCameraComponents.kt` y `ScannerScreen.kt`: `onAnalyzeLuma` recibe `imageProxy.imageInfo.rotationDegrees`, envuelve callbacks con `rememberUpdatedState` (evita cierres congelados dentro de `AndroidView`), reutiliza búferes de luminancia (`LumaScratchBuffers`) y exige `imageCapture != null` antes de disparar auto-captura.
+3. **Blindaje biométrico, ventana segura e intents entrantes (`C3`):**
+   - `BiometricLockHelper.kt`: selecciona `BIOMETRIC_STRONG or DEVICE_CREDENTIAL` en Android 11+ (manteniendo compatibilidad `BIOMETRIC_WEAK or DEVICE_CREDENTIAL` en API 26–29) y expone `applyWindowSecurityFlag` (`FLAG_SECURE`).
+   - `MainActivity.kt`: aplica `FLAG_SECURE` al activar el candado, rebloquea automáticamente en `onStop` (cuando `!isChangingConfigurations`), exige confirmación biométrica antes de desactivar el bloqueo y encola intents entrantes (`pendingSharePayload`) hasta completar el desbloqueo.
+4. **Bóveda, exportación MediaStore, carpetas, renombrado y ProGuard (`C4`, `A1–A3`, `M1–M4`):**
+   - `DocumentVaultRepository.kt`: guardia `> 40 MB` antes de `readBytes()` en `countPdfPagesLightweight` (anti-OOM al listar), parámetro `initialFolder` en `savePdfAtomic`, `FLAG_GRANT_READ_URI_PERMISSION` + `clipData` en el `chooser` de compartir y sufijo UUID anti-colisión tras 1000 archivos en `uniquePdfFile`.
+   - `PdfExportAndPrintHelper.kt`: manejo explícito de `SecurityException` para PDFs cifrados (`ENCRYPTED_PDF_MESSAGE`) y limpieza automática del URI `IS_PENDING` en `MediaStore` ante fallos de escritura.
+   - `PdfDocumentOperations.kt` y `NextScanViewModel.kt`: herencia de carpeta en copias generadas por el editor y uniones en misma carpeta; sincronización inmediata de `editorDocument`, `viewerRequest` y `selectedMergeIds` al renombrar un PDF activo.
+   - `VaultMetadataStore.kt`, `DocumentLibraryDialogs.kt` y `DocumentsLibraryScreen.kt`: sanitización de carpetas (`sanitizeFolderName`, sin caracteres de control, máx. `28` caracteres) y creación/filtrado dinámico de carpetas personalizadas.
+   - `SignaturePlacementStep.kt`, `PdfViewerDialog.kt`, `NextScanNativeBridge.kt`, `ScanBatchOperations.kt` y `app/proguard-rules.pro`: eliminados operadores `!!`, reciclaje de `Bitmap` de firma fuera del hilo principal, validación `isPathConfinedToVault` en el visor PDF, propiedad `supportsNativePdfBatch` en `NativeScanEngine` para eliminar acoplamiento estático y reglas R8/ProGuard para `Tesseract4Android` / `Leptonica` JNI.
+
+### Archivos afectados
+- **Rust:** `rust/nextscan-core/src/pdf_compress.rs`, `rust/nextscan-core/Cargo.toml`.
+- **Android / Kotlin:** `core/BiometricLockHelper.kt`, `MainActivity.kt`, `data/storage/DocumentVaultRepository.kt`, `data/storage/VaultMetadataStore.kt`, `data/pdf/PdfExportAndPrintHelper.kt`, `data/nativebridge/NextScanNativeBridge.kt`, `ui/viewmodel/NextScanViewModel.kt`, `ui/viewmodel/PdfDocumentOperations.kt`, `ui/viewmodel/ScanBatchOperations.kt`, `ui/components/QuadStabilityTracker.kt`, `ui/components/ScannerCameraComponents.kt`, `ui/components/DocumentLibraryDialogs.kt`, `ui/components/SignaturePlacementStep.kt`, `ui/screens/ScannerScreen.kt`, `ui/screens/DocumentsLibraryScreen.kt`, `ui/screens/PdfViewerDialog.kt`, `app/proguard-rules.pro`.
+- **Pruebas:** `app/src/test/kotlin/com/nextscan/app/NextScanForensicRemediationTest.kt` (nuevo).
+- **Documentación:** `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md` y artefacto `walkthrough.md`.
+
+### Estado actual del sistema
+- **Versión:** `1.6.0` (`versionCode = 7`).
+- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL in 25s` (`:app:detekt` `0` incidencias, `:app:testDebugUnitTest` `20/20` pruebas reales y arquitectura `≤ 400` líneas aprobadas, `:app:lintDebug` `0` errores).
+- `compile_applet`: ✅ Validado en el cierre de la entrega.
+- **Pendiente únicamente en equipo local con Rust/NDK:** compilar `.so` (`cargo test && cargo clippy -- -D warnings` y `cargo ndk`) y generar el APK Release final con `./gradlew :app:assembleRelease`.
+
+---
+
+## Registro de Cierre — Escudo Estricto de E/S, Accesos Android Sin Pérdidas y Versionado Aislado `v1.6.1` (`Compilación 8`)
+
+### Qué cambió y por qué
+1. **Sistema de versionado aislado (`version.properties`):**
+   - Creado `/version.properties` como fuente única SemVer 2.0.0 (`VERSION_MAJOR=1`, `VERSION_MINOR=6`, `VERSION_PATCH=1`, `VERSION_CODE=8`), consumida dinámicamente por `app/build.gradle.kts` y alineada con `rust/nextscan-core/Cargo.toml` y `CHANGELOG.md`.
+   - `ArchitectureStandardsTest` audita automáticamente `version.properties`, su sincronización con Rust y `CHANGELOG.md`, el límite `≤ 400` líneas por archivo fuente, cero `.unwrap()`/`.expect()` en Rust y que `AndroidManifest.xml` no declare `INTERNET` ni permisos amplios de almacenamiento.
+2. **Validación estricta tipo Zod de entradas y salidas (`DocumentSecurityValidator.kt`):**
+   - Escáner lineal `O(n)` sin ReDoS (omitiendo `stream..endstream` y decodificando escapes `#XX`) que bloquea PDFs vacíos, sobredimensionados (`> 45 MB`), truncados (sin `%%EOF`), falsos (sin `%PDF-` o con bytes nulos), cifrados (`/Encrypt`) o con contenido activo peligroso (`/JavaScript`, `/JS`, `/Launch`, `/SubmitForm`, `/ImportData`, `/GoToR`, `/GoToE`, `/RichMedia`, `/XFA`, `/OpenAction`+`/URI`).
+   - Validación de imágenes con firma mágica real (JPG/PNG/WEBP/HEIC) y lectura segura de dimensiones (`inJustDecodeBounds` envuelto en `runCatching`, máx. `12 000 px` y `64 MP`).
+   - Validación post-escritura en `savePdfAtomic` (`validateOutputPdfFile`), conteo exacto de bytes en `exportPdfToSafUri`, validación previa en `PdfViewerSession.open` y `createSharePdfIntent`, y bloqueo de URIs peligrosas (`http`/`https`/`javascript`/rutas externas/autoreflexión `FileProvider`).
+3. **Accesos directos Android, colas serializadas sin pérdida y español cotidiano:**
+   - Migrados los selectores nativos a multiarchivo (`OpenMultipleDocuments` y `PickMultipleVisualMedia`) en `NextScanRootScreen.kt`.
+   - Añadidas colas FIFO acotadas (`MAX_QUEUED_TASKS = 8` en `NextScanViewModel.kt`, `MAX_LOCKED_INTENT_QUEUE = 8` en `MainActivity.kt`) para drenar secuencialmente importaciones y exportaciones sin perder archivos ni bloquear reintentos.
+   - Eliminada toda jerga técnica de los mensajes visibles (`DocumentSecurityValidator.toFriendlyMessage`, `OfflineOcrEngine.kt`, `NextScanNativeBridge.kt`, `AndroidLocalFallbackEngine.kt`, `PdfDocumentOperations.kt`, `ScanBatchOperations.kt`), informando siempre qué archivo falló y por qué.
+4. **Suite estricta de seguridad e integración E2E (`NextScanSecurityAndIoIntegrationTest.kt`):**
+   - 6 pruebas nuevas cubriendo PDFs hostiles/ofuscados/corruptos sin falsos positivos, imágenes falsas vs reales, filtrado de URIs e Intents, colas serializadas concurrentes, rechazo E2E en importación y visor, integridad bit a bit en bóveda/SAF/ZIP/compartir y traductor de errores sin tecnicismos.
+
+### Archivos afectados
+- **Nuevos:** `version.properties`, `app/src/main/kotlin/com/nextscan/app/core/DocumentSecurityValidator.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanSecurityAndIoIntegrationTest.kt`.
+- **Modificados:** `app/build.gradle.kts`, `rust/nextscan-core/Cargo.toml`, `IncomingIntentParser.kt`, `MainActivity.kt`, `NextScanRootScreen.kt`, `ui/viewmodel/NextScanViewModel.kt`, `ui/viewmodel/PdfEditorMutationResolver.kt`, `ui/viewmodel/PdfDocumentOperations.kt`, `ui/viewmodel/ScanBatchOperations.kt`, `data/storage/DocumentVaultRepository.kt`, `data/pdf/PdfViewerSession.kt`, `data/ocr/OfflineOcrEngine.kt`, `data/nativebridge/NextScanNativeBridge.kt`, `data/nativebridge/AndroidLocalFallbackEngine.kt`, `app/src/test/kotlin/com/nextscan/app/ArchitectureStandardsTest.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanSuiteV16Test.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanForensicRemediationTest.kt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md` y artefacto `walkthrough.md`.
+
+### Decisiones técnicas tomadas
+- **Escaneo PDF lineal `O(n)` sin expresiones regulares vulnerables:** omite bloques `stream..endstream` para evitar falsos positivos sobre datos de imagen/fuentes mientras decodifica nombres hexadecimales `#XX` en diccionarios.
+- **Protección de decodificador en imágenes corruptas:** `BitmapFactory.decodeByteArray` envuelto en `runCatching` para garantizar respuesta controlada ante cabeceras JPEG dañadas en cualquier dispositivo o entorno JVM.
+- **Aislamiento de pruebas con `FileProvider`:** limpieza del caché estático `FileProvider.sCache` en pruebas Robolectric para garantizar independencia total respecto al orden de ejecución.
+
+### Estado actual del sistema
+- **Versión:** `1.6.1` (`versionCode = 8`, gestionada exclusivamente en `version.properties`).
+- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL in 35s` (`:app:detekt` `0` incidencias, `:app:testDebugUnitTest` `28/28` pruebas reales/seguridad/arquitectura aprobadas, `:app:lintDebug` `0` errores).
+- `compile_applet`: ✅ `Build succeeded - the applet is compiled`.
+- **Pendiente únicamente en equipo local con Rust/NDK:** ejecutar `cargo clippy --all-targets -- -D warnings && cargo test`, compilar los `.so` con `cargo ndk` y empaquetar el APK Release final con `./gradlew :app:assembleRelease`.
+
+
+
+

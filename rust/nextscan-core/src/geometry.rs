@@ -2,6 +2,7 @@
 //! Diseñado para funcionar con precisión sin depender de OpenCV ni consumir memoria excesiva.
 
 use crate::error::{ScanError, ScanResult};
+pub use crate::live_scan::{detect_live_quad_luma, split_book_spread_jpeg};
 use image::{Rgb, RgbImage};
 
 /// Límite máximo de lado de entrada aceptado para proteger dispositivos con poca RAM.

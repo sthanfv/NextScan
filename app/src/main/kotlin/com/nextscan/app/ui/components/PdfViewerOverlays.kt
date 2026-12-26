@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TextSnippet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,7 +73,7 @@ fun ViewerTopGlassCapsule(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-      IconButton(onClick = onDismiss, modifier = Modifier.size(38.dp).testTag("btn_cerrar_visor")) {
+      IconButton(onClick = onDismiss, modifier = Modifier.testTag("btn_cerrar_visor")) {
         Icon(Icons.Rounded.Close, contentDescription = "Cerrar visor", tint = Color.White, modifier = Modifier.size(20.dp))
       }
       Text(
@@ -108,13 +109,13 @@ fun ViewerTopGlassCapsule(
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
       }
-      IconButton(onClick = onOpenEditor, modifier = Modifier.size(36.dp).testTag("visor_btn_editar")) {
+      IconButton(onClick = onOpenEditor, modifier = Modifier.testTag("visor_btn_editar")) {
         Icon(Icons.Rounded.EditNote, contentDescription = "Editar PDF", tint = Color.White, modifier = Modifier.size(19.dp))
       }
-      IconButton(onClick = onShare, modifier = Modifier.size(36.dp)) {
+      IconButton(onClick = onShare) {
         Icon(Icons.Rounded.Share, contentDescription = "Compartir PDF", tint = Color.White, modifier = Modifier.size(18.dp))
       }
-      IconButton(onClick = onPrint, modifier = Modifier.size(36.dp)) {
+      IconButton(onClick = onPrint) {
         Icon(Icons.Rounded.Print, contentDescription = "Imprimir PDF", tint = Color.White, modifier = Modifier.size(18.dp))
       }
     }
@@ -135,6 +136,7 @@ fun ViewerBottomGlassCapsule(
   onExportCurrentPageJpg: () -> Unit,
   onPrevPage: () -> Unit,
   onNextPage: () -> Unit,
+  onExtractPageOcr: () -> Unit = {},
 ) {
   val canGoPrev = currentPage0Based > 0
   val canGoNext = currentPage0Based < totalPages - 1
@@ -189,10 +191,13 @@ fun ViewerBottomGlassCapsule(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-          IconButton(onClick = onExportCurrentPageJpg, modifier = Modifier.size(34.dp)) {
+          IconButton(onClick = onExtractPageOcr, modifier = Modifier.testTag("visor_btn_ocr")) {
+            Icon(Icons.Rounded.TextSnippet, contentDescription = "Extraer texto (OCR)", tint = Color.White, modifier = Modifier.size(18.dp))
+          }
+          IconButton(onClick = onExportCurrentPageJpg) {
             Icon(Icons.Rounded.Image, contentDescription = "Guardar página como JPG", tint = Color.White, modifier = Modifier.size(18.dp))
           }
-          IconButton(onClick = onPrevPage, enabled = canGoPrev, modifier = Modifier.size(34.dp).testTag("visor_btn_prev")) {
+          IconButton(onClick = onPrevPage, enabled = canGoPrev, modifier = Modifier.testTag("visor_btn_prev")) {
             Icon(
               Icons.AutoMirrored.Rounded.ArrowBack,
               contentDescription = "Página anterior",
@@ -200,7 +205,7 @@ fun ViewerBottomGlassCapsule(
               modifier = Modifier.size(19.dp),
             )
           }
-          IconButton(onClick = onNextPage, enabled = canGoNext, modifier = Modifier.size(34.dp).testTag("visor_btn_next")) {
+          IconButton(onClick = onNextPage, enabled = canGoNext, modifier = Modifier.testTag("visor_btn_next")) {
             Icon(
               Icons.AutoMirrored.Rounded.ArrowForward,
               contentDescription = "Página siguiente",

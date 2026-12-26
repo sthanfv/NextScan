@@ -2,6 +2,7 @@ package com.nextscan.app.ui.viewmodel
 
 import android.net.Uri
 import androidx.compose.runtime.Immutable
+import com.nextscan.app.domain.model.DocumentSortOrder
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.domain.model.PdfDocumentEntry
@@ -22,14 +23,27 @@ class SignaturePngAsset(val bytes: ByteArray) {
   override fun hashCode(): Int = bytes.contentHashCode()
 }
 
+/** Resultado del motor OCR local listo para mostrarse, copiarse o compartirse en texto plano. */
+@Immutable
+data class OcrResultState(
+  val documentTitle: String,
+  val page1Based: Int,
+  val extractedText: String,
+)
+
 /** Estado inmutable único de la aplicación NextScan (flujo unidireccional UDF). */
 @Immutable
 data class NextScanUiState(
   val selectedTab: NextScanTab = NextScanTab.DOCUMENTOS,
   val documents: List<PdfDocumentEntry> = emptyList(),
+  val selectedFolder: String = "",
+  val sortOrder: DocumentSortOrder = DocumentSortOrder.RECIENTES,
   val scannedPages: List<ScannedPageItem> = emptyList(),
   val activeFilter: ScanFilterMode = ScanFilterMode.MODO_LENTE_DIFICIL,
   val exportProfile: PdfExportProfile = PdfExportProfile.EQUILIBRADA,
+  val bookModeEnabled: Boolean = false,
+  val autoCaptureEnabled: Boolean = false,
+  val biometricLockEnabled: Boolean = false,
   val opticalAdvice: String = "",
   val isBusy: Boolean = false,
   val busyMessage: String = "",
@@ -38,15 +52,83 @@ data class NextScanUiState(
   val viewerRequest: PdfViewerRequest? = null,
   val editorDocument: PdfDocumentEntry? = null,
   val editorPages: List<EditablePdfPage> = emptyList(),
+  val editorUndoStack: List<List<EditablePdfPage>> = emptyList(),
+  val editorRedoStack: List<List<EditablePdfPage>> = emptyList(),
   val selectedMergeIds: Set<String> = emptySet(),
   val savedSignature: SignaturePngAsset? = null,
+  val ocrResultDialog: OcrResultState? = null,
 ) {
   val viewerDocument: PdfDocumentEntry?
     get() = viewerRequest?.document
+
+  val canUndoEditor: Boolean
+    get() = editorUndoStack.isNotEmpty()
+
+  val canRedoEditor: Boolean
+    get() = editorRedoStack.isNotEmpty()
+
+  /** Registra una mutación de páginas del editor guardando hasta 20 pasos en la pila Undo. */
+  fun withEditorPagesChange(
+    newPages: List<EditablePdfPage>,
+    notice: String? = statusMessage,
+  ): NextScanUiState =
+    copy(
+      editorUndoStack = (editorUndoStack + listOf(editorPages)).takeLast(MAX_UNDO_STEPS),
+      editorRedoStack = emptyList(),
+      editorPages = newPages,
+      statusMessage = notice,
+      errorMessage = null,
+    )
+
+  /** Deshace el último cambio en el orden/rotación/duplicado/eliminación del editor. */
+  fun undoEditorPages(): NextScanUiState {
+    val previous = editorUndoStack.lastOrNull() ?: return this
+    return copy(
+      editorPages = previous,
+      editorUndoStack = editorUndoStack.dropLast(1),
+      editorRedoStack = (editorRedoStack + listOf(editorPages)).takeLast(MAX_UNDO_STEPS),
+      statusMessage = "Cambio deshecho en el editor.",
+      errorMessage = null,
+    )
+  }
+
+  /** Rehace el último cambio deshecho en el editor. */
+  fun redoEditorPages(): NextScanUiState {
+    val next = editorRedoStack.lastOrNull() ?: return this
+    return copy(
+      editorPages = next,
+      editorRedoStack = editorRedoStack.dropLast(1),
+      editorUndoStack = (editorUndoStack + listOf(editorPages)).takeLast(MAX_UNDO_STEPS),
+      statusMessage = "Cambio rehecho en el editor.",
+      errorMessage = null,
+    )
+  }
+
+  companion object {
+    const val MAX_UNDO_STEPS = 20
+  }
+}
+
+/** Acciones de biblioteca, respaldo ZIP, bloqueo biométrico y extracción OCR despachadas de forma tipada. */
+sealed interface LibraryAction {
+  data class SelectFolder(val folder: String) : LibraryAction
+  data class SelectSortOrder(val sortOrder: DocumentSortOrder) : LibraryAction
+  data class RenameDocument(val document: PdfDocumentEntry, val newName: String) : LibraryAction
+  data class MoveToFolder(val document: PdfDocumentEntry, val folder: String) : LibraryAction
+  data class CompressDocument(
+    val document: PdfDocumentEntry,
+    val profile: PdfExportProfile = PdfExportProfile.LIGERA,
+  ) : LibraryAction
+  data class ExportZipBackup(val destUri: Uri) : LibraryAction
+  data class SetBiometricLockEnabled(val enabled: Boolean) : LibraryAction
+  data class ExtractOcrFromDocument(val document: PdfDocumentEntry, val pageIndex0Based: Int) : LibraryAction
+  data object DismissOcrDialog : LibraryAction
 }
 
 /** Acciones avanzadas del editor estructural PDF despachadas de forma tipada. */
 sealed interface PdfEditorToolAction {
+  data object Undo : PdfEditorToolAction
+  data object Redo : PdfEditorToolAction
   data object StripMetadata : PdfEditorToolAction
   data class DuplicatePage(val uid: String) : PdfEditorToolAction
   data class ExtractRange(val fromPage1Based: Int, val toPage1Based: Int) : PdfEditorToolAction
@@ -61,4 +143,6 @@ sealed interface PdfEditorToolAction {
   data class AddHighlight(val highlight: PdfHighlightPlacement) : PdfEditorToolAction
   data class AddWatermark(val text: String) : PdfEditorToolAction
   data object AddPageNumbers : PdfEditorToolAction
+  data class CompressPdf(val profile: PdfExportProfile = PdfExportProfile.LIGERA) : PdfEditorToolAction
+  data class ExtractOcrText(val pageIndex0Based: Int) : PdfEditorToolAction
 }
