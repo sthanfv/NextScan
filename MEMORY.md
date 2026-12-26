@@ -110,6 +110,8 @@ Registro técnico vivo de decisiones, cambios y validaciones de **NextScan** (`C
 - **Pruebas reales en viewport móvil real:** configurado `@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")` en `NextScanEndToEndFlowTest` para validar clicks reales en la cuadrícula de 2 columnas, los 3 orbes `LiquidNavigationDock` y el avance de páginas en `HorizontalPager`.
 
 ### Estado actual del sistema
-- **Versión:** `1.2.0` (`versionCode = 3`).
-- `./gradlew verifyAll`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` 0 incidencias, `:app:testDebugUnitTest` 6/6 pruebas reales y de arquitectura aprobadas, `:app:lintDebug` 0 errores).
-- **Pendiente en equipo local (`C:\workspace\NextScan`):** compilar las librerías Rust si no se han generado tras `v1.1.0` (`cargo ndk`) y ejecutar `.\gradlew.bat verifyAll :app:assembleRelease --console=plain` para emitir `NextScan-v1.2.0-R8-instalable.apk`.
+- **Versión:** `1.2.0` (`versionCode = 3`) — `C:\workspace\NextScan` · Repositorio `sthanfv/NextScan`.
+- `.\gradlew.bat verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL in 2m 53s` (`0` warnings Kotlin main, `:app:detekt` 0 incidencias, `:app:testDebugUnitTest` 6/6 pruebas reales y arquitectura aprobadas, `:app:lintDebug` 0 errores).
+- `.\gradlew.bat :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 5m 13s` (R8 Full Mode + `lintVitalRelease` limpios, reutilizando `libnextscan_core.so` compilado en `v1.1.0` sin cambios en Rust).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.2.0-R8-instalable.apk`: `4,764,116` bytes (`4.54 MB`) | SHA-256 `45BE04EAB8A793D53FF6A5B91A80EF1F3E53D2E0D8AC4DD2264319D3D1681A9B`.
