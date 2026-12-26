@@ -266,7 +266,7 @@ fn attach_stamp_resources(
 
     let mut xobj_dict = match res_dict.get(b"XObject") {
         Ok(Object::Dictionary(d)) => d.clone(),
-        Ok(Object::Reference(r)) => doc.get_dictionary(*r).map(Clone::clone).unwrap_or_default(),
+        Ok(Object::Reference(r)) => doc.get_dictionary(*r).cloned().unwrap_or_default(),
         _ => lopdf::Dictionary::new(),
     };
     xobj_dict.set(sig_res_name, Object::Reference(sig_xobj_id));
@@ -275,7 +275,7 @@ fn attach_stamp_resources(
     if let Some(fid) = font_id {
         let mut font_dict = match res_dict.get(b"Font") {
             Ok(Object::Dictionary(d)) => d.clone(),
-            Ok(Object::Reference(r)) => doc.get_dictionary(*r).map(Clone::clone).unwrap_or_default(),
+            Ok(Object::Reference(r)) => doc.get_dictionary(*r).cloned().unwrap_or_default(),
             _ => lopdf::Dictionary::new(),
         };
         font_dict.set("FNextScanSig", Object::Reference(fid));

@@ -224,9 +224,9 @@ fun SignaturePadDialog(
             sigWidth = sigWidth,
             dateText = if (includeDate) todayText else null,
             onChangePage = { targetPage = it },
-            onMoveSignature = { nx, ny ->
-              posX = nx
-              posY = ny
+            onDragSignature = { dx, dy ->
+              posX = (posX + dx).coerceIn(0.02f, (0.98f - sigWidth).coerceAtLeast(0.02f))
+              posY = (posY + dy).coerceIn(0.02f, 0.86f)
             },
             onChangeWidth = { sigWidth = it },
             onBack = { step = 0 },
@@ -263,7 +263,7 @@ private fun SignaturePlacementStep(
   sigWidth: Float,
   dateText: String?,
   onChangePage: (Int) -> Unit,
-  onMoveSignature: (Float, Float) -> Unit,
+  onDragSignature: (Float, Float) -> Unit,
   onChangeWidth: (Float) -> Unit,
   onBack: () -> Unit,
   onConfirm: () -> Unit,
@@ -299,14 +299,12 @@ private fun SignaturePlacementStep(
         .weight(1f)
         .fillMaxWidth()
         .background(Color(0xFF0F172A))
-        .pointerInput(sigWidth) {
+        .pointerInput(Unit) {
           detectDragGestures { change, drag ->
             change.consume()
             val w = size.width.coerceAtLeast(1).toFloat()
             val h = size.height.coerceAtLeast(1).toFloat()
-            val nextX = (posX + drag.x / w).coerceIn(0.02f, (0.98f - sigWidth).coerceAtLeast(0.02f))
-            val nextY = (posY + drag.y / h).coerceIn(0.02f, 0.86f)
-            onMoveSignature(nextX, nextY)
+            onDragSignature(drag.x / w, drag.y / h)
           }
         },
       contentAlignment = Alignment.Center,

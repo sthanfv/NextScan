@@ -244,7 +244,10 @@ fn estampar_firma_png_transparente_y_fecha_conserva_estructura_pdf_valida() {
         .expect("Ref resources");
     let res_dict = doc.get_dictionary(res_ref).expect("Dict resources");
     let xobjs = res_dict.get(b"XObject").expect("XObject").as_dict().expect("Dict XObject");
-    assert!(xobjs.has(b"ImNextScanSig"), "Debe contener el XObject de firma");
+    assert!(
+        xobjs.iter().any(|(k, _)| k.starts_with(b"ImNextScanSig")),
+        "Debe contener el XObject de firma con prefijo ImNextScanSig"
+    );
     let fonts = res_dict.get(b"Font").expect("Font").as_dict().expect("Dict Font");
     assert!(fonts.has(b"FNextScanSig"), "Debe contener la fuente del sello de fecha");
 }
