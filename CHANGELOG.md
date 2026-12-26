@@ -10,7 +10,17 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [1.2.0] — Compilación `3` (Actual)
+## [1.3.0] — Compilación `4` (Actual)
+
+### Estándar Visual *Content-First* (Minimalismo Documental + Cristal Sutil)
+- **Paleta neutra profesional:** grafito OLED (`#0B0B0D`) en oscuro y blanco humo (`#F4F4F6`) en claro con un único acento Azul Zafiro (`#0A84FF` / `#0066CC`), dejando el papel blanco como protagonista absoluto y reservando el cristal translúcido solo para capas flotantes.
+- **Arquitectura de flujo real sin pestañas vacías:** la app abre directamente en **Documentos** (con buscador local instantáneo, tarjetas limpias de 1 fila con miniatura real + menú `⋮` y un único FAB principal **«Escanear»**); el **Escáner** y el **Editor PDF** abren a pantalla completa con botón de retorno `←`.
+- **Editor PDF sin ruido visual:** cuadrícula limpia de hojas (`CleanEditablePageTile`) sin 5 botones repetidos debajo de cada página; al seleccionar una hoja se opera desde **una única barra contextual flotante en cristal sutil** (`EditorFloatingActionBar`: Ver, Subir, Bajar, Rotar, Copiar, Borrar), con cabecera minimalista (`←`, título, menú `⋮` de herramientas y botón único «Guardar»).
+- **Visor PDF HD neutro:** fondo `#0B0B0D` y cápsulas flotantes en cristal grafito (`#1C1C21`), conservando swipe lateral (`HorizontalPager`), doble toque `1× ↔ 2.5×`, pellizco/pan y modo inmersivo.
+
+---
+
+## [1.2.0] — Compilación `3`
 
 ### Rediseño Liquid Glass, Miniaturas Reales y Visor con Swipe
 - **Tema Liquid Glass con identidad fija:** nueva paleta azul zafiro (`#60A5FA`/`#2563EB`) + turquesa (`#2DD4BF`/`#0D9488`) independiente del fondo de pantalla, telón `NextScanLiquidBackdrop` con dos auras radiales en un solo pase `drawBehind` y tarjetas `NextScanGlassCard` con borde refractivo degradado.

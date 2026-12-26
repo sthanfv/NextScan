@@ -1,6 +1,7 @@
 package com.nextscan.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,10 +17,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -28,16 +31,17 @@ import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfSignaturePlacement
-import com.nextscan.app.ui.components.CompactEditablePageCard
-import com.nextscan.app.ui.components.EditorCompactHeader
+import com.nextscan.app.ui.components.CleanEditablePageTile
+import com.nextscan.app.ui.components.EditorFloatingActionBar
+import com.nextscan.app.ui.components.EditorMinimalHeader
 import com.nextscan.app.ui.components.PdfRangeDialog
 import com.nextscan.app.ui.components.SignaturePadDialog
 import com.nextscan.app.ui.theme.NextScanGlassCard
 
 /**
- * Editor estructural visual de PDFs en cuadrícula compacta (2 columnas en móvil, adaptativa en
- * tablet) con miniaturas reales `ARGB_8888`, rotación inmediata, animación física `animateItem()`,
- * extracción de rango, inserción de páginas, firma manuscrita y limpieza de metadatos.
+ * Editor estructural de PDFs (*Content-First*): cabecera limpia con botón único Guardar + menú de
+ * herramientas, cuadrícula de hojas sin controles repetidos y una sola barra contextual flotante
+ * en cristal sutil abajo para operar sobre la hoja seleccionada.
  */
 @Composable
 fun PdfEditorScreen(
@@ -62,67 +66,91 @@ fun PdfEditorScreen(
   onStripMetadata: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  var selectedUid by remember(document?.id) { mutableStateOf(pages.firstOrNull()?.uid) }
   var showRangeDialog by remember { mutableStateOf(false) }
   var showAppendDialog by remember { mutableStateOf(false) }
   var showSignatureDialog by remember { mutableStateOf(false) }
 
-  Column(
-    modifier = modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
-  ) {
-    if (document == null) {
+  LaunchedEffect(pages) {
+    if (selectedUid == null || pages.none { it.uid == selectedUid }) {
+      selectedUid = pages.firstOrNull()?.uid
+    }
+  }
+
+  if (document == null) {
+    Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
       NextScanGlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text("Elige un PDF para editar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
           Text(
-            text = "Abre cualquier documento desde «Documentos» y pulsa «Editar» para reordenar, " +
-              "rotar, extraer rangos, añadir páginas, firmar o limpiar metadatos.",
+            text = "Abre cualquier documento desde «Documentos» y elige «Editar PDF».",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           Button(onClick = onGoToLibrary) { Text("Ir a Documentos") }
         }
       }
-      return@Column
+    }
+    return
+  }
+
+  val selectedIdx = pages.indexOfFirst { it.uid == selectedUid }.takeIf { it >= 0 } ?: 0
+  val selectedPage = pages.getOrNull(selectedIdx)
+
+  Box(modifier = modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize()) {
+      EditorMinimalHeader(
+        document = document,
+        activePageCount = pages.size,
+        isBusy = isBusy,
+        onBack = onGoToLibrary,
+        onSaveEdited = onSaveEdited,
+        onOpenRange = { showRangeDialog = true },
+        onOpenAppend = { showAppendDialog = true },
+        onOpenSignature = { showSignatureDialog = true },
+        onStripMetadata = onStripMetadata,
+      )
+
+      LazyVerticalGrid(
+        columns = if (isWideLayout) GridCells.Adaptive(minSize = 172.dp) else GridCells.Fixed(2),
+        modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp).testTag("editor_pages_grid"),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
+      ) {
+        itemsIndexed(pages, key = { _, p -> p.uid }) { idx, page ->
+          val isSelected = page.uid == selectedPage?.uid
+          CleanEditablePageTile(
+            document = document,
+            index = idx,
+            page = page,
+            isSelected = isSelected,
+            thumbnailLoader = thumbnailLoader,
+            onSelect = { selectedUid = page.uid },
+            onOpenInViewer = { onOpenPageInViewer(page.sourcePage1Based - 1, page.extraRotationDeg) },
+            modifier = Modifier.animateItem(),
+          )
+        }
+      }
     }
 
-    EditorCompactHeader(
-      document = document,
-      activePageCount = pages.size,
-      isBusy = isBusy,
-      onSaveEdited = onSaveEdited,
-      onOpenRange = { showRangeDialog = true },
-      onOpenAppend = { showAppendDialog = true },
-      onOpenSignature = { showSignatureDialog = true },
-      onStripMetadata = onStripMetadata,
-    )
-
-    LazyVerticalGrid(
-      columns = if (isWideLayout) GridCells.Adaptive(minSize = 176.dp) else GridCells.Fixed(2),
-      modifier = Modifier.weight(1f).testTag("editor_pages_grid"),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-      contentPadding = PaddingValues(bottom = if (isWideLayout) 24.dp else 96.dp),
-    ) {
-      itemsIndexed(pages, key = { _, p -> p.uid }) { idx, page ->
-        CompactEditablePageCard(
-          document = document,
-          index = idx,
-          total = pages.size,
-          page = page,
-          thumbnailLoader = thumbnailLoader,
-          onOpenPage = { onOpenPageInViewer(page.sourcePage1Based - 1, page.extraRotationDeg) },
-          onMovePage = { delta -> onMovePage(idx, delta) },
-          onRotatePage = { onRotatePage(page.uid) },
-          onDuplicatePage = { onDuplicatePage(page.uid) },
-          onRemovePage = { onRemovePage(page.uid) },
-          modifier = Modifier.animateItem(),
-        )
-      }
+    if (selectedPage != null) {
+      EditorFloatingActionBar(
+        canMoveUp = selectedIdx > 0,
+        canMoveDown = selectedIdx < pages.size - 1,
+        canDelete = pages.size > 1,
+        onOpenViewer = { onOpenPageInViewer(selectedPage.sourcePage1Based - 1, selectedPage.extraRotationDeg) },
+        onMoveUp = { onMovePage(selectedIdx, -1) },
+        onMoveDown = { onMovePage(selectedIdx, 1) },
+        onRotate = { onRotatePage(selectedPage.uid) },
+        onDuplicate = { onDuplicatePage(selectedPage.uid) },
+        onDelete = { onRemovePage(selectedPage.uid) },
+        modifier = Modifier.align(Alignment.BottomCenter),
+      )
     }
   }
 
-  if (showRangeDialog && document != null) {
+  if (showRangeDialog) {
     PdfRangeDialog(
       totalPages = document.pageCount,
       onDismiss = { showRangeDialog = false },
@@ -133,7 +161,7 @@ fun PdfEditorScreen(
     )
   }
 
-  if (showAppendDialog && document != null) {
+  if (showAppendDialog) {
     AlertDialog(
       onDismissRequest = { showAppendDialog = false },
       title = { Text("Añadir páginas al PDF") },
@@ -167,7 +195,7 @@ fun PdfEditorScreen(
     )
   }
 
-  if (showSignatureDialog && document != null) {
+  if (showSignatureDialog) {
     SignaturePadDialog(
       document = document,
       savedSignaturePng = savedSignaturePng,

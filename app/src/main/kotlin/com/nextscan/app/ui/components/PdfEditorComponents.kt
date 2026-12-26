@@ -1,6 +1,7 @@
 package com.nextscan.app.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,37 +10,43 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PrivacyTip
-import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,196 +64,154 @@ import androidx.compose.ui.unit.sp
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PdfDocumentEntry
-import com.nextscan.app.ui.theme.LocalGlassEffectsEnabled
-import com.nextscan.app.ui.theme.LocalIsDarkTheme
-import com.nextscan.app.ui.theme.NextScanGlassCard
+import com.nextscan.app.ui.theme.floatingGlassSurfaceColor
 import com.nextscan.app.ui.theme.liquidGlassBorder
 
 /**
- * Cabecera compacta Liquid Glass del Editor PDF: nombre + botón cápsula Guardar y fila de 4 chips
- * cortos (Rango, Añadir, Firmar y Limpiar) con íconos temáticos Rounded.
+ * Cabecera minimalista del Editor PDF: botón Volver, título del documento, menú `⋮` de herramientas
+ * (Rango, Añadir, Firmar, Limpiar) y único botón primario «Guardar».
  */
 @Composable
-fun EditorCompactHeader(
+fun EditorMinimalHeader(
   document: PdfDocumentEntry,
   activePageCount: Int,
   isBusy: Boolean,
+  onBack: () -> Unit,
   onSaveEdited: () -> Unit,
   onOpenRange: () -> Unit,
   onOpenAppend: () -> Unit,
   onOpenSignature: () -> Unit,
   onStripMetadata: () -> Unit,
 ) {
-  NextScanGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = document.displayName,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            text = "$activePageCount págs • Toca una hoja para HD",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-        Button(
-          onClick = onSaveEdited,
-          enabled = !isBusy && activePageCount > 0,
-          shape = RoundedCornerShape(50),
-          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-          modifier = Modifier.testTag("btn_guardar_edicion"),
-        ) {
-          Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Guardar", maxLines = 1)
-        }
-      }
+  var toolsMenuExpanded by remember { mutableStateOf(false) }
 
-      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-          EditorGlassToolChip(
-            label = "Rango",
-            icon = Icons.Rounded.ContentCut,
-            enabled = !isBusy && document.pageCount >= 1,
-            testTag = "btn_extraer_rango",
-            onClick = onOpenRange,
-          )
-        }
-        item {
-          EditorGlassToolChip(
-            label = "Añadir",
-            icon = Icons.AutoMirrored.Rounded.NoteAdd,
-            enabled = !isBusy,
-            testTag = "btn_anadir_paginas",
-            onClick = onOpenAppend,
-          )
-        }
-        item {
-          EditorGlassToolChip(
-            label = "Firmar",
-            icon = Icons.Rounded.Draw,
-            enabled = !isBusy,
-            testTag = "btn_firmar_pdf",
-            onClick = onOpenSignature,
-          )
-        }
-        item {
-          EditorGlassToolChip(
-            label = "Limpiar",
-            icon = Icons.Rounded.PrivacyTip,
-            enabled = !isBusy,
-            testTag = "btn_limpiar_metadatos",
-            onClick = onStripMetadata,
-          )
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun EditorGlassToolChip(
-  label: String,
-  icon: ImageVector,
-  enabled: Boolean,
-  testTag: String,
-  onClick: () -> Unit,
-) {
-  val isDark = LocalIsDarkTheme.current
-  val glass = LocalGlassEffectsEnabled.current
-  val bg =
-    when {
-      glass && isDark -> Color.White.copy(alpha = 0.11f)
-      glass && !isDark -> Color.White.copy(alpha = 0.78f)
-      else -> MaterialTheme.colorScheme.surfaceVariant
-    }
-  Surface(
-    shape = RoundedCornerShape(50),
-    color = if (enabled) bg else bg.copy(alpha = 0.45f),
-    border = liquidGlassBorder(selected = false),
-    modifier =
-      Modifier
-        .clip(RoundedCornerShape(50))
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .testTag(testTag),
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-      Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size(16.dp),
+    IconButton(onClick = onBack, modifier = Modifier.testTag("btn_volver_editor")) {
+      Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver a Documentos")
+    }
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = document.displayName,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
       Text(
-        text = label,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Medium,
-        maxLines = 1,
+        text = "$activePageCount ${if (activePageCount == 1) "página" else "páginas"}",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
+    }
+
+    Box {
+      IconButton(
+        onClick = { toolsMenuExpanded = true },
+        enabled = !isBusy,
+        modifier = Modifier.testTag("btn_editor_herramientas"),
+      ) {
+        Icon(Icons.Rounded.MoreVert, contentDescription = "Herramientas del PDF")
+      }
+      DropdownMenu(expanded = toolsMenuExpanded, onDismissRequest = { toolsMenuExpanded = false }) {
+        DropdownMenuItem(
+          text = { Text("Extraer rango") },
+          leadingIcon = { Icon(Icons.Rounded.ContentCut, contentDescription = null) },
+          onClick = {
+            toolsMenuExpanded = false
+            onOpenRange()
+          },
+        )
+        DropdownMenuItem(
+          text = { Text("Añadir páginas") },
+          leadingIcon = { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null) },
+          onClick = {
+            toolsMenuExpanded = false
+            onOpenAppend()
+          },
+        )
+        DropdownMenuItem(
+          text = { Text("Firmar PDF") },
+          leadingIcon = { Icon(Icons.Rounded.Draw, contentDescription = null) },
+          onClick = {
+            toolsMenuExpanded = false
+            onOpenSignature()
+          },
+        )
+        DropdownMenuItem(
+          text = { Text("Limpiar metadatos") },
+          leadingIcon = { Icon(Icons.Rounded.PrivacyTip, contentDescription = null) },
+          onClick = {
+            toolsMenuExpanded = false
+            onStripMetadata()
+          },
+        )
+      }
+    }
+
+    Button(
+      onClick = onSaveEdited,
+      enabled = !isBusy && activePageCount > 0,
+      shape = RoundedCornerShape(50),
+      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+      modifier = Modifier.padding(end = 6.dp).testTag("btn_guardar_edicion"),
+    ) {
+      Text("Guardar", fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
   }
 }
 
 /**
- * Tarjeta compacta de hoja PDF para la cuadrícula de 2 columnas: miniatura real `ARGB_8888`,
- * badges flotantes de posición/rotación y micro-barra directa de 5 acciones.
+ * Hoja limpia del Editor PDF (estándar *Content-First*): solo el papel con su miniatura real
+ * `ARGB_8888`, indicador discreto de selección y el número de página debajo, sin botones repetidos.
  */
 @Composable
-fun CompactEditablePageCard(
+fun CleanEditablePageTile(
   document: PdfDocumentEntry,
   index: Int,
-  total: Int,
   page: EditablePdfPage,
+  isSelected: Boolean,
   thumbnailLoader: PdfThumbnailLoader,
-  onOpenPage: () -> Unit,
-  onMovePage: (Int) -> Unit,
-  onRotatePage: () -> Unit,
-  onDuplicatePage: () -> Unit,
-  onRemovePage: () -> Unit,
+  onSelect: () -> Unit,
+  onOpenInViewer: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val thumb by produceState<Bitmap?>(initialValue = null, document.filePath, document.updatedAtMs, page.sourcePage1Based) {
     value = thumbnailLoader.loadPdfPageThumbnail(document.filePath, page.sourcePage1Based - 1, document.updatedAtMs)
   }
-  val badgeLabel =
-    if (page.sourcePage1Based != index + 1) "#${index + 1} (p.${page.sourcePage1Based})" else "#${index + 1}"
 
-  NextScanGlassCard(
-    shape = RoundedCornerShape(18.dp),
+  Column(
     modifier = modifier.fillMaxWidth().testTag("editor_page_${page.uid}"),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Box(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .aspectRatio(0.75f)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White)
-            .clickable(onClick = onOpenPage)
-            .testTag("editor_page_thumb_${page.uid}"),
-        contentAlignment = Alignment.Center,
-      ) {
+    Surface(
+      shape = RoundedCornerShape(12.dp),
+      color = Color.Transparent,
+      border =
+        if (isSelected) {
+          BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        } else {
+          BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
+        },
+      shadowElevation = if (isSelected) 4.dp else 1.dp,
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .aspectRatio(0.75f)
+          .clip(RoundedCornerShape(12.dp))
+          .clickable { if (isSelected) onOpenInViewer() else onSelect() }
+          .testTag("editor_page_thumb_${page.uid}"),
+    ) {
+      Box(modifier = Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
         val bmp = thumb
         if (bmp != null) {
           Image(
             bitmap = bmp.asImageBitmap(),
-            contentDescription = "Miniatura página ${page.sourcePage1Based}",
+            contentDescription = "Página ${index + 1}",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().graphicsLayer { rotationZ = page.extraRotationDeg.toFloat() },
           )
@@ -254,123 +219,162 @@ fun CompactEditablePageCard(
           Icon(
             Icons.Rounded.Description,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
             modifier = Modifier.size(34.dp),
           )
         }
 
-        Surface(
-          shape = RoundedCornerShape(8.dp),
-          color = Color(0xBD090E1A),
-          modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-        ) {
-          Text(
-            text = badgeLabel,
-            color = Color.White,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-          )
+        if (isSelected) {
+          Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(22.dp),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                Icons.Rounded.Check,
+                contentDescription = "Seleccionada",
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(14.dp),
+              )
+            }
+          }
         }
 
         if (page.extraRotationDeg != 0) {
           Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+            shape = RoundedCornerShape(6.dp),
+            color = Color(0xCC111114),
+            modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
           ) {
             Text(
               text = "${page.extraRotationDeg}°",
-              color = MaterialTheme.colorScheme.onPrimary,
-              fontSize = 11.sp,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
+              color = Color.White,
+              fontSize = 10.sp,
+              fontWeight = FontWeight.SemiBold,
               modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             )
           }
         }
       }
+    }
 
-      Row(
-        modifier = Modifier.fillMaxWidth().height(34.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        CompactPageAction(
-          icon = Icons.Rounded.ArrowUpward,
-          contentDescription = "Subir página",
-          enabled = index > 0,
-          tint = MaterialTheme.colorScheme.onSurface,
-          testTag = "btn_editor_up_$index",
-          onClick = { onMovePage(-1) },
-          modifier = Modifier.weight(1f),
-        )
-        CompactPageAction(
-          icon = Icons.Rounded.ArrowDownward,
-          contentDescription = "Bajar página",
-          enabled = index < total - 1,
-          tint = MaterialTheme.colorScheme.onSurface,
-          testTag = "btn_editor_down_$index",
-          onClick = { onMovePage(1) },
-          modifier = Modifier.weight(1f),
-        )
-        CompactPageAction(
-          icon = Icons.AutoMirrored.Rounded.RotateRight,
-          contentDescription = "Rotar 90 grados",
-          enabled = true,
-          tint = MaterialTheme.colorScheme.primary,
-          testTag = "btn_editor_rotate_$index",
-          onClick = onRotatePage,
-          modifier = Modifier.weight(1f),
-        )
-        CompactPageAction(
-          icon = Icons.Rounded.ContentCopy,
-          contentDescription = "Duplicar página",
-          enabled = true,
-          tint = MaterialTheme.colorScheme.onSurface,
-          testTag = "btn_editor_dup_$index",
-          onClick = onDuplicatePage,
-          modifier = Modifier.weight(1f),
-        )
-        CompactPageAction(
-          icon = Icons.Rounded.DeleteOutline,
-          contentDescription = "Eliminar página",
-          enabled = total > 1,
-          tint = MaterialTheme.colorScheme.error,
-          testTag = "btn_editor_del_$index",
-          onClick = onRemovePage,
-          modifier = Modifier.weight(1f),
-        )
-      }
+    Text(
+      text = if (page.sourcePage1Based != index + 1) "${index + 1} (orig. ${page.sourcePage1Based})" else "${index + 1}",
+      style = MaterialTheme.typography.labelMedium,
+      fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+      color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+      maxLines = 1,
+    )
+  }
+}
+
+/**
+ * Barra contextual flotante única en cristal sutil para actuar sobre la hoja seleccionada en el
+ * Editor PDF (estándar M3 Expressive FloatingToolbar / Apple Files).
+ */
+@Composable
+fun EditorFloatingActionBar(
+  canMoveUp: Boolean,
+  canMoveDown: Boolean,
+  canDelete: Boolean,
+  onOpenViewer: () -> Unit,
+  onMoveUp: () -> Unit,
+  onMoveDown: () -> Unit,
+  onRotate: () -> Unit,
+  onDuplicate: () -> Unit,
+  onDelete: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    shape = RoundedCornerShape(50),
+    color = floatingGlassSurfaceColor(),
+    border = liquidGlassBorder(selected = false),
+    shadowElevation = 10.dp,
+    modifier =
+      modifier
+        .navigationBarsPadding()
+        .padding(horizontal = 16.dp, vertical = 14.dp)
+        .fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+      horizontalArrangement = Arrangement.SpaceEvenly,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      FloatingBarAction(
+        icon = Icons.Rounded.Visibility,
+        label = "Ver",
+        enabled = true,
+        tint = MaterialTheme.colorScheme.onSurface,
+        testTag = "btn_editor_view",
+        onClick = onOpenViewer,
+      )
+      FloatingBarAction(
+        icon = Icons.Rounded.ArrowUpward,
+        label = "Subir",
+        enabled = canMoveUp,
+        tint = MaterialTheme.colorScheme.onSurface,
+        testTag = "btn_editor_up",
+        onClick = onMoveUp,
+      )
+      FloatingBarAction(
+        icon = Icons.Rounded.ArrowDownward,
+        label = "Bajar",
+        enabled = canMoveDown,
+        tint = MaterialTheme.colorScheme.onSurface,
+        testTag = "btn_editor_down",
+        onClick = onMoveDown,
+      )
+      FloatingBarAction(
+        icon = Icons.AutoMirrored.Rounded.RotateRight,
+        label = "Rotar",
+        enabled = true,
+        tint = MaterialTheme.colorScheme.primary,
+        testTag = "btn_editor_rotate",
+        onClick = onRotate,
+      )
+      FloatingBarAction(
+        icon = Icons.Rounded.ContentCopy,
+        label = "Copiar",
+        enabled = true,
+        tint = MaterialTheme.colorScheme.onSurface,
+        testTag = "btn_editor_dup",
+        onClick = onDuplicate,
+      )
+      FloatingBarAction(
+        icon = Icons.Rounded.DeleteOutline,
+        label = "Borrar",
+        enabled = canDelete,
+        tint = MaterialTheme.colorScheme.error,
+        testTag = "btn_editor_del",
+        onClick = onDelete,
+      )
     }
   }
 }
 
 @Composable
-private fun CompactPageAction(
+private fun FloatingBarAction(
   icon: ImageVector,
-  contentDescription: String,
+  label: String,
   enabled: Boolean,
   tint: Color,
   testTag: String,
   onClick: () -> Unit,
-  modifier: Modifier = Modifier,
 ) {
-  Box(
+  val effectiveTint = if (enabled) tint else tint.copy(alpha = 0.28f)
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(2.dp),
     modifier =
-      modifier
-        .fillMaxHeight()
-        .clip(RoundedCornerShape(8.dp))
+      Modifier
+        .clip(RoundedCornerShape(12.dp))
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .padding(horizontal = 8.dp, vertical = 4.dp)
         .testTag(testTag),
-    contentAlignment = Alignment.Center,
   ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = contentDescription,
-      tint = if (enabled) tint else tint.copy(alpha = 0.28f),
-      modifier = Modifier.size(18.dp),
-    )
+    Icon(imageVector = icon, contentDescription = label, tint = effectiveTint, modifier = Modifier.size(20.dp))
+    Text(text = label, fontSize = 10.sp, color = effectiveTint, maxLines = 1)
   }
 }

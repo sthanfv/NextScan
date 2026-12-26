@@ -26,13 +26,13 @@ C:\workspace\NextScan\
 │   ├── proguard-rules.pro               # Reglas R8 estrictas protegiendo firma JNI de NextScanNativeBridge
 │   └── src/main/kotlin/com/nextscan/app/
 │       ├── NextScanApplication.kt       # AppContainer único (incluye PdfThumbnailLoader) y limpieza en onTrimMemory
-│       ├── MainActivity.kt              # Edge-to-Edge, LiquidBackdrop, Scaffold transparente, 3 orbes (< 600 dp) / NavigationRail (≥ 600 dp)
+│       ├── MainActivity.kt              # Edge-to-Edge, flujo Content-First (Biblioteca + FAB Escanear + Editor/Escáner full-screen) y NavigationRail (≥ 600 dp)
 │       ├── core/                        # Presupuesto RAM (MemoryGuard) y constantes defensivas
 │       ├── domain/                      # Modelos @Immutable (ScanModels: filtros, perfiles de compresión, visor y firma)
 │       ├── data/                        # NextScanNativeBridge, DocumentVaultRepository (bóveda confinada + firmas), PdfViewerSession y PdfThumbnailLoader
 │       └── ui/
-│           ├── theme/                   # NextScanTheme (paleta Liquid Glass fija, NextScanLiquidBackdrop, NextScanGlassCard, borde refractivo)
-│           ├── components/              # LiquidNavigationDock, PdfEditorComponents, PdfViewerOverlays, CropQuadOverlay, ScannedPagePreviewDialog, PdfRangeDialog, SignaturePadDialog, ScannerCameraComponents
+│           ├── theme/                   # NextScanTheme (paleta neutra Content-First #0B0B0D/#F4F4F6, acento #0A84FF y cristal sutil solo en barras flotantes)
+│           ├── components/              # PdfEditorComponents (hojas limpias + barra contextual flotante), PdfViewerOverlays, CropQuadOverlay, ScannedPagePreviewDialog, PdfRangeDialog, SignaturePadDialog, ScannerCameraComponents
 │           ├── screens/                 # DocumentsLibraryScreen, ScannerScreen, PdfEditorScreen, PdfViewerDialog (HorizontalPager + inmersión)
 │           └── viewmodel/               # NextScanViewModel, NextScanUiState, ScanBatchOperations, PdfDocumentOperations
 ├── config/detekt/detekt.yml             # Análisis estático Detekt 2.0
@@ -50,7 +50,7 @@ C:\workspace\NextScan\
    - Topes estrictos en Rust (`90 MB` totales al unir, `300` páginas por transformación, `4 MB` por firma PNG) y verificación de magic bytes (`%PDF-`, JPEG/PNG/WebP).
    - Escrituras atómicas (`.tmp` → `rename`) y validación de ruta canónica confinada al directorio interno de documentos (`DocumentVaultRepository`).
    - Selección de fotos mediante `ActivityResultContracts.PickVisualMedia` sin solicitar permisos amplios de almacenamiento.
-4. **Diseño Liquid Glass responsivo y eficiente:** paleta propia fija (zafiro + turquesa) con telón radial `drawBehind` en un solo pase sin blur GPU costoso; `< 600 dp` usa 3 orbes independientes (`LiquidNavigationDock`) y editor en cuadrícula de 2 columnas; `≥ 600 dp` cambia a `NavigationRail` transparente, ancho acotado (`1120 dp`), cuadrículas adaptativas y escáner dividido.
+4. **Diseño *Content-First* (Minimalismo Documental + Cristal Sutil):** fondos neutros puros (`#0B0B0D` grafito OLED / `#F4F4F6` blanco humo) con acento único `#0A84FF` para que el papel blanco sea protagonista; en `< 600 dp` abre en Biblioteca con buscador y FAB único «Escanear», mientras Editor PDF y Escáner operan a pantalla completa (con barra contextual flotante en cristal sutil en el Editor); `≥ 600 dp` añade `NavigationRail` lateral y ancho acotado (`1120 dp`).
 
 ---
 

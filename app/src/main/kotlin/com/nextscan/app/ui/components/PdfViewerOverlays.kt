@@ -47,7 +47,7 @@ fun ViewerTopGlassCapsule(
 ) {
   Surface(
     shape = RoundedCornerShape(50),
-    color = Color(0xCC0D1526),
+    color = Color(0xDE1C1C21),
     border = liquidGlassBorder(selected = false),
     shadowElevation = 8.dp,
     modifier =
@@ -91,7 +91,7 @@ fun ViewerTopGlassCapsule(
       ) {
         Text(
           text = "${String.format(Locale.US, "%.1f", zoom)}×",
-          color = Color(0xFF93C5FD),
+          color = Color(0xFFA8D1FF),
           fontSize = 12.sp,
           fontWeight = FontWeight.Bold,
           modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -113,7 +113,7 @@ fun ViewerBottomGlassCapsule(
 ) {
   Surface(
     shape = RoundedCornerShape(50),
-    color = Color(0xCC0D1526),
+    color = Color(0xDE1C1C21),
     border = liquidGlassBorder(selected = false),
     shadowElevation = 8.dp,
     modifier =

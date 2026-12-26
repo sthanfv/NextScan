@@ -267,22 +267,18 @@ class NextScanEndToEndFlowTest {
       }
     }
 
-    composeRule.onNodeWithText("NextScan").assertIsDisplayed()
+    composeRule.onNodeWithText("Documentos").assertIsDisplayed()
     composeRule.onNodeWithTag("doc_card_${savedDoc.id}").performClick()
     composeRule.waitForIdle()
     assertEquals(savedDoc.id, vm.uiState.value.viewerRequest?.document?.id)
 
     vm.closeViewer()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("nav_orb_escanear").performClick()
+    composeRule.onNodeWithTag("btn_nuevo_escaneo").performClick()
     composeRule.waitForIdle()
     assertEquals(NextScanTab.ESCANEAR, vm.uiState.value.selectedTab)
 
-    composeRule.onNodeWithTag("nav_orb_editor").performClick()
-    composeRule.waitForIdle()
-    assertEquals(NextScanTab.EDITOR_PDF, vm.uiState.value.selectedTab)
-
-    composeRule.onNodeWithTag("nav_orb_documentos").performClick()
+    composeRule.onNodeWithTag("btn_volver_documentos").performClick()
     composeRule.waitForIdle()
     assertEquals(NextScanTab.DOCUMENTOS, vm.uiState.value.selectedTab)
   }
@@ -308,7 +304,7 @@ class NextScanEndToEndFlowTest {
 
     composeRule.onNodeWithTag("editor_pages_grid").assertIsDisplayed()
     assertEquals(listOf(1, 2, 3), vm.uiState.value.editorPages.map { it.sourcePage1Based })
-    composeRule.onNodeWithTag("btn_editor_down_0").performClick()
+    composeRule.onNodeWithTag("btn_editor_down").performClick()
     composeRule.waitForIdle()
     assertEquals(listOf(2, 1, 3), vm.uiState.value.editorPages.map { it.sourcePage1Based })
 

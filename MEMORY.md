@@ -115,3 +115,33 @@ Registro técnico vivo de decisiones, cambios y validaciones de **NextScan** (`C
 - `.\gradlew.bat :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 5m 13s` (R8 Full Mode + `lintVitalRelease` limpios, reutilizando `libnextscan_core.so` compilado en `v1.1.0` sin cambios en Rust).
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v1.2.0-R8-instalable.apk`: `4,764,116` bytes (`4.54 MB`) | SHA-256 `45BE04EAB8A793D53FF6A5B91A80EF1F3E53D2E0D8AC4DD2264319D3D1681A9B`.
+
+
+---
+
+## Registro de Cierre — Estándar Visual *Content-First* `v1.3.0` (`Compilación 4`)
+
+### Qué cambió y por qué
+1. **Minimalismo Documental + Cristal Sutil (`NextScanTheme.kt`):**
+   - Paleta neutra profesional centrada en el documento: grafito OLED `#0B0B0D` / superficie `#16161A` en oscuro y blanco humo `#F4F4F6` / blanco `#FFFFFF` en claro, con acento único Azul Zafiro `#0A84FF` (`#0066CC` en claro) y rojo coral `#FF453A` solo para acciones destructivas.
+   - Cristal translúcido (`floatingGlassSurfaceColor` + `liquidGlassBorder`) reservado únicamente a barras flotantes contextuales (Editor PDF y Visor HD).
+2. **Arquitectura de flujo real sin pestañas vacías (`MainActivity.kt` + `DocumentsLibraryScreen.kt` + `DocumentLibraryComponents.kt`):**
+   - Eliminada la barra inferior de 3 pestañas (`LiquidNavigationDock.kt` removido): la app abre en **Documentos** con buscador local (`BasicTextField` con `TextFieldState`, `0` warnings), tarjetas limpias de 1 fila con miniatura real `ARGB_8888` + menú `⋮`, y un único FAB flotante **«Escanear»** en el slot oficial `floatingActionButton` de `Scaffold`.
+   - **Escáner** y **Editor PDF** abren a pantalla completa con botón `←` para volver a Documentos; en `≥ 600 dp` se conserva `NavigationRail` lateral.
+3. **Editor PDF sin controles repetidos (`PdfEditorScreen.kt` + `PdfEditorComponents.kt`):**
+   - Cabecera minimalista (`EditorMinimalHeader`: `←`, título, menú `⋮` con *Extraer rango*, *Añadir páginas*, *Firmar PDF*, *Limpiar metadatos* y botón único «Guardar»).
+   - Cuadrícula de hojas limpias (`CleanEditablePageTile`: solo papel + check de selección + número debajo) y una única barra contextual flotante abajo (`EditorFloatingActionBar`: Ver, Subir, Bajar, Rotar, Copiar, Borrar).
+4. **Visor PDF HD neutro (`PdfViewerDialog.kt` + `PdfViewerOverlays.kt`):**
+   - Fondo `#0B0B0D` y cápsulas flotantes en cristal grafito (`#1C1C21`), conservando swipe lateral `HorizontalPager`, doble toque `1× ↔ 2.5×`, pellizco/pan hasta `5×` y toque inmersivo.
+
+### Archivos afectados
+- **Modificados:** `app/build.gradle.kts` (`versionCode = 4`, `versionName = "1.3.0"`), `NextScanTheme.kt`, `MainActivity.kt`, `DocumentsLibraryScreen.kt`, `PdfEditorScreen.kt`, `PdfEditorComponents.kt`, `PdfViewerDialog.kt`, `PdfViewerOverlays.kt`, `NextScanEndToEndFlowTest.kt`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`.
+- **Nuevos:** `ui/components/DocumentLibraryComponents.kt`.
+- **Eliminados:** `ui/components/LiquidNavigationDock.kt`.
+
+### Estado actual del sistema
+- **Versión:** `1.3.0` (`versionCode = 4`) — `C:\workspace\NextScan` · Repositorio `sthanfv/NextScan`.
+- `.\gradlew.bat verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL in 2m 20s` (`0` warnings Kotlin main, `:app:detekt` 0 incidencias, `:app:testDebugUnitTest` 6/6 pruebas reales y arquitectura aprobadas, `:app:lintDebug` 0 errores).
+- `.\gradlew.bat :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 5m 15s` (R8 Full Mode + `lintVitalRelease` limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.3.0-R8-instalable.apk`: `4,846,036` bytes (`4.62 MB`) | SHA-256 `2988AAED6FC777EE7E80F033A996A28ED816D7C1274BBE55D7F7586C6981AB92`.

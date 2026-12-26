@@ -123,7 +123,7 @@ fun PdfViewerDialog(
       modifier =
         Modifier
           .fillMaxSize()
-          .background(Color(0xFF090E1A))
+          .background(Color(0xFF0B0B0D))
           .testTag("visor_pdf_dialog"),
     ) {
       HorizontalPager(
