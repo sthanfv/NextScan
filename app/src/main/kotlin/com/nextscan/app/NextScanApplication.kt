@@ -1,0 +1,25 @@
+package com.nextscan.app
+
+import android.app.Application
+import com.nextscan.app.core.DevicePerformanceProfile
+import com.nextscan.app.core.MemoryGuard
+import com.nextscan.app.data.nativebridge.NativeScanEngine
+import com.nextscan.app.data.nativebridge.NextScanNativeBridge
+import com.nextscan.app.data.storage.DocumentVaultRepository
+
+/** Contenedor único de dependencias locales de NextScan (cero instanciación manual en vistas). */
+class NextScanAppContainer(application: Application) {
+  val performanceProfile: DevicePerformanceProfile = MemoryGuard.evaluateProfile(application)
+  val nativeEngine: NativeScanEngine = NextScanNativeBridge
+  val documentRepository: DocumentVaultRepository = DocumentVaultRepository(application, nativeEngine)
+}
+
+class NextScanApplication : Application() {
+  lateinit var container: NextScanAppContainer
+    private set
+
+  override fun onCreate() {
+    super.onCreate()
+    container = NextScanAppContainer(this)
+  }
+}

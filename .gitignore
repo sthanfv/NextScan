@@ -1,0 +1,31 @@
+# Gradle y Android
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Firma y secretos (NUNCA subir a Git)
+keystore.properties
+*.jks
+*.keystore
+*.p12
+.env
+.env.*
+
+# Rust
+rust/nextscan-core/target/
+*.pdb
+
+# Librerías nativas compiladas (se regeneran desde rust/nextscan-core)
+app/src/main/jniLibs/
+
+# IDEs y sistema operativo
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

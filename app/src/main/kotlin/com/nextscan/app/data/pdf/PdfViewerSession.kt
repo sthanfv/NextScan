@@ -1,0 +1,100 @@
+package com.nextscan.app.data.pdf
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import android.util.LruCache
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * Sesión segura y determinista del visor PDF basada en `PdfRenderer` nativo de Android.
+ * Mantiene una caché acotada de 3 páginas y garantiza cierre total al abandonar la vista (`close()`).
+ */
+class PdfViewerSession private constructor(
+  private val pfd: ParcelFileDescriptor,
+  private val renderer: PdfRenderer,
+) {
+  private val renderMutex = Mutex()
+  private val pageCache =
+    object : LruCache<Int, Bitmap>(MAX_CACHED_PAGES) {
+      override fun entryRemoved(evicted: Boolean, key: Int, oldValue: Bitmap?, newValue: Bitmap?) {
+        // Permite reciclaje por GC sin riesgo de usar bitmap reciclado en Compose
+      }
+    }
+
+  @Volatile private var closed = false
+
+  val pageCount: Int
+    get() = if (closed) 0 else renderer.pageCount
+
+  /** Renderiza la página `0-indexada` al ancho objetivo respetando límite anti-OOM. */
+  suspend fun renderPage(pageIndex: Int, targetWidthPx: Int): Result<Bitmap> =
+    withContext(Dispatchers.IO) {
+      renderMutex.withLock {
+        if (closed) {
+          return@withLock Result.failure(IllegalStateException("El visor PDF fue cerrado."))
+        }
+        if (pageIndex !in 0 until renderer.pageCount) {
+          return@withLock Result.failure(IndexOutOfBoundsException("Página fuera de rango."))
+        }
+        pageCache.get(pageIndex)?.let { cached ->
+          if (!cached.isRecycled) return@withLock Result.success(cached)
+        }
+        runCatching {
+          renderer.openPage(pageIndex).use { page ->
+            val clampedWidth = targetWidthPx.coerceIn(360, MAX_RENDER_WIDTH_PX)
+            val ratio = page.height.toFloat() / page.width.coerceAtLeast(1).toFloat()
+            val targetHeight = (clampedWidth * ratio).toInt().coerceIn(360, MAX_RENDER_HEIGHT_PX)
+            val bitmap = Bitmap.createBitmap(clampedWidth, targetHeight, Bitmap.Config.ARGB_8888)
+            Canvas(bitmap).drawColor(Color.WHITE)
+            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            pageCache.put(pageIndex, bitmap)
+            bitmap
+          }
+        }
+      }
+    }
+
+  /** Libera inmediatamente el descriptor de archivo y la caché de páginas. */
+  suspend fun close() {
+    withContext(Dispatchers.IO) {
+      renderMutex.withLock {
+        if (closed) return@withLock
+        closed = true
+        pageCache.evictAll()
+        runCatching { renderer.close() }
+        runCatching { pfd.close() }
+      }
+    }
+  }
+
+  companion object {
+    private const val MAX_CACHED_PAGES = 3
+    private const val MAX_RENDER_WIDTH_PX = 1800
+    private const val MAX_RENDER_HEIGHT_PX = 2600
+
+    suspend fun open(pdfFile: File): Result<PdfViewerSession> =
+      withContext(Dispatchers.IO) {
+        runCatching {
+          if (!pdfFile.exists() || pdfFile.length() == 0L) {
+            throw IllegalArgumentException("El archivo PDF no existe o está vacío.")
+          }
+          val descriptor = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
+          val renderer =
+            try {
+              PdfRenderer(descriptor)
+            } catch (err: Throwable) {
+              runCatching { descriptor.close() }
+              throw IllegalStateException("No se pudo abrir el PDF (puede estar dañado o cifrado).", err)
+            }
+          PdfViewerSession(descriptor, renderer)
+        }
+      }
+  }
+}

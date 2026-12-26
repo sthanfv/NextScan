@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Marco de documento escaneado con haz óptico limpio -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M34,24h28l12,12v48c0,2.2 -1.8,4 -4,4H34c-2.2,0 -4,-1.8 -4,-4V28c0,-2.2 1.8,-4 4,-4z" />
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M38,32h20v8h12v40H38V32z" />
+    <path
+        android:fillColor="#E0F2FE"
+        android:pathData="M43,46h22v4H43zM43,55h22v4H43zM43,64h14v4H43z" />
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M28,53h52v3H28z" />
+</vector>

@@ -1,0 +1,93 @@
+//! Núcleo nativo en Rust de **NextScan** (`nextscan-core`).
+//!
+//! Responsabilidades:
+//! - Recuperación óptica de documentos en condiciones difíciles (lentes sucias, rayadas o poca luz).
+//! - Corrección de perspectiva homográfica de 4 esquinas con límites anti-OOM.
+//! - Creación y edición estructural real de documentos PDF (`lopdf`) sin rasterización destructiva.
+
+pub mod error;
+pub mod geometry;
+pub mod jni_bridge;
+pub mod optics;
+pub mod pdf_builder;
+pub mod pdf_editor;
+
+use error::{ScanError, ScanResult};
+use geometry::{suggest_document_quad, warp_perspective, DocumentQuad, MAX_INPUT_SIDE};
+use image::codecs::jpeg::JpegEncoder;
+use image::{ImageReader, RgbImage};
+use optics::{analyze_optical_quality, apply_document_filter, OpticalQualityReport, ScanFilterMode};
+use std::io::Cursor;
+
+pub use pdf_builder::{build_id_card_pdf, build_pdf_from_jpegs};
+pub use pdf_editor::{
+    inspect_pdf_page_count, merge_pdfs, reorder_and_transform_pdf, split_pdf_range,
+    strip_pdf_metadata, PageTransformSpec,
+};
+
+/// Límite máximo de archivo de imagen de entrada (25 MB) para evitar ataques o OOM.
+pub const MAX_IMAGE_INPUT_BYTES: usize = 25 * 1024 * 1024;
+
+/// Decodifica una imagen (JPEG/PNG/WebP) verificando límites de tamaño y dimensiones seguras.
+pub fn decode_rgb_checked(input_bytes: &[u8]) -> ScanResult<RgbImage> {
+    if input_bytes.is_empty() {
+        return Err(ScanError::ImagenCorrupta(
+            "La imagen está vacía; intenta capturar o elegir otro archivo.".to_string(),
+        ));
+    }
+    if input_bytes.len() > MAX_IMAGE_INPUT_BYTES {
+        return Err(ScanError::LimiteMemoriaExcedido(
+            "La imagen supera el límite seguro de 25 MB.".to_string(),
+        ));
+    }
+    let reader = ImageReader::new(Cursor::new(input_bytes))
+        .with_guessed_format()
+        .map_err(|_| ScanError::ImagenCorrupta("Formato de imagen no reconocido o archivo dañado.".to_string()))?;
+    let (w, h) = reader
+        .into_dimensions()
+        .map_err(|_| ScanError::ImagenCorrupta("No se pudieron leer las dimensiones de la imagen.".to_string()))?;
+    if w > MAX_INPUT_SIDE || h > MAX_INPUT_SIDE {
+        return Err(ScanError::LimiteMemoriaExcedido(format!(
+            "La imagen ({w}×{h}) supera el límite seguro de {MAX_INPUT_SIDE} px por lado."
+        )));
+    }
+    let decoded = ImageReader::new(Cursor::new(input_bytes))
+        .with_guessed_format()
+        .map_err(|_| ScanError::ImagenCorrupta("No se pudo abrir la imagen.".to_string()))?
+        .decode()
+        .map_err(|_| ScanError::ImagenCorrupta("La imagen está dañada o incompleta.".to_string()))?;
+    Ok(decoded.to_rgb8())
+}
+
+/// Codifica una imagen RGB a JPEG optimizado con la calidad solicitada (`45..=95`).
+pub fn encode_rgb_jpeg(img: &RgbImage, quality: u8) -> ScanResult<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut encoder = JpegEncoder::new_with_quality(&mut out, quality.clamp(45, 95));
+    encoder
+        .encode_image(img)
+        .map_err(|e| ScanError::ErrorCodificacion(format!("No se pudo comprimir la página JPEG: {e}")))?;
+    Ok(out)
+}
+
+/// Analiza la calidad óptica de una captura y sugiere un recorte inicial de 4 esquinas.
+pub fn inspect_image_optical_state(input_bytes: &[u8]) -> ScanResult<(DocumentQuad, OpticalQualityReport)> {
+    let rgb = decode_rgb_checked(input_bytes)?;
+    let quality = analyze_optical_quality(&rgb);
+    let quad = suggest_document_quad(&rgb);
+    Ok((quad, quality))
+}
+
+/// Flujo completo de una página escaneada: decodificación segura → homografía 4 esquinas →
+/// filtro «Modo Difícil» → compresión JPEG lista para vista previa o PDF.
+pub fn process_document_page(
+    input_bytes: &[u8],
+    quad: DocumentQuad,
+    filter_mode: ScanFilterMode,
+    max_side: u32,
+    jpeg_quality: u8,
+) -> ScanResult<Vec<u8>> {
+    let rgb = decode_rgb_checked(input_bytes)?;
+    let warped = warp_perspective(&rgb, &quad, max_side)?;
+    let filtered = apply_document_filter(&warped, filter_mode);
+    encode_rgb_jpeg(&filtered, jpeg_quality)
+}

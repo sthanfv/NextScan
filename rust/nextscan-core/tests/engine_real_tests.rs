@@ -1,0 +1,201 @@
+//! Pruebas reales de integración para el motor nativo Rust `nextscan-core`:
+//! - Procesamiento óptico real sobre imágenes sintéticas con velo gris (lente sucia/rayada),
+//!   sombras duras y perspectiva inclinada.
+//! - Construcción, unión, reordenamiento, rotación, división y limpieza de metadatos sobre PDFs reales.
+//! - Validación de errores explícitos en español ante entradas corruptas o inválidas (cero panics).
+
+use image::{Rgb, RgbImage};
+use lopdf::{dictionary, Document, Object};
+use nextscan_core::error::ScanError;
+use nextscan_core::geometry::{DocumentQuad, NormalizedPoint};
+use nextscan_core::optics::{analyze_optical_quality, apply_document_filter, ScanFilterMode};
+use nextscan_core::{
+    build_id_card_pdf, build_pdf_from_jpegs, decode_rgb_checked, encode_rgb_jpeg,
+    inspect_image_optical_state, inspect_pdf_page_count, merge_pdfs, process_document_page,
+    reorder_and_transform_pdf, split_pdf_range, strip_pdf_metadata, PageTransformSpec,
+};
+
+/// Genera una página sintética de documento con fondo claro, sombra fuerte a la derecha,
+/// velo gris (simulando lente sucia/rayada) y bloques oscuros simulando líneas de texto.
+fn build_hazy_shadowed_document(width: u32, height: u32) -> RgbImage {
+    let mut img = RgbImage::new(width, height);
+    for y in 0..height {
+        for x in 0..width {
+            // Gradiente de sombra horizontal (izquierda 175 -> derecha 95) + velo gris reducido
+            let shadow = 175.0 - (x as f32 / width as f32) * 80.0;
+            let mut tone = shadow as u8;
+            // Líneas horizontales simulando texto impreso con bajo contraste por lente rayada
+            if (y % 28) >= 10 && (y % 28) <= 15 && x > width / 8 && x < (width * 7) / 8 {
+                tone = tone.saturating_sub(42);
+            }
+            img.put_pixel(x, y, Rgb([tone, tone, tone]));
+        }
+    }
+    img
+}
+
+/// Genera una imagen JPEG válida minimalista de un color sólido con texto simulado.
+fn make_sample_jpeg(width: u32, height: u32, tint: [u8; 3]) -> Vec<u8> {
+    let mut img = RgbImage::from_pixel(width, height, Rgb(tint));
+    for y in 20..(height.min(40)) {
+        for x in 20..(width.saturating_sub(20)) {
+            img.put_pixel(x, y, Rgb([20, 20, 20]));
+        }
+    }
+    encode_rgb_jpeg(&img, 85).expect("JPEG de prueba válido")
+}
+
+#[test]
+fn modo_lente_dificil_y_blanco_negro_recuperan_contraste_real_en_documento_con_velo_y_sombra() {
+    let raw_doc = build_hazy_shadowed_document(320, 240);
+    let before = analyze_optical_quality(&raw_doc);
+
+    let enhanced_hard = apply_document_filter(&raw_doc, ScanFilterMode::ModoLenteDificil);
+    let after_hard = analyze_optical_quality(&enhanced_hard);
+
+    assert!(
+        after_hard.effective_contrast > before.effective_contrast + 40.0,
+        "Modo Lente Difícil debe incrementar el contraste real (antes={}, después={})",
+        before.effective_contrast,
+        after_hard.effective_contrast
+    );
+
+    let bw = apply_document_filter(&raw_doc, ScanFilterMode::DocumentoBlancoNegro);
+    // Verifica que el papel salga blanco (255) y las líneas de texto salgan oscuras (18)
+    let paper_pixel = bw.get_pixel(50, 2).0[0];
+    let text_pixel = bw.get_pixel(120, 12).0[0];
+    assert_eq!(255, paper_pixel, "El fondo del papel debe quedar blanco puro");
+    assert_eq!(18, text_pixel, "Las líneas de texto deben quedar en tinta oscura nítida");
+}
+
+#[test]
+fn diagnostico_optico_detecta_poca_luz_y_recomienda_accion_en_espanol() {
+    let dark = RgbImage::from_pixel(200, 160, Rgb([22, 22, 24]));
+    let jpeg = encode_rgb_jpeg(&dark, 80).expect("JPEG oscuro válido");
+    let (_quad, report) = inspect_image_optical_state(&jpeg).expect("Inspección exitosa");
+
+    assert!(report.is_low_light, "Debe detectar poca luz en captura oscura");
+    assert!(
+        report.advice_es.contains("linterna") || report.advice_es.contains("Poca luz"),
+        "Debe dar un consejo comprensible en español: {}",
+        report.advice_es
+    );
+}
+
+#[test]
+fn homografia_recorta_perspectiva_y_rechaza_esquinas_degeneradas() {
+    let raw_doc = build_hazy_shadowed_document(400, 300);
+    let jpeg = encode_rgb_jpeg(&raw_doc, 85).expect("JPEG válido");
+
+    let skewed = DocumentQuad {
+        top_left: NormalizedPoint { x: 0.10, y: 0.08 },
+        top_right: NormalizedPoint { x: 0.90, y: 0.12 },
+        bottom_right: NormalizedPoint { x: 0.95, y: 0.92 },
+        bottom_left: NormalizedPoint { x: 0.05, y: 0.88 },
+    };
+    let processed = process_document_page(&jpeg, skewed, ScanFilterMode::DocumentoColor, 1000, 82)
+        .expect("Procesamiento con perspectiva inclinada debe funcionar");
+    let decoded = decode_rgb_checked(&processed).expect("Salida debe ser JPEG decodificable");
+    assert!(decoded.width() >= 250 && decoded.height() >= 200);
+
+    // Esquinas colapsadas deben devolver EsquinasInvalidas explícito
+    let invalid = DocumentQuad {
+        top_left: NormalizedPoint { x: 0.5, y: 0.5 },
+        top_right: NormalizedPoint { x: 0.5, y: 0.5 },
+        bottom_right: NormalizedPoint { x: 0.5, y: 0.5 },
+        bottom_left: NormalizedPoint { x: 0.5, y: 0.5 },
+    };
+    let err = process_document_page(&jpeg, invalid, ScanFilterMode::Original, 1000, 80).unwrap_err();
+    assert!(matches!(err, ScanError::EsquinasInvalidas(_)));
+}
+
+#[test]
+fn pdf_builder_y_editor_estructural_unen_reordenan_rotan_dividen_y_limpian_metadatos() {
+    let p1 = make_sample_jpeg(240, 320, [245, 240, 240]);
+    let p2 = make_sample_jpeg(240, 320, [240, 245, 240]);
+    let p3 = make_sample_jpeg(240, 320, [240, 240, 245]);
+
+    // 1. Crear dos PDFs reales (2 páginas + 1 página)
+    let pdf_a = build_pdf_from_jpegs(&[p1.clone(), p2.clone()]).expect("PDF A válido");
+    let pdf_b = build_pdf_from_jpegs(&[p3]).expect("PDF B válido");
+    assert_eq!(2, inspect_pdf_page_count(&pdf_a).expect("Conteo PDF A"));
+    assert_eq!(1, inspect_pdf_page_count(&pdf_b).expect("Conteo PDF B"));
+
+    // 2. Unir ambos PDFs reales -> 3 páginas
+    let merged = merge_pdfs(&[pdf_a, pdf_b]).expect("Unión exitosa");
+    assert_eq!(3, inspect_pdf_page_count(&merged).expect("Conteo unido"));
+
+    // 3. Reordenar [3, 1] con rotación 90° en la primera y eliminar la página 2 -> 2 páginas
+    let reordered = reorder_and_transform_pdf(
+        &merged,
+        &[
+            PageTransformSpec { source_page_1based: 3, extra_rotation_deg: 90 },
+            PageTransformSpec { source_page_1based: 1, extra_rotation_deg: 180 },
+        ],
+    )
+    .expect("Reordenamiento exitoso");
+    assert_eq!(2, inspect_pdf_page_count(&reordered).expect("Conteo reordenado"));
+
+    // Verifica que la rotación real 90° y 180° quedó escrita en los diccionarios de página
+    let loaded = Document::load_mem(&reordered).expect("PDF reordenado debe abrir con lopdf");
+    let pages = loaded.get_pages();
+    let rot1 = loaded
+        .get_dictionary(*pages.get(&1).expect("Pág 1"))
+        .expect("Dict 1")
+        .get(b"Rotate")
+        .expect("Rotate 1")
+        .as_i64()
+        .expect("Entero 1");
+    let rot2 = loaded
+        .get_dictionary(*pages.get(&2).expect("Pág 2"))
+        .expect("Dict 2")
+        .get(b"Rotate")
+        .expect("Rotate 2")
+        .as_i64()
+        .expect("Entero 2");
+    assert_eq!(90, rot1);
+    assert_eq!(180, rot2);
+
+    // 4. Dividir/extraer rango [2..=3] del PDF unido -> 2 páginas
+    let split = split_pdf_range(&merged, 2, 3).expect("División exitosa");
+    assert_eq!(2, inspect_pdf_page_count(&split).expect("Conteo dividido"));
+
+    // 5. Inyectar /Info con autor sensible y verificar que strip_pdf_metadata lo elimina por completo
+    let mut with_meta = Document::load_mem(&split).expect("Carga para metadatos");
+    let info_id = with_meta.add_object(Object::Dictionary(dictionary! {
+        "Author" => Object::string_literal("Usuario Privado"),
+        "Producer" => Object::string_literal("Scanner Externo"),
+    }));
+    with_meta.trailer.set("Info", info_id);
+    let mut dirty_bytes = Vec::new();
+    with_meta.save_to(&mut dirty_bytes).expect("Guardado con metadatos");
+
+    let cleaned = strip_pdf_metadata(&dirty_bytes).expect("Limpieza de metadatos exitosa");
+    let cleaned_doc = Document::load_mem(&cleaned).expect("PDF limpio debe abrir");
+    assert!(cleaned_doc.trailer.get(b"Info").is_err(), "/Info debe quedar eliminado");
+    assert_eq!(2, cleaned_doc.get_pages().len());
+
+    // 6. Modo Cédula (frente + reverso en 1 sola hoja A4)
+    let id_pdf = build_id_card_pdf(&p1, &p2).expect("PDF cédula válido");
+    assert_eq!(1, inspect_pdf_page_count(&id_pdf).expect("Conteo cédula"));
+}
+
+#[test]
+fn entradas_corruptas_o_fuera_de_rango_devuelven_errores_claros_sin_panic() {
+    assert!(matches!(
+        decode_rgb_checked(b"no es una imagen"),
+        Err(ScanError::ImagenCorrupta(_))
+    ));
+    assert!(matches!(
+        inspect_pdf_page_count(b"archivo falso"),
+        Err(ScanError::PdfCorrupto(_))
+    ));
+    assert!(matches!(
+        build_pdf_from_jpegs(&[]),
+        Err(ScanError::SinPaginas(_))
+    ));
+    assert!(matches!(
+        merge_pdfs(&[vec![1, 2, 3]]),
+        Err(ScanError::SinPaginas(_))
+    ));
+}

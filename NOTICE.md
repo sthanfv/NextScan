@@ -1,0 +1,13 @@
+# Aviso de Licencias de Terceros — NextScan
+
+NextScan está licenciado bajo **GNU General Public License v3.0 (GPL-3.0)** y utiliza exclusivamente librerías de código abierto con licencias compatibles (Apache-2.0, MIT, BSD, Zlib), sin rastreadores ni dependencias propietarias de Google Play Services.
+
+## Dependencias Android / Kotlin
+- **Kotlin Standard Library & Coroutines** — Apache License 2.0
+- **AndroidX Core, Activity, Lifecycle, Jetpack Compose & Material 3** — Apache License 2.0
+- **AndroidX CameraX** — Apache License 2.0
+
+## Dependencias Rust (`rust/nextscan-core`)
+- **`image`** — MIT / Apache License 2.0
+- **`lopdf`** — MIT License
+- **`jni`** — MIT / Apache License 2.0

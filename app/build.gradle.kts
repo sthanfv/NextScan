@@ -1,0 +1,134 @@
+import java.util.Properties
+
+plugins {
+  alias(libs.plugins.android.application)
+  alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.detekt)
+}
+
+val releaseKeystorePropsFile = rootProject.file("keystore.properties")
+val releaseKeystoreProps =
+  Properties().apply {
+    if (releaseKeystorePropsFile.exists()) {
+      releaseKeystorePropsFile.inputStream().use { load(it) }
+    }
+  }
+
+android {
+  namespace = "com.nextscan.app"
+  compileSdk = 37
+
+  defaultConfig {
+    applicationId = "com.nextscan.app"
+    minSdk = 26
+    targetSdk = 37
+    versionCode = 1
+    versionName = "1.0.0"
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    ndk {
+      abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+    }
+  }
+
+  androidResources {
+    localeFilters += listOf("es")
+  }
+
+  // Reproducibilidad F-Droid / IzzyOnDroid (sin bloque de dependencias cifrado de Play)
+  dependenciesInfo {
+    includeInApk = false
+    includeInBundle = false
+  }
+
+  val envReleaseStorePath =
+    releaseKeystoreProps.getProperty("storeFile")
+      ?: providers.environmentVariable("NEXTSCAN_KEYSTORE_PATH").orNull
+  val hasReleaseKeystore = !envReleaseStorePath.isNullOrBlank() && file(envReleaseStorePath).exists()
+
+  signingConfigs {
+    if (hasReleaseKeystore) {
+      create("release") {
+        storeFile = file(envReleaseStorePath!!)
+        storePassword =
+          releaseKeystoreProps.getProperty("storePassword")
+            ?: providers.environmentVariable("NEXTSCAN_KEYSTORE_PASSWORD").orNull
+        keyAlias =
+          releaseKeystoreProps.getProperty("keyAlias")
+            ?: providers.environmentVariable("NEXTSCAN_KEY_ALIAS").orNull
+        keyPassword =
+          releaseKeystoreProps.getProperty("keyPassword")
+            ?: providers.environmentVariable("NEXTSCAN_KEY_PASSWORD").orNull
+      }
+    }
+  }
+
+  buildTypes {
+    release {
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      if (hasReleaseKeystore) {
+        signingConfig = signingConfigs.getByName("release")
+      }
+    }
+    debug {
+      isMinifyEnabled = false
+    }
+  }
+
+  buildFeatures {
+    compose = true
+    buildConfig = true
+  }
+
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+
+  testOptions {
+    unitTests.isIncludeAndroidResources = true
+  }
+
+  lint {
+    abortOnError = true
+    warningsAsErrors = false
+    checkReleaseBuilds = true
+  }
+}
+
+detekt {
+  config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+  buildUponDefaultConfig = true
+  parallel = true
+}
+
+dependencies {
+  implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.lifecycle.runtime.ktx)
+  implementation(libs.androidx.lifecycle.runtime.compose)
+  implementation(libs.androidx.lifecycle.viewmodel.compose)
+
+  implementation(platform(libs.androidx.compose.bom))
+  implementation(libs.androidx.compose.ui)
+  implementation(libs.androidx.compose.ui.graphics)
+  implementation(libs.androidx.compose.foundation)
+  implementation(libs.androidx.compose.material3)
+  implementation(libs.androidx.compose.material.icons.extended)
+
+  implementation(libs.androidx.camera.core)
+  implementation(libs.androidx.camera.camera2)
+  implementation(libs.androidx.camera.lifecycle)
+  implementation(libs.androidx.camera.view)
+
+  implementation(libs.kotlinx.coroutines.android)
+
+  testImplementation(libs.junit)
+  testImplementation(libs.robolectric)
+  testImplementation(libs.androidx.test.core)
+  testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation(platform(libs.androidx.compose.bom))
+  testImplementation(libs.androidx.compose.ui.test.junit4)
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
+}
