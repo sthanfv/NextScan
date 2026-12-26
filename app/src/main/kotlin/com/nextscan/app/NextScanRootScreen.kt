@@ -55,6 +55,7 @@ import com.nextscan.app.core.DocumentSecurityValidator
 import com.nextscan.app.core.ProcessingScheduler
 import com.nextscan.app.data.pdf.PdfExportAndPrintHelper
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
+import com.nextscan.app.data.storage.PublicDownloadsExporter
 import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.domain.model.PdfDocumentEntry
@@ -127,30 +128,46 @@ fun NextScanRootScreen(
     runCatching { importPdfLauncher.launch(arrayOf("application/pdf")) }
       .recoverCatching { importPdfSingleFallbackLauncher.launch(arrayOf("application/pdf")) }
       .recoverCatching { importPdfGetContentFallback.launch("application/pdf") }
-      .onFailure { viewModel.reportNotice("No se encontró un selector de archivos PDF en tu teléfono.", isError = true) }
+      .recoverCatching { importPdfGetContentFallback.launch("*/*") }
+      .onFailure {
+        viewModel.reportNotice("Sin selector de archivos activo. Abre el PDF desde tu gestor y elige «NextScan».", isError = true)
+      }
   }
   val safeLaunchImageImport: () -> Unit = {
     onSystemPickerLaunching()
     runCatching { importImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
       .recoverCatching { importImageFallbackLauncher.launch("image/*") }
+      .recoverCatching { importImageFallbackLauncher.launch("*/*") }
       .onFailure { viewModel.reportNotice("No se pudo abrir la galería en tu teléfono.", isError = true) }
   }
 
   val exportToGallery: (PdfDocumentEntry, Int?) -> Unit = { doc, page0 ->
     scope.launch {
       PdfExportAndPrintHelper.exportPdfPagesToGallery(context, doc, page0, processingScheduler).fold(
-        onSuccess = { count ->
-          val msg = if (count == 1) "Imagen guardada en tu Galería (carpeta NextScan)." else "$count imágenes guardadas en tu Galería."
-          viewModel.reportNotice(msg, isError = false)
-        },
-        onFailure = { err -> viewModel.reportNotice(err.message ?: "No se pudieron guardar las imágenes en la Galería.", isError = true) },
+        onSuccess = { n -> viewModel.reportNotice(if (n == 1) "Imagen guardada en Galería (NextScan)." else "$n imágenes guardadas en Galería.", false) },
+        onFailure = { e -> viewModel.reportNotice(e.message ?: "No se pudieron guardar las imágenes.", true) },
       )
     }
   }
-
   val printDocument: (PdfDocumentEntry) -> Unit = { doc ->
-    PdfExportAndPrintHelper.printPdfDocument(context, doc).onFailure { err ->
-      viewModel.reportNotice(err.message ?: "No se pudo iniciar la impresión.", isError = true)
+    PdfExportAndPrintHelper.printPdfDocument(context, doc).onFailure { e ->
+      viewModel.reportNotice(e.message ?: "No se pudo iniciar la impresión.", isError = true)
+    }
+  }
+  val fallbackSaveDownloads: (PdfDocumentEntry) -> Unit = { entry ->
+    scope.launch {
+      PublicDownloadsExporter.savePdfToDownloads(context, entry).fold(
+        onSuccess = { p -> viewModel.reportNotice("PDF guardado en $p.", false) },
+        onFailure = { e -> viewModel.reportNotice(e.message ?: "No se pudo guardar el PDF.", true) },
+      )
+    }
+  }
+  val fallbackZipDownloads: (String) -> Unit = { zipName ->
+    scope.launch {
+      PublicDownloadsExporter.exportVaultZipToDownloads(context, zipName).fold(
+        onSuccess = { (c, p) -> viewModel.reportNotice("Respaldo ZIP guardado en $p ($c PDFs).", false) },
+        onFailure = { e -> viewModel.reportNotice(e.message ?: "No se pudo crear el respaldo ZIP.", true) },
+      )
     }
   }
 
@@ -258,10 +275,7 @@ fun NextScanRootScreen(
                         pendingExportDoc = entry
                         onSystemPickerLaunching()
                         runCatching { exportPdfLauncher.launch("${entry.displayName}.pdf") }
-                          .onFailure {
-                            pendingExportDoc = null
-                            viewModel.reportNotice("No se pudo abrir el selector para guardar el PDF.", isError = true)
-                          }
+                          .onFailure { pendingExportDoc = null; fallbackSaveDownloads(entry) }
                       },
                       onShare = onSharePdf,
                       onDelete = viewModel::deleteDocument,
@@ -273,12 +287,9 @@ fun NextScanRootScreen(
                         viewModel.performLibraryAction(LibraryAction.CompressDocument(doc, PdfExportProfile.LIGERA))
                       },
                       onExportZipBackup = {
-                        val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+                        val zipName = "NextScan_Respaldo_${SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}.zip"
                         onSystemPickerLaunching()
-                        runCatching { exportZipLauncher.launch("NextScan_Respaldo_$stamp.zip") }
-                          .onFailure {
-                            viewModel.reportNotice("No se pudo abrir el selector para guardar el respaldo ZIP.", isError = true)
-                          }
+                        runCatching { exportZipLauncher.launch(zipName) }.onFailure { fallbackZipDownloads(zipName) }
                       },
                       onToggleBiometricLock = onToggleBiometricLock,
                     )
@@ -333,8 +344,9 @@ fun NextScanRootScreen(
                       onAppendExternalPdf = {
                         onSystemPickerLaunching()
                         runCatching { appendPdfLauncher.launch(arrayOf("application/pdf")) }
+                          .recoverCatching { appendPdfLauncher.launch(arrayOf("*/*")) }
                           .onFailure {
-                            viewModel.reportNotice("No se pudo abrir el selector para añadir páginas PDF.", isError = true)
+                            viewModel.reportNotice("Sin selector de archivos activo en tu teléfono.", isError = true)
                           }
                       },
                       onAppendScanBatch = { viewModel.performEditorTool(PdfEditorToolAction.AppendScanBatch) },

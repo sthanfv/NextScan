@@ -119,7 +119,12 @@ fun DocumentsLibraryScreen(
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
       Column(modifier = Modifier.weight(1f)) {
-        Text(text = "Documentos", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(
+          text = "Documentos",
+          style = MaterialTheme.typography.headlineSmall,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onBackground,
+        )
         Text(
           text = "${documents.size} ${if (documents.size == 1) "archivo" else "archivos"} • 100 % local",
           style = MaterialTheme.typography.bodySmall,

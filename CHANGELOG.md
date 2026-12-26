@@ -10,7 +10,16 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [1.6.2] — Compilación `9` (Actual)
+## [1.6.3] — Compilación `10` (Actual)
+
+### Parche de Contraste en Modo Oscuro, Respaldo Directo a Descargas y Selector Universal
+- **Contraste garantizado en modo oscuro:** `NextScanLiquidBackdrop` provee `LocalContentColor = MaterialTheme.colorScheme.onBackground` y el título **«Documentos»** fija `onBackground` explícitamente para que nunca salga oscuro sobre fondo grafito.
+- **Exportación directa a `Descargas/NextScan/` sin depender de `DocumentsUI` (`PublicDownloadsExporter`):** si el selector del sistema (`CreateDocument`) no está disponible en el teléfono, el **Respaldo ZIP** y **Guardar copia** escriben automáticamente en `Descargas/NextScan/` mediante `MediaStore.Downloads` (Android 10+).
+- **Selector universal `*/*` en `+` y Añadir PDF:** respaldo adicional con `GetContent("*/*")` para abrir gestores de archivos de terceros que no anuncian `application/pdf`, manteniendo la validación estricta de PDF real con `DocumentSecurityValidator`.
+
+---
+
+## [1.6.2] — Compilación `9`
 
 ### Parche de Estabilidad de Importación y Biometría Automática
 - **Corrección de crash al pulsar `+` (Importar PDF) y selectores del sistema:** todos los lanzadores SAF y PhotoPicker en `NextScanRootScreen` ahora están blindados con `runCatching` y respaldo en cascada (`OpenMultipleDocuments → OpenDocument → GetContent` y `PickMultipleVisualMedia → GetContent`), además de suprimir el rebloqueo automático de `MainActivity.onStop()` durante pickers del sistema y mantener `NextScanRootScreen` montado bajo `BiometricLockGate` para no destruir los `ActivityResultLauncher`.

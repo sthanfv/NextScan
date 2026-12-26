@@ -352,3 +352,22 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 - `.\gradlew.bat :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 5m 36s` (R8 Full Mode + `lintVitalRelease` limpios).
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v1.6.2-R8-instalable.apk`: `18,409,425` bytes (`17.56 MB`) | SHA-256 `C51CA2E63F83718B85AB3A5E3CFB3E87E77411E7DB47493B5592CF3EB9EC5AC3`.
+
+
+---
+
+## Registro de Cierre — Parche de Contraste, Descargas Directas y Selector Universal `v1.6.3` (`Compilación 10`)
+
+### Qué cambió y por qué
+1. **Contraste blanco garantizado en modo oscuro (`NextScanTheme.kt` + `DocumentsLibraryScreen.kt`):**
+   - `NextScanLiquidBackdrop` provee `LocalContentColor provides MaterialTheme.colorScheme.onBackground` y el título **«Documentos»** fija `color = MaterialTheme.colorScheme.onBackground` para que nunca se muestre texto oscuro sobre fondo grafito `#0B0B0D`.
+2. **Exportación directa a `Descargas/NextScan/` sin depender de `DocumentsUI` (`PublicDownloadsExporter.kt` + `NextScanRootScreen.kt`):**
+   - Si el selector `CreateDocument` del sistema no está disponible en el dispositivo, **Respaldo ZIP** y **Guardar copia** escriben automáticamente en `Descargas/NextScan/` vía `MediaStore.Downloads` (Android 10+) con limpieza de entrada `IS_PENDING` ante fallos.
+3. **Selector universal `*/*` en `+` y Añadir PDF (`NextScanRootScreen.kt`):**
+   - Añadido respaldo `GetContent("*/*")` para abrir gestores de archivos de terceros que no anuncian `application/pdf`, conservando la validación estricta de PDF real mediante `DocumentSecurityValidator`.
+
+### Estado actual del sistema
+- **Versión:** `1.6.3` (`versionCode = 10`, gestionada en `version.properties`) — `C:\workspace\NextScan` · Repositorio `sthanfv/NextScan`.
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 7m 37s` (`0` warnings Kotlin main, `:app:detekt` `0` incidencias, `28/28` pruebas reales/seguridad/arquitectura `≤ 400` líneas aprobadas, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.6.3-R8-instalable.apk`: `18,409,425` bytes (`17.56 MB`) | SHA-256 `AD64D6933A12998F6F240865FF906A4A9B60DB85A59903B80450D23A5FEB021D`.
