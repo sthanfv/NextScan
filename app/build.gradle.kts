@@ -135,6 +135,7 @@ dependencies {
   implementation(libs.androidx.camera.view)
   implementation(libs.androidx.exifinterface)
   implementation(libs.androidx.biometric)
+  implementation(libs.androidx.fragment.ktx)
   implementation(libs.tesseract4android)
 
   implementation(libs.kotlinx.coroutines.android)

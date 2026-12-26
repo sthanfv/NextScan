@@ -10,7 +10,14 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [1.6.3] — Compilación `10` (Actual)
+## [1.6.4] — Compilación `11` (Actual)
+
+### Parche Raíz de Compatibilidad AndroidX Fragment (`Can only use lower 16 bits for requestCode`)
+- **Solución definitiva a todos los selectores y permisos (`+`, Galería, Respaldo ZIP, Guardar copia y Cámara):** fijada explícitamente la dependencia `androidx.fragment:fragment-ktx:1.8.6` para sustituir `androidx.fragment:1.1.0` (traída transitivamente por `androidx.biometric:1.1.0`), eliminando el choque de `requestCode` de 32 bits con `androidx.activity:activity-compose:1.13.1`.
+
+---
+
+## [1.6.3] — Compilación `10`
 
 ### Parche de Contraste en Modo Oscuro, Respaldo Directo a Descargas y Selector Universal
 - **Contraste garantizado en modo oscuro:** `NextScanLiquidBackdrop` provee `LocalContentColor = MaterialTheme.colorScheme.onBackground` y el título **«Documentos»** fija `onBackground` explícitamente para que nunca salga oscuro sobre fondo grafito.

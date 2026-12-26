@@ -371,3 +371,19 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 - `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 7m 37s` (`0` warnings Kotlin main, `:app:detekt` `0` incidencias, `28/28` pruebas reales/seguridad/arquitectura `≤ 400` líneas aprobadas, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v1.6.3-R8-instalable.apk`: `18,409,425` bytes (`17.56 MB`) | SHA-256 `AD64D6933A12998F6F240865FF906A4A9B60DB85A59903B80450D23A5FEB021D`.
+
+
+---
+
+## Registro de Cierre — Parche Raíz `androidx.fragment:1.8.6` `v1.6.4` (`Compilación 11`)
+
+### Qué cambió y por qué
+- **Causa raíz cazada por ADB en Redmi Note 10 Pro (`583dcc77`):** `androidx.biometric:1.1.0` arrastraba transitivamente `androidx.fragment:1.1.0`, cuya validación obsoleta (`Can only use lower 16 bits for requestCode`) rompía **todos** los `ActivityResultLauncher` de `activity-compose:1.13.1` (`+ Importar PDF`, Galería, Respaldo ZIP, Guardar copia y Permiso de Cámara).
+- **Solución definitiva:** fijada explícitamente `androidx.fragment:fragment-ktx:1.8.6` en `gradle/libs.versions.toml` y `app/build.gradle.kts`, resolviendo el conflicto de raíz para toda la aplicación.
+
+### Estado actual del sistema
+- **Versión:** `1.6.4` (`versionCode = 11`, gestionada en `version.properties`) — `C:\workspace\NextScan` · Repositorio `sthanfv/NextScan`.
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` `0` incidencias, `28/28` pruebas reales/seguridad/arquitectura `≤ 400` líneas aprobadas, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **Prueba en vivo (Redmi Note 10 Pro `583dcc77`):** instalación y arranque limpios, `0` crashes, `Dalvik Heap` `2.1 MB`, `Native Heap` `9.4 MB`, `TOTAL PSS` `32.4 MB`.
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.6.4-R8-instalable.apk`: `18,429,647` bytes (`17.58 MB`) | SHA-256 `D921808777F816E8CFE9D9A9892C6E0005BE54C819FD92EBA240C19D267F6A5F`.
