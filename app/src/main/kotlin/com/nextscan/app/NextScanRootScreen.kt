@@ -85,6 +85,7 @@ fun NextScanRootScreen(
   processingScheduler: ProcessingScheduler? = null,
   liveQuadAnalyzer: ((ByteArray, Int, Int) -> DocumentQuadModel?)? = null,
   onToggleBiometricLock: () -> Unit = {},
+  onSystemPickerLaunching: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -96,30 +97,44 @@ fun NextScanRootScreen(
     viewModel.selectTab(NextScanTab.DOCUMENTOS)
   }
 
-  val importPdfLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-      if (uris.isNotEmpty()) viewModel.importExternalPdfUris(uris, openInViewer = false)
-    }
-  val appendPdfLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-      if (uri != null) viewModel.performEditorTool(PdfEditorToolAction.AppendExternalPdf(uri))
-    }
-  val importImageLauncher =
-    rememberLauncherForActivityResult(
-      ActivityResultContracts.PickMultipleVisualMedia(DocumentSecurityValidator.MAX_IMPORT_IMAGE_BATCH),
-    ) { uris ->
-      if (uris.isNotEmpty()) viewModel.importImageUris(uris)
-    }
-  val exportPdfLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destUri ->
-      val doc = pendingExportDoc
-      pendingExportDoc = null
-      if (destUri != null && doc != null) viewModel.exportDocumentToSaf(doc, destUri)
-    }
-  val exportZipLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { destUri ->
-      if (destUri != null) viewModel.performLibraryAction(LibraryAction.ExportZipBackup(destUri))
-    }
+  val importPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    if (uris.isNotEmpty()) viewModel.importExternalPdfUris(uris, openInViewer = false)
+  }
+  val importPdfSingleFallbackLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) viewModel.importExternalPdfUris(listOf(uri), openInViewer = false)
+  }
+  val importPdfGetContentFallback = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    if (uri != null) viewModel.importExternalPdfUris(listOf(uri), openInViewer = false)
+  }
+  val appendPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) viewModel.performEditorTool(PdfEditorToolAction.AppendExternalPdf(uri))
+  }
+  val importImageLauncher = rememberLauncherForActivityResult(
+    ActivityResultContracts.PickMultipleVisualMedia(DocumentSecurityValidator.MAX_IMPORT_IMAGE_BATCH),
+  ) { uris -> if (uris.isNotEmpty()) viewModel.importImageUris(uris) }
+  val importImageFallbackLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    if (uri != null) viewModel.importImageUris(listOf(uri))
+  }
+  val exportPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destUri ->
+    val doc = pendingExportDoc; pendingExportDoc = null
+    if (destUri != null && doc != null) viewModel.exportDocumentToSaf(doc, destUri)
+  }
+  val exportZipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { destUri ->
+    if (destUri != null) viewModel.performLibraryAction(LibraryAction.ExportZipBackup(destUri))
+  }
+  val safeLaunchPdfImport: () -> Unit = {
+    onSystemPickerLaunching()
+    runCatching { importPdfLauncher.launch(arrayOf("application/pdf")) }
+      .recoverCatching { importPdfSingleFallbackLauncher.launch(arrayOf("application/pdf")) }
+      .recoverCatching { importPdfGetContentFallback.launch("application/pdf") }
+      .onFailure { viewModel.reportNotice("No se encontró un selector de archivos PDF en tu teléfono.", isError = true) }
+  }
+  val safeLaunchImageImport: () -> Unit = {
+    onSystemPickerLaunching()
+    runCatching { importImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+      .recoverCatching { importImageFallbackLauncher.launch("image/*") }
+      .onFailure { viewModel.reportNotice("No se pudo abrir la galería en tu teléfono.", isError = true) }
+  }
 
   val exportToGallery: (PdfDocumentEntry, Int?) -> Unit = { doc, page0 ->
     scope.launch {
@@ -234,14 +249,19 @@ fun NextScanRootScreen(
                       selectedFolder = state.selectedFolder,
                       sortOrder = state.sortOrder,
                       biometricLockEnabled = state.biometricLockEnabled,
-                      onImportPdf = { importPdfLauncher.launch(arrayOf("application/pdf")) },
+                      onImportPdf = safeLaunchPdfImport,
                       onOpenViewer = { entry -> viewModel.openViewer(entry) },
                       onOpenEditor = viewModel::openInEditor,
                       onToggleMerge = viewModel::toggleMergeSelection,
                       onMergeSelected = viewModel::mergeSelectedDocuments,
                       onExportSaf = { entry ->
                         pendingExportDoc = entry
-                        exportPdfLauncher.launch("${entry.displayName}.pdf")
+                        onSystemPickerLaunching()
+                        runCatching { exportPdfLauncher.launch("${entry.displayName}.pdf") }
+                          .onFailure {
+                            pendingExportDoc = null
+                            viewModel.reportNotice("No se pudo abrir el selector para guardar el PDF.", isError = true)
+                          }
                       },
                       onShare = onSharePdf,
                       onDelete = viewModel::deleteDocument,
@@ -254,7 +274,11 @@ fun NextScanRootScreen(
                       },
                       onExportZipBackup = {
                         val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-                        exportZipLauncher.launch("NextScan_Respaldo_$stamp.zip")
+                        onSystemPickerLaunching()
+                        runCatching { exportZipLauncher.launch("NextScan_Respaldo_$stamp.zip") }
+                          .onFailure {
+                            viewModel.reportNotice("No se pudo abrir el selector para guardar el respaldo ZIP.", isError = true)
+                          }
                       },
                       onToggleBiometricLock = onToggleBiometricLock,
                     )
@@ -275,9 +299,7 @@ fun NextScanRootScreen(
                       onToggleBookMode = { viewModel.updateScanConfig(bookMode = !state.bookModeEnabled) },
                       onToggleAutoCapture = { viewModel.updateScanConfig(autoCapture = !state.autoCaptureEnabled) },
                       onCapturedImageBytes = { bytes -> viewModel.addImageBytesToScanBatch(bytes) },
-                      onImportFromGallery = {
-                        importImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                      },
+                      onImportFromGallery = safeLaunchImageImport,
                       onReprocessPage = viewModel::reprocessScannedPage,
                       onMovePage = viewModel::moveScannedPage,
                       onRemovePage = viewModel::removeScannedPage,
@@ -308,7 +330,13 @@ fun NextScanRootScreen(
                       onRemovePage = viewModel::removeEditorPage,
                       onSaveEdited = viewModel::saveEditedPdf,
                       onExtractRange = { from, to -> viewModel.performEditorTool(PdfEditorToolAction.ExtractRange(from, to)) },
-                      onAppendExternalPdf = { appendPdfLauncher.launch(arrayOf("application/pdf")) },
+                      onAppendExternalPdf = {
+                        onSystemPickerLaunching()
+                        runCatching { appendPdfLauncher.launch(arrayOf("application/pdf")) }
+                          .onFailure {
+                            viewModel.reportNotice("No se pudo abrir el selector para añadir páginas PDF.", isError = true)
+                          }
+                      },
                       onAppendScanBatch = { viewModel.performEditorTool(PdfEditorToolAction.AppendScanBatch) },
                       onStampSignature = { pngBytes, placement ->
                         viewModel.performEditorTool(PdfEditorToolAction.StampSignature(pngBytes, placement))

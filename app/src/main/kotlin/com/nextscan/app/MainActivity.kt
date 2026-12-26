@@ -4,10 +4,12 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -19,14 +21,18 @@ import com.nextscan.app.ui.viewmodel.LibraryAction
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
 
 /**
- * Actividad principal de NextScan (`FragmentActivity` para soportar `BiometricPrompt` opcional),
- * encargada del ciclo de vida, intents compartidos, bloqueo biométrico local y composición raíz.
+ * Actividad principal de NextScan (`FragmentActivity` para soportar `BiometricPrompt` nativo),
+ * encargada del ciclo de vida, intents compartidos, disparo automático de huella/rostro/PIN en
+ * `onResume` y preservación de lanzadores del sistema sin desmontar la raíz Compose.
  */
 class MainActivity : FragmentActivity() {
 
   private lateinit var viewModel: NextScanViewModel
   private var isVaultUnlocked by mutableStateOf(true)
   private var biometricError by mutableStateOf<String?>(null)
+  private var suppressNextRelock = false
+  private var promptInFlight = false
+  private var autoPromptDispatchedForLock = false
   private val pendingShareQueue = ArrayDeque<IncomingSharePayload>()
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,6 +42,7 @@ class MainActivity : FragmentActivity() {
     val lockEnabled = BiometricLockHelper.isLockEnabled(this)
     BiometricLockHelper.applyWindowSecurityFlag(this, lockEnabled)
     isVaultUnlocked = !lockEnabled
+    autoPromptDispatchedForLock = false
 
     viewModel =
       ViewModelProvider(
@@ -58,24 +65,22 @@ class MainActivity : FragmentActivity() {
 
     setContent {
       NextScanTheme(glassEnabled = container.performanceProfile.enableGpuGlassEffect) {
-        if (!isVaultUnlocked) {
-          LaunchedEffect(Unit) { triggerUnlockPrompt() }
-          BiometricLockGate(
-            errorMessage = biometricError,
-            onUnlockClick = ::triggerUnlockPrompt,
-          )
-        } else {
+        Box(modifier = Modifier.fillMaxSize()) {
+          // Mantener NextScanRootScreen montado evita destruir los ActivityResultLauncher al abrir pickers
           NextScanRootScreen(
             viewModel = viewModel,
             thumbnailLoader = container.thumbnailLoader,
             processingScheduler = container.processingScheduler,
             liveQuadAnalyzer = { luma, w, h -> container.nativeEngine.detectLiveQuadLuma(luma, w, h) },
             onToggleBiometricLock = ::handleToggleBiometricLock,
+            onSystemPickerLaunching = { suppressNextRelock = true },
             onSharePdf = { entry ->
               container.documentRepository.createSharePdfIntent(entry).fold(
                 onSuccess = { shareIntent ->
+                  suppressNextRelock = true
                   runCatching { startActivity(shareIntent) }
                     .onFailure {
+                      suppressNextRelock = false
                       viewModel.reportNotice("No hay aplicaciones disponibles en tu teléfono para compartir este PDF.", isError = true)
                     }
                 },
@@ -85,6 +90,25 @@ class MainActivity : FragmentActivity() {
               )
             },
           )
+          if (!isVaultUnlocked) {
+            BiometricLockGate(
+              errorMessage = biometricError,
+              onUnlockClick = ::triggerUnlockPrompt,
+            )
+          }
+        }
+      }
+    }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    suppressNextRelock = false
+    if (!isVaultUnlocked && !promptInFlight && !autoPromptDispatchedForLock) {
+      autoPromptDispatchedForLock = true
+      window.decorView.post {
+        if (!isFinishing && !isDestroyed && !isVaultUnlocked && !promptInFlight) {
+          triggerUnlockPrompt()
         }
       }
     }
@@ -92,8 +116,9 @@ class MainActivity : FragmentActivity() {
 
   override fun onStop() {
     super.onStop()
-    if (!isChangingConfigurations && BiometricLockHelper.isLockEnabled(this)) {
+    if (!isChangingConfigurations && !suppressNextRelock && BiometricLockHelper.isLockEnabled(this)) {
       isVaultUnlocked = false
+      autoPromptDispatchedForLock = false
     }
   }
 
@@ -103,17 +128,23 @@ class MainActivity : FragmentActivity() {
   }
 
   private fun triggerUnlockPrompt() {
+    if (promptInFlight) return
+    promptInFlight = true
     biometricError = null
     BiometricLockHelper.authenticate(
       activity = this,
       onSuccess = {
+        promptInFlight = false
         biometricError = null
         isVaultUnlocked = true
         while (pendingShareQueue.isNotEmpty()) {
           dispatchIncomingPayload(pendingShareQueue.removeFirst())
         }
       },
-      onError = { msg -> biometricError = msg },
+      onError = { msg ->
+        promptInFlight = false
+        biometricError = msg
+      },
     )
   }
 

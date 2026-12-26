@@ -1,7 +1,9 @@
 package com.nextscan.app.core
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.os.Build
+import android.os.CancellationSignal
 import android.view.WindowManager
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -9,19 +11,21 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 
 /**
- * Gestor de bloqueo biométrico opcional (huella, rostro o PIN/patrón del sistema) 100 % local.
- * En Android 11+ exige `BIOMETRIC_STRONG or DEVICE_CREDENTIAL`; en Android 8–10 usa
- * `BIOMETRIC_WEAK or DEVICE_CREDENTIAL` por restricción de AndroidX Biometric.
+ * Gestor de bloqueo biométrico local (huella, rostro o PIN/patrón del sistema), inspirado en el
+ * flujo nativo de NextTools: en Android 11+ usa `android.hardware.biometrics.BiometricPrompt`
+ * directo del framework (sin dependencia AppCompat) aceptando huella, rostro y PIN/patrón.
  */
 object BiometricLockHelper {
 
   private const val PREFS_NAME = "nextscan_security"
   private const val KEY_LOCK_ENABLED = "lock_enabled"
 
-  /** Devuelve la máscara de autenticadores compatible y más robusta para la versión de Android. */
+  /** Devuelve la máscara de autenticadores compatible (incluye huella fuerte, rostro y PIN/patrón). */
   internal fun allowedAuthenticators(sdkInt: Int = Build.VERSION.SDK_INT): Int =
     if (sdkInt >= Build.VERSION_CODES.R) {
-      BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+      BiometricManager.Authenticators.BIOMETRIC_STRONG or
+        BiometricManager.Authenticators.BIOMETRIC_WEAK or
+        BiometricManager.Authenticators.DEVICE_CREDENTIAL
     } else {
       BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
     }
@@ -48,13 +52,18 @@ object BiometricLockHelper {
       .apply()
   }
 
-  /** Verifica si el dispositivo cuenta con biometría o PIN/patrón configurado. */
+  /** Verifica si el dispositivo tiene huella, rostro o bloqueo de pantalla (PIN/patrón) configurado. */
   fun canAuthenticate(context: Context): Boolean {
+    val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+    if (runCatching { km?.isDeviceSecure == true }.getOrDefault(false)) return true
     val manager = BiometricManager.from(context)
     return manager.canAuthenticate(allowedAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
   }
 
-  /** Solicita autenticación nativa del sistema Android mediante `BiometricPrompt`. */
+  /**
+   * Lanza la verificación nativa del sistema Android: salta huella/rostro automáticamente y ofrece
+   * el botón del sistema para usar PIN, patrón o contraseña como plan B.
+   */
   fun authenticate(
     activity: FragmentActivity,
     title: String = "Desbloquear NextScan",
@@ -66,34 +75,93 @@ object BiometricLockHelper {
       onError("Este dispositivo no tiene huella, rostro ni PIN configurado en Ajustes de Android.")
       return
     }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      authenticateFrameworkApi30(activity, title, subtitle, onSuccess, onError)
+      return
+    }
+    authenticateCompatLegacy(activity, title, subtitle, onSuccess, onError)
+  }
+
+  @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+  private fun authenticateFrameworkApi30(
+    activity: FragmentActivity,
+    title: String,
+    subtitle: String,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit,
+  ) {
+    val cancellation = CancellationSignal()
+    runCatching {
+      val prompt =
+        android.hardware.biometrics.BiometricPrompt.Builder(activity)
+          .setTitle(title)
+          .setSubtitle(subtitle)
+          .setAllowedAuthenticators(
+            android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+              android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+              android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+          )
+          .build()
+      prompt.authenticate(
+        cancellation,
+        ContextCompat.getMainExecutor(activity),
+        object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+          override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) {
+            onSuccess()
+          }
+
+          override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+            val isCancel =
+              errorCode == android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ||
+                errorCode == android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_CANCELED
+            val msg =
+              if (isCancel) {
+                "Verificación cancelada. Pulsa el botón de abajo para intentar de nuevo con huella, rostro o PIN."
+              } else {
+                errString?.toString()?.takeIf { it.isNotBlank() } ?: "No se pudo verificar tu identidad."
+              }
+            onError(msg)
+          }
+        },
+      )
+    }.onFailure { err ->
+      onError(err.message ?: "No se pudo iniciar la verificación del sistema.")
+    }
+  }
+
+  private fun authenticateCompatLegacy(
+    activity: FragmentActivity,
+    title: String,
+    subtitle: String,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit,
+  ) {
     val executor = ContextCompat.getMainExecutor(activity)
     val callback =
       object : BiometricPrompt.AuthenticationCallback() {
-        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-          onSuccess()
-        }
+        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()
 
         override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+          val isCancel =
+            errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
+              errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON
           val msg =
-            when (errorCode) {
-              BiometricPrompt.ERROR_USER_CANCELED,
-              BiometricPrompt.ERROR_NEGATIVE_BUTTON,
-              -> "Desbloqueo cancelado por el usuario."
-              else -> errString.toString().ifBlank { "No se pudo verificar tu identidad." }
+            if (isCancel) {
+              "Verificación cancelada. Pulsa el botón para usar huella, rostro o PIN."
+            } else {
+              errString.toString().ifBlank { "No se pudo verificar tu identidad." }
             }
           onError(msg)
         }
       }
-
-    val prompt = BiometricPrompt(activity, executor, callback)
-    val promptInfo =
-      BiometricPrompt.PromptInfo.Builder()
-        .setTitle(title)
-        .setSubtitle(subtitle)
-        .setAllowedAuthenticators(allowedAuthenticators())
-        .build()
-
     runCatching {
+      val prompt = BiometricPrompt(activity, executor, callback)
+      val promptInfo =
+        BiometricPrompt.PromptInfo.Builder()
+          .setTitle(title)
+          .setSubtitle(subtitle)
+          .setAllowedAuthenticators(allowedAuthenticators())
+          .build()
       prompt.authenticate(promptInfo)
     }.onFailure { err ->
       onError(err.message ?: "No se pudo iniciar la verificación biométrica.")

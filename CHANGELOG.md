@@ -10,7 +10,15 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [1.6.1] — Compilación `8` (Actual)
+## [1.6.2] — Compilación `9` (Actual)
+
+### Parche de Estabilidad de Importación y Biometría Automática
+- **Corrección de crash al pulsar `+` (Importar PDF) y selectores del sistema:** todos los lanzadores SAF y PhotoPicker en `NextScanRootScreen` ahora están blindados con `runCatching` y respaldo en cascada (`OpenMultipleDocuments → OpenDocument → GetContent` y `PickMultipleVisualMedia → GetContent`), además de suprimir el rebloqueo automático de `MainActivity.onStop()` durante pickers del sistema y mantener `NextScanRootScreen` montado bajo `BiometricLockGate` para no destruir los `ActivityResultLauncher`.
+- **Verificación biométrica automática al abrir (patrón NextTools):** en Android 11+ usa `android.hardware.biometrics.BiometricPrompt` nativo del framework (sin dependencia AppCompat) con `BIOMETRIC_STRONG | BIOMETRIC_WEAK | DEVICE_CREDENTIAL` (huella, rostro y PIN/patrón del sistema), disparándose automáticamente en `onResume` vía `window.decorView.post`; el botón en `BiometricLockGate` («Usar huella, rostro o PIN») queda como plan B si falla o se cancela la huella.
+
+---
+
+## [1.6.1] — Compilación `8`
 
 ### Escudo Estricto de Entradas/Salidas, Accesos Directos Android sin Pérdidas, Versionado Aislado y Mensajes Claros
 - **Sistema de versionado aislado (`version.properties`):**

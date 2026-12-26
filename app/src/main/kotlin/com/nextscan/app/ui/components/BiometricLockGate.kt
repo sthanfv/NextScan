@@ -21,7 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** Pantalla de bloqueo biométrico local mostrada al iniciar NextScan si el usuario activó el candado. */
+/**
+ * Pantalla de respaldo del bloqueo biométrico: la huella/rostro salta automáticamente al abrir la
+ * app; este botón actúa como plan B si se cancela o si el usuario prefiere usar rostro o PIN.
+ */
 @Composable
 fun BiometricLockGate(
   errorMessage: String?,
@@ -49,7 +52,7 @@ fun BiometricLockGate(
           fontWeight = FontWeight.Bold,
         )
         Text(
-          text = "Verifica tu huella, rostro o PIN del dispositivo para acceder a tus documentos locales.",
+          text = "La verificación se abre automáticamente. Si no entró por huella, usa el botón para reintentar con rostro o PIN.",
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center,
@@ -66,7 +69,7 @@ fun BiometricLockGate(
           onClick = onUnlockClick,
           modifier = Modifier.testTag("btn_desbloquear_boveda"),
         ) {
-          Text("Desbloquear")
+          Text("Usar huella, rostro o PIN")
         }
       }
     }

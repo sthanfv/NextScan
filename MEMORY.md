@@ -332,3 +332,23 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 
 
 
+
+
+---
+
+## Registro de Cierre — Parche de Estabilidad SAF y Biometría Automática `v1.6.2` (`Compilación 9`)
+
+### Qué cambió y por qué
+1. **Reparación del crash al pulsar `+` (Importar PDF) y selectores del sistema:**
+   - `NextScanRootScreen.kt`: todos los lanzadores SAF y PhotoPicker ahora están envueltos en `runCatching` con respaldo automático en cascada (`OpenMultipleDocuments → OpenDocument → GetContent` y `PickMultipleVisualMedia → GetContent`), además de notificar `onSystemPickerLaunching()` para suprimir el rebloqueo de la bóveda al abrir selectores nativos.
+   - `MainActivity.kt`: `NextScanRootScreen` permanece montado bajo `BiometricLockGate` dentro de un `Box` (nunca se desmontan los `ActivityResultLauncher` cuando se activa el candado) y `suppressNextRelock` impide que `onStop()` bloquee al abrir el selector de archivos, compartir o exportar.
+2. **Verificación biométrica automática al abrir (patrón NextTools):**
+   - `BiometricLockHelper.kt`: en Android 11+ (API 30+) usa `android.hardware.biometrics.BiometricPrompt` directo del framework (sin dependencia AppCompat) con `BIOMETRIC_STRONG | BIOMETRIC_WEAK | DEVICE_CREDENTIAL` (huella, rostro y PIN/patrón del sistema); en API 26–29 usa `androidx.biometric.BiometricPrompt` con `BIOMETRIC_WEAK | DEVICE_CREDENTIAL`.
+   - `MainActivity.onResume()` dispara automáticamente el prompt vía `window.decorView.post` con guard `promptInFlight`; el botón en `BiometricLockGate.kt` («Usar huella, rostro o PIN») queda como plan B si falla o se cancela la huella.
+
+### Estado actual del sistema
+- **Versión:** `1.6.2` (`versionCode = 9`, gestionada en `version.properties`) — `C:\workspace\NextScan` · Repositorio `sthanfv/NextScan`.
+- `.\gradlew.bat verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL in 3m 18s` (`0` warnings Kotlin main, `:app:detekt` `0` incidencias, `28/28` pruebas reales/seguridad/arquitectura aprobadas, `:app:lintDebug` `0` errores).
+- `.\gradlew.bat :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 5m 36s` (R8 Full Mode + `lintVitalRelease` limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.6.2-R8-instalable.apk`: `18,409,425` bytes (`17.56 MB`) | SHA-256 `C51CA2E63F83718B85AB3A5E3CFB3E87E77411E7DB47493B5592CF3EB9EC5AC3`.
