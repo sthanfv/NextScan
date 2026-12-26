@@ -30,9 +30,15 @@ import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.Highlight
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -81,6 +87,12 @@ fun EditorMinimalHeader(
   onOpenRange: () -> Unit,
   onOpenAppend: () -> Unit,
   onOpenSignature: () -> Unit,
+  onOpenTextAnnotate: () -> Unit,
+  onOpenHighlight: () -> Unit,
+  onOpenWatermark: () -> Unit,
+  onAddPageNumbers: () -> Unit,
+  onExportImages: () -> Unit,
+  onPrintPdf: () -> Unit,
   onStripMetadata: () -> Unit,
 ) {
   var toolsMenuExpanded by remember { mutableStateOf(false) }
@@ -117,38 +129,26 @@ fun EditorMinimalHeader(
         Icon(Icons.Rounded.MoreVert, contentDescription = "Herramientas del PDF")
       }
       DropdownMenu(expanded = toolsMenuExpanded, onDismissRequest = { toolsMenuExpanded = false }) {
-        DropdownMenuItem(
-          text = { Text("Extraer rango") },
-          leadingIcon = { Icon(Icons.Rounded.ContentCut, contentDescription = null) },
-          onClick = {
-            toolsMenuExpanded = false
-            onOpenRange()
-          },
-        )
-        DropdownMenuItem(
-          text = { Text("Añadir páginas") },
-          leadingIcon = { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null) },
-          onClick = {
-            toolsMenuExpanded = false
-            onOpenAppend()
-          },
-        )
-        DropdownMenuItem(
-          text = { Text("Firmar PDF") },
-          leadingIcon = { Icon(Icons.Rounded.Draw, contentDescription = null) },
-          onClick = {
-            toolsMenuExpanded = false
-            onOpenSignature()
-          },
-        )
-        DropdownMenuItem(
-          text = { Text("Limpiar metadatos") },
-          leadingIcon = { Icon(Icons.Rounded.PrivacyTip, contentDescription = null) },
-          onClick = {
-            toolsMenuExpanded = false
-            onStripMetadata()
-          },
-        )
+        val items =
+          listOf(
+            Triple("Escribir / Corrector", Icons.Rounded.TextFields, onOpenTextAnnotate),
+            Triple("Resaltar texto", Icons.Rounded.Highlight, onOpenHighlight),
+            Triple("Firmar PDF", Icons.Rounded.Draw, onOpenSignature),
+            Triple("Marca de agua", Icons.Rounded.WaterDrop, onOpenWatermark),
+            Triple("Numerar páginas", Icons.Rounded.FormatListNumbered, onAddPageNumbers),
+            Triple("Extraer rango", Icons.Rounded.ContentCut, onOpenRange),
+            Triple("Añadir páginas", Icons.AutoMirrored.Rounded.NoteAdd, onOpenAppend),
+            Triple("Exportar hojas JPG", Icons.Rounded.Image, onExportImages),
+            Triple("Imprimir PDF", Icons.Rounded.Print, onPrintPdf),
+            Triple("Limpiar metadatos", Icons.Rounded.PrivacyTip, onStripMetadata),
+          )
+        items.forEach { (label, icon, action) ->
+          DropdownMenuItem(
+            text = { Text(label) },
+            leadingIcon = { Icon(icon, contentDescription = null) },
+            onClick = { toolsMenuExpanded = false; action() },
+          )
+        }
       }
     }
 

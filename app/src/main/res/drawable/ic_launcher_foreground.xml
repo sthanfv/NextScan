@@ -1,19 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Marco de documento escaneado con haz óptico limpio -->
+    <!-- Esquinas de enfoque del escáner -->
     <path
-        android:fillColor="#38BDF8"
-        android:pathData="M34,24h28l12,12v48c0,2.2 -1.8,4 -4,4H34c-2.2,0 -4,-1.8 -4,-4V28c0,-2.2 1.8,-4 4,-4z" />
+        android:fillColor="#00000000"
+        android:pathData="M26,34 L26,28 Q26,25 29,25 L35,25"
+        android:strokeColor="#FF38BDF8"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8" />
     <path
-        android:fillColor="#0F172A"
-        android:pathData="M38,32h20v8h12v40H38V32z" />
+        android:fillColor="#00000000"
+        android:pathData="M73,25 L79,25 Q82,25 82,28 L82,34"
+        android:strokeColor="#FF38BDF8"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8" />
     <path
-        android:fillColor="#E0F2FE"
-        android:pathData="M43,46h22v4H43zM43,55h22v4H43zM43,64h14v4H43z" />
+        android:fillColor="#00000000"
+        android:pathData="M26,74 L26,80 Q26,83 29,83 L35,83"
+        android:strokeColor="#FF38BDF8"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8" />
     <path
-        android:fillColor="#22D3EE"
-        android:pathData="M28,53h52v3H28z" />
+        android:fillColor="#00000000"
+        android:pathData="M73,83 L79,83 Q82,83 82,80 L82,74"
+        android:strokeColor="#FF38BDF8"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8" />
+
+    <!-- Hoja de documento blanca con esquina doblada -->
+    <path
+        android:fillColor="#FFF8FAFC"
+        android:pathData="M36,30 L61,30 L72,41 L72,74 Q72,77 69,77 L39,77 Q36,77 36,74 L36,33 Q36,30 39,30 Z" />
+    <path
+        android:fillColor="#FFCBD5E1"
+        android:pathData="M61,30 L61,38 Q61,41 64,41 L72,41 Z" />
+
+    <!-- Líneas editoriales del documento -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M43,46 L63,46 M43,53 L65,53 M43,66 L58,66"
+        android:strokeColor="#FF64748B"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.4" />
+
+    <!-- Estela suave del haz de escaneo -->
+    <path android:pathData="M29,48 L79,48 L79,59 L29,59 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="59"
+                android:startX="54"
+                android:startY="48"
+                android:type="linear">
+                <item android:color="#000A84FF" android:offset="0.0" />
+                <item android:color="#550A84FF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Haz luminoso horizontal principal -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M28,59 L80,59"
+        android:strokeColor="#FF0A84FF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.2" />
 </vector>

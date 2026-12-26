@@ -74,24 +74,10 @@ fun CameraViewportCard(
 ) {
   Box(
     modifier = modifier
-      .clip(MaterialTheme.shapes.large)
-      .background(Color(0xFF0F172A)),
+      .background(Color.Black),
   ) {
     if (hasCameraPermission) {
       CameraPreviewSurface(onReady = onCameraReady, onError = onCameraError)
-      Surface(
-        shape = MaterialTheme.shapes.small,
-        color = Color.Black.copy(alpha = 0.45f),
-        modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
-      ) {
-        IconButton(onClick = onToggleTorch) {
-          Icon(
-            imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-            contentDescription = "Linterna",
-            tint = Color.White,
-          )
-        }
-      }
     } else {
       Column(
         modifier = Modifier.fillMaxSize().padding(20.dp),

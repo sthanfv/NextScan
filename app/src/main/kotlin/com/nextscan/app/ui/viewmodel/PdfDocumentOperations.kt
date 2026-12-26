@@ -1,10 +1,13 @@
 package com.nextscan.app.ui.viewmodel
 
+import android.net.Uri
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PdfDocumentEntry
+import com.nextscan.app.domain.model.PdfHighlightPlacement
 import com.nextscan.app.domain.model.PdfSignaturePlacement
+import com.nextscan.app.domain.model.PdfTextAnnotation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -68,6 +71,34 @@ internal class PdfDocumentOperations(
       repository.savePdfAtomic("${doc.displayName}_limpio", clean)
     }
 
+  suspend fun addTextAnnotation(doc: PdfDocumentEntry, annotation: PdfTextAnnotation): Result<PdfDocumentEntry> =
+    withContext(Dispatchers.Default) {
+      val raw = repository.readDocumentBytes(doc).getOrElse { return@withContext Result.failure(it) }
+      val out = engine.addTextAnnotationOnPdf(raw, annotation).getOrElse { return@withContext Result.failure(it) }
+      repository.savePdfAtomic("${doc.displayName}_anotado", out)
+    }
+
+  suspend fun addHighlight(doc: PdfDocumentEntry, highlight: PdfHighlightPlacement): Result<PdfDocumentEntry> =
+    withContext(Dispatchers.Default) {
+      val raw = repository.readDocumentBytes(doc).getOrElse { return@withContext Result.failure(it) }
+      val out = engine.addHighlightOnPdf(raw, highlight).getOrElse { return@withContext Result.failure(it) }
+      repository.savePdfAtomic("${doc.displayName}_resaltado", out)
+    }
+
+  suspend fun addWatermark(doc: PdfDocumentEntry, watermarkText: String): Result<PdfDocumentEntry> =
+    withContext(Dispatchers.Default) {
+      val raw = repository.readDocumentBytes(doc).getOrElse { return@withContext Result.failure(it) }
+      val out = engine.addWatermarkToPdf(raw, watermarkText).getOrElse { return@withContext Result.failure(it) }
+      repository.savePdfAtomic("${doc.displayName}_marca", out)
+    }
+
+  suspend fun addPageNumbers(doc: PdfDocumentEntry): Result<PdfDocumentEntry> =
+    withContext(Dispatchers.Default) {
+      val raw = repository.readDocumentBytes(doc).getOrElse { return@withContext Result.failure(it) }
+      val out = engine.addPageNumbersToPdf(raw).getOrElse { return@withContext Result.failure(it) }
+      repository.savePdfAtomic("${doc.displayName}_numerado", out)
+    }
+
   suspend fun mergeDocuments(selected: List<PdfDocumentEntry>): Result<PdfDocumentEntry> =
     withContext(Dispatchers.Default) {
       val pdfBytesList =
@@ -76,5 +107,19 @@ internal class PdfDocumentOperations(
         }
       val merged = engine.mergePdfs(pdfBytesList).getOrElse { return@withContext Result.failure(it) }
       repository.savePdfAtomic("Unido_${selected.first().displayName}", merged)
+    }
+
+  suspend fun importAndMergeExternalUris(uris: List<Uri>): Result<PdfDocumentEntry> =
+    withContext(Dispatchers.Default) {
+      val readPairs =
+        uris.map { uri ->
+          repository.readUriBytesBounded(uri).getOrElse { return@withContext Result.failure(it) }
+        }
+      if (readPairs.size == 1) {
+        val (name, bytes) = readPairs.first()
+        return@withContext repository.savePdfAtomic(name, bytes)
+      }
+      val merged = engine.mergePdfs(readPairs.map { it.second }).getOrElse { return@withContext Result.failure(it) }
+      repository.savePdfAtomic("Unido_${readPairs.first().first}", merged)
     }
 }

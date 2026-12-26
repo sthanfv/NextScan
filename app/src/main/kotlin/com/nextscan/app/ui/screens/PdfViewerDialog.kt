@@ -66,6 +66,10 @@ import kotlinx.coroutines.withContext
 fun PdfViewerDialog(
   document: PdfDocumentEntry,
   onDismiss: () -> Unit,
+  onOpenEditor: () -> Unit = {},
+  onShare: () -> Unit = {},
+  onPrint: () -> Unit = {},
+  onExportPageJpg: (Int) -> Unit = {},
   initialPageIndex: Int = 0,
   previewExtraRotationDeg: Int = 0,
 ) {
@@ -234,6 +238,12 @@ fun PdfViewerDialog(
             offsetX = 0f
             offsetY = 0f
           },
+          onOpenEditor = {
+            onDismiss()
+            onOpenEditor()
+          },
+          onShare = onShare,
+          onPrint = onPrint,
           onDismiss = onDismiss,
         )
       }
@@ -246,9 +256,11 @@ fun PdfViewerDialog(
       ) {
         ViewerBottomGlassCapsule(
           readerTheme = readerTheme,
-          canGoPrev = pagerState.currentPage > 0,
-          canGoNext = pagerState.currentPage < totalPages - 1,
+          currentPage0Based = pagerState.currentPage,
+          totalPages = totalPages,
           onSelectTheme = { readerTheme = it },
+          onJumpToPage = { idx -> scope.launch { pagerState.scrollToPage(idx) } },
+          onExportCurrentPageJpg = { onExportPageJpg(pagerState.currentPage) },
           onPrevPage = {
             if (pagerState.currentPage > 0) {
               scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
@@ -270,10 +282,18 @@ fun PdfViewerDialog(
 fun PdfViewerDialog(
   request: PdfViewerRequest,
   onDismiss: () -> Unit,
+  onOpenEditor: () -> Unit = {},
+  onShare: () -> Unit = {},
+  onPrint: () -> Unit = {},
+  onExportPageJpg: (Int) -> Unit = {},
 ) {
   PdfViewerDialog(
     document = request.document,
     onDismiss = onDismiss,
+    onOpenEditor = onOpenEditor,
+    onShare = onShare,
+    onPrint = onPrint,
+    onExportPageJpg = onExportPageJpg,
     initialPageIndex = request.initialPageIndex,
     previewExtraRotationDeg = request.previewExtraRotationDeg,
   )

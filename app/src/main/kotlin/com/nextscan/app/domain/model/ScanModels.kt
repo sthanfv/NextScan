@@ -122,6 +122,29 @@ data class PdfSignaturePlacement(
   val dateLabel: String? = null,
 )
 
+/** Parámetros normalizados para escribir texto libre (con corrector blanco opcional) en un PDF. */
+@Immutable
+data class PdfTextAnnotation(
+  val page1Based: Int,
+  val xNorm: Float,
+  val yNorm: Float,
+  val fontSizePt: Float,
+  val colorRgb: Int,
+  val coverBackground: Boolean,
+  val text: String,
+)
+
+/** Parámetros normalizados para resaltar un área translúcida en un PDF. */
+@Immutable
+data class PdfHighlightPlacement(
+  val page1Based: Int,
+  val xNorm: Float,
+  val yNorm: Float,
+  val widthNorm: Float,
+  val heightNorm: Float,
+  val colorRgb: Int,
+)
+
 /** Modo visual del visor PDF HD (sin consumir RAM extra). */
 enum class PdfReaderTheme(val label: String) {
   NORMAL("Normal"),

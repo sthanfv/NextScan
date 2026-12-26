@@ -18,7 +18,9 @@ import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.domain.model.NormalizedCorner
 import com.nextscan.app.domain.model.OpticalDiagnosis
 import com.nextscan.app.domain.model.PdfExportProfile
+import com.nextscan.app.domain.model.PdfHighlightPlacement
 import com.nextscan.app.domain.model.PdfSignaturePlacement
+import com.nextscan.app.domain.model.PdfTextAnnotation
 import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.ui.theme.NextScanTheme
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
@@ -51,6 +53,10 @@ class NextScanEndToEndFlowTest {
     var lastJpegQualityRequested: Int = 0
     var lastReorderSourceOrder: List<Int> = emptyList()
     var lastSignaturePlacement: PdfSignaturePlacement? = null
+    var lastTextAnnotation: PdfTextAnnotation? = null
+    var lastHighlight: PdfHighlightPlacement? = null
+    var lastWatermark: String? = null
+    var pageNumbersApplied: Boolean = false
 
     override fun inspectImageOptical(inputBytes: ByteArray): Result<OpticalDiagnosis> {
       if (failNextScan) return Result.failure(IllegalStateException("Imagen dañada: prueba de error visible."))
@@ -116,6 +122,26 @@ class NextScanEndToEndFlowTest {
       placement: PdfSignaturePlacement,
     ): Result<ByteArray> {
       lastSignaturePlacement = placement
+      return Result.success(pdfBytes)
+    }
+
+    override fun addTextAnnotationOnPdf(pdfBytes: ByteArray, annotation: PdfTextAnnotation): Result<ByteArray> {
+      lastTextAnnotation = annotation
+      return Result.success(pdfBytes)
+    }
+
+    override fun addHighlightOnPdf(pdfBytes: ByteArray, highlight: PdfHighlightPlacement): Result<ByteArray> {
+      lastHighlight = highlight
+      return Result.success(pdfBytes)
+    }
+
+    override fun addWatermarkToPdf(pdfBytes: ByteArray, text: String, opacity: Float): Result<ByteArray> {
+      lastWatermark = text
+      return Result.success(pdfBytes)
+    }
+
+    override fun addPageNumbersToPdf(pdfBytes: ByteArray): Result<ByteArray> {
+      pageNumbersApplied = true
       return Result.success(pdfBytes)
     }
   }
@@ -229,6 +255,25 @@ class NextScanEndToEndFlowTest {
     waitUntilIdle(vm)
     assertEquals(placement, engine.lastSignaturePlacement)
     assertNotNull("La firma debe guardarse localmente para reutilizarla", vm.uiState.value.savedSignature)
+
+    // Escribir texto con corrector blanco, resaltar, marca de agua y numerar páginas
+    val ann = PdfTextAnnotation(1, 0.2f, 0.3f, 14f, 0x0A84FF, true, "Aprobado")
+    vm.performEditorTool(PdfEditorToolAction.AddTextAnnotation(ann))
+    waitUntilIdle(vm)
+    assertEquals(ann, engine.lastTextAnnotation)
+
+    val hi = PdfHighlightPlacement(1, 0.1f, 0.4f, 0.7f, 0.05f, 0xFFEB3B)
+    vm.performEditorTool(PdfEditorToolAction.AddHighlight(hi))
+    waitUntilIdle(vm)
+    assertEquals(hi, engine.lastHighlight)
+
+    vm.performEditorTool(PdfEditorToolAction.AddWatermark("CONFIDENCIAL"))
+    waitUntilIdle(vm)
+    assertEquals("CONFIDENCIAL", engine.lastWatermark)
+
+    vm.performEditorTool(PdfEditorToolAction.AddPageNumbers)
+    waitUntilIdle(vm)
+    assertTrue(engine.pageNumbersApplied)
   }
 
   @Test

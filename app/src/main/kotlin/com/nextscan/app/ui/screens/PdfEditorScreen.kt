@@ -30,11 +30,16 @@ import androidx.compose.ui.unit.dp
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PdfDocumentEntry
+import com.nextscan.app.domain.model.PdfHighlightPlacement
 import com.nextscan.app.domain.model.PdfSignaturePlacement
+import com.nextscan.app.domain.model.PdfTextAnnotation
 import com.nextscan.app.ui.components.CleanEditablePageTile
 import com.nextscan.app.ui.components.EditorFloatingActionBar
 import com.nextscan.app.ui.components.EditorMinimalHeader
+import com.nextscan.app.ui.components.PdfHighlightDialog
 import com.nextscan.app.ui.components.PdfRangeDialog
+import com.nextscan.app.ui.components.PdfTextAnnotateDialog
+import com.nextscan.app.ui.components.PdfWatermarkDialog
 import com.nextscan.app.ui.components.SignaturePadDialog
 import com.nextscan.app.ui.theme.NextScanGlassCard
 
@@ -63,6 +68,12 @@ fun PdfEditorScreen(
   onAppendExternalPdf: () -> Unit,
   onAppendScanBatch: () -> Unit,
   onStampSignature: (ByteArray, PdfSignaturePlacement) -> Unit,
+  onAddTextAnnotation: (PdfTextAnnotation) -> Unit,
+  onAddHighlight: (PdfHighlightPlacement) -> Unit,
+  onAddWatermark: (String) -> Unit,
+  onAddPageNumbers: () -> Unit,
+  onExportImages: (PdfDocumentEntry) -> Unit,
+  onPrintPdf: (PdfDocumentEntry) -> Unit,
   onStripMetadata: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -70,6 +81,9 @@ fun PdfEditorScreen(
   var showRangeDialog by remember { mutableStateOf(false) }
   var showAppendDialog by remember { mutableStateOf(false) }
   var showSignatureDialog by remember { mutableStateOf(false) }
+  var showTextDialog by remember { mutableStateOf(false) }
+  var showHighlightDialog by remember { mutableStateOf(false) }
+  var showWatermarkDialog by remember { mutableStateOf(false) }
 
   LaunchedEffect(pages) {
     if (selectedUid == null || pages.none { it.uid == selectedUid }) {
@@ -108,6 +122,12 @@ fun PdfEditorScreen(
         onOpenRange = { showRangeDialog = true },
         onOpenAppend = { showAppendDialog = true },
         onOpenSignature = { showSignatureDialog = true },
+        onOpenTextAnnotate = { showTextDialog = true },
+        onOpenHighlight = { showHighlightDialog = true },
+        onOpenWatermark = { showWatermarkDialog = true },
+        onAddPageNumbers = onAddPageNumbers,
+        onExportImages = { onExportImages(document) },
+        onPrintPdf = { onPrintPdf(document) },
         onStripMetadata = onStripMetadata,
       )
 
@@ -204,6 +224,42 @@ fun PdfEditorScreen(
       onConfirmStamp = { pngBytes, placement ->
         showSignatureDialog = false
         onStampSignature(pngBytes, placement)
+      },
+    )
+  }
+
+  if (showTextDialog) {
+    PdfTextAnnotateDialog(
+      document = document,
+      initialPage1Based = selectedPage?.sourcePage1Based ?: 1,
+      thumbnailLoader = thumbnailLoader,
+      onDismiss = { showTextDialog = false },
+      onConfirm = { ann ->
+        showTextDialog = false
+        onAddTextAnnotation(ann)
+      },
+    )
+  }
+
+  if (showHighlightDialog) {
+    PdfHighlightDialog(
+      document = document,
+      initialPage1Based = selectedPage?.sourcePage1Based ?: 1,
+      thumbnailLoader = thumbnailLoader,
+      onDismiss = { showHighlightDialog = false },
+      onConfirm = { hi ->
+        showHighlightDialog = false
+        onAddHighlight(hi)
+      },
+    )
+  }
+
+  if (showWatermarkDialog) {
+    PdfWatermarkDialog(
+      onDismiss = { showWatermarkDialog = false },
+      onConfirm = { label ->
+        showWatermarkDialog = false
+        onAddWatermark(label)
       },
     )
   }

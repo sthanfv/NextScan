@@ -4,7 +4,9 @@ import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.NormalizedCorner
 import com.nextscan.app.domain.model.OpticalDiagnosis
+import com.nextscan.app.domain.model.PdfHighlightPlacement
 import com.nextscan.app.domain.model.PdfSignaturePlacement
+import com.nextscan.app.domain.model.PdfTextAnnotation
 import com.nextscan.app.domain.model.ScanFilterMode
 import org.json.JSONObject
 
@@ -33,6 +35,10 @@ interface NativeScanEngine {
     signaturePng: ByteArray,
     placement: PdfSignaturePlacement,
   ): Result<ByteArray>
+  fun addTextAnnotationOnPdf(pdfBytes: ByteArray, annotation: PdfTextAnnotation): Result<ByteArray>
+  fun addHighlightOnPdf(pdfBytes: ByteArray, highlight: PdfHighlightPlacement): Result<ByteArray>
+  fun addWatermarkToPdf(pdfBytes: ByteArray, text: String, opacity: Float = 0.20f): Result<ByteArray>
+  fun addPageNumbersToPdf(pdfBytes: ByteArray): Result<ByteArray>
 }
 
 /**
@@ -132,6 +138,39 @@ object NextScanNativeBridge : NativeScanEngine {
       )
     }
 
+  override fun addTextAnnotationOnPdf(pdfBytes: ByteArray, annotation: PdfTextAnnotation): Result<ByteArray> =
+    ensureLoaded().mapCatching {
+      nativeAddTextAnnotationOnPdf(
+        pdfBytes,
+        annotation.page1Based,
+        annotation.xNorm,
+        annotation.yNorm,
+        annotation.fontSizePt,
+        annotation.colorRgb,
+        annotation.coverBackground,
+        annotation.text,
+      )
+    }
+
+  override fun addHighlightOnPdf(pdfBytes: ByteArray, highlight: PdfHighlightPlacement): Result<ByteArray> =
+    ensureLoaded().mapCatching {
+      nativeAddHighlightOnPdf(
+        pdfBytes,
+        highlight.page1Based,
+        highlight.xNorm,
+        highlight.yNorm,
+        highlight.widthNorm,
+        highlight.heightNorm,
+        highlight.colorRgb,
+      )
+    }
+
+  override fun addWatermarkToPdf(pdfBytes: ByteArray, text: String, opacity: Float): Result<ByteArray> =
+    ensureLoaded().mapCatching { nativeAddWatermarkToPdf(pdfBytes, text, opacity) }
+
+  override fun addPageNumbersToPdf(pdfBytes: ByteArray): Result<ByteArray> =
+    ensureLoaded().mapCatching { nativeAddPageNumbersToPdf(pdfBytes) }
+
   internal fun parseOpticalDiagnosisJson(jsonText: String): OpticalDiagnosis {
     val obj = JSONObject(jsonText)
     return OpticalDiagnosis(
@@ -180,4 +219,25 @@ object NextScanNativeBridge : NativeScanEngine {
     heightNorm: Float,
     dateLabel: String,
   ): ByteArray
+  private external fun nativeAddTextAnnotationOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    xNorm: Float,
+    yNorm: Float,
+    fontSizePt: Float,
+    colorRgb: Int,
+    coverBackground: Boolean,
+    text: String,
+  ): ByteArray
+  private external fun nativeAddHighlightOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    xNorm: Float,
+    yNorm: Float,
+    widthNorm: Float,
+    heightNorm: Float,
+    colorRgb: Int,
+  ): ByteArray
+  private external fun nativeAddWatermarkToPdf(pdfBytes: ByteArray, text: String, opacity: Float): ByteArray
+  private external fun nativeAddPageNumbersToPdf(pdfBytes: ByteArray): ByteArray
 }

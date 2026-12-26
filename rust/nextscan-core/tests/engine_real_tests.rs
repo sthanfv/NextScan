@@ -11,10 +11,12 @@ use nextscan_core::error::ScanError;
 use nextscan_core::geometry::{DocumentQuad, NormalizedPoint};
 use nextscan_core::optics::{analyze_optical_quality, apply_document_filter, ScanFilterMode};
 use nextscan_core::{
-    build_id_card_pdf, build_pdf_from_jpegs, decode_rgb_checked, encode_rgb_jpeg,
-    inspect_image_optical_state, inspect_pdf_page_count, merge_pdfs, process_document_page,
-    reorder_and_transform_pdf, split_pdf_range, stamp_signature_on_pdf, strip_pdf_metadata,
-    PageTransformSpec, PdfStampRequest,
+    add_highlight_on_pdf, add_page_numbers_to_pdf, add_text_annotation_on_pdf,
+    add_watermark_to_pdf, build_id_card_pdf, build_pdf_from_jpegs, decode_rgb_checked,
+    encode_rgb_jpeg, inspect_image_optical_state, inspect_pdf_page_count, merge_pdfs,
+    process_document_page, reorder_and_transform_pdf, split_pdf_range, stamp_signature_on_pdf,
+    strip_pdf_metadata, PageTransformSpec, PdfHighlightRequest, PdfStampRequest,
+    PdfTextAnnotationRequest,
 };
 
 /// Genera una página sintética de documento con fondo claro, sombra fuerte a la derecha,
@@ -250,4 +252,62 @@ fn estampar_firma_png_transparente_y_fecha_conserva_estructura_pdf_valida() {
     );
     let fonts = res_dict.get(b"Font").expect("Font").as_dict().expect("Dict Font");
     assert!(fonts.has(b"FNextScanSig"), "Debe contener la fuente del sello de fecha");
+}
+
+#[test]
+fn anotaciones_texto_corrector_resaltado_marca_de_agua_y_numeracion_producen_pdf_valido() {
+    let p1 = make_sample_jpeg(240, 320, [250, 250, 250]);
+    let p2 = make_sample_jpeg(240, 320, [245, 245, 245]);
+    let base_pdf = build_pdf_from_jpegs(&[p1, p2]).expect("PDF base 2 páginas");
+
+    let with_text = add_text_annotation_on_pdf(
+        &base_pdf,
+        PdfTextAnnotationRequest {
+            page_1based: 1,
+            x_norm: 0.15,
+            y_norm: 0.25,
+            font_size_pt: 14.0,
+            rgb_color: [10, 132, 255],
+            cover_background: true,
+            text: "Corregido en NextScan".to_string(),
+        },
+    )
+    .expect("Texto con corrector debe funcionar");
+
+    let with_hi = add_highlight_on_pdf(
+        &with_text,
+        PdfHighlightRequest {
+            page_1based: 1,
+            x_norm: 0.10,
+            y_norm: 0.40,
+            width_norm: 0.65,
+            height_norm: 0.06,
+            rgb_color: [255, 235, 59],
+        },
+    )
+    .expect("Resaltador translúcido debe funcionar");
+
+    let with_wm = add_watermark_to_pdf(&with_hi, "CONFIDENCIAL", 0.20)
+        .expect("Marca de agua debe funcionar");
+    let numbered = add_page_numbers_to_pdf(&with_wm)
+        .expect("Numeración automática debe funcionar");
+
+    assert_eq!(2, inspect_pdf_page_count(&numbered).expect("Conteo final 2 páginas"));
+    let doc = Document::load_mem(&numbered).expect("PDF anotado debe abrir con lopdf");
+    let p1_id = *doc.get_pages().get(&1).expect("Página 1");
+    let res_ref = doc
+        .get_dictionary(p1_id)
+        .expect("Dict página")
+        .get(b"Resources")
+        .expect("Resources")
+        .as_reference()
+        .expect("Ref resources");
+    let res_dict = doc.get_dictionary(res_ref).expect("Dict resources");
+    let fonts = res_dict.get(b"Font").expect("Font").as_dict().expect("Dict Font");
+    assert!(fonts.has(b"FNextScanTxt"));
+    assert!(fonts.has(b"FNextScanWm"));
+    assert!(fonts.has(b"FNextScanNum"));
+    let gs = res_dict.get(b"ExtGState").expect("ExtGState").as_dict().expect("Dict ExtGState");
+    assert!(gs.has(b"GSNextScanHi"));
+    assert!(gs.has(b"GSNextScanWm"));
 }

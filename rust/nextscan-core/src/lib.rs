@@ -7,8 +7,10 @@
 
 pub mod error;
 pub mod geometry;
+pub mod jni_annotate;
 pub mod jni_bridge;
 pub mod optics;
+pub mod pdf_annotate;
 pub mod pdf_builder;
 pub mod pdf_editor;
 pub mod pdf_stamp;
@@ -20,6 +22,10 @@ use image::{ImageReader, RgbImage};
 use optics::{analyze_optical_quality, apply_document_filter, OpticalQualityReport, ScanFilterMode};
 use std::io::Cursor;
 
+pub use pdf_annotate::{
+    add_highlight_on_pdf, add_page_numbers_to_pdf, add_text_annotation_on_pdf,
+    add_watermark_to_pdf, PdfHighlightRequest, PdfTextAnnotationRequest,
+};
 pub use pdf_builder::{build_id_card_pdf, build_pdf_from_jpegs};
 pub use pdf_editor::{
     inspect_pdf_page_count, merge_pdfs, reorder_and_transform_pdf, split_pdf_range,

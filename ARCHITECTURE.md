@@ -20,6 +20,8 @@ C:\workspace\NextScan\
 │       ├── pdf_builder.rs               # Creación de PDF multipágina y Modo Cédula A4
 │       ├── pdf_editor.rs                # Edición estructural real (unir, reordenar, rotar, dividir, limpiar)
 │       ├── pdf_stamp.rs                 # Estampado vectorial de firma PNG transparente (SMask) y sello de fecha
+│       ├── pdf_annotate.rs              # Anotaciones vectoriales: texto + corrector blanco, resaltador, marca de agua y numeración
+│       ├── jni_annotate.rs              # Frontera JNI segura para anotaciones vectoriales
 │       └── jni_bridge.rs                # Frontera JNI segura (panic=unwind, catch_unwind, JSON escapado)
 ├── app/
 │   ├── build.gradle.kts                 # AGP 9.1.1, Kotlin 2.3.20, Compose BOM 2026.12.00, minSdk 26, targetSdk 37
@@ -29,10 +31,10 @@ C:\workspace\NextScan\
 │       ├── MainActivity.kt              # Edge-to-Edge, flujo Content-First (Biblioteca + FAB Escanear + Editor/Escáner full-screen) y NavigationRail (≥ 600 dp)
 │       ├── core/                        # Presupuesto RAM (MemoryGuard) y constantes defensivas
 │       ├── domain/                      # Modelos @Immutable (ScanModels: filtros, perfiles de compresión, visor y firma)
-│       ├── data/                        # NextScanNativeBridge, DocumentVaultRepository (bóveda confinada + firmas), PdfViewerSession y PdfThumbnailLoader
+│       ├── data/                        # NextScanNativeBridge, DocumentVaultRepository, PdfViewerSession, PdfThumbnailLoader y PdfExportAndPrintHelper (JPG/Imprimir)
 │       └── ui/
 │           ├── theme/                   # NextScanTheme (paleta neutra Content-First #0B0B0D/#F4F4F6, acento #0A84FF y cristal sutil solo en barras flotantes)
-│           ├── components/              # PdfEditorComponents (hojas limpias + barra contextual flotante), PdfViewerOverlays, CropQuadOverlay, ScannedPagePreviewDialog, PdfRangeDialog, SignaturePadDialog, ScannerCameraComponents
+│           ├── components/              # DocumentLibraryComponents, PdfEditorComponents, PdfAnnotateDialogs, PdfViewerOverlays, ScannerBatchSheet, CropQuadOverlay, ScannedPagePreviewDialog, PdfRangeDialog, SignaturePadDialog, ScannerCameraComponents
 │           ├── screens/                 # DocumentsLibraryScreen, ScannerScreen, PdfEditorScreen, PdfViewerDialog (HorizontalPager + inmersión)
 │           └── viewmodel/               # NextScanViewModel, NextScanUiState, ScanBatchOperations, PdfDocumentOperations
 ├── config/detekt/detekt.yml             # Análisis estático Detekt 2.0

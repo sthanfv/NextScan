@@ -145,3 +145,31 @@ Registro técnico vivo de decisiones, cambios y validaciones de **NextScan** (`C
 - `.\gradlew.bat :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 5m 15s` (R8 Full Mode + `lintVitalRelease` limpios).
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v1.3.0-R8-instalable.apk`: `4,846,036` bytes (`4.62 MB`) | SHA-256 `2988AAED6FC777EE7E80F033A996A28ED816D7C1274BBE55D7F7586C6981AB92`.
+
+
+---
+
+## Registro de Cierre — Suite PDF Completa y Cámara Pro `v1.4.0` (`Compilación 5`)
+
+### Qué cambió y por qué
+1. **Motor nativo Rust ampliado (`pdf_annotate.rs` + `jni_annotate.rs`, 0 `.unwrap()`/`expect()`, `≤ 400` líneas):**
+   - Texto libre vectorial con **corrector blanco opcional** (`add_text_annotation_on_pdf`), **resaltador translúcido** (`/ExtGState` `/ca 0.35`, `add_highlight_on_pdf`), **marca de agua diagonal** en todas las páginas (`add_watermark_to_pdf`) y **numeración automática** `1 / N` centrada al pie (`add_page_numbers_to_pdf`), todo sin rasterizar el PDF original.
+   - Recompilados `libnextscan_core.so` con `cargo ndk` (`arm64-v8a`: `1,611,568` bytes / `1.54 MB`, `armeabi-v7a`: `962,900` bytes / `940 KB`).
+2. **Cámara pro a pantalla completa (`ScannerScreen.kt` + `ScannerBatchSheet.kt`):**
+   - Visor de cámara `100 %` inmersivo sin zonas negras muertas, barra superior flotante (`←`, aviso óptico, linterna) y controles inferiores de cámara real (tira flotante de filtros, botón circular Galería, obturador circular blanco de doble anillo y miniatura/contador del lote con hoja dedicada `ScannerBatchReviewDialog`).
+3. **Visor HD mejorado y Editor PDF completo (`PdfViewerOverlays.kt`, `PdfViewerDialog.kt`, `PdfAnnotateDialogs.kt`, `PdfEditorComponents.kt`, `PdfEditorScreen.kt`):**
+   - Cápsulas más estilizadas en el visor, deslizador rápido (*scrubber*) para PDFs largos y botones directos a **Editar, Compartir, Imprimir y Exportar página a JPG**.
+   - Menú completo de herramientas en el Editor PDF: *Escribir / Corrector*, *Resaltar texto*, *Firmar PDF*, *Marca de agua*, *Numerar páginas*, *Extraer rango*, *Añadir páginas*, *Exportar hojas JPG*, *Imprimir PDF* y *Limpiar metadatos*.
+4. **Exportación e integración de sistema (`PdfExportAndPrintHelper.kt` + `AndroidManifest.xml` + `MainActivity.kt`):**
+   - Exportación de páginas PDF a JPG HD (`1600 px` `ARGB_8888`) en `Pictures/NextScan/` (`MediaStore`) e impresión nativa Android (`PrintManager`).
+   - Filtros `ACTION_VIEW` (`CATEGORY_DEFAULT` + `CATEGORY_BROWSABLE` + `application/pdf`, abriendo directo al Visor HD) y `ACTION_SEND` / `ACTION_SEND_MULTIPLE` (une automáticamente varios PDFs compartidos o añade múltiples fotos al lote).
+5. **Nuevo icono profesional vectorial (`ic_launcher_foreground.xml`, `ic_launcher_background.xml`, `ic_launcher_monochrome.xml`):**
+   - Adaptive Icon geométrico (esquinas de escáner + hoja doblada + haz azul zafiro) con soporte monocromo oficial Android 13–16.
+
+### Estado actual del sistema
+- **Versión:** `1.4.0` (`versionCode = 5`) — `C:\workspace\NextScan` · Repositorio `sthanfv/NextScan`.
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `7/7` pruebas reales aprobadas, `0` warnings.
+- `.\gradlew.bat verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL in 2m 46s` (`0` warnings Kotlin main, `:app:detekt` `0` incidencias, `6/6` pruebas reales E2E + arquitectura `≤ 400` líneas aprobadas, `:app:lintDebug` `0` errores).
+- `.\gradlew.bat :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 5m 27s` (R8 Full Mode + `lintVitalRelease` limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.4.0-R8-instalable.apk`: `4,897,472` bytes (`4.67 MB`) | SHA-256 `674129766AE3790463036AD546AA615CEABF67148611931F9D62604B94FE94A9`.

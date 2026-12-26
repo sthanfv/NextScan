@@ -10,7 +10,18 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [1.3.0] — Compilación `4` (Actual)
+## [1.4.0] — Compilación `5` (Actual)
+
+### Suite PDF Completa, Cámara a Pantalla Completa e Integración Total con Android
+- **Anotaciones vectoriales en Rust (`pdf_annotate.rs`, sin rasterizar el PDF):** escribir texto libre con **corrector blanco opcional** (tapa texto anterior y escribe encima), **resaltador translúcido** (`/ExtGState` `/ca 0.35`), **marca de agua diagonal** en todas las páginas y **numeración automática** (`1 / N`) al pie.
+- **Cámara profesional a pantalla completa (`ScannerScreen` + `ScannerBatchReviewDialog`):** visor `100 %` inmersivo sin zonas negras muertas, obturador circular blanco con doble anillo, tira flotante de filtros, acceso rápido a Galería y hoja dedicada de revisión/recorte de lote.
+- **Visor PDF HD mejorado:** cápsulas más finas, deslizador rápido de página (*scrubber*) para documentos largos y botones directos a **Editar, Compartir, Imprimir y Exportar página a JPG**.
+- **Exportación e integración de sistema (`PdfExportAndPrintHelper` + `AndroidManifest`):** exportar hojas PDF a imágenes JPG en la Galería (`Pictures/NextScan/`), impresión nativa con `PrintManager`, apertura directa de cualquier PDF externo (`ACTION_VIEW` directo al Visor HD) y soporte `ACTION_SEND_MULTIPLE` para unir varios PDFs o importar lotes de fotos desde WhatsApp/Gmail.
+- **Nuevo icono profesional vectorial:** Adaptive Icon geométrico (esquinas de escáner + hoja doblada + haz azul zafiro) con capa monocroma oficial para Android 13–16.
+
+---
+
+## [1.3.0] — Compilación `4`
 
 ### Estándar Visual *Content-First* (Minimalismo Documental + Cristal Sutil)
 - **Paleta neutra profesional:** grafito OLED (`#0B0B0D`) en oscuro y blanco humo (`#F4F4F6`) en claro con un único acento Azul Zafiro (`#0A84FF` / `#0066CC`), dejando el papel blanco como protagonista absoluto y reservando el cristal translúcido solo para capas flotantes.

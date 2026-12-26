@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,41 +27,40 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderCopy
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nextscan.app.data.pdf.PdfExportAndPrintHelper
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.domain.model.PdfDocumentEntry
@@ -72,6 +72,7 @@ import com.nextscan.app.ui.theme.NextScanLiquidBackdrop
 import com.nextscan.app.ui.theme.NextScanTheme
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
 import com.nextscan.app.ui.viewmodel.PdfEditorToolAction
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -122,36 +123,48 @@ class MainActivity : ComponentActivity() {
   private fun handleIncomingIntent(intent: Intent?) {
     val action = intent?.action ?: return
     val mime = intent.type.orEmpty()
-    val uri: Uri? =
+    val uris: List<Uri> =
       when (action) {
-        Intent.ACTION_VIEW -> intent.data
-        Intent.ACTION_SEND ->
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-          } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(Intent.EXTRA_STREAM)
-          }
-        else -> null
+        Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+        Intent.ACTION_SEND -> listOfNotNull(extractParcelableUri(intent, Intent.EXTRA_STREAM))
+        Intent.ACTION_SEND_MULTIPLE -> extractParcelableUriList(intent, Intent.EXTRA_STREAM)
+        else -> emptyList()
       }
-    if (uri == null) return
+    if (uris.isEmpty()) return
     intent.action = null
-    if (mime.contains("pdf", ignoreCase = true)) {
-      viewModel.importExternalPdfUri(uri)
+    if (mime.contains("pdf", ignoreCase = true) || action == Intent.ACTION_VIEW) {
+      viewModel.importExternalPdfUris(uris, openInViewer = true)
     } else if (mime.startsWith("image/", ignoreCase = true)) {
       viewModel.selectTab(NextScanTab.ESCANEAR)
-      viewModel.importImageUri(uri)
+      viewModel.importImageUris(uris)
     }
   }
+
+  private fun extractParcelableUri(intent: Intent, key: String): Uri? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      intent.getParcelableExtra(key, Uri::class.java)
+    } else {
+      @Suppress("DEPRECATION")
+      intent.getParcelableExtra(key)
+    }
+
+  private fun extractParcelableUriList(intent: Intent, key: String): List<Uri> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      intent.getParcelableArrayListExtra(key, Uri::class.java).orEmpty()
+    } else {
+      @Suppress("DEPRECATION")
+      intent.getParcelableArrayListExtra<Uri>(key).orEmpty()
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NextScanRootScreen(
   viewModel: NextScanViewModel,
   onSharePdf: (PdfDocumentEntry) -> Unit,
   thumbnailLoader: PdfThumbnailLoader = remember { PdfThumbnailLoader() },
 ) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   var pendingExportDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
@@ -162,7 +175,7 @@ fun NextScanRootScreen(
 
   val importPdfLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-      if (uri != null) viewModel.importExternalPdfUri(uri)
+      if (uri != null) viewModel.importExternalPdfUris(listOf(uri), openInViewer = false)
     }
   val appendPdfLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -170,7 +183,7 @@ fun NextScanRootScreen(
     }
   val importImageLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-      if (uri != null) viewModel.importImageUri(uri)
+      if (uri != null) viewModel.importImageUris(listOf(uri))
     }
   val exportPdfLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destUri ->
@@ -178,6 +191,24 @@ fun NextScanRootScreen(
       pendingExportDoc = null
       if (destUri != null && doc != null) viewModel.exportDocumentToSaf(doc, destUri)
     }
+
+  val exportToGallery: (PdfDocumentEntry, Int?) -> Unit = { doc, page0 ->
+    scope.launch {
+      PdfExportAndPrintHelper.exportPdfPagesToGallery(context, doc, page0).fold(
+        onSuccess = { count ->
+          val msg = if (count == 1) "Imagen guardada en Galería (Pictures/NextScan)." else "$count imágenes guardadas en Galería."
+          viewModel.reportStatusMessage(msg)
+        },
+        onFailure = { err -> viewModel.reportUserError(err.message ?: "No se pudieron exportar las imágenes.") },
+      )
+    }
+  }
+
+  val printDocument: (PdfDocumentEntry) -> Unit = { doc ->
+    PdfExportAndPrintHelper.printPdfDocument(context, doc).onFailure { err ->
+      viewModel.reportUserError(err.message ?: "No se pudo iniciar la impresión.")
+    }
+  }
 
   LaunchedEffect(state.statusMessage, state.errorMessage) {
     val msg = state.errorMessage ?: state.statusMessage
@@ -190,27 +221,11 @@ fun NextScanRootScreen(
   NextScanLiquidBackdrop {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
       val isWideLayout = maxWidth >= 600.dp
+      val isFullScreenCamera = state.selectedTab == NextScanTab.ESCANEAR && !isWideLayout
 
       Scaffold(
         containerColor = Color.Transparent,
-        topBar = {
-          if (state.selectedTab == NextScanTab.ESCANEAR) {
-            TopAppBar(
-              colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-              navigationIcon = {
-                IconButton(
-                  onClick = { viewModel.selectTab(NextScanTab.DOCUMENTOS) },
-                  modifier = Modifier.testTag("btn_volver_documentos"),
-                ) {
-                  Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver a Documentos")
-                }
-              },
-              title = {
-                Text("Escanear", fontWeight = FontWeight.SemiBold)
-              },
-            )
-          }
-        },
+        contentWindowInsets = if (isFullScreenCamera) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         floatingActionButton = {
           if (state.selectedTab == NextScanTab.DOCUMENTOS) {
             ExtendedFloatingActionButton(
@@ -233,10 +248,7 @@ fun NextScanRootScreen(
       ) { innerPadding ->
         Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
           if (isWideLayout) {
-            NavigationRail(
-              containerColor = Color.Transparent,
-              modifier = Modifier.fillMaxHeight().padding(top = 8.dp),
-            ) {
+            NavigationRail(containerColor = Color.Transparent, modifier = Modifier.fillMaxHeight().padding(top = 8.dp)) {
               NavigationRailItem(
                 selected = state.selectedTab == NextScanTab.DOCUMENTOS,
                 onClick = { viewModel.selectTab(NextScanTab.DOCUMENTOS) },
@@ -260,23 +272,14 @@ fun NextScanRootScreen(
             }
           }
 
-          Box(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            contentAlignment = Alignment.TopCenter,
-          ) {
+          Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
             Column(
-              modifier =
-                Modifier
-                  .fillMaxSize()
-                  .then(if (isWideLayout) Modifier.widthIn(max = 1120.dp) else Modifier),
+              modifier = Modifier.fillMaxSize().then(if (isWideLayout) Modifier.widthIn(max = 1120.dp) else Modifier),
             ) {
               if (state.isBusy) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 if (state.busyMessage.isNotBlank()) {
-                  Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                  ) {
+                  Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
                     Text(
                       text = state.busyMessage,
                       style = MaterialTheme.typography.labelMedium,
@@ -320,6 +323,7 @@ fun NextScanRootScreen(
                       isBusy = state.isBusy,
                       thumbnailLoader = thumbnailLoader,
                       isWideLayout = isWideLayout,
+                      onBack = { viewModel.selectTab(NextScanTab.DOCUMENTOS) },
                       onSelectFilter = { mode -> viewModel.updateScanConfig(filter = mode) },
                       onSelectExportProfile = { prof -> viewModel.updateScanConfig(exportProfile = prof) },
                       onCapturedImageBytes = viewModel::addImageBytesToScanBatch,
@@ -352,14 +356,18 @@ fun NextScanRootScreen(
                       onDuplicatePage = { uid -> viewModel.performEditorTool(PdfEditorToolAction.DuplicatePage(uid)) },
                       onRemovePage = viewModel::removeEditorPage,
                       onSaveEdited = viewModel::saveEditedPdf,
-                      onExtractRange = { from, to ->
-                        viewModel.performEditorTool(PdfEditorToolAction.ExtractRange(from, to))
-                      },
+                      onExtractRange = { from, to -> viewModel.performEditorTool(PdfEditorToolAction.ExtractRange(from, to)) },
                       onAppendExternalPdf = { appendPdfLauncher.launch(arrayOf("application/pdf")) },
                       onAppendScanBatch = { viewModel.performEditorTool(PdfEditorToolAction.AppendScanBatch) },
                       onStampSignature = { pngBytes, placement ->
                         viewModel.performEditorTool(PdfEditorToolAction.StampSignature(pngBytes, placement))
                       },
+                      onAddTextAnnotation = { ann -> viewModel.performEditorTool(PdfEditorToolAction.AddTextAnnotation(ann)) },
+                      onAddHighlight = { hi -> viewModel.performEditorTool(PdfEditorToolAction.AddHighlight(hi)) },
+                      onAddWatermark = { label -> viewModel.performEditorTool(PdfEditorToolAction.AddWatermark(label)) },
+                      onAddPageNumbers = { viewModel.performEditorTool(PdfEditorToolAction.AddPageNumbers) },
+                      onExportImages = { doc -> exportToGallery(doc, null) },
+                      onPrintPdf = printDocument,
                       onStripMetadata = { viewModel.performEditorTool(PdfEditorToolAction.StripMetadata) },
                     )
                 }
@@ -375,6 +383,10 @@ fun NextScanRootScreen(
     PdfViewerDialog(
       request = req,
       onDismiss = viewModel::closeViewer,
+      onOpenEditor = { viewModel.openInEditor(req.document) },
+      onShare = { onSharePdf(req.document) },
+      onPrint = { printDocument(req.document) },
+      onExportPageJpg = { page0 -> exportToGallery(req.document, page0) },
     )
   }
 }

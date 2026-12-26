@@ -207,7 +207,7 @@ fn decode_signature_rgba(signature_png: &[u8]) -> ScanResult<(u32, u32, Vec<u8>,
     Ok((w, h, rgb, alpha))
 }
 
-fn resolve_page_media_box(doc: &Document, page_id: ObjectId) -> (f32, f32, f32, f32) {
+pub(crate) fn resolve_page_media_box(doc: &Document, page_id: ObjectId) -> (f32, f32, f32, f32) {
     let mut cursor = Some(page_id);
     let mut depth = 0;
     while let Some(curr_id) = cursor {
@@ -291,7 +291,7 @@ fn attach_stamp_resources(
     }
 }
 
-fn extract_page_resources_clone(doc: &Document, page_id: ObjectId) -> lopdf::Dictionary {
+pub(crate) fn extract_page_resources_clone(doc: &Document, page_id: ObjectId) -> lopdf::Dictionary {
     let mut cursor = Some(page_id);
     let mut depth = 0;
     while let Some(curr_id) = cursor {
@@ -318,7 +318,7 @@ fn extract_page_resources_clone(doc: &Document, page_id: ObjectId) -> lopdf::Dic
     lopdf::Dictionary::new()
 }
 
-fn append_content_stream(doc: &mut Document, page_id: ObjectId, overlay_id: ObjectId) -> ScanResult<()> {
+pub(crate) fn append_content_stream(doc: &mut Document, page_id: ObjectId, overlay_id: ObjectId) -> ScanResult<()> {
     let existing = doc
         .get_dictionary(page_id)
         .map_err(|_| ScanError::PdfCorrupto("Diccionario de página inválido.".to_string()))?
@@ -351,7 +351,7 @@ fn append_content_stream(doc: &mut Document, page_id: ObjectId, overlay_id: Obje
     }
 }
 
-fn sanitize_pdf_text(raw: &str) -> String {
+pub(crate) fn sanitize_pdf_text(raw: &str) -> String {
     raw.trim()
         .chars()
         .filter(|c| !c.is_control() && (*c as u32) <= 0xFF)

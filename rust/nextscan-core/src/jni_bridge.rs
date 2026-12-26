@@ -19,7 +19,7 @@ fn throw_kotlin_error(env: &mut JNIEnv, message: &str) {
     let _ = env.throw_new("java/lang/IllegalStateException", message);
 }
 
-fn handle_result<'local, T, F>(env: &mut JNIEnv<'local>, default: T, work: F) -> T
+pub(crate) fn handle_result<'local, T, F>(env: &mut JNIEnv<'local>, default: T, work: F) -> T
 where
     F: FnOnce(&mut JNIEnv<'local>) -> Result<T, ScanError>,
 {

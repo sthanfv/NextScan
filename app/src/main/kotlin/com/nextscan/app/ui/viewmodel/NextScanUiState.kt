@@ -6,7 +6,9 @@ import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfExportProfile
+import com.nextscan.app.domain.model.PdfHighlightPlacement
 import com.nextscan.app.domain.model.PdfSignaturePlacement
+import com.nextscan.app.domain.model.PdfTextAnnotation
 import com.nextscan.app.domain.model.PdfViewerRequest
 import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.domain.model.ScannedPageItem
@@ -55,4 +57,8 @@ sealed interface PdfEditorToolAction {
     val placement: PdfSignaturePlacement,
     val saveAsDefault: Boolean = true,
   ) : PdfEditorToolAction
+  data class AddTextAnnotation(val annotation: PdfTextAnnotation) : PdfEditorToolAction
+  data class AddHighlight(val highlight: PdfHighlightPlacement) : PdfEditorToolAction
+  data class AddWatermark(val text: String) : PdfEditorToolAction
+  data object AddPageNumbers : PdfEditorToolAction
 }

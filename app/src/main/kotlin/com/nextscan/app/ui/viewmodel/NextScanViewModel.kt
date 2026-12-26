@@ -44,22 +44,12 @@ class NextScanViewModel(
     }
   }
 
-  fun selectTab(tab: NextScanTab) {
-    _uiState.update { it.copy(selectedTab = tab, errorMessage = null) }
-  }
+  fun selectTab(tab: NextScanTab) = _uiState.update { it.copy(selectedTab = tab, errorMessage = null) }
 
-  fun updateScanConfig(filter: ScanFilterMode? = null, exportProfile: PdfExportProfile? = null) {
-    _uiState.update {
-      it.copy(
-        activeFilter = filter ?: it.activeFilter,
-        exportProfile = exportProfile ?: it.exportProfile,
-      )
-    }
-  }
+  fun updateScanConfig(filter: ScanFilterMode? = null, exportProfile: PdfExportProfile? = null) =
+    _uiState.update { it.copy(activeFilter = filter ?: it.activeFilter, exportProfile = exportProfile ?: it.exportProfile) }
 
-  fun clearNotifications() {
-    _uiState.update { it.copy(statusMessage = null, errorMessage = null) }
-  }
+  fun clearNotifications() = _uiState.update { it.copy(statusMessage = null, errorMessage = null) }
 
   /** Reporta un error visible al usuario desde cualquier pantalla o lanzador (cero fallas silenciosas). */
   fun reportUserError(message: String) {
@@ -68,10 +58,7 @@ class NextScanViewModel(
   }
 
   fun refreshDocuments() {
-    viewModelScope.launch {
-      val docs = repository.listSavedDocuments()
-      _uiState.update { it.copy(documents = docs) }
-    }
+    viewModelScope.launch { _uiState.update { it.copy(documents = repository.listSavedDocuments()) } }
   }
 
   /** Procesa una foto capturada o importada usando el motor óptico en Rust. */
@@ -84,12 +71,9 @@ class NextScanViewModel(
         onSuccess = { item ->
           _uiState.update {
             it.copy(
-              isBusy = false,
-              busyMessage = "",
-              scannedPages = it.scannedPages + item,
-              opticalAdvice = item.adviceEs,
+              isBusy = false, busyMessage = "", scannedPages = it.scannedPages + item,
+              opticalAdvice = item.adviceEs, errorMessage = null,
               statusMessage = "Página ${it.scannedPages.size + 1} procesada (${item.filterMode.label}).",
-              errorMessage = null,
             )
           }
         },
@@ -98,18 +82,30 @@ class NextScanViewModel(
     }
   }
 
-  /** Importa una imagen desde galería/Photo Picker hacia el lote de escaneo. */
-  fun importImageUri(uri: Uri) {
-    if (_uiState.value.isBusy) return
+  fun importImageUris(uris: List<Uri>) {
+    if (uris.isEmpty() || _uiState.value.isBusy) return
+    val chosenFilter = _uiState.value.activeFilter
     viewModelScope.launch {
-      setBusy("Leyendo imagen seleccionada…")
-      repository.readUriBytesBounded(uri).fold(
-        onSuccess = { (_, bytes) ->
-          _uiState.update { it.copy(isBusy = false, busyMessage = "") }
-          addImageBytesToScanBatch(bytes)
-        },
-        onFailure = { err -> reportFailure(err, "No se pudo leer la imagen elegida.") },
-      )
+      setBusy(if (uris.size > 1) "Procesando ${uris.size} imágenes…" else "Leyendo imagen seleccionada…")
+      val added = mutableListOf<com.nextscan.app.domain.model.ScannedPageItem>()
+      for (uri in uris) {
+        val bytes = repository.readUriBytesBounded(uri).getOrElse { err ->
+          reportFailure(err, "No se pudo leer una de las imágenes.")
+          return@launch
+        }.second
+        val item = scanOps.processIncomingImage(bytes, chosenFilter).getOrElse { err ->
+          reportFailure(err, "No se pudo procesar una de las imágenes.")
+          return@launch
+        }
+        added += item
+      }
+      _uiState.update {
+        it.copy(
+          isBusy = false, busyMessage = "", scannedPages = it.scannedPages + added,
+          opticalAdvice = added.last().adviceEs, errorMessage = null,
+          statusMessage = "${added.size} ${if (added.size == 1) "página añadida" else "páginas añadidas"} al lote.",
+        )
+      }
     }
   }
 
@@ -181,15 +177,16 @@ class NextScanViewModel(
     }
   }
 
-  /** Importa un PDF externo a la biblioteca local verificando su validez con Rust. */
-  fun importExternalPdfUri(uri: Uri) {
-    runDocumentMutation("Verificando e importando PDF…", "El archivo seleccionado no es un PDF válido.") {
-      repository.readUriBytesBounded(uri).fold(
-        onSuccess = { (name, bytes) -> repository.savePdfAtomic(name, bytes) },
-        onFailure = { Result.failure(it) },
-      )
+  /** Importa uno o varios PDFs externos (uniéndolos si son varios) y opcionalmente abre el visor HD. */
+  fun importExternalPdfUris(uris: List<Uri>, openInViewer: Boolean = true) {
+    if (uris.isEmpty()) return
+    val label = if (uris.size > 1) "Importando y uniendo ${uris.size} PDFs…" else "Abriendo PDF en NextScan…"
+    runDocumentMutation(label, "No se pudo abrir el archivo PDF.", openViewerOnSuccess = openInViewer) {
+      pdfOps.importAndMergeExternalUris(uris)
     }
   }
+
+  fun reportStatusMessage(message: String) = _uiState.update { it.copy(statusMessage = message, errorMessage = null) }
 
   fun openViewer(entry: PdfDocumentEntry, initialPageIndex: Int = 0, previewExtraRotationDeg: Int = 0) {
     val safePage = initialPageIndex.coerceIn(0, (entry.pageCount - 1).coerceAtLeast(0))
@@ -274,15 +271,30 @@ class NextScanViewModel(
           }
           pdfOps.stampSignature(doc, action.signaturePng, action.placement)
         }
+      is PdfEditorToolAction.AddTextAnnotation ->
+        runDocumentMutation("Aplicando texto al PDF…", "No se pudo insertar el texto.", reloadEditor = true) {
+          pdfOps.addTextAnnotation(doc, action.annotation)
+        }
+      is PdfEditorToolAction.AddHighlight ->
+        runDocumentMutation("Resaltando área en el PDF…", "No se pudo resaltar la página.", reloadEditor = true) {
+          pdfOps.addHighlight(doc, action.highlight)
+        }
+      is PdfEditorToolAction.AddWatermark ->
+        runDocumentMutation("Aplicando marca de agua…", "No se pudo aplicar la marca de agua.", reloadEditor = true) {
+          pdfOps.addWatermark(doc, action.text)
+        }
+      PdfEditorToolAction.AddPageNumbers ->
+        runDocumentMutation("Numerando páginas del PDF…", "No se pudieron numerar las páginas.", reloadEditor = true) {
+          pdfOps.addPageNumbers(doc)
+        }
     }
   }
 
-  fun toggleMergeSelection(docId: String) {
+  fun toggleMergeSelection(docId: String) =
     _uiState.update { s ->
       val next = if (docId in s.selectedMergeIds) s.selectedMergeIds - docId else s.selectedMergeIds + docId
       s.copy(selectedMergeIds = next)
     }
-  }
 
   /** Une los PDFs marcados en la biblioteca en un solo documento sin perder calidad vectorial. */
   fun mergeSelectedDocuments() {
@@ -326,10 +338,7 @@ class NextScanViewModel(
 
   private fun appendScanBatchToEditor(doc: PdfDocumentEntry) {
     val batch = _uiState.value.scannedPages
-    if (batch.isEmpty()) {
-      reportUserError("No hay páginas escaneadas en el lote actual para añadir.")
-      return
-    }
+    if (batch.isEmpty()) { reportUserError("No hay páginas escaneadas en el lote actual."); return }
     val profile = _uiState.value.exportProfile
     runDocumentMutation("Insertando ${batch.size} pág. del escáner…", "No se pudieron añadir las páginas.", reloadEditor = true) {
       scanOps.buildPdfBytesFromBatch(batch, idCardMode = false, exportProfile = profile).fold(
@@ -341,8 +350,7 @@ class NextScanViewModel(
 
   private fun duplicateEditorPage(uid: String) {
     val list = _uiState.value.editorPages.toMutableList()
-    val idx = list.indexOfFirst { it.uid == uid }
-    if (idx < 0) return
+    val idx = list.indexOfFirst { it.uid == uid }.takeIf { it >= 0 } ?: return
     list.add(idx + 1, list[idx].copy(uid = UUID.randomUUID().toString()))
     _uiState.update { it.copy(editorPages = list, statusMessage = "Página duplicada en el editor.") }
   }
@@ -352,6 +360,7 @@ class NextScanViewModel(
     fallbackError: String,
     reloadEditor: Boolean = false,
     clearMerge: Boolean = false,
+    openViewerOnSuccess: Boolean = false,
     block: suspend () -> Result<PdfDocumentEntry>,
   ) {
     if (_uiState.value.isBusy) return
@@ -366,6 +375,7 @@ class NextScanViewModel(
               selectedMergeIds = if (clearMerge) emptySet() else s.selectedMergeIds,
               editorDocument = if (reloadEditor) entry else s.editorDocument,
               editorPages = if (reloadEditor) buildInitialEditorPages(entry.pageCount) else s.editorPages,
+              viewerRequest = if (openViewerOnSuccess) PdfViewerRequest(entry, 0, 0) else s.viewerRequest,
               statusMessage = "Guardado: ${entry.displayName} (${entry.pageCount} pág.).",
               errorMessage = null,
             )
@@ -376,9 +386,6 @@ class NextScanViewModel(
     }
   }
 
-  private fun buildInitialEditorPages(pageCount: Int): List<EditablePdfPage> =
-    (1..pageCount).map { n -> EditablePdfPage(uid = UUID.randomUUID().toString(), sourcePage1Based = n) }
-
   private fun setBusy(msg: String) = _uiState.update { it.copy(isBusy = true, busyMessage = msg, errorMessage = null) }
 
   private fun reportFailure(err: Throwable, fallback: String) {
@@ -386,3 +393,6 @@ class NextScanViewModel(
     _uiState.update { it.copy(isBusy = false, busyMessage = "", errorMessage = msg) }
   }
 }
+
+private fun buildInitialEditorPages(pageCount: Int): List<EditablePdfPage> =
+  (1..pageCount).map { n -> EditablePdfPage(uid = UUID.randomUUID().toString(), sourcePage1Based = n) }
