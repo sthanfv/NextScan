@@ -3,7 +3,9 @@ package com.nextscan.app.data.storage
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import com.nextscan.app.data.nativebridge.NativeScanEngine
@@ -16,8 +18,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Repositorio de documentos locales de NextScan con escrituras atómicas (`.tmp` → `rename`),
- * validación estricta de tamaño/cabeceras y exportación/compartición segura vía SAF y FileProvider.
+ * Repositorio de documentos y firmas locales de NextScan con escrituras atómicas (`.tmp` → `rename`),
+ * confinamiento estricto de rutas, conteo ligero de páginas y exportación segura vía SAF/FileProvider.
  */
 class DocumentVaultRepository(
   private val context: Context,
@@ -27,18 +29,20 @@ class DocumentVaultRepository(
   private val docsDir: File
     get() = File(context.filesDir, "documents").apply { mkdirs() }
 
+  private val signaturesDir: File
+    get() = File(context.filesDir, "signatures").apply { mkdirs() }
+
   private val draftDir: File
     get() = File(context.cacheDir, "scan_drafts").apply { mkdirs() }
 
-  /** Lista todos los PDFs guardados en la biblioteca local ordenados por más reciente. */
+  /** Lista los PDFs locales sin cargar todos los archivos completos en RAM (prioriza `PdfRenderer` liviano). */
   suspend fun listSavedDocuments(): List<PdfDocumentEntry> =
     withContext(Dispatchers.IO) {
       val files = docsDir.listFiles { f -> f.isFile && f.name.endsWith(".pdf", ignoreCase = true) }
         ?.sortedByDescending { it.lastModified() }
         .orEmpty()
       files.mapNotNull { file ->
-        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return@mapNotNull null
-        val pages = engine.inspectPdfPageCount(bytes).getOrDefault(0)
+        val pages = countPdfPagesLightweight(file)
         if (pages <= 0) return@mapNotNull null
         PdfDocumentEntry(
           id = file.name,
@@ -90,6 +94,20 @@ class DocumentVaultRepository(
       }
     }
 
+  /** Elimina archivos temporales específicos confinados a `cacheDir/scan_drafts/`. */
+  suspend fun deleteDraftPaths(paths: List<String>) =
+    withContext(Dispatchers.IO) {
+      val canonicalRoot = draftDir.canonicalPath + File.separator
+      paths.forEach { path ->
+        runCatching {
+          val f = File(path)
+          if (f.canonicalPath.startsWith(canonicalRoot) && f.exists()) {
+            f.delete()
+          }
+        }
+      }
+    }
+
   /** Limpia todos los borradores temporales de escaneo al finalizar o cancelar. */
   suspend fun clearDrafts() =
     withContext(Dispatchers.IO) {
@@ -98,15 +116,45 @@ class DocumentVaultRepository(
       }
     }
 
-  /** Elimina un PDF guardado de la biblioteca local. */
+  /** Guarda la firma manuscrita transparente en PNG dentro de `filesDir/signatures/` de forma atómica. */
+  suspend fun saveDefaultSignaturePng(pngBytes: ByteArray): Result<File> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        if (pngBytes.isEmpty()) throw IllegalArgumentException("La firma está vacía.")
+        val target = File(signaturesDir, DEFAULT_SIGNATURE_FILE)
+        val tmp = File(signaturesDir, "$DEFAULT_SIGNATURE_FILE.tmp")
+        tmp.writeBytes(pngBytes)
+        if (!tmp.renameTo(target)) {
+          target.writeBytes(pngBytes)
+          tmp.delete()
+        }
+        target
+      }
+    }
+
+  /** Carga la firma manuscrita guardada en el dispositivo si existe. */
+  suspend fun loadDefaultSignaturePng(): ByteArray? =
+    withContext(Dispatchers.IO) {
+      val file = File(signaturesDir, DEFAULT_SIGNATURE_FILE)
+      if (!file.exists() || file.length() == 0L) return@withContext null
+      runCatching { file.readBytes() }.getOrNull()
+    }
+
+  /** Lee los bytes de un PDF confinado estrictamente a la biblioteca local. */
+  suspend fun readDocumentBytes(entry: PdfDocumentEntry): Result<ByteArray> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val file = requireConfinedDocumentFile(entry.filePath)
+        if (!file.exists()) throw IOException("El documento original ya no existe.")
+        file.readBytes()
+      }
+    }
+
+  /** Elimina un PDF guardado de la biblioteca local validando confinamiento estricto. */
   suspend fun deleteDocument(entry: PdfDocumentEntry): Result<Unit> =
     withContext(Dispatchers.IO) {
       runCatching {
-        val file = File(entry.filePath)
-        val canonicalRoot = docsDir.canonicalPath + File.separator
-        if (!file.canonicalPath.startsWith(canonicalRoot)) {
-          throw SecurityException("Ruta fuera de la biblioteca de NextScan.")
-        }
+        val file = requireConfinedDocumentFile(entry.filePath)
         if (file.exists() && !file.delete()) {
           throw IOException("No se pudo eliminar el documento del almacenamiento.")
         }
@@ -144,7 +192,7 @@ class DocumentVaultRepository(
   suspend fun exportPdfToSafUri(sourcePath: String, destUri: Uri): Result<Unit> =
     withContext(Dispatchers.IO) {
       runCatching {
-        val src = File(sourcePath)
+        val src = requireConfinedDocumentFile(sourcePath)
         if (!src.exists()) throw IOException("El documento original ya no existe.")
         val out = context.contentResolver.openOutputStream(destUri)
           ?: throw IOException("No se pudo abrir el destino seleccionado para guardar el PDF.")
@@ -158,7 +206,7 @@ class DocumentVaultRepository(
   /** Construye un Intent seguro con `FileProvider` y `FLAG_GRANT_READ_URI_PERMISSION` para compartir un PDF. */
   fun createSharePdfIntent(entry: PdfDocumentEntry): Result<Intent> =
     runCatching {
-      val file = File(entry.filePath)
+      val file = requireConfinedDocumentFile(entry.filePath)
       val contentUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
       val send = Intent(Intent.ACTION_SEND).apply {
         type = "application/pdf"
@@ -171,6 +219,27 @@ class DocumentVaultRepository(
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
     }
+
+  private fun countPdfPagesLightweight(file: File): Int {
+    val viaRenderer =
+      runCatching {
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+          PdfRenderer(pfd).use { it.pageCount }
+        }
+      }.getOrDefault(0)
+    if (viaRenderer > 0) return viaRenderer
+    val bytes = runCatching { file.readBytes() }.getOrNull() ?: return 0
+    return engine.inspectPdfPageCount(bytes).getOrDefault(0)
+  }
+
+  private fun requireConfinedDocumentFile(filePath: String): File {
+    val file = File(filePath)
+    val canonicalRoot = docsDir.canonicalPath + File.separator
+    if (!file.canonicalPath.startsWith(canonicalRoot)) {
+      throw SecurityException("Ruta fuera de la biblioteca privada de NextScan.")
+    }
+    return file
+  }
 
   private fun queryDisplayName(uri: Uri): String? =
     runCatching {
@@ -198,5 +267,6 @@ class DocumentVaultRepository(
 
   companion object {
     const val MAX_URI_BYTES = 45 * 1024 * 1024
+    private const val DEFAULT_SIGNATURE_FILE = "firma_local.png"
   }
 }

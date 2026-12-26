@@ -31,7 +31,7 @@ class PdfViewerSession private constructor(
   @Volatile private var closed = false
 
   val pageCount: Int
-    get() = if (closed) 0 else renderer.pageCount
+    get() = if (closed) 0 else runCatching { renderer.pageCount }.getOrDefault(0)
 
   /** Renderiza la página `0-indexada` al ancho objetivo respetando límite anti-OOM. */
   suspend fun renderPage(pageIndex: Int, targetWidthPx: Int): Result<Bitmap> =
@@ -61,7 +61,7 @@ class PdfViewerSession private constructor(
       }
     }
 
-  /** Libera inmediatamente el descriptor de archivo y la caché de páginas. */
+  /** Libera inmediatamente el descriptor de archivo y la caché de páginas de forma segura. */
   suspend fun close() {
     withContext(Dispatchers.IO) {
       renderMutex.withLock {

@@ -11,6 +11,7 @@ pub mod jni_bridge;
 pub mod optics;
 pub mod pdf_builder;
 pub mod pdf_editor;
+pub mod pdf_stamp;
 
 use error::{ScanError, ScanResult};
 use geometry::{suggest_document_quad, warp_perspective, DocumentQuad, MAX_INPUT_SIDE};
@@ -24,6 +25,7 @@ pub use pdf_editor::{
     inspect_pdf_page_count, merge_pdfs, reorder_and_transform_pdf, split_pdf_range,
     strip_pdf_metadata, PageTransformSpec,
 };
+pub use pdf_stamp::{stamp_signature_on_pdf, PdfStampRequest};
 
 /// Límite máximo de archivo de imagen de entrada (25 MB) para evitar ataques o OOM.
 pub const MAX_IMAGE_INPUT_BYTES: usize = 25 * 1024 * 1024;
@@ -78,7 +80,7 @@ pub fn inspect_image_optical_state(input_bytes: &[u8]) -> ScanResult<(DocumentQu
 }
 
 /// Flujo completo de una página escaneada: decodificación segura → homografía 4 esquinas →
-/// filtro «Modo Difícil» → compresión JPEG lista para vista previa o PDF.
+/// filtro «Realce Pro» → compresión JPEG lista para vista previa o PDF.
 pub fn process_document_page(
     input_bytes: &[u8],
     quad: DocumentQuad,

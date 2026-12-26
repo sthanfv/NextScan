@@ -5,15 +5,27 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Description
@@ -24,6 +36,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -37,20 +51,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.ui.screens.DocumentsLibraryScreen
 import com.nextscan.app.ui.screens.PdfEditorScreen
 import com.nextscan.app.ui.screens.PdfViewerDialog
 import com.nextscan.app.ui.screens.ScannerScreen
+import com.nextscan.app.ui.theme.NextScanFloatingBarSurface
 import com.nextscan.app.ui.theme.NextScanTheme
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
+import com.nextscan.app.ui.viewmodel.PdfEditorToolAction
 
 class MainActivity : ComponentActivity() {
 
@@ -76,6 +95,7 @@ class MainActivity : ComponentActivity() {
       NextScanTheme(glassEnabled = container.performanceProfile.enableGpuGlassEffect) {
         NextScanRootScreen(
           viewModel = viewModel,
+          thumbnailLoader = container.thumbnailLoader,
           onSharePdf = { entry ->
             container.documentRepository.createSharePdfIntent(entry).fold(
               onSuccess = { shareIntent ->
@@ -113,6 +133,7 @@ class MainActivity : ComponentActivity() {
         else -> null
       }
     if (uri == null) return
+    intent.action = null
     if (mime.contains("pdf", ignoreCase = true)) {
       viewModel.importExternalPdfUri(uri)
     } else if (mime.startsWith("image/", ignoreCase = true)) {
@@ -127,18 +148,28 @@ class MainActivity : ComponentActivity() {
 fun NextScanRootScreen(
   viewModel: NextScanViewModel,
   onSharePdf: (PdfDocumentEntry) -> Unit,
+  thumbnailLoader: PdfThumbnailLoader = remember { PdfThumbnailLoader() },
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   var pendingExportDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
+
+  BackHandler(enabled = state.selectedTab != NextScanTab.DOCUMENTOS) {
+    viewModel.selectTab(NextScanTab.DOCUMENTOS)
+  }
 
   val importPdfLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
       if (uri != null) viewModel.importExternalPdfUri(uri)
     }
 
+  val appendPdfLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+      if (uri != null) viewModel.performEditorTool(PdfEditorToolAction.AppendExternalPdf(uri))
+    }
+
   val importImageLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
       if (uri != null) viewModel.importImageUri(uri)
     }
 
@@ -159,110 +190,185 @@ fun NextScanRootScreen(
     }
   }
 
-  Scaffold(
-    topBar = {
-      TopAppBar(
-        title = {
-          Column {
-            Text("NextScan", fontWeight = FontWeight.Bold)
-            Text(
-              text = "v${BuildConfig.VERSION_NAME} • Motor Rust 100 % local",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        },
-      )
-    },
-    snackbarHost = { SnackbarHost(snackbarHostState) },
-    bottomBar = {
-      NavigationBar {
-        NavigationBarItem(
-          selected = state.selectedTab == NextScanTab.DOCUMENTOS,
-          onClick = { viewModel.selectTab(NextScanTab.DOCUMENTOS) },
-          icon = { Icon(Icons.Rounded.Description, contentDescription = null) },
-          label = { Text(NextScanTab.DOCUMENTOS.label) },
-        )
-        NavigationBarItem(
-          selected = state.selectedTab == NextScanTab.ESCANEAR,
-          onClick = { viewModel.selectTab(NextScanTab.ESCANEAR) },
-          icon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) },
-          label = { Text(NextScanTab.ESCANEAR.label) },
-        )
-        NavigationBarItem(
-          selected = state.selectedTab == NextScanTab.EDITOR_PDF,
-          onClick = { viewModel.selectTab(NextScanTab.EDITOR_PDF) },
-          icon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-          label = { Text(NextScanTab.EDITOR_PDF.label) },
-        )
-      }
-    },
-  ) { innerPadding ->
-    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-      Column(modifier = Modifier.fillMaxSize()) {
-        if (state.isBusy) {
-          LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-          if (state.busyMessage.isNotBlank()) {
-            Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+  BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val isWideLayout = maxWidth >= 600.dp
+
+    Scaffold(
+      topBar = {
+        TopAppBar(
+          title = {
+            Column {
+              Text("NextScan", fontWeight = FontWeight.Bold)
               Text(
-                text = state.busyMessage,
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                text = "v${BuildConfig.VERSION_NAME} • Motor Rust 100 % local",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
+            }
+          },
+        )
+      },
+      snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { innerPadding ->
+      Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        Row(modifier = Modifier.fillMaxSize()) {
+          if (isWideLayout) {
+            NavigationRail(modifier = Modifier.fillMaxHeight().padding(top = 8.dp)) {
+              NextScanTab.entries.forEach { tab ->
+                NavigationRailItem(
+                  selected = state.selectedTab == tab,
+                  onClick = { viewModel.selectTab(tab) },
+                  icon = { TabIcon(tab) },
+                  label = { Text(tab.label) },
+                )
+              }
+            }
+          }
+
+          Box(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            contentAlignment = Alignment.TopCenter,
+          ) {
+            Column(
+              modifier = Modifier
+                .fillMaxSize()
+                .then(if (isWideLayout) Modifier.widthIn(max = 1120.dp) else Modifier),
+            ) {
+              if (state.isBusy) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                if (state.busyMessage.isNotBlank()) {
+                  Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                      text = state.busyMessage,
+                      style = MaterialTheme.typography.labelMedium,
+                      modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                  }
+                }
+              }
+
+              AnimatedContent(
+                targetState = state.selectedTab,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "transicion_pestanas",
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+              ) { tab ->
+                when (tab) {
+                  NextScanTab.DOCUMENTOS ->
+                    DocumentsLibraryScreen(
+                      documents = state.documents,
+                      selectedMergeIds = state.selectedMergeIds,
+                      thumbnailLoader = thumbnailLoader,
+                      isWideLayout = isWideLayout,
+                      onOpenScanner = { viewModel.selectTab(NextScanTab.ESCANEAR) },
+                      onImportPdf = { importPdfLauncher.launch(arrayOf("application/pdf")) },
+                      onOpenViewer = { entry -> viewModel.openViewer(entry) },
+                      onOpenEditor = viewModel::openInEditor,
+                      onToggleMerge = viewModel::toggleMergeSelection,
+                      onMergeSelected = viewModel::mergeSelectedDocuments,
+                      onExportSaf = { entry ->
+                        pendingExportDoc = entry
+                        exportPdfLauncher.launch("${entry.displayName}.pdf")
+                      },
+                      onShare = onSharePdf,
+                      onDelete = viewModel::deleteDocument,
+                    )
+                  NextScanTab.ESCANEAR ->
+                    ScannerScreen(
+                      scannedPages = state.scannedPages,
+                      activeFilter = state.activeFilter,
+                      exportProfile = state.exportProfile,
+                      opticalAdvice = state.opticalAdvice,
+                      isBusy = state.isBusy,
+                      thumbnailLoader = thumbnailLoader,
+                      isWideLayout = isWideLayout,
+                      onSelectFilter = { mode -> viewModel.updateScanConfig(filter = mode) },
+                      onSelectExportProfile = { prof -> viewModel.updateScanConfig(exportProfile = prof) },
+                      onCapturedImageBytes = viewModel::addImageBytesToScanBatch,
+                      onImportFromGallery = {
+                        importImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                      },
+                      onReprocessPage = viewModel::reprocessScannedPage,
+                      onMovePage = viewModel::moveScannedPage,
+                      onRemovePage = viewModel::removeScannedPage,
+                      onExportPdf = viewModel::exportScanBatchToPdf,
+                      onCameraError = viewModel::reportUserError,
+                    )
+                  NextScanTab.EDITOR_PDF ->
+                    PdfEditorScreen(
+                      document = state.editorDocument,
+                      pages = state.editorPages,
+                      isBusy = state.isBusy,
+                      hasScannedBatch = state.scannedPages.isNotEmpty(),
+                      savedSignaturePng = state.savedSignature?.bytes,
+                      thumbnailLoader = thumbnailLoader,
+                      isWideLayout = isWideLayout,
+                      onGoToLibrary = { viewModel.selectTab(NextScanTab.DOCUMENTOS) },
+                      onOpenPageInViewer = { pageIdx, extraRot ->
+                        state.editorDocument?.let { doc ->
+                          viewModel.openViewer(doc, initialPageIndex = pageIdx, previewExtraRotationDeg = extraRot)
+                        }
+                      },
+                      onMovePage = viewModel::moveEditorPage,
+                      onRotatePage = viewModel::rotateEditorPage,
+                      onDuplicatePage = { uid -> viewModel.performEditorTool(PdfEditorToolAction.DuplicatePage(uid)) },
+                      onRemovePage = viewModel::removeEditorPage,
+                      onSaveEdited = viewModel::saveEditedPdf,
+                      onExtractRange = { from, to ->
+                        viewModel.performEditorTool(PdfEditorToolAction.ExtractRange(from, to))
+                      },
+                      onAppendExternalPdf = { appendPdfLauncher.launch(arrayOf("application/pdf")) },
+                      onAppendScanBatch = { viewModel.performEditorTool(PdfEditorToolAction.AppendScanBatch) },
+                      onStampSignature = { pngBytes, placement ->
+                        viewModel.performEditorTool(PdfEditorToolAction.StampSignature(pngBytes, placement))
+                      },
+                      onStripMetadata = { viewModel.performEditorTool(PdfEditorToolAction.StripMetadata) },
+                    )
+                }
+              }
             }
           }
         }
-        when (state.selectedTab) {
-          NextScanTab.DOCUMENTOS ->
-            DocumentsLibraryScreen(
-              documents = state.documents,
-              selectedMergeIds = state.selectedMergeIds,
-              onOpenScanner = { viewModel.selectTab(NextScanTab.ESCANEAR) },
-              onImportPdf = { importPdfLauncher.launch(arrayOf("application/pdf")) },
-              onOpenViewer = viewModel::openViewer,
-              onOpenEditor = viewModel::openInEditor,
-              onToggleMerge = viewModel::toggleMergeSelection,
-              onMergeSelected = viewModel::mergeSelectedDocuments,
-              onExportSaf = { entry ->
-                pendingExportDoc = entry
-                exportPdfLauncher.launch("${entry.displayName}.pdf")
-              },
-              onShare = onSharePdf,
-              onDelete = viewModel::deleteDocument,
-            )
-          NextScanTab.ESCANEAR ->
-            ScannerScreen(
-              scannedPages = state.scannedPages,
-              activeFilter = state.activeFilter,
-              opticalAdvice = state.opticalAdvice,
-              isBusy = state.isBusy,
-              onSelectFilter = viewModel::selectFilter,
-              onCapturedImageBytes = viewModel::addImageBytesToScanBatch,
-              onImportFromGallery = { importImageLauncher.launch("image/*") },
-              onReprocessPage = viewModel::reprocessScannedPage,
-              onMovePage = viewModel::moveScannedPage,
-              onRemovePage = viewModel::removeScannedPage,
-              onExportPdf = viewModel::exportScanBatchToPdf,
-              onCameraError = viewModel::reportUserError,
-            )
-          NextScanTab.EDITOR_PDF ->
-            PdfEditorScreen(
-              document = state.editorDocument,
-              pages = state.editorPages,
-              isBusy = state.isBusy,
-              onGoToLibrary = { viewModel.selectTab(NextScanTab.DOCUMENTOS) },
-              onMovePage = viewModel::moveEditorPage,
-              onRotatePage = viewModel::rotateEditorPage,
-              onRemovePage = viewModel::removeEditorPage,
-              onSaveEdited = viewModel::saveEditedPdf,
-              onStripMetadata = viewModel::stripMetadataOfEditedPdf,
-            )
+
+        if (!isWideLayout) {
+          Row(
+            modifier = Modifier
+              .align(Alignment.BottomCenter)
+              .fillMaxWidth()
+              .navigationBarsPadding()
+              .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+          ) {
+            NextScanFloatingBarSurface(modifier = Modifier.fillMaxWidth()) {
+              NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
+                NextScanTab.entries.forEach { tab ->
+                  NavigationBarItem(
+                    selected = state.selectedTab == tab,
+                    onClick = { viewModel.selectTab(tab) },
+                    icon = { TabIcon(tab) },
+                    label = { Text(tab.label) },
+                  )
+                }
+              }
+            }
+          }
         }
       }
     }
   }
 
-  state.viewerDocument?.let { doc ->
-    PdfViewerDialog(document = doc, onDismiss = viewModel::closeViewer)
+  state.viewerRequest?.let { req ->
+    PdfViewerDialog(request = req, onDismiss = viewModel::closeViewer)
   }
+}
+
+@Composable
+private fun TabIcon(tab: NextScanTab) {
+  val icon =
+    when (tab) {
+      NextScanTab.DOCUMENTOS -> Icons.Rounded.Description
+      NextScanTab.ESCANEAR -> Icons.Rounded.CameraAlt
+      NextScanTab.EDITOR_PDF -> Icons.Rounded.Edit
+    }
+  Icon(icon, contentDescription = null)
 }

@@ -1,4 +1,4 @@
-//! Motor óptico «Modo Difícil» en Rust: recuperación de documentos capturados con lentes
+//! Motor óptico «Realce Pro» en Rust: recuperación de documentos capturados con lentes
 //! viejas, sucias, rayadas, poca luz o sombras duras, en tiempo lineal `O(N)` mediante imágenes integrales.
 
 use image::{Rgb, RgbImage};
@@ -114,8 +114,8 @@ pub fn analyze_optical_quality(img: &RgbImage) -> OpticalQualityReport {
     let is_low_light = mean_brightness < 65.0;
     let is_hazy_or_blurry = effective_contrast < 55.0 || sharpness_score < 38.0;
     let advice_es = match (is_low_light, is_hazy_or_blurry) {
-        (true, _) => "Poca luz detectada: enciende la linterna o usa el filtro «Modo Lente Difícil».".to_string(),
-        (false, true) => "Lente empañada, rayada o ligeramente movida: recomendamos «Modo Lente Difícil».".to_string(),
+        (true, _) => "Poca luz detectada: enciende la linterna o prueba el filtro «Realce Pro».".to_string(),
+        (false, true) => "Imagen poco nítida o con reflejo: prueba el filtro «Realce Pro».".to_string(),
         (false, false) => String::new(),
     };
 

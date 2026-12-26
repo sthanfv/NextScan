@@ -1,0 +1,158 @@
+package com.nextscan.app.ui.components
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.nextscan.app.data.pdf.PdfThumbnailLoader
+import com.nextscan.app.domain.model.DocumentQuadModel
+import com.nextscan.app.domain.model.ScanFilterMode
+import com.nextscan.app.domain.model.ScannedPageItem
+
+/**
+ * Diálogo de vista previa ampliada para una página escaneada del lote:
+ * permite revisar la nitidez, cambiar el filtro óptico y ajustar manualmente las 4 esquinas.
+ */
+@Composable
+fun ScannedPagePreviewDialog(
+  page: ScannedPageItem,
+  pageNumber1Based: Int,
+  thumbnailLoader: PdfThumbnailLoader,
+  isBusy: Boolean,
+  onDismiss: () -> Unit,
+  onChangeFilter: (ScanFilterMode) -> Unit,
+  onApplyQuad: (DocumentQuadModel) -> Unit,
+) {
+  var editingCrop by remember(page.id) { mutableStateOf(false) }
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+  ) {
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+      if (editingCrop) {
+        CropQuadOverlay(
+          rawImagePath = page.rawImagePath,
+          initialQuad = page.quad,
+          thumbnailLoader = thumbnailLoader,
+          onCancel = { editingCrop = false },
+          onApplyCrop = { newQuad ->
+            editingCrop = false
+            onApplyQuad(newQuad)
+          },
+        )
+      } else {
+        val previewBitmap by produceState<Bitmap?>(initialValue = null, key1 = page.processedJpegPath) {
+          value = thumbnailLoader.loadImageBounded(page.processedJpegPath, maxSidePx = 1400)
+        }
+
+        Column(modifier = Modifier.fillMaxSize()) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            IconButton(onClick = onDismiss) {
+              Icon(Icons.Rounded.Close, contentDescription = "Cerrar vista previa")
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Página $pageNumber1Based • ${page.filterMode.label}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+              )
+              Text(
+                text = page.filterMode.hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Button(
+              onClick = { editingCrop = true },
+              enabled = !isBusy,
+              modifier = Modifier.testTag("btn_abrir_recorte_4_esquinas"),
+            ) {
+              Icon(Icons.Rounded.Crop, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Recortar")
+            }
+          }
+
+          Box(
+            modifier = Modifier.weight(1f).fillMaxWidth().background(Color(0xFF0F172A)),
+            contentAlignment = Alignment.Center,
+          ) {
+            val bmp = previewBitmap
+            if (bmp != null) {
+              Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = "Vista previa página $pageNumber1Based",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(8.dp),
+              )
+            } else {
+              CircularProgressIndicator()
+            }
+          }
+
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Text(
+              text = "Cambiar filtro de esta página",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              items(ScanFilterMode.entries.size) { idx ->
+                val mode = ScanFilterMode.entries[idx]
+                FilterChip(
+                  selected = page.filterMode == mode,
+                  onClick = { if (!isBusy && page.filterMode != mode) onChangeFilter(mode) },
+                  label = { Text(mode.label, maxLines = 1) },
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

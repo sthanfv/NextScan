@@ -1,6 +1,6 @@
 # ==============================================================================
-# Configuración oficial de Detekt 2.0 para NextTools (Android + Jetpack Compose)
-# Alineada con CODING_STANDARDS.md, Google Kotlin Style Guide y seguridad OWASP.
+# Configuración oficial de Detekt 2.0 para NextScan (Android + Jetpack Compose)
+# Alineada con ARCHITECTURE.md, Google Kotlin Style Guide y seguridad OWASP.
 # ==============================================================================
 
 config:
@@ -55,8 +55,7 @@ coroutines:
   active: true
   GlobalCoroutineUsage:
     active: true
-  # NextTools controla la concurrencia mediante TaskOrchestrator y ResourceBudgetGovernor
-  # con Dispatchers.IO/Default explícitos y deterministas por repositorio (sin DI pesado).
+  # NextScan controla la concurrencia con Dispatchers.IO/Default explícitos y deterministas.
   InjectDispatcher:
     active: false
   RedundantSuspendModifier:

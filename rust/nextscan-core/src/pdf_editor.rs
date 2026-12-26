@@ -10,6 +10,10 @@ use std::collections::{BTreeMap, HashMap};
 pub const MAX_PDF_INPUT_BYTES: usize = 45 * 1024 * 1024;
 /// Límite máximo de PDFs simultáneos al unir en una sola operación.
 pub const MAX_MERGE_FILES: usize = 12;
+/// Tope acumulado total al unir múltiples PDFs (90 MB) para evitar OOM.
+pub const MAX_MERGE_TOTAL_BYTES: usize = 90 * 1024 * 1024;
+/// Tope máximo de páginas permitidas en una operación de reordenamiento o duplicado.
+pub const MAX_TRANSFORM_PAGES: usize = 300;
 
 /// Instrucción de página para reordenar, duplicar, eliminar o rotar páginas de un PDF.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +41,12 @@ pub fn merge_pdfs(pdf_list: &[Vec<u8>]) -> ScanResult<Vec<u8>> {
         return Err(ScanError::LimiteMemoriaExcedido(format!(
             "Puedes unir hasta {MAX_MERGE_FILES} archivos PDF a la vez."
         )));
+    }
+    let total_bytes: usize = pdf_list.iter().fold(0usize, |acc, b| acc.saturating_add(b.len()));
+    if total_bytes > MAX_MERGE_TOTAL_BYTES {
+        return Err(ScanError::LimiteMemoriaExcedido(
+            "La suma de los PDFs seleccionados supera el límite seguro de 90 MB.".to_string(),
+        ));
     }
 
     let mut merged = Document::with_version("1.5");
@@ -131,6 +141,11 @@ pub fn reorder_and_transform_pdf(pdf_bytes: &[u8], specs: &[PageTransformSpec]) 
         return Err(ScanError::SinPaginas(
             "El documento debe conservar al menos una página.".to_string(),
         ));
+    }
+    if specs.len() > MAX_TRANSFORM_PAGES {
+        return Err(ScanError::LimiteMemoriaExcedido(format!(
+            "El documento editado supera el límite seguro de {MAX_TRANSFORM_PAGES} páginas."
+        )));
     }
     let mut doc = load_pdf_checked(pdf_bytes, "documento")?;
     let pages_map = doc.get_pages();
@@ -237,7 +252,7 @@ pub fn strip_pdf_metadata(pdf_bytes: &[u8]) -> ScanResult<Vec<u8>> {
     save_pdf_bytes(&mut doc)
 }
 
-fn load_pdf_checked(pdf_bytes: &[u8], label: &str) -> ScanResult<Document> {
+pub(crate) fn load_pdf_checked(pdf_bytes: &[u8], label: &str) -> ScanResult<Document> {
     if pdf_bytes.len() > MAX_PDF_INPUT_BYTES {
         return Err(ScanError::LimiteMemoriaExcedido(format!(
             "El {label} supera el límite seguro de 45 MB."
@@ -329,7 +344,7 @@ fn remap_object_references(obj: &mut Object, map: &HashMap<ObjectId, ObjectId>) 
     }
 }
 
-fn save_pdf_bytes(doc: &mut Document) -> ScanResult<Vec<u8>> {
+pub(crate) fn save_pdf_bytes(doc: &mut Document) -> ScanResult<Vec<u8>> {
     let mut out = Vec::new();
     doc.save_to(&mut out)
         .map_err(|e| ScanError::ErrorCodificacion(format!("No se pudo guardar el PDF editado: {e}")))?;

@@ -5,6 +5,7 @@ import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.PdfDocumentEntry
+import com.nextscan.app.domain.model.PdfExportProfile
 import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.domain.model.ScannedPageItem
 import java.io.File
@@ -13,8 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Operaciones del lote de escaneo óptico y exportación a PDF A4 / Modo Cédula,
- * separadas de [NextScanViewModel] para cumplir estrictamente `≤ 400` líneas por archivo.
+ * Operaciones del lote de escaneo óptico y exportación a PDF A4 / Modo Cédula con perfiles
+ * deterministas de compresión (incluyendo «Ligera < 2 MB» para trámites).
  */
 internal class ScanBatchOperations(
   private val engine: NativeScanEngine,
@@ -64,26 +65,58 @@ internal class ScanBatchOperations(
           jpegQuality = perfProfile.recommendedJpegQuality,
         ).getOrElse { return@withContext Result.failure(it) }
       val outFile = repository.saveDraftBytes("page", "jpg", processed).getOrElse { return@withContext Result.failure(it) }
+      repository.deleteDraftPaths(listOf(target.processedJpegPath))
       Result.success(target.copy(processedJpegPath = outFile.absolutePath, quad = quad, filterMode = newFilter))
+    }
+
+  suspend fun buildPdfBytesFromBatch(
+    pages: List<ScannedPageItem>,
+    idCardMode: Boolean,
+    exportProfile: PdfExportProfile,
+  ): Result<ByteArray> =
+    withContext(Dispatchers.Default) {
+      val effectiveMaxSide = minOf(exportProfile.maxSidePx, perfProfile.recommendedMaxScanSidePx.coerceAtLeast(1600))
+      val effectiveQuality = exportProfile.jpegQuality
+      val needsReencode =
+        effectiveMaxSide != perfProfile.recommendedMaxScanSidePx ||
+          effectiveQuality != perfProfile.recommendedJpegQuality
+
+      val jpegs =
+        pages.map { page ->
+          val rawFile = File(page.rawImagePath)
+          if (needsReencode && rawFile.exists()) {
+            val rawBytes = runCatching { rawFile.readBytes() }.getOrNull()
+            if (rawBytes != null && rawBytes.isNotEmpty()) {
+              val reencoded =
+                engine.processDocumentPage(
+                  inputBytes = rawBytes,
+                  quad = page.quad,
+                  filterMode = page.filterMode,
+                  maxSidePx = effectiveMaxSide,
+                  jpegQuality = effectiveQuality,
+                )
+              reencoded.getOrNull()?.let { return@map it }
+            }
+          }
+          runCatching { File(page.processedJpegPath).readBytes() }
+            .getOrElse { return@withContext Result.failure(IllegalStateException("Falta un archivo temporal de página.")) }
+        }
+      if (idCardMode) {
+        engine.buildIdCardPdf(jpegs[0], jpegs[1])
+      } else {
+        engine.buildPdfFromJpegs(jpegs)
+      }
     }
 
   suspend fun exportBatch(
     pages: List<ScannedPageItem>,
     documentName: String,
     idCardMode: Boolean,
+    exportProfile: PdfExportProfile = PdfExportProfile.EQUILIBRADA,
   ): Result<PdfDocumentEntry> =
     withContext(Dispatchers.Default) {
-      val jpegs =
-        pages.map { page ->
-          runCatching { File(page.processedJpegPath).readBytes() }
-            .getOrElse { return@withContext Result.failure(IllegalStateException("Falta un archivo temporal de página.")) }
-        }
-      val pdfBytes =
-        if (idCardMode) {
-          engine.buildIdCardPdf(jpegs[0], jpegs[1]).getOrElse { return@withContext Result.failure(it) }
-        } else {
-          engine.buildPdfFromJpegs(jpegs).getOrElse { return@withContext Result.failure(it) }
-        }
+      val pdfBytes = buildPdfBytesFromBatch(pages, idCardMode, exportProfile)
+        .getOrElse { return@withContext Result.failure(it) }
       repository.savePdfAtomic(documentName, pdfBytes)
     }
 }

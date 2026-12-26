@@ -1,6 +1,8 @@
 package com.nextscan.app.ui.theme
 
 import android.os.Build
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +15,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -85,34 +88,68 @@ fun NextScanTheme(
 }
 
 /**
- * Superficie con acento sutil de cristal (inspiración sobria HyperOS/iOS) que degrada de forma
- * limpia en equipos modestos manteniendo siempre contraste alto y legibilidad.
+ * Superficie con acento sutil de cristal que degrada de forma limpia en equipos modestos
+ * y anima suavemente su elevación al seleccionarse.
  */
 @Composable
 fun NextScanGlassCard(
   modifier: Modifier = Modifier,
+  selected: Boolean = false,
   shape: Shape = MaterialTheme.shapes.medium,
   content: @Composable () -> Unit,
 ) {
   val glass = LocalGlassEffectsEnabled.current
+  val targetElevation =
+    when {
+      selected -> 6.dp
+      glass -> 2.dp
+      else -> 1.dp
+    }
+  val elevation by animateDpAsState(
+    targetValue = targetElevation,
+    animationSpec = spring(),
+    label = "elevacion_tarjeta",
+  )
   val container =
-    if (glass) {
-      MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)
-    } else {
-      MaterialTheme.colorScheme.surface
+    when {
+      selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (glass) 0.42f else 0.30f)
+      glass -> MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+      else -> MaterialTheme.colorScheme.surface
     }
   val borderColor =
-    if (glass) {
-      MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-    } else {
-      MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    when {
+      selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+      glass -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+      else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
     }
   Surface(
     modifier = modifier,
     shape = shape,
     color = container,
-    border = BorderStroke(0.8.dp, borderColor),
-    tonalElevation = if (glass) 2.dp else 1.dp,
+    border = BorderStroke(if (selected) 1.2.dp else 0.8.dp, borderColor),
+    tonalElevation = elevation,
+    shadowElevation = if (selected) 4.dp else 0.dp,
+    content = content,
+  )
+}
+
+/**
+ * Contenedor flotante redondeado con acento sutil de cristal (`alpha = 0.90f`, `border = 0.8.dp`)
+ * para la barra de navegación inferior en pantallas compactas (`< 600 dp`).
+ */
+@Composable
+fun NextScanFloatingBarSurface(
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  val glass = LocalGlassEffectsEnabled.current
+  Surface(
+    modifier = modifier,
+    shape = RoundedCornerShape(28.dp),
+    color = MaterialTheme.colorScheme.surface.copy(alpha = if (glass) 0.90f else 0.96f),
+    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+    tonalElevation = 4.dp,
+    shadowElevation = 8.dp,
     content = content,
   )
 }

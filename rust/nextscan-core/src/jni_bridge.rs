@@ -7,10 +7,11 @@ use crate::optics::ScanFilterMode;
 use crate::pdf_editor::PageTransformSpec;
 use crate::{
     build_id_card_pdf, build_pdf_from_jpegs, inspect_image_optical_state, inspect_pdf_page_count,
-    merge_pdfs, process_document_page, reorder_and_transform_pdf, split_pdf_range, strip_pdf_metadata,
+    merge_pdfs, process_document_page, reorder_and_transform_pdf, split_pdf_range,
+    stamp_signature_on_pdf, strip_pdf_metadata, PdfStampRequest,
 };
-use jni::objects::{JByteArray, JClass, JFloatArray, JIntArray, JObjectArray};
-use jni::sys::{jint, jstring};
+use jni::objects::{JByteArray, JClass, JFloatArray, JIntArray, JObjectArray, JString};
+use jni::sys::{jfloat, jint, jstring};
 use jni::JNIEnv;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -35,7 +36,7 @@ where
     }
 }
 
-/// Procesa una página (recorte homográfico + filtro «Modo Difícil» + compresión JPEG).
+/// Procesa una página (recorte homográfico + filtro «Realce Pro» + compresión JPEG).
 #[no_mangle]
 pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBridge_nativeProcessDocumentPage<'local>(
     mut env: JNIEnv<'local>,
@@ -85,12 +86,13 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
             .convert_byte_array(&input_bytes)
             .map_err(|_| ScanError::ImagenCorrupta("No se pudieron leer los bytes de imagen.".to_string()))?;
         let (quad, quality) = inspect_image_optical_state(&raw)?;
-        let escaped_advice = quality.advice_es.replace('\\', "\\\\").replace('"', "\\\"");
+        let escaped_advice = escape_json_str(&quality.advice_es);
+        let finite = |v: f32| if v.is_finite() { v } else { 0.0 };
         let json = format!(
             "{{\"tlx\":{:.4},\"tly\":{:.4},\"trx\":{:.4},\"try\":{:.4},\"brx\":{:.4},\"bry\":{:.4},\"blx\":{:.4},\"bly\":{:.4},\"brightness\":{:.1},\"contrast\":{:.1},\"sharpness\":{:.1},\"lowLight\":{},\"hazy\":{},\"advice\":\"{}\"}}",
-            quad.top_left.x, quad.top_left.y, quad.top_right.x, quad.top_right.y,
-            quad.bottom_right.x, quad.bottom_right.y, quad.bottom_left.x, quad.bottom_left.y,
-            quality.mean_brightness, quality.effective_contrast, quality.sharpness_score,
+            finite(quad.top_left.x), finite(quad.top_left.y), finite(quad.top_right.x), finite(quad.top_right.y),
+            finite(quad.bottom_right.x), finite(quad.bottom_right.y), finite(quad.bottom_left.x), finite(quad.bottom_left.y),
+            finite(quality.mean_brightness), finite(quality.effective_contrast), finite(quality.sharpness_score),
             quality.is_low_light, quality.is_hazy_or_blurry, escaped_advice
         );
         let jstr = env
@@ -187,10 +189,17 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
             .map_err(|_| ScanError::PdfCorrupto("No se pudo leer el archivo PDF.".to_string()))?;
         let count = env
             .get_array_length(&page_numbers)
-            .map_err(|_| ScanError::PaginaFueraDeRango("Lista de páginas inválida.".to_string()))?
-            as usize;
-        let mut nums = vec![0_i32; count];
-        let mut rots = vec![0_i32; count];
+            .map_err(|_| ScanError::PaginaFueraDeRango("Lista de páginas inválida.".to_string()))?;
+        let rot_count = env
+            .get_array_length(&rotations_deg)
+            .map_err(|_| ScanError::PaginaFueraDeRango("Lista de rotaciones inválida.".to_string()))?;
+        if count <= 0 || count != rot_count {
+            return Err(ScanError::PaginaFueraDeRango(
+                "Las listas de páginas y rotaciones no coinciden.".to_string(),
+            ));
+        }
+        let mut nums = vec![0_i32; count as usize];
+        let mut rots = vec![0_i32; count as usize];
         env.get_int_array_region(&page_numbers, 0, &mut nums)
             .map_err(|_| ScanError::PaginaFueraDeRango("No se pudieron leer los índices de página.".to_string()))?;
         env.get_int_array_region(&rotations_deg, 0, &mut rots)
@@ -270,4 +279,69 @@ fn extract_byte_array_list<'local>(
         items.push(bytes);
     }
     Ok(items)
+}
+
+/// Estampa una firma manuscrita PNG transparente (y fecha opcional) sobre una página PDF sin rasterizar.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBridge_nativeStampSignatureOnPdf<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pdf_bytes: JByteArray<'local>,
+    signature_png: JByteArray<'local>,
+    page_1based: jint,
+    x_norm: jfloat,
+    y_norm: jfloat,
+    width_norm: jfloat,
+    height_norm: jfloat,
+    date_label: JString<'local>,
+) -> jni::sys::jbyteArray {
+    handle_result(&mut env, std::ptr::null_mut(), |env| {
+        let raw_pdf = env
+            .convert_byte_array(&pdf_bytes)
+            .map_err(|_| ScanError::PdfCorrupto("No se pudo leer el archivo PDF.".to_string()))?;
+        let sig_bytes = env
+            .convert_byte_array(&signature_png)
+            .map_err(|_| ScanError::ImagenCorrupta("No se pudo leer la imagen de firma.".to_string()))?;
+        let label = if date_label.is_null() {
+            None
+        } else {
+            env.get_string(&date_label)
+                .ok()
+                .map(|s| s.to_string_lossy().into_owned())
+                .filter(|s| !s.trim().is_empty())
+        };
+        let stamped = stamp_signature_on_pdf(
+            &raw_pdf,
+            &sig_bytes,
+            PdfStampRequest {
+                page_1based: page_1based.max(0) as u32,
+                x_norm,
+                y_norm,
+                width_norm,
+                height_norm,
+                date_label: label,
+            },
+        )?;
+        let arr = env
+            .byte_array_from_slice(&stamped)
+            .map_err(|_| ScanError::ErrorCodificacion("No se pudo devolver el PDF firmado.".to_string()))?;
+        Ok(arr.into_raw())
+    })
+}
+
+fn escape_json_str(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out
 }

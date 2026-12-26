@@ -4,6 +4,7 @@ import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.NormalizedCorner
 import com.nextscan.app.domain.model.OpticalDiagnosis
+import com.nextscan.app.domain.model.PdfSignaturePlacement
 import com.nextscan.app.domain.model.ScanFilterMode
 import org.json.JSONObject
 
@@ -27,6 +28,11 @@ interface NativeScanEngine {
   fun reorderAndTransformPdf(pdfBytes: ByteArray, pages: List<EditablePdfPage>): Result<ByteArray>
   fun splitPdfRange(pdfBytes: ByteArray, fromPage1Based: Int, toPage1Based: Int): Result<ByteArray>
   fun stripPdfMetadata(pdfBytes: ByteArray): Result<ByteArray>
+  fun stampSignatureOnPdf(
+    pdfBytes: ByteArray,
+    signaturePng: ByteArray,
+    placement: PdfSignaturePlacement,
+  ): Result<ByteArray>
 }
 
 /**
@@ -108,6 +114,24 @@ object NextScanNativeBridge : NativeScanEngine {
       nativeStripPdfMetadata(pdfBytes)
     }
 
+  override fun stampSignatureOnPdf(
+    pdfBytes: ByteArray,
+    signaturePng: ByteArray,
+    placement: PdfSignaturePlacement,
+  ): Result<ByteArray> =
+    ensureLoaded().mapCatching {
+      nativeStampSignatureOnPdf(
+        pdfBytes,
+        signaturePng,
+        placement.page1Based,
+        placement.xNorm,
+        placement.yNorm,
+        placement.widthNorm,
+        placement.heightNorm,
+        placement.dateLabel.orEmpty(),
+      )
+    }
+
   internal fun parseOpticalDiagnosisJson(jsonText: String): OpticalDiagnosis {
     val obj = JSONObject(jsonText)
     return OpticalDiagnosis(
@@ -146,4 +170,14 @@ object NextScanNativeBridge : NativeScanEngine {
   ): ByteArray
   private external fun nativeSplitPdfRange(pdfBytes: ByteArray, fromPage: Int, toPage: Int): ByteArray
   private external fun nativeStripPdfMetadata(pdfBytes: ByteArray): ByteArray
+  private external fun nativeStampSignatureOnPdf(
+    pdfBytes: ByteArray,
+    signaturePng: ByteArray,
+    page1Based: Int,
+    xNorm: Float,
+    yNorm: Float,
+    widthNorm: Float,
+    heightNorm: Float,
+    dateLabel: String,
+  ): ByteArray
 }

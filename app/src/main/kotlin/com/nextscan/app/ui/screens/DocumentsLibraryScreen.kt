@@ -1,6 +1,12 @@
 package com.nextscan.app.ui.screens
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,7 +18,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.rounded.Add
@@ -35,26 +45,33 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.core.MemoryGuard
+import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.ui.theme.NextScanGlassCard
 
 /**
- * Pantalla principal de biblioteca PDF: permite abrir en visor HD, editar páginas,
- * unir varios PDFs en un toque, importar desde almacenamiento, exportar y compartir.
+ * Pantalla principal de biblioteca PDF con portadas reales en miniatura, toque directo en toda la
+ * tarjeta para abrir el visor HD, animación suave y cuadrícula adaptable en pantallas anchas.
  */
 @Composable
 fun DocumentsLibraryScreen(
   documents: List<PdfDocumentEntry>,
   selectedMergeIds: Set<String>,
+  thumbnailLoader: PdfThumbnailLoader,
+  isWideLayout: Boolean,
   onOpenScanner: () -> Unit,
   onImportPdf: () -> Unit,
   onOpenViewer: (PdfDocumentEntry) -> Unit,
@@ -124,9 +141,32 @@ fun DocumentsLibraryScreen(
             fontWeight = FontWeight.SemiBold,
           )
           Text(
-            text = "Escanea con la cámara o importa un PDF para verlo, ordenarlo o unirlo 100 % offline.",
+            text = "Escanea con la cámara o importa un PDF para verlo, ordenarlo, firmarlo o unirlo 100 % offline.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    } else if (isWideLayout) {
+      LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 300.dp),
+        modifier = Modifier.weight(1f),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
+      ) {
+        gridItems(documents, key = { it.id }) { entry ->
+          DocumentRowCard(
+            entry = entry,
+            isSelectedForMerge = entry.id in selectedMergeIds,
+            thumbnailLoader = thumbnailLoader,
+            onToggleMerge = { onToggleMerge(entry.id) },
+            onOpenViewer = { onOpenViewer(entry) },
+            onOpenEditor = { onOpenEditor(entry) },
+            onExportSaf = { onExportSaf(entry) },
+            onShare = { onShare(entry) },
+            onRequestDelete = { pendingDelete = entry },
+            modifier = Modifier.animateItem(),
           )
         }
       }
@@ -134,18 +174,20 @@ fun DocumentsLibraryScreen(
       LazyColumn(
         modifier = Modifier.weight(1f),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 16.dp),
+        contentPadding = PaddingValues(bottom = 96.dp),
       ) {
         items(documents, key = { it.id }) { entry ->
           DocumentRowCard(
             entry = entry,
             isSelectedForMerge = entry.id in selectedMergeIds,
+            thumbnailLoader = thumbnailLoader,
             onToggleMerge = { onToggleMerge(entry.id) },
             onOpenViewer = { onOpenViewer(entry) },
             onOpenEditor = { onOpenEditor(entry) },
             onExportSaf = { onExportSaf(entry) },
             onShare = { onShare(entry) },
             onRequestDelete = { pendingDelete = entry },
+            modifier = Modifier.animateItem(),
           )
         }
       }
@@ -176,17 +218,57 @@ fun DocumentsLibraryScreen(
 private fun DocumentRowCard(
   entry: PdfDocumentEntry,
   isSelectedForMerge: Boolean,
+  thumbnailLoader: PdfThumbnailLoader,
   onToggleMerge: () -> Unit,
   onOpenViewer: () -> Unit,
   onOpenEditor: () -> Unit,
   onExportSaf: () -> Unit,
   onShare: () -> Unit,
   onRequestDelete: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
-  NextScanGlassCard(modifier = Modifier.fillMaxWidth()) {
+  val coverBitmap by produceState<Bitmap?>(initialValue = null, entry.filePath, entry.updatedAtMs) {
+    value = thumbnailLoader.loadPdfPageThumbnail(entry.filePath, pageIndex = 0, versionTag = entry.updatedAtMs)
+  }
+
+  NextScanGlassCard(
+    selected = isSelectedForMerge,
+    modifier = modifier
+      .fillMaxWidth()
+      .clip(MaterialTheme.shapes.medium)
+      .clickable(onClick = onOpenViewer)
+      .testTag("doc_card_${entry.id}"),
+  ) {
     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Checkbox(checked = isSelectedForMerge, onCheckedChange = { onToggleMerge() })
+        Spacer(modifier = Modifier.width(4.dp))
+        Box(
+          modifier = Modifier
+            .size(width = 50.dp, height = 68.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
+          contentAlignment = Alignment.Center,
+        ) {
+          val bmp = coverBitmap
+          if (bmp != null) {
+            Image(
+              bitmap = bmp.asImageBitmap(),
+              contentDescription = "Portada de ${entry.displayName}",
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.fillMaxSize(),
+            )
+          } else {
+            Icon(
+              Icons.Rounded.Description,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(24.dp),
+            )
+          }
+        }
+        Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = entry.displayName,

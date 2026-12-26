@@ -37,3 +37,45 @@ Registro técnico vivo de decisiones, cambios y validaciones de **NextScan** (`C
 - `.\gradlew.bat :app:assembleRelease`: ✅ `BUILD SUCCESSFUL in 7m 42s` (R8 Full Mode + `lintVitalRelease` limpios).
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v1.0.0-R8-instalable.apk`: `4,367,708` bytes (`4.17 MB`) | SHA-256 `A2E69BFF56ED3DF07E2EA8AAC5EFB7C98774CA00CED12F1303CACEAFD194CF3B`.
+
+---
+
+## Registro de Cierre — Evolución `v1.1.0` (`Compilación 2`)
+
+### Qué cambió y por qué
+1. **Estabilidad de CameraX y ciclo de vida:**
+   - `ScannerCameraComponents.kt`: `CameraPreviewSurface` guarda `boundProvider` y ejecuta `DisposableEffect(Unit) { onDispose { runCatching { boundProvider?.unbindAll() } } }` para eliminar `BufferQueue has been abandoned` al cambiar de pestaña; la lectura del archivo capturado se ejecuta fuera del hilo principal.
+   - `PdfViewerDialog.kt`: cierre determinista de `PdfViewerSession` dentro de `LaunchedEffect` + `try/finally` con `NonCancellable`, además de soporte de arrastre (`pan`) al hacer zoom `1×–5×` y apertura directa en `initialPageIndex` con vista previa de rotación.
+   - `NextScanApplication.kt`: limpieza automática de caché de miniaturas en `onTrimMemory`.
+2. **Miniaturas reales, toque directo y animaciones físicas:**
+   - `PdfThumbnailLoader.kt`: renderizado ligero de miniaturas PDF a `220 px` en `Bitmap.Config.RGB_565` sobre `Dispatchers.IO` con `LruCache(24)` y carga muestreada de imágenes del escáner (`inSampleSize`).
+   - `DocumentsLibraryScreen.kt`, `PdfEditorScreen.kt` y `ScannerScreen.kt`: tarjetas clicables completas para abrir el visor HD o la vista previa ampliada, giro visual en tiempo real (`graphicsLayer { rotationZ }`) en el editor, `Modifier.animateItem()` en listas/cuadrículas, `AnimatedContent` en pestañas y `animateDpAsState` en tarjetas seleccionadas.
+3. **Vocabulario limpio orientado al usuario:**
+   - `ScanModels.kt` y `optics.rs`: renombradas las etiquetas visibles a **«Realce Pro»** (*Elimina sombras, mejora contraste y nitidez*), *Blanco y negro*, *Color*, *Grises* y *Original*, manteniendo intacto el algoritmo óptico en Rust.
+4. **Diseño responsivo real (`< 600 dp` vs `≥ 600 dp`):**
+   - `MainActivity.kt` + `NextScanTheme.kt`: `BoxWithConstraints` cambia entre barra inferior flotante translúcida (`alpha = 0.90f`, `border = 0.8.dp`) en móvil y `NavigationRail` lateral + `widthIn(max = 1120.dp)` en tablet/horizontal, con `LazyVerticalGrid(GridCells.Adaptive(300.dp))` en Documentos/Editor y vista dividida cámara (`weight(1.2f)`) + controles (`weight(1f)`) en Escáner, además de `BackHandler` para volver a Documentos.
+5. **Herramientas completas de Escáner y Editor PDF:**
+   - `PdfRangeDialog.kt`: extracción de rangos de páginas vía `splitPdfRange`.
+   - `CropQuadOverlay.kt` + `ScannedPagePreviewDialog.kt`: recorte táctil interactivo de 4 esquinas con lupa circular y cambio rápido de filtro en cada página escaneada.
+   - Inserción de páginas en un PDF existente desde otro PDF (SAF) o desde el lote actual del escáner (`mergePdfs`).
+   - `SignaturePadDialog.kt` + `rust/nextscan-core/src/pdf_stamp.rs`: lienzo de firma manuscrita guardado en PNG transparente en `filesDir/signatures/` y estampado vectorial en Rust (`XObject` + `SMask` + texto Helvetica para fecha opcional, con nombre de recurso único por firma para soportar varias firmas por página).
+   - Perfiles de compresión PDF (`PdfExportProfile`: *Alta*, *Equilibrada*, *Ligera < 2 MB*).
+6. **Endurecimiento de seguridad y arquitectura:**
+   - `DocumentVaultRepository.kt`: confinamiento canónico de rutas al directorio de documentos, conteo ligero de páginas con `PdfRenderer` (anti-OOM) y almacenamiento privado atómico de firmas.
+   - `MainActivity.kt`: migración de galería a `ActivityResultContracts.PickVisualMedia` (cero permisos amplios de almacenamiento).
+   - `rust/nextscan-core/`: `panic = "unwind"` en `Cargo.toml` para que `catch_unwind` en JNI proteja al proceso, escape JSON completo y validación de longitudes en `jni_bridge.rs`, topes defensivos en `pdf_editor.rs` (`90 MB` merge / `300` páginas) y prueba de integración real de estampado de firma en `engine_real_tests.rs`.
+
+### Archivos afectados
+- **Rust:** `rust/nextscan-core/Cargo.toml`, `src/lib.rs`, `src/optics.rs`, `src/pdf_editor.rs`, `src/pdf_stamp.rs` (nuevo), `src/jni_bridge.rs`, `tests/engine_real_tests.rs`.
+- **Android / Kotlin:** `app/build.gradle.kts` (`versionCode = 2`, `versionName = "1.1.0"`), `config/detekt/detekt.yml`, `NextScanApplication.kt`, `MainActivity.kt`, `domain/model/ScanModels.kt`, `data/nativebridge/NextScanNativeBridge.kt`, `data/pdf/PdfThumbnailLoader.kt` (nuevo), `data/pdf/PdfViewerSession.kt`, `data/storage/DocumentVaultRepository.kt`, `ui/theme/NextScanTheme.kt`, `ui/components/CropQuadOverlay.kt` (nuevo), `ui/components/ScannedPagePreviewDialog.kt` (nuevo), `ui/components/PdfRangeDialog.kt` (nuevo), `ui/components/SignaturePadDialog.kt` (nuevo), `ui/components/ScannerCameraComponents.kt` (nuevo), `ui/screens/DocumentsLibraryScreen.kt`, `ui/screens/ScannerScreen.kt`, `ui/screens/PdfEditorScreen.kt`, `ui/screens/PdfViewerDialog.kt`, `ui/viewmodel/NextScanUiState.kt` (nuevo), `ui/viewmodel/NextScanViewModel.kt`, `ui/viewmodel/ScanBatchOperations.kt`, `ui/viewmodel/PdfDocumentOperations.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanEndToEndFlowTest.kt`.
+- **Documentación:** `README.md`, `CHANGELOG.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Modularización `≤ 400` líneas:** Se extrajeron `ScannerCameraComponents.kt` y `NextScanUiState.kt` y se unificó `runDocumentMutation` en `NextScanViewModel.kt` para cumplir estrictamente el límite arquitectónico de `≤ 400` líneas en todos los `.kt` y `.rs`.
+- **Firma sin rasterizar:** Se implementó `pdf_stamp.rs` con `XObject` RGB + `SMask` en escala de grises y stream de contenido anexado para conservar intacto el texto y vectores del PDF original.
+- **Compilación nativa Rust en entorno local:** El contenedor cloud Android no incluye `cargo`/`cargo-ndk`, por lo que las librerías `.so` (`arm64-v8a` / `armeabi-v7a`) y `cargo clippy`/`cargo test` deben compilarse en el equipo local con NDK antes de generar el APK Release final.
+
+### Estado actual del sistema
+- **Versión:** `1.1.0` (`versionCode = 2`).
+- `./gradlew verifyAll`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` 0 incidencias, `:app:testDebugUnitTest` 5/5 pruebas reales y arquitectura aprobadas, `:app:lintDebug` 0 errores).
+- **Pendiente en equipo local con Rust/NDK:** ejecutar `cargo clippy --all-targets -- -D warnings && cargo test` en `rust/nextscan-core` y recompilar `.so` con `cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../app/src/main/jniLibs build --release`.

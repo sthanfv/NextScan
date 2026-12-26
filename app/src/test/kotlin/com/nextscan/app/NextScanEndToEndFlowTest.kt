@@ -14,10 +14,14 @@ import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.NextScanTab
+import com.nextscan.app.domain.model.NormalizedCorner
 import com.nextscan.app.domain.model.OpticalDiagnosis
+import com.nextscan.app.domain.model.PdfExportProfile
+import com.nextscan.app.domain.model.PdfSignaturePlacement
 import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.ui.theme.NextScanTheme
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
+import com.nextscan.app.ui.viewmodel.PdfEditorToolAction
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -31,7 +35,8 @@ import org.robolectric.annotation.Config
 
 /**
  * Pruebas reales de flujo completo (ViewModel + Repositorio en disco real + Compose UI Test):
- * validan el comportamiento real de escaneo, exportación PDF, Modo Cédula, edición, unión y manejo de errores.
+ * validan escaneo, recorte, perfiles de compresión, exportación PDF, Modo Cédula, toque directo en
+ * tarjeta, extracción de rango, reordenamiento real, firma manuscrita, unión y reporte de errores.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -41,6 +46,11 @@ class NextScanEndToEndFlowTest {
   val composeRule = createComposeRule()
 
   private class TestableScanEngine(private val failNextScan: Boolean = false) : NativeScanEngine {
+    var lastMaxSideRequested: Int = 0
+    var lastJpegQualityRequested: Int = 0
+    var lastReorderSourceOrder: List<Int> = emptyList()
+    var lastSignaturePlacement: PdfSignaturePlacement? = null
+
     override fun inspectImageOptical(inputBytes: ByteArray): Result<OpticalDiagnosis> {
       if (failNextScan) return Result.failure(IllegalStateException("Imagen dañada: prueba de error visible."))
       return Result.success(
@@ -51,7 +61,7 @@ class NextScanEndToEndFlowTest {
           sharpnessScore = 30f,
           isLowLight = true,
           isHazyOrBlurry = true,
-          adviceEs = "Poca luz detectada: enciende la linterna.",
+          adviceEs = "Poca luz detectada: enciende la linterna o prueba el filtro «Realce Pro».",
         ),
       )
     }
@@ -62,7 +72,11 @@ class NextScanEndToEndFlowTest {
       filterMode: ScanFilterMode,
       maxSidePx: Int,
       jpegQuality: Int,
-    ): Result<ByteArray> = Result.success(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()))
+    ): Result<ByteArray> {
+      lastMaxSideRequested = maxSidePx
+      lastJpegQualityRequested = jpegQuality
+      return Result.success(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()))
+    }
 
     override fun buildPdfFromJpegs(jpegPages: List<ByteArray>): Result<ByteArray> =
       Result.success("%PDF-1.4\n%PAGES:${jpegPages.size}\n%%EOF".toByteArray())
@@ -85,18 +99,30 @@ class NextScanEndToEndFlowTest {
       return Result.success("%PDF-1.4\n%PAGES:$total\n%%EOF".toByteArray())
     }
 
-    override fun reorderAndTransformPdf(pdfBytes: ByteArray, pages: List<EditablePdfPage>): Result<ByteArray> =
-      Result.success("%PDF-1.4\n%PAGES:${pages.size}\n%%EOF".toByteArray())
+    override fun reorderAndTransformPdf(pdfBytes: ByteArray, pages: List<EditablePdfPage>): Result<ByteArray> {
+      lastReorderSourceOrder = pages.map { it.sourcePage1Based }
+      return Result.success("%PDF-1.4\n%PAGES:${pages.size}\n%%EOF".toByteArray())
+    }
 
     override fun splitPdfRange(pdfBytes: ByteArray, fromPage1Based: Int, toPage1Based: Int): Result<ByteArray> =
       Result.success("%PDF-1.4\n%PAGES:${(toPage1Based - fromPage1Based + 1).coerceAtLeast(1)}\n%%EOF".toByteArray())
 
     override fun stripPdfMetadata(pdfBytes: ByteArray): Result<ByteArray> = Result.success(pdfBytes)
+
+    override fun stampSignatureOnPdf(
+      pdfBytes: ByteArray,
+      signaturePng: ByteArray,
+      placement: PdfSignaturePlacement,
+    ): Result<ByteArray> {
+      lastSignaturePlacement = placement
+      return Result.success(pdfBytes)
+    }
   }
 
   private fun createViewModel(engine: NativeScanEngine = TestableScanEngine()): NextScanViewModel {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     File(ctx.filesDir, "documents").deleteRecursively()
+    File(ctx.filesDir, "signatures").deleteRecursively()
     val repo = DocumentVaultRepository(ctx, engine)
     val profile = DevicePerformanceProfile(false, 2000, 82, false)
     return NextScanViewModel(engine, repo, profile)
@@ -119,22 +145,19 @@ class NextScanEndToEndFlowTest {
     val vm = createViewModel()
     val samplePhoto = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3)
 
-    // 1. Escanear 2 páginas y verificar consejo óptico
     vm.addImageBytesToScanBatch(samplePhoto)
     waitUntilIdle(vm)
     vm.addImageBytesToScanBatch(samplePhoto)
     waitUntilIdle(vm)
     assertEquals(2, vm.uiState.value.scannedPages.size)
-    assertTrue(vm.uiState.value.opticalAdvice.contains("Poca luz"))
+    assertTrue(vm.uiState.value.opticalAdvice.contains("Realce Pro"))
 
-    // 2. Exportar lote a PDF multipágina (2 páginas)
     vm.exportScanBatchToPdf("Contrato_Test", idCardMode = false)
     waitUntilIdle(vm)
     assertEquals(1, vm.uiState.value.documents.size)
     val doc1 = vm.uiState.value.documents.first()
     assertEquals(2, doc1.pageCount)
 
-    // 3. Abrir en Editor, rotar página 1, eliminar página 2 y guardar copia -> 1 página
     vm.openInEditor(doc1)
     val p1Uid = vm.uiState.value.editorPages[0].uid
     val p2Uid = vm.uiState.value.editorPages[1].uid
@@ -145,13 +168,66 @@ class NextScanEndToEndFlowTest {
     waitUntilIdle(vm)
     assertEquals(2, vm.uiState.value.documents.size)
 
-    // 4. Seleccionar los 2 PDFs (2 + 1 páginas) y unirlos -> 3 páginas
     vm.uiState.value.documents.forEach { vm.toggleMergeSelection(it.id) }
     vm.mergeSelectedDocuments()
     waitUntilIdle(vm)
     val merged = vm.uiState.value.documents.firstOrNull { it.displayName.startsWith("Unido_") }
     assertNotNull("Debe existir el documento unido en la biblioteca", merged)
     assertEquals(3, merged!!.pageCount)
+  }
+
+  @Test
+  fun editorExtraeRangoMuevePaginasEnOrdenRealEstampaFirmaYComprimeLigero() {
+    val engine = TestableScanEngine()
+    val vm = createViewModel(engine)
+    val samplePhoto = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3)
+
+    // Escanear 3 páginas, aplicar recorte 4 esquinas y exportar con perfil Ligero (< 2 MB)
+    repeat(3) {
+      vm.addImageBytesToScanBatch(samplePhoto)
+      waitUntilIdle(vm)
+    }
+    val customQuad = DocumentQuadModel(
+      topLeft = NormalizedCorner(0.1f, 0.1f),
+      topRight = NormalizedCorner(0.9f, 0.1f),
+      bottomRight = NormalizedCorner(0.9f, 0.9f),
+      bottomLeft = NormalizedCorner(0.1f, 0.9f),
+    )
+    vm.reprocessScannedPage(vm.uiState.value.scannedPages.first().id, ScanFilterMode.DOCUMENTO_COLOR, customQuad)
+    waitUntilIdle(vm)
+    assertEquals(customQuad, vm.uiState.value.scannedPages.first().quad)
+
+    vm.updateScanConfig(exportProfile = PdfExportProfile.LIGERA)
+    vm.exportScanBatchToPdf("Expediente", idCardMode = false)
+    waitUntilIdle(vm)
+    assertEquals(PdfExportProfile.LIGERA.maxSidePx, engine.lastMaxSideRequested)
+    assertEquals(PdfExportProfile.LIGERA.jpegQuality, engine.lastJpegQualityRequested)
+
+    val doc = vm.uiState.value.documents.first()
+    assertEquals(3, doc.pageCount)
+
+    // Abrir en Editor, mover página 1 al final -> orden real [2, 3, 1] y guardar
+    vm.openInEditor(doc)
+    vm.moveEditorPage(0, 1)
+    vm.moveEditorPage(1, 1)
+    assertEquals(listOf(2, 3, 1), vm.uiState.value.editorPages.map { it.sourcePage1Based })
+    vm.saveEditedPdf()
+    waitUntilIdle(vm)
+    assertEquals(listOf(2, 3, 1), engine.lastReorderSourceOrder)
+
+    // Extraer rango [2..3] -> nuevo PDF de 2 páginas
+    vm.performEditorTool(PdfEditorToolAction.ExtractRange(2, 3))
+    waitUntilIdle(vm)
+    val extracted = vm.uiState.value.documents.firstOrNull { it.displayName.contains("_p2_3") }
+    assertNotNull("Debe haberse guardado el rango extraído", extracted)
+    assertEquals(2, extracted!!.pageCount)
+
+    // Estampar firma manuscrita con sello de fecha
+    val placement = PdfSignaturePlacement(page1Based = 1, xNorm = 0.5f, yNorm = 0.7f, widthNorm = 0.3f, heightNorm = 0.12f, dateLabel = "Firmado 25/12/2026")
+    vm.performEditorTool(PdfEditorToolAction.StampSignature(byteArrayOf(1, 2, 3, 4), placement))
+    waitUntilIdle(vm)
+    assertEquals(placement, engine.lastSignaturePlacement)
+    assertNotNull("La firma debe guardarse localmente para reutilizarla", vm.uiState.value.savedSignature)
   }
 
   @Test
@@ -175,8 +251,15 @@ class NextScanEndToEndFlowTest {
   }
 
   @Test
-  fun interfazComposeRenderizaBibliotecaYNavegaAlEscanerYEditor() {
+  fun interfazComposeRenderizaBibliotecaToqueEnTarjetaAbreVisorYNavegaAlEscaner() {
     val vm = createViewModel()
+    val samplePhoto = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3)
+    vm.addImageBytesToScanBatch(samplePhoto)
+    waitUntilIdle(vm)
+    vm.exportScanBatchToPdf("Factura_Toque", idCardMode = false)
+    waitUntilIdle(vm)
+    val savedDoc = vm.uiState.value.documents.first()
+
     composeRule.setContent {
       NextScanTheme {
         NextScanRootScreen(viewModel = vm, onSharePdf = {})
@@ -184,7 +267,12 @@ class NextScanEndToEndFlowTest {
     }
 
     composeRule.onNodeWithText("NextScan").assertIsDisplayed()
-    composeRule.onNodeWithText("Sin documentos guardados todavía").assertIsDisplayed()
+    composeRule.onNodeWithTag("doc_card_${savedDoc.id}").performClick()
+    composeRule.waitForIdle()
+    assertEquals(savedDoc.id, vm.uiState.value.viewerRequest?.document?.id)
+
+    vm.closeViewer()
+    composeRule.waitForIdle()
     composeRule.onNodeWithTag("btn_nuevo_escaneo").performClick()
     composeRule.waitForIdle()
     assertEquals(NextScanTab.ESCANEAR, vm.uiState.value.selectedTab)

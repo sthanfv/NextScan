@@ -8,11 +8,23 @@ enum class ScanFilterMode(
   val label: String,
   val hint: String,
 ) {
-  MODO_LENTE_DIFICIL(3, "Lente difícil", "Elimina velo gris, sombras y mejora nitidez"),
-  DOCUMENTO_BLANCO_NEGRO(2, "Texto B/N", "Letras negras nítidas sobre fondo blanco"),
-  DOCUMENTO_COLOR(1, "Color limpio", "Limpia sombras conservando sellos y firmas"),
+  MODO_LENTE_DIFICIL(3, "Realce Pro", "Elimina sombras, mejora contraste y nitidez"),
+  DOCUMENTO_BLANCO_NEGRO(2, "Blanco y negro", "Letras negras nítidas sobre fondo blanco"),
+  DOCUMENTO_COLOR(1, "Color", "Limpia sombras conservando sellos y firmas"),
   ESCALA_GRISES(4, "Grises", "Contraste editorial equilibrado"),
   ORIGINAL(0, "Original", "Sin alteración de color ni contraste"),
+}
+
+/** Perfiles deterministas de compresión al exportar documentos PDF (incluye modo trámites `< 2 MB`). */
+enum class PdfExportProfile(
+  val label: String,
+  val detail: String,
+  val maxSidePx: Int,
+  val jpegQuality: Int,
+) {
+  ALTA("Alta", "Máximo detalle (2200 px)", 2200, 88),
+  EQUILIBRADA("Equilibrada", "Balance calidad y peso (1600 px)", 1600, 78),
+  LIGERA("Ligera (< 2 MB)", "Ideal para trámites web (1200 px)", 1200, 65),
 }
 
 /** Punto normalizado en rango `[0f..1f]` respecto al ancho y alto de la captura. */
@@ -89,6 +101,25 @@ data class EditablePdfPage(
   val uid: String,
   val sourcePage1Based: Int,
   val extraRotationDeg: Int = 0,
+)
+
+/** Petición estructurada para abrir el visor PDF HD en una página y rotación inicial concretas. */
+@Immutable
+data class PdfViewerRequest(
+  val document: PdfDocumentEntry,
+  val initialPageIndex: Int = 0,
+  val previewExtraRotationDeg: Int = 0,
+)
+
+/** Parámetros normalizados para estampar una firma manuscrita y sello opcional sobre una página PDF. */
+@Immutable
+data class PdfSignaturePlacement(
+  val page1Based: Int,
+  val xNorm: Float,
+  val yNorm: Float,
+  val widthNorm: Float,
+  val heightNorm: Float,
+  val dateLabel: String? = null,
 )
 
 /** Modo visual del visor PDF HD (sin consumir RAM extra). */

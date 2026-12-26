@@ -16,20 +16,25 @@ C:\workspace\NextScan\
 │       ├── lib.rs                       # Entrada del crate y re-exportaciones
 │       ├── error.rs                     # Errores tipados ScanError (cero unwrap/expect)
 │       ├── geometry.rs                  # Homografía 4 puntos y recorte de perspectiva
-│       ├── optics.rs                    # Filtros «Modo Difícil»: de-haze, sombras, nitidez y Sauvola
+│       ├── optics.rs                    # Filtros «Realce Pro»: de-haze, sombras, nitidez y Sauvola
 │       ├── pdf_builder.rs               # Creación de PDF multipágina y Modo Cédula A4
 │       ├── pdf_editor.rs                # Edición estructural real (unir, reordenar, rotar, dividir, limpiar)
-│       └── jni_bridge.rs                # Frontera JNI segura con conversión explícita de errores
+│       ├── pdf_stamp.rs                 # Estampado vectorial de firma PNG transparente (SMask) y sello de fecha
+│       └── jni_bridge.rs                # Frontera JNI segura (panic=unwind, catch_unwind, JSON escapado)
 ├── app/
 │   ├── build.gradle.kts                 # AGP 9.1.1, Kotlin 2.3.20, Compose BOM 2026.12.00, minSdk 26, targetSdk 37
 │   ├── proguard-rules.pro               # Reglas R8 estrictas protegiendo firma JNI de NextScanNativeBridge
 │   └── src/main/kotlin/com/nextscan/app/
-│       ├── NextScanApplication.kt       # AppContainer único y limpieza en onTrimMemory
-│       ├── MainActivity.kt              # Edge-to-Edge, ciclo de vida estricto (ON_STOP libera recursos)
-│       ├── core/                        # Errores tipados, presupuesto RAM, utilidades SAF seguras
-│       ├── domain/                      # Modelos @Immutable y contratos puros
-│       ├── data/                        # Puente Rust (NextScanNativeBridge), almacenamiento atómico, visor PDF
-│       └── ui/                          # Compose Material 3 + acentos Glass adaptables, Escáner, Editor y Visor
+│       ├── NextScanApplication.kt       # AppContainer único (incluye PdfThumbnailLoader) y limpieza en onTrimMemory
+│       ├── MainActivity.kt              # Edge-to-Edge, diseño responsivo (< 600 dp barra flotante / ≥ 600 dp NavigationRail) y BackHandler
+│       ├── core/                        # Presupuesto RAM (MemoryGuard) y constantes defensivas
+│       ├── domain/                      # Modelos @Immutable (ScanModels: filtros, perfiles de compresión, visor y firma)
+│       ├── data/                        # NextScanNativeBridge, DocumentVaultRepository (bóveda confinada + firmas), PdfViewerSession y PdfThumbnailLoader
+│       └── ui/
+│           ├── theme/                   # NextScanTheme (Material 3 + acentos Glass + barra flotante)
+│           ├── components/              # CropQuadOverlay, ScannedPagePreviewDialog, PdfRangeDialog, SignaturePadDialog, ScannerCameraComponents
+│           ├── screens/                 # DocumentsLibraryScreen, ScannerScreen, PdfEditorScreen, PdfViewerDialog
+│           └── viewmodel/               # NextScanViewModel, NextScanUiState, ScanBatchOperations, PdfDocumentOperations
 ├── config/detekt/detekt.yml             # Análisis estático Detekt 2.0
 ├── README.md / ARCHITECTURE.md / MEMORY.md / CHANGELOG.md / NOTICE.md / LICENSE
 ```
@@ -38,18 +43,19 @@ C:\workspace\NextScan\
 
 ## 2. Principios de Seguridad, Resiliencia y Cero Procesos Zombis
 
-1. **Cero fallas silenciosas:** Toda operación en Rust devuelve `Result<T, ScanError>` y el puente JNI devuelve un objeto estructurado o lanza `NextScanNativeException` con mensaje comprensible en español. La UI siempre notifica errores y ofrece acción de recuperación.
-2. **Gestión determinista de ciclo de vida:** La cámara (`CameraX`), el renderizador PDF (`PdfRenderer`) y los búferes de imagen se cierran de inmediato al salir de pantalla (`ON_STOP` / `onDispose`). No existen servicios persistentes en segundo plano.
-3. **Límites defensivos anti-OOM y anti-corrupción:**
-   - Tope de dimensiones y peso al cargar imágenes/PDFs según RAM disponible (`ActivityManager.MemoryInfo`).
-   - Verificación de magic bytes (`%PDF-`, JPEG/PNG/WebP) antes de procesar.
-   - Escrituras atómicas (`.tmp` → `rename`) para impedir corrupción de documentos si la app se cierra.
-4. **Adaptación visual por tier de dispositivo:** Acentos sutiles de cristal (`RenderEffect` en Android 12+ con RAM saludable) que degradan automáticamente a superficies tonales limpias en equipos antiguos o en modo ahorro.
+1. **Cero fallas silenciosas:** Toda operación en Rust devuelve `Result<T, ScanError>` (`panic = "unwind"` en release para que `catch_unwind` capture fallos sin tumbar el proceso) y el puente JNI lanza `IllegalStateException` con mensaje comprensible en español.
+2. **Gestión determinista de ciclo de vida:** `CameraPreviewSurface` desvincula `ProcessCameraProvider.unbindAll()` en `DisposableEffect.onDispose`; `PdfViewerDialog` cierra `PdfViewerSession` dentro de `try/finally` con `NonCancellable`; `NextScanApplication.onTrimMemory` vacía el caché de miniaturas ante presión de memoria.
+3. **Límites defensivos anti-OOM y confinamiento de archivos:**
+   - Conteo de páginas en biblioteca mediante `PdfRenderer` ligero sin leer archivos completos a RAM; miniaturas `RGB_565` de `220 px` en `LruCache(24)`.
+   - Topes estrictos en Rust (`90 MB` totales al unir, `300` páginas por transformación, `4 MB` por firma PNG) y verificación de magic bytes (`%PDF-`, JPEG/PNG/WebP).
+   - Escrituras atómicas (`.tmp` → `rename`) y validación de ruta canónica confinada al directorio interno de documentos (`DocumentVaultRepository`).
+   - Selección de fotos mediante `ActivityResultContracts.PickVisualMedia` sin solicitar permisos amplios de almacenamiento.
+4. **Diseño responsivo y adaptación visual por hardware:** `< 600 dp` usa barra inferior flotante translúcida y lista de 1 columna; `≥ 600 dp` cambia a `NavigationRail`, ancho acotado (`1120 dp`), cuadrículas adaptativas (`300 dp`) y escáner dividido cámara/controles.
 
 ---
 
 ## 3. Estrategia de Pruebas Reales
 
-- **Rust (`cargo test`):** pruebas con imágenes reales/sintéticas (poca luz, sombras, perspectiva inclinada, archivos corruptos) y validación real de PDFs generados/editados (conteo de páginas, orden, rotación, metadatos eliminados).
-- **Android (`testDebugUnitTest` con JUnit + Robolectric + Compose UI Test):** pruebas funcionales de estado, flujos reales de UI y manejo explícito de errores.
-- **Prohibición de pruebas cosméticas:** ninguna prueba funcional valida código buscando texto en archivos `.kt`; la única inspección estática permitida es la guardia automática del límite `≤ 400` líneas.
+- **Rust (`cargo test`):** pruebas reales sobre imágenes con velo/sombras/perspectiva, archivos corruptos, edición estructural PDF y estampado vectorial de firma PNG transparente con fecha.
+- **Android (`testDebugUnitTest` con JUnit + Robolectric + Compose UI Test):** pruebas E2E reales de flujo completo (toque en tarjeta de documento, visor HD, extracción de rango, reordenamiento, recorte de 4 esquinas, compresión ligera, firma manuscrita y reporte visible de errores).
+- **Prohibición de pruebas cosméticas:** ninguna prueba funcional valida código buscando texto en archivos `.kt`; la única inspección estática permitida es la guardia automática del límite `≤ 400` líneas y cero `.unwrap()`/`.expect()` en Rust.

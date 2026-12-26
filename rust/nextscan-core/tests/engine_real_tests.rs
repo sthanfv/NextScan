@@ -4,7 +4,8 @@
 //! - Construcción, unión, reordenamiento, rotación, división y limpieza de metadatos sobre PDFs reales.
 //! - Validación de errores explícitos en español ante entradas corruptas o inválidas (cero panics).
 
-use image::{Rgb, RgbImage};
+use image::codecs::png::PngEncoder;
+use image::{ImageEncoder, Rgb, RgbImage, Rgba, RgbaImage};
 use lopdf::{dictionary, Document, Object};
 use nextscan_core::error::ScanError;
 use nextscan_core::geometry::{DocumentQuad, NormalizedPoint};
@@ -12,7 +13,8 @@ use nextscan_core::optics::{analyze_optical_quality, apply_document_filter, Scan
 use nextscan_core::{
     build_id_card_pdf, build_pdf_from_jpegs, decode_rgb_checked, encode_rgb_jpeg,
     inspect_image_optical_state, inspect_pdf_page_count, merge_pdfs, process_document_page,
-    reorder_and_transform_pdf, split_pdf_range, strip_pdf_metadata, PageTransformSpec,
+    reorder_and_transform_pdf, split_pdf_range, stamp_signature_on_pdf, strip_pdf_metadata,
+    PageTransformSpec, PdfStampRequest,
 };
 
 /// Genera una página sintética de documento con fondo claro, sombra fuerte a la derecha,
@@ -198,4 +200,51 @@ fn entradas_corruptas_o_fuera_de_rango_devuelven_errores_claros_sin_panic() {
         merge_pdfs(&[vec![1, 2, 3]]),
         Err(ScanError::SinPaginas(_))
     ));
+}
+
+#[test]
+fn estampar_firma_png_transparente_y_fecha_conserva_estructura_pdf_valida() {
+    let p1 = make_sample_jpeg(240, 320, [250, 250, 250]);
+    let pdf = build_pdf_from_jpegs(&[p1]).expect("PDF base válido");
+
+    // Construye una firma PNG RGBA real con fondo transparente y trazo oscuro
+    let mut sig = RgbaImage::from_pixel(64, 24, Rgba([0, 0, 0, 0]));
+    for x in 6..58 {
+        sig.put_pixel(x, 12, Rgba([15, 23, 42, 255]));
+        sig.put_pixel(x, 13, Rgba([15, 23, 42, 220]));
+    }
+    let mut png_bytes = Vec::new();
+    PngEncoder::new(&mut png_bytes)
+        .write_image(sig.as_raw(), 64, 24, image::ExtendedColorType::Rgba8)
+        .expect("PNG de firma válido");
+
+    let stamped = stamp_signature_on_pdf(
+        &pdf,
+        &png_bytes,
+        PdfStampRequest {
+            page_1based: 1,
+            x_norm: 0.55,
+            y_norm: 0.78,
+            width_norm: 0.35,
+            height_norm: 0.12,
+            date_label: Some("Firmado 25/12/2026".to_string()),
+        },
+    )
+    .expect("Estampado de firma debe funcionar");
+
+    assert_eq!(1, inspect_pdf_page_count(&stamped).expect("Conteo firmado"));
+    let doc = Document::load_mem(&stamped).expect("PDF firmado debe abrir con lopdf");
+    let page_id = *doc.get_pages().get(&1).expect("Página 1");
+    let res_ref = doc
+        .get_dictionary(page_id)
+        .expect("Dict página")
+        .get(b"Resources")
+        .expect("Resources")
+        .as_reference()
+        .expect("Ref resources");
+    let res_dict = doc.get_dictionary(res_ref).expect("Dict resources");
+    let xobjs = res_dict.get(b"XObject").expect("XObject").as_dict().expect("Dict XObject");
+    assert!(xobjs.has(b"ImNextScanSig"), "Debe contener el XObject de firma");
+    let fonts = res_dict.get(b"Font").expect("Font").as_dict().expect("Dict Font");
+    assert!(fonts.has(b"FNextScanSig"), "Debe contener la fuente del sello de fecha");
 }

@@ -1,10 +1,12 @@
 package com.nextscan.app
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import com.nextscan.app.core.DevicePerformanceProfile
 import com.nextscan.app.core.MemoryGuard
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.nativebridge.NextScanNativeBridge
+import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.data.storage.DocumentVaultRepository
 
 /** Contenedor único de dependencias locales de NextScan (cero instanciación manual en vistas). */
@@ -12,6 +14,7 @@ class NextScanAppContainer(application: Application) {
   val performanceProfile: DevicePerformanceProfile = MemoryGuard.evaluateProfile(application)
   val nativeEngine: NativeScanEngine = NextScanNativeBridge
   val documentRepository: DocumentVaultRepository = DocumentVaultRepository(application, nativeEngine)
+  val thumbnailLoader: PdfThumbnailLoader = PdfThumbnailLoader()
 }
 
 class NextScanApplication : Application() {
@@ -21,5 +24,12 @@ class NextScanApplication : Application() {
   override fun onCreate() {
     super.onCreate()
     container = NextScanAppContainer(this)
+  }
+
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && ::container.isInitialized) {
+      container.thumbnailLoader.clearCache()
+    }
   }
 }
