@@ -1,6 +1,6 @@
 # NextScan
 
-![Estado](https://img.shields.io/badge/versión-v1.1.0-2563EB?style=flat-square)
+![Estado](https://img.shields.io/badge/versión-v1.2.0-2563EB?style=flat-square)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--37)-3DDC84?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=flat-square)
@@ -9,7 +9,7 @@
 
 **NextScan** (`com.nextscan.app`) es un **escáner de documentos, visor y editor PDF 100 % local y en español** diseñado para funcionar con fiabilidad incluso en **teléfonos antiguos, con poca RAM, tablets o cámaras con lentes sucias, rayadas o poca luz**.
 
-Combina una interfaz nativa responsiva en **Kotlin + Jetpack Compose (Material 3 con acentos sutiles de cristal adaptables al hardware)** con un **núcleo de procesamiento de imagen y PDF escrito en Rust nativo (`nextscan-core`)**.
+Combina una interfaz nativa **Liquid Glass** en **Kotlin + Jetpack Compose (Material 3 con identidad propia azul zafiro + turquesa y bordes refractivos adaptables al hardware)** con un **núcleo de procesamiento de imagen y PDF escrito en Rust nativo (`nextscan-core`)**.
 
 ---
 
@@ -22,7 +22,7 @@ Combina una interfaz nativa responsiva en **Kotlin + Jetpack Compose (Material 3
 
 ---
 
-## Capacidades Principales (`v1.1.0`)
+## Capacidades Principales (`v1.2.0`)
 
 1. **Escáner «Realce Pro» (Motor Rust `nextscan-core`):**
    - **Recorte interactivo de perspectiva (4 esquinas con lupa circular)** mediante homografía matemática exacta.
@@ -30,14 +30,14 @@ Combina una interfaz nativa responsiva en **Kotlin + Jetpack Compose (Material 3
    - **Perfiles de compresión para trámites web:** *Alta*, *Equilibrada* y *Ligera (< 2 MB)*.
    - **Modo Cédula / Documento de Identidad:** frente y reverso alineados automáticamente en una sola hoja A4.
    - **Resiliencia de cámara y galería:** detección de poca luz, linterna táctil, respaldo a cámara frontal o Photo Picker sin permisos de almacenamiento, vista previa ampliada por miniatura y liberación determinista de CameraX.
-2. **Visor HD y Editor PDF Real (100 % Offline):**
-   - **Miniaturas reales de bajo consumo (`RGB_565` 220 px con caché LRU)** en Documentos, Escáner y Editor PDF, con giro instantáneo al rotar y animaciones físicas (`animateItem`) al reordenar páginas.
-   - **Toque directo:** abre cualquier documento o página directamente en el visor HD (`1×–5×` con arrastre y modos *Normal / Nocturno / Sepia*).
-   - **Editor estructural real (`lopdf` en Rust, sin rasterizar páginas vectoriales):** unir múltiples PDFs, reordenar, rotar `90°`, duplicar, eliminar páginas, **extraer rangos**, **añadir páginas desde otro PDF o el escáner** y limpiar metadatos ocultos (`/Info` y XMP).
+2. **Visor HD con Swipe e Inmersión y Editor PDF Compacto (100 % Offline):**
+   - **Miniaturas reales nítidas (`ARGB_8888` a 260 px sobre fondo blanco con caché LRU)** en Documentos y Editor PDF, con giro instantáneo al rotar y animaciones físicas (`animateItem`).
+   - **Visor PDF HD con `HorizontalPager`:** desplazamiento lateral fluido con precarga de página vecina sin parpadeos, doble toque `1× ↔ 2.5×`, pellizco/arrastre hasta `5×`, toque simple inmersivo y cápsulas flotantes Liquid Glass (*Normal / Noche / Sepia*).
+   - **Editor estructural compacto en 2 columnas (`lopdf` en Rust, sin rasterizar páginas vectoriales):** cabecera condensada (*Rango*, *Añadir*, *Firmar*, *Limpiar* y *Guardar*), tarjetas con miniatura protagonista y micro-barra directa de 5 acciones (`↑`, `↓`, `↻`, `❐`, `🗑`).
    - **Firma manuscrita local y sello de fecha:** lienzo táctil con transparencia real (`PNG` + `SMask` en Rust) posicionable sobre cualquier página sin rasterizar el documento.
-3. **Diseño Responsivo Real:**
-   - **Teléfono (`< 600 dp`):** barra inferior flotante redondeada con acento sutil de cristal y lista fluida.
-   - **Tablet / Horizontal (`≥ 600 dp`):** `NavigationRail` lateral, cuadrícula adaptativa de 2–3 columnas en Documentos/Editor y vista dividida cámara + controles en Escáner.
+3. **Diseño Liquid Glass Responsivo:**
+   - **Teléfono (`< 600 dp`):** 3 orbes de cristal independientes sin píldora sobre degradado inferior (botón central `DocumentScanner` destacado) y telón radial de un solo pase sin blur costoso.
+   - **Tablet / Horizontal (`≥ 600 dp`):** `NavigationRail` transparente con íconos temáticos (`FolderCopy`, `DocumentScanner`, `EditNote`), cuadrículas adaptativas y escáner dividido cámara + controles.
 
 ---
 

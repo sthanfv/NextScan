@@ -75,16 +75,41 @@ Registro técnico vivo de decisiones, cambios y validaciones de **NextScan** (`C
 - **Firma sin rasterizar:** Se implementó `pdf_stamp.rs` con `XObject` RGB + `SMask` en escala de grises y stream de contenido anexado para conservar intacto el texto y vectores del PDF original.
 - **Compilación nativa Rust en entorno local:** El contenedor cloud Android no incluye `cargo`/`cargo-ndk`, por lo que las librerías `.so` (`arm64-v8a` / `armeabi-v7a`) y `cargo clippy`/`cargo test` deben compilarse en el equipo local con NDK antes de generar el APK Release final.
 
-### Correcciones y validación final local (`v1.1.0` — `Compilación 2`)
-- **Rust (`pdf_stamp.rs` + `engine_real_tests.rs`):** corregidas dos advertencias `clippy::map_clone` (`.map(Clone::clone)` → `.cloned()`) y ajustada la aserción del XObject de firma en la prueba de integración al prefijo dinámico `ImNextScanSig` (soporte multifirma).
-- **Android (`SignaturePadDialog.kt`):** corregido el arrastre táctil del recuadro de firma (`detectDragGestures` ahora envía deltas incrementales `onDragSignature` al estado mutable padre en lugar de capturar `posX`/`posY` congelados por valor).
-- **Binarios nativos compilados (`cargo ndk` + NDK r27 LTS):** `libnextscan_core.so` actualizado para `arm64-v8a` (`1,592,624` bytes / `1.52 MB`) y `armeabi-v7a` (`949,572` bytes / `927 KB`).
+### Estado actual del sistema
+- **Versión:** `1.1.0` (`versionCode = 2`).
+- `./gradlew verifyAll`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` 0 incidencias, `:app:testDebugUnitTest` 5/5 pruebas reales y arquitectura aprobadas, `:app:lintDebug` 0 errores).
+- **Pendiente en equipo local con Rust/NDK:** ejecutar `cargo clippy --all-targets -- -D warnings && cargo test` en `rust/nextscan-core` y recompilar `.so` con `cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../app/src/main/jniLibs build --release`.
+
+---
+
+## Registro de Cierre — Renovación Liquid Glass `v1.2.0` (`Compilación 3`)
+
+### Qué cambió y por qué
+1. **Sistema visual Liquid Glass (`NextScanTheme.kt`):**
+   - Reemplazados los colores dinámicos dependientes del wallpaper por la paleta fija Liquid Glass (oscuro `#090E1A` / `#111A2E` / `#60A5FA` / `#2DD4BF` / `#FB7185`; claro `#E6EFFA` / `#FFFFFF` / `#2563EB` / `#0D9488` / `#E11D48`).
+   - Añadido `NextScanLiquidBackdrop` (dos halos radiales en un solo pase `drawBehind`, cero blur costoso), `liquidGlassBorder` refractivo vertical y renovado `NextScanGlassCard` (radio `22.dp` y degradación limpia en hardware modesto). Eliminado `NextScanFloatingBarSurface`.
+2. **Navegación inferior nativa sin píldora (`LiquidNavigationDock.kt` + `MainActivity.kt`):**
+   - 3 orbes independientes (`CircleShape`) sobre degradado vertical transparente → fondo con `navigationBarsPadding()`: Documentos (`50 dp`, `FolderCopy`), Escanear central destacado (`58 dp`, `DocumentScanner`) y Editor (`50 dp`, `EditNote`).
+   - `MainActivity.kt` envuelve la raíz con `NextScanLiquidBackdrop`, `Scaffold(containerColor = Color.Transparent)`, `TopAppBar` transparente, `SnackbarHost` elevado por encima de los orbes y `NavigationRail` transparente en pantallas `≥ 600 dp`.
+3. **Fix crítico de miniaturas PDF reales (`PdfThumbnailLoader.kt`):**
+   - Cambiado `Bitmap.Config.RGB_565` → `Bitmap.Config.ARGB_8888` en `loadPdfPageThumbnail` (obligatorio para `PdfRenderer.Page.render()` en Android real), ancho por defecto elevado a `260 px` sobre fondo `Color.WHITE` manteniendo el caché `LruCache(24)` (`< 9 MB`).
+4. **Editor PDF compacto en cuadrícula de 2 columnas (`PdfEditorScreen.kt` + `PdfEditorComponents.kt`):**
+   - Cabecera condensada con botón cápsula *Guardar* y 4 chips cortos Liquid Glass (*Rango*, *Añadir* con `Icons.AutoMirrored.Rounded.NoteAdd`, *Firmar*, *Limpiar*).
+   - Cuadrícula `LazyVerticalGrid` siempre en `GridCells.Fixed(2)` en móvil (`GridCells.Adaptive(176.dp)` en tablet) con `CompactEditablePageCard`: miniatura `aspectRatio(0.75f)` protagonista, badges flotantes `#N` / `90°` y micro-barra directa de 5 acciones (`↑`, `↓`, `↻`, `❐`, `🗑`).
+5. **Visor PDF HD con swipe lateral e inmersión (`PdfViewerDialog.kt` + `PdfViewerOverlays.kt`):**
+   - Implementado `HorizontalPager` (`userScrollEnabled = zoom <= 1.02f`, `beyondViewportPageCount = 1`) con mapa de caché acotado (`≤ 5` hojas alrededor de la página actual) para deslizar sin parpadeos.
+   - Arbitraje táctil personalizado (`awaitEachGesture` + `detectTapGestures`): swipe libre con 1 dedo en `1×`, pellizco/pan hasta `5×`, doble toque `1× ↔ 2.5×` y toque simple inmersivo que oculta/muestra con `AnimatedVisibility` las cápsulas Liquid Glass superior e inferior.
+
+### Archivos afectados
+- **Modificados:** `app/build.gradle.kts` (`versionCode = 3`, `versionName = "1.2.0"`), `NextScanTheme.kt`, `PdfThumbnailLoader.kt`, `MainActivity.kt`, `DocumentsLibraryScreen.kt`, `PdfEditorScreen.kt`, `PdfViewerDialog.kt`, `NextScanEndToEndFlowTest.kt`, `README.md`, `CHANGELOG.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+- **Nuevos:** `ui/components/LiquidNavigationDock.kt`, `ui/components/PdfEditorComponents.kt`, `ui/components/PdfViewerOverlays.kt`.
+
+### Decisiones técnicas tomadas
+- **Iconografía Material Icons Extended:** `Icons.Rounded.EditDocument` pertenece a Material Symbols y no existe en `material-icons-extended`; se adoptó `Icons.Rounded.EditNote` (documento con lápiz) y `Icons.AutoMirrored.Rounded.NoteAdd` para compilación limpia sin advertencias.
+- **Modularización estricta `≤ 400` líneas:** se separaron `PdfEditorComponents.kt` y `PdfViewerOverlays.kt` para mantener cada archivo Kotlin cómodamente por debajo del límite arquitectónico.
+- **Pruebas reales en viewport móvil real:** configurado `@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")` en `NextScanEndToEndFlowTest` para validar clicks reales en la cuadrícula de 2 columnas, los 3 orbes `LiquidNavigationDock` y el avance de páginas en `HorizontalPager`.
 
 ### Estado actual del sistema
-- **Versión:** `1.1.0` (`versionCode = 2`) — `C:\workspace\NextScan` · Repositorio `sthanfv/NextScan`.
-- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `6/6` pruebas reales aprobadas, `0` warnings.
-- `.\gradlew.bat verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL in 4m 39s` (`:app:detekt` 0 incidencias, `:app:testDebugUnitTest` E2E/Compose + guardia `≤ 400` líneas aprobadas, `:app:lintDebug` 0 errores).
-- `.\gradlew.bat :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 7m 54s` (R8 Full Mode + `lintVitalRelease` limpios).
-- **Prueba en vivo (Redmi Note 10 Pro `583dcc77`):** `0` crashes/errores en `logcat`, `Dalvik Heap` `3.8 MB`, `Native Heap` `8.1 MB`, `TOTAL PSS` `25.1 MB`.
-- **APK oficial firmado (`CN=sthanfv`):**
-  - `NextScan-v1.1.0-R8-instalable.apk`: `4,760,928` bytes (`4.54 MB`) | SHA-256 `17F6CEC71E104BA75B646032B3EBE4443118D447ECBF501FA1A1DCABB6C01690`.
+- **Versión:** `1.2.0` (`versionCode = 3`).
+- `./gradlew verifyAll`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` 0 incidencias, `:app:testDebugUnitTest` 6/6 pruebas reales y de arquitectura aprobadas, `:app:lintDebug` 0 errores).
+- **Pendiente en equipo local (`C:\workspace\NextScan`):** compilar las librerías Rust si no se han generado tras `v1.1.0` (`cargo ndk`) y ejecutar `.\gradlew.bat verifyAll :app:assembleRelease --console=plain` para emitir `NextScan-v1.2.0-R8-instalable.apk`.

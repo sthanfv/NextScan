@@ -3,6 +3,7 @@ package com.nextscan.app
 import android.content.Context
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -39,7 +40,7 @@ import org.robolectric.annotation.Config
  * tarjeta, extracción de rango, reordenamiento real, firma manuscrita, unión y reporte de errores.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 class NextScanEndToEndFlowTest {
 
   @get:Rule
@@ -273,8 +274,51 @@ class NextScanEndToEndFlowTest {
 
     vm.closeViewer()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("btn_nuevo_escaneo").performClick()
+    composeRule.onNodeWithTag("nav_orb_escanear").performClick()
     composeRule.waitForIdle()
     assertEquals(NextScanTab.ESCANEAR, vm.uiState.value.selectedTab)
+
+    composeRule.onNodeWithTag("nav_orb_editor").performClick()
+    composeRule.waitForIdle()
+    assertEquals(NextScanTab.EDITOR_PDF, vm.uiState.value.selectedTab)
+
+    composeRule.onNodeWithTag("nav_orb_documentos").performClick()
+    composeRule.waitForIdle()
+    assertEquals(NextScanTab.DOCUMENTOS, vm.uiState.value.selectedTab)
+  }
+
+  @Test
+  fun cuadriculaEditorReordenaHojasYVisorHorizontalPagerAbreYAvanzaPaginas() {
+    val vm = createViewModel()
+    val samplePhoto = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3)
+    repeat(3) {
+      vm.addImageBytesToScanBatch(samplePhoto)
+      waitUntilIdle(vm)
+    }
+    vm.exportScanBatchToPdf("Manual_3Pags", idCardMode = false)
+    waitUntilIdle(vm)
+    val doc = vm.uiState.value.documents.first()
+    vm.openInEditor(doc)
+
+    composeRule.setContent {
+      NextScanTheme(darkTheme = true, glassEnabled = true) {
+        NextScanRootScreen(viewModel = vm, onSharePdf = {})
+      }
+    }
+
+    composeRule.onNodeWithTag("editor_pages_grid").assertIsDisplayed()
+    assertEquals(listOf(1, 2, 3), vm.uiState.value.editorPages.map { it.sourcePage1Based })
+    composeRule.onNodeWithTag("btn_editor_down_0").performClick()
+    composeRule.waitForIdle()
+    assertEquals(listOf(2, 1, 3), vm.uiState.value.editorPages.map { it.sourcePage1Based })
+
+    // Abre el visor directamente en la página 2 (índice 1) y avanza a la página 3 con el control del pager
+    vm.openViewer(doc, initialPageIndex = 1)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("visor_pdf_pager").assertIsDisplayed()
+    composeRule.onNodeWithTag("visor_page_counter").assertTextEquals("2/3")
+    composeRule.onNodeWithTag("visor_btn_next").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("visor_page_counter").assertTextEquals("3/3")
   }
 }

@@ -25,11 +25,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
@@ -97,7 +98,7 @@ fun DocumentsLibraryScreen(
         onClick = onOpenScanner,
         modifier = Modifier.weight(1f).testTag("btn_nuevo_escaneo"),
       ) {
-        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(6.dp))
         Text("Escanear", maxLines = 1)
       }
@@ -130,7 +131,7 @@ fun DocumentsLibraryScreen(
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
           Icon(
-            Icons.Rounded.Description,
+            Icons.Rounded.FolderCopy,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(40.dp),
@@ -295,7 +296,7 @@ private fun DocumentRowCard(
           Text("Ver", maxLines = 1)
         }
         OutlinedButton(onClick = onOpenEditor, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)) {
-          Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+          Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(4.dp))
           Text("Editar", maxLines = 1)
         }

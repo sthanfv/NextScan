@@ -10,7 +10,18 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [1.1.0] — Compilación `2` (Actual)
+## [1.2.0] — Compilación `3` (Actual)
+
+### Rediseño Liquid Glass, Miniaturas Reales y Visor con Swipe
+- **Tema Liquid Glass con identidad fija:** nueva paleta azul zafiro (`#60A5FA`/`#2563EB`) + turquesa (`#2DD4BF`/`#0D9488`) independiente del fondo de pantalla, telón `NextScanLiquidBackdrop` con dos auras radiales en un solo pase `drawBehind` y tarjetas `NextScanGlassCard` con borde refractivo degradado.
+- **Navegación inferior nativa sin píldora (`LiquidNavigationDock`):** 3 orbes de cristal independientes flotando sobre degradado inferior con botón central destacado de Escáner (`58 dp`) e íconos temáticos Rounded (`FolderCopy`, `DocumentScanner`, `EditNote`), conservando `NavigationRail` transparente en tablets (`≥ 600 dp`).
+- **Corrección crítica de miniaturas PDF reales (`PdfThumbnailLoader`):** cambio de `Bitmap.Config.RGB_565` a `Bitmap.Config.ARGB_8888` (requisito obligatorio de `PdfRenderer.Page.render()` en dispositivos Android reales) a `260 px` sobre fondo blanco.
+- **Editor PDF compacto en cuadrícula de 2 columnas:** cabecera condensada con botón cápsula *Guardar* y 4 chips cortos en cristal (*Rango*, *Añadir*, *Firmar*, *Limpiar*), cuadrícula de 2 columnas en móvil (`176 dp` adaptativa en tablet) y tarjetas `CompactEditablePageCard` con miniatura protagonista, badges flotantes y micro-barra directa de 5 acciones (`↑`, `↓`, `↻`, `❐`, `🗑`).
+- **Visor PDF HD con swipe fluido e inmersión:** `HorizontalPager` con precarga vecina (`beyondViewportPageCount = 1`) y caché por página para evitar parpadeos, arbitraje táctil que separa swipe en `1×` de pellizco/pan hasta `5×`, doble toque `1× ↔ 2.5×`, toque simple inmersivo para ocultar/mostrar las cápsulas flotantes Liquid Glass y controles rápidos *Normal / Noche / Sepia*.
+
+---
+
+## [1.1.0] — Compilación `2`
 
 ### Nuevas Funciones y Mejoras
 - **Estabilidad de CameraX:** desvinculación determinista (`boundProvider.unbindAll()`) en `DisposableEffect.onDispose` y lectura de capturas fuera del hilo principal para eliminar `BufferQueue has been abandoned` al cambiar de pestaña.

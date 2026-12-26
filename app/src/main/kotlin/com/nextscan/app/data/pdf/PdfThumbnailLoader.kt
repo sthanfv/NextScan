@@ -14,8 +14,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Cargador ligero de miniaturas PDF (`PdfRenderer` a 220 px en `RGB_565`) e imágenes submuestreadas,
- * con caché LRU acotada de 24 elementos y limpieza determinista bajo presión de memoria.
+ * Cargador ligero de miniaturas PDF (`PdfRenderer` a 260 px en `ARGB_8888` sobre fondo blanco)
+ * e imágenes submuestreadas, con caché LRU acotada de 24 elementos y limpieza en `onTrimMemory`.
  */
 class PdfThumbnailLoader {
 
@@ -28,8 +28,8 @@ class PdfThumbnailLoader {
     }
 
   /**
-   * Renderiza la página `pageIndex` (`0-indexada`) del PDF a baja resolución (`RGB_565`, ancho 220 px)
-   * dentro de `Dispatchers.IO`, reutilizando la caché LRU acotada.
+   * Renderiza la página `pageIndex` (`0-indexada`) del PDF en `ARGB_8888` (obligatorio para
+   * `PdfRenderer.Page.render` en Android real) a `260 px` sobre `Dispatchers.IO`.
    */
   suspend fun loadPdfPageThumbnail(
     filePath: String,
@@ -56,7 +56,7 @@ class PdfThumbnailLoader {
               renderer.openPage(pageIndex).use { page ->
                 val ratio = page.height.toFloat() / page.width.coerceAtLeast(1).toFloat()
                 val targetHeight = (widthClamped * ratio).toInt().coerceIn(140, MAX_THUMB_HEIGHT_PX)
-                val bitmap = Bitmap.createBitmap(widthClamped, targetHeight, Bitmap.Config.RGB_565)
+                val bitmap = Bitmap.createBitmap(widthClamped, targetHeight, Bitmap.Config.ARGB_8888)
                 Canvas(bitmap).drawColor(Color.WHITE)
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 pdfThumbCache.put(cacheKey, bitmap)
@@ -114,7 +114,7 @@ class PdfThumbnailLoader {
 
   companion object {
     private const val MAX_CACHED_THUMBNAILS = 24
-    private const val DEFAULT_THUMB_WIDTH_PX = 220
+    private const val DEFAULT_THUMB_WIDTH_PX = 260
     private const val MAX_THUMB_WIDTH_PX = 520
     private const val MAX_THUMB_HEIGHT_PX = 760
   }

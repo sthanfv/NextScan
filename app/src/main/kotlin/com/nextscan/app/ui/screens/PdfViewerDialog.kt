@@ -1,51 +1,44 @@
 package com.nextscan.app.ui.screens
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ZoomIn
-import androidx.compose.material.icons.rounded.ZoomOut
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -54,14 +47,20 @@ import com.nextscan.app.data.pdf.PdfViewerSession
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfReaderTheme
 import com.nextscan.app.domain.model.PdfViewerRequest
+import com.nextscan.app.ui.components.ViewerBottomGlassCapsule
+import com.nextscan.app.ui.components.ViewerTopGlassCapsule
+import com.nextscan.app.ui.components.buildReaderColorFilter
 import java.io.File
+import kotlin.math.abs
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Visor PDF HD a pantalla completa con zoom fluido `1×–5×`, desplazamiento (`pan`) al ampliar,
- * página y rotación inicial configurables, modos Normal/Nocturno/Sepia y cierre determinista seguro.
+ * Visor PDF HD a pantalla completa con swipe lateral fluido (`HorizontalPager`), precarga de hoja
+ * vecina sin parpadeos, doble toque `1× ↔ 2.5×`, pellizco/pan hasta `5×`, toque simple inmersivo
+ * y cápsulas flotantes Liquid Glass con cierre determinista seguro de `PdfViewerSession`.
  */
 @Composable
 fun PdfViewerDialog(
@@ -70,18 +69,20 @@ fun PdfViewerDialog(
   initialPageIndex: Int = 0,
   previewExtraRotationDeg: Int = 0,
 ) {
+  val scope = rememberCoroutineScope()
   var session by remember(document.filePath) { mutableStateOf<PdfViewerSession?>(null) }
-  var pageIndex by remember(document.filePath, initialPageIndex) {
-    mutableIntStateOf(initialPageIndex.coerceIn(0, (document.pageCount - 1).coerceAtLeast(0)))
-  }
-  var totalPages by remember(document.filePath) { mutableIntStateOf(document.pageCount) }
-  var pageBitmap by remember(document.filePath) { mutableStateOf<Bitmap?>(null) }
+  var totalPages by remember(document.filePath) { mutableIntStateOf(document.pageCount.coerceAtLeast(1)) }
+  val pageBitmaps = remember(document.filePath) { mutableStateMapOf<Int, Bitmap>() }
   var errorText by remember(document.filePath) { mutableStateOf<String?>(null) }
   var readerTheme by remember { mutableStateOf(PdfReaderTheme.NORMAL) }
+  var controlsVisible by remember { mutableStateOf(true) }
   var zoom by remember { mutableFloatStateOf(1f) }
   var offsetX by remember { mutableFloatStateOf(0f) }
   var offsetY by remember { mutableFloatStateOf(0f) }
   var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+
+  val safeInitialPage = initialPageIndex.coerceIn(0, (totalPages - 1).coerceAtLeast(0))
+  val pagerState = rememberPagerState(initialPage = safeInitialPage, pageCount = { totalPages.coerceAtLeast(1) })
 
   // Cierre determinista en NonCancellable al salir de composición (cero fugas de descriptores nativos)
   LaunchedEffect(document.filePath) {
@@ -94,171 +95,171 @@ fun PdfViewerDialog(
         },
       )
     session = opened
-    totalPages = opened.pageCount
-    pageIndex = initialPageIndex.coerceIn(0, (opened.pageCount - 1).coerceAtLeast(0))
+    totalPages = opened.pageCount.coerceAtLeast(1)
     try {
       awaitCancellation()
     } finally {
       session = null
+      pageBitmaps.clear()
       withContext(NonCancellable) { opened.close() }
     }
   }
 
-  LaunchedEffect(session, pageIndex) {
-    val active = session ?: return@LaunchedEffect
+  LaunchedEffect(pagerState.currentPage) {
     zoom = 1f
     offsetX = 0f
     offsetY = 0f
-    active.renderPage(pageIndex, targetWidthPx = 1400).fold(
-      onSuccess = { bmp ->
-        pageBitmap = bmp
-        errorText = null
-      },
-      onFailure = { err -> errorText = err.message ?: "Error al dibujar la página." },
-    )
+    val current = pagerState.currentPage
+    pageBitmaps.keys.filter { abs(it - current) > 2 }.forEach { pageBitmaps.remove(it) }
   }
 
-  val colorFilter =
-    remember(readerTheme) {
-      when (readerTheme) {
-        PdfReaderTheme.NORMAL -> null
-        PdfReaderTheme.NOCTURNO ->
-          ColorFilter.colorMatrix(
-            ColorMatrix(
-              floatArrayOf(
-                -1f, 0f, 0f, 0f, 245f,
-                0f, -1f, 0f, 0f, 245f,
-                0f, 0f, -1f, 0f, 245f,
-                0f, 0f, 0f, 1f, 0f,
-              ),
-            ),
-          )
-        PdfReaderTheme.SEPIA ->
-          ColorFilter.colorMatrix(
-            ColorMatrix(
-              floatArrayOf(
-                0.96f, 0f, 0f, 0f, 10f,
-                0f, 0.90f, 0f, 0f, 5f,
-                0f, 0f, 0.78f, 0f, 0f,
-                0f, 0f, 0f, 1f, 0f,
-              ),
-            ),
-          )
-      }
-    }
-
-  val appliedRotation = if (pageIndex == initialPageIndex) previewExtraRotationDeg.toFloat() else 0f
+  val colorFilter = remember(readerTheme) { buildReaderColorFilter(readerTheme) }
 
   Dialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
-    Surface(
-      modifier = Modifier.fillMaxSize().testTag("visor_pdf_dialog"),
-      color = MaterialTheme.colorScheme.background,
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(Color(0xFF090E1A))
+          .testTag("visor_pdf_dialog"),
     ) {
-      Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          IconButton(onClick = onDismiss, modifier = Modifier.testTag("btn_cerrar_visor")) {
-            Icon(Icons.Rounded.Close, contentDescription = "Cerrar visor")
-          }
-          Text(
-            text = "${document.displayName} (${pageIndex + 1}/$totalPages)",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-          )
-          IconButton(
-            onClick = {
-              zoom = (zoom - 0.5f).coerceAtLeast(1f)
-              if (zoom <= 1f) {
-                offsetX = 0f
-                offsetY = 0f
-              }
-            },
-          ) {
-            Icon(Icons.Rounded.ZoomOut, contentDescription = "Alejar")
-          }
-          IconButton(onClick = { zoom = (zoom + 0.5f).coerceAtMost(5f) }) {
-            Icon(Icons.Rounded.ZoomIn, contentDescription = "Acercar")
-          }
-        }
-
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          PdfReaderTheme.entries.forEach { mode ->
-            FilterChip(
-              selected = readerTheme == mode,
-              onClick = { readerTheme = mode },
-              label = { Text(mode.label) },
-            )
-          }
-        }
-
-        Box(
-          modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            .background(Color(0xFF0F172A))
+      HorizontalPager(
+        state = pagerState,
+        userScrollEnabled = zoom <= 1.02f,
+        beyondViewportPageCount = 1,
+        modifier =
+          Modifier
+            .fillMaxSize()
             .clipToBounds()
             .onSizeChanged { viewportSize = it }
-            .pointerInput(Unit) {
-              detectTransformGestures { _, pan, gestureZoom, _ ->
-                val nextZoom = (zoom * gestureZoom).coerceIn(1f, 5f)
-                zoom = nextZoom
-                if (nextZoom <= 1.01f) {
-                  offsetX = 0f
-                  offsetY = 0f
-                } else {
-                  val maxX = (viewportSize.width * (nextZoom - 1f)) * 0.5f
-                  val maxY = (viewportSize.height * (nextZoom - 1f)) * 0.5f
-                  offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
-                  offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
-                }
-              }
-            },
-          contentAlignment = Alignment.Center,
-        ) {
-          when {
-            errorText != null -> Text(errorText!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
-            pageBitmap != null ->
-              Image(
-                bitmap = pageBitmap!!.asImageBitmap(),
-                contentDescription = "Página ${pageIndex + 1}",
-                contentScale = ContentScale.Fit,
-                colorFilter = colorFilter,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                  scaleX = zoom
-                  scaleY = zoom
-                  translationX = offsetX
-                  translationY = offsetY
-                  rotationZ = appliedRotation
+            .pointerInput(pagerState.currentPage) {
+              detectTapGestures(
+                onTap = { controlsVisible = !controlsVisible },
+                onDoubleTap = {
+                  if (zoom > 1.05f) {
+                    zoom = 1f
+                    offsetX = 0f
+                    offsetY = 0f
+                  } else {
+                    zoom = 2.5f
+                  }
                 },
               )
-            else -> CircularProgressIndicator()
-          }
+            }
+            .pointerInput(pagerState.currentPage) {
+              awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                do {
+                  val event = awaitPointerEvent()
+                  val pressedCount = event.changes.count { it.pressed }
+                  if (pressedCount >= 2 || zoom > 1.02f) {
+                    val gestureZoom = if (pressedCount >= 2) event.calculateZoom() else 1f
+                    val gesturePan = event.calculatePan()
+                    val nextZoom = (zoom * gestureZoom).coerceIn(1f, 5f)
+                    zoom = nextZoom
+                    if (nextZoom <= 1.02f) {
+                      offsetX = 0f
+                      offsetY = 0f
+                    } else {
+                      val maxX = (viewportSize.width * (nextZoom - 1f)) * 0.5f
+                      val maxY = (viewportSize.height * (nextZoom - 1f)) * 0.5f
+                      offsetX = (offsetX + gesturePan.x).coerceIn(-maxX, maxX)
+                      offsetY = (offsetY + gesturePan.y).coerceIn(-maxY, maxY)
+                    }
+                    if (pressedCount >= 2 || gesturePan.getDistanceSquared() > 1f) {
+                      event.changes.forEach { it.consume() }
+                    }
+                  }
+                } while (event.changes.any { it.pressed })
+              }
+            }
+            .testTag("visor_pdf_pager"),
+      ) { pageIdx ->
+        LaunchedEffect(session, pageIdx) {
+          val active = session ?: return@LaunchedEffect
+          if (pageBitmaps[pageIdx] != null) return@LaunchedEffect
+          active.renderPage(pageIdx, targetWidthPx = 1400).fold(
+            onSuccess = { bmp ->
+              pageBitmaps[pageIdx] = bmp
+              errorText = null
+            },
+            onFailure = { err -> errorText = err.message ?: "Error al dibujar la página." },
+          )
         }
 
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(10.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          IconButton(onClick = { if (pageIndex > 0) pageIndex-- }, enabled = pageIndex > 0) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Página anterior")
-          }
-          Text("Página ${pageIndex + 1} de $totalPages", style = MaterialTheme.typography.labelLarge)
-          IconButton(onClick = { if (pageIndex < totalPages - 1) pageIndex++ }, enabled = pageIndex < totalPages - 1) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Página siguiente")
+        val isCurrent = pageIdx == pagerState.currentPage
+        val appliedRotation = if (pageIdx == safeInitialPage) previewExtraRotationDeg.toFloat() else 0f
+        val bmp = pageBitmaps[pageIdx]
+
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+          when {
+            errorText != null ->
+              Text(text = errorText!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
+            bmp != null ->
+              Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = "Página ${pageIdx + 1}",
+                contentScale = ContentScale.Fit,
+                colorFilter = colorFilter,
+                modifier =
+                  Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = if (isCurrent) zoom else 1f
+                    scaleY = if (isCurrent) zoom else 1f
+                    translationX = if (isCurrent) offsetX else 0f
+                    translationY = if (isCurrent) offsetY else 0f
+                    rotationZ = appliedRotation
+                  },
+              )
+            else -> CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
           }
         }
+      }
+
+      AnimatedVisibility(
+        visible = controlsVisible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier.align(Alignment.TopCenter),
+      ) {
+        ViewerTopGlassCapsule(
+          title = document.displayName,
+          currentPage1Based = pagerState.currentPage + 1,
+          totalPages = totalPages,
+          zoom = zoom,
+          onResetZoom = {
+            zoom = 1f
+            offsetX = 0f
+            offsetY = 0f
+          },
+          onDismiss = onDismiss,
+        )
+      }
+
+      AnimatedVisibility(
+        visible = controlsVisible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier.align(Alignment.BottomCenter),
+      ) {
+        ViewerBottomGlassCapsule(
+          readerTheme = readerTheme,
+          canGoPrev = pagerState.currentPage > 0,
+          canGoNext = pagerState.currentPage < totalPages - 1,
+          onSelectTheme = { readerTheme = it },
+          onPrevPage = {
+            if (pagerState.currentPage > 0) {
+              scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+            }
+          },
+          onNextPage = {
+            if (pagerState.currentPage < totalPages - 1) {
+              scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+            }
+          },
+        )
       }
     }
   }
