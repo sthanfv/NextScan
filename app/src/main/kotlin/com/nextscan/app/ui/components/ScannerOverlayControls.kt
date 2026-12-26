@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FlashOff
@@ -96,7 +97,7 @@ fun ScannerTopFloatingBar(
           label = "Libro (2 págs)",
           active = bookModeEnabled,
           activeColor = MaterialTheme.colorScheme.primary,
-          icon = Icons.Rounded.MenuBook,
+          icon = Icons.AutoMirrored.Rounded.MenuBook,
           testTag = "chip_modo_libro",
           onClick = onToggleBookMode,
         )

@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compress
@@ -252,7 +253,7 @@ fun DocumentRowCard(
           )
           DropdownMenuItem(
             text = { Text("Mover a carpeta") },
-            leadingIcon = { Icon(Icons.Rounded.DriveFileMove, contentDescription = null) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null) },
             onClick = { menuExpanded = false; onRequestMoveFolder() },
           )
           DropdownMenuItem(

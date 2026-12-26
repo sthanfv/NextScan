@@ -2,6 +2,7 @@ package com.nextscan.app
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Looper
 import androidx.biometric.BiometricManager
@@ -170,7 +171,18 @@ class NextScanForensicRemediationTest {
   fun sanitizacionCarpetasGuardiaOomListadoYPermisosChooserFuncionan(): Unit = runBlocking {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     File(ctx.filesDir, "documents").deleteRecursively()
-    val repo = DocumentVaultRepository(ctx, ForensicTestEngine())
+    val repo =
+      DocumentVaultRepository(
+        context = ctx,
+        engine = ForensicTestEngine(),
+        shareUriResolver = { file ->
+          if (File.separatorChar == '/') {
+            androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+          } else {
+            Uri.parse("content://${ctx.packageName}.fileprovider/documents/${file.name}")
+          }
+        },
+      )
 
     // Sanitización de nombres de carpeta: sin caracteres de control ni exceso de longitud
     val dirtyFolder = "  Facturas\u0000\n\t   Empresariales 2026 Muy Larga  "
@@ -217,7 +229,18 @@ class NextScanForensicRemediationTest {
   fun renombrarSincronizaEditorActivoYCopiasEditadasHeredanCarpeta(): Unit = runBlocking {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     File(ctx.filesDir, "documents").deleteRecursively()
-    val repo = DocumentVaultRepository(ctx, ForensicTestEngine())
+    val repo =
+      DocumentVaultRepository(
+        context = ctx,
+        engine = ForensicTestEngine(),
+        shareUriResolver = { file ->
+          if (File.separatorChar == '/') {
+            androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+          } else {
+            Uri.parse("content://${ctx.packageName}.fileprovider/documents/${file.name}")
+          }
+        },
+      )
     val profile = DevicePerformanceProfile(false, 2000, 82, false)
     val vm = NextScanViewModel(ForensicTestEngine(), repo, profile)
 

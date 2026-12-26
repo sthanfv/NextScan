@@ -219,7 +219,18 @@ class NextScanSecurityAndIoIntegrationTest {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     File(ctx.filesDir, "documents").deleteRecursively()
     val engine = SlowQueuedTestEngine(delayFirstInspectMs = 160L)
-    val repo = DocumentVaultRepository(ctx, engine)
+    val repo =
+      DocumentVaultRepository(
+        context = ctx,
+        engine = engine,
+        shareUriResolver = { file ->
+          if (File.separatorChar == '/') {
+            androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+          } else {
+            Uri.parse("content://${ctx.packageName}.fileprovider/documents/${file.name}")
+          }
+        },
+      )
     val profile = DevicePerformanceProfile(false, 2000, 82, false)
     val vm = NextScanViewModel(engine, repo, profile)
     waitUntilIdle(vm)
@@ -250,7 +261,18 @@ class NextScanSecurityAndIoIntegrationTest {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     File(ctx.filesDir, "documents").deleteRecursively()
     val engine = SlowQueuedTestEngine()
-    val repo = DocumentVaultRepository(ctx, engine)
+    val repo =
+      DocumentVaultRepository(
+        context = ctx,
+        engine = engine,
+        shareUriResolver = { file ->
+          if (File.separatorChar == '/') {
+            androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+          } else {
+            Uri.parse("content://${ctx.packageName}.fileprovider/documents/${file.name}")
+          }
+        },
+      )
     val profile = DevicePerformanceProfile(false, 2000, 82, false)
     val vm = NextScanViewModel(engine, repo, profile)
     waitUntilIdle(vm)
@@ -280,7 +302,18 @@ class NextScanSecurityAndIoIntegrationTest {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     File(ctx.filesDir, "documents").deleteRecursively()
     val engine = SlowQueuedTestEngine()
-    val repo = DocumentVaultRepository(ctx, engine)
+    val repo =
+      DocumentVaultRepository(
+        context = ctx,
+        engine = engine,
+        shareUriResolver = { file ->
+          if (File.separatorChar == '/') {
+            androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+          } else {
+            Uri.parse("content://${ctx.packageName}.fileprovider/documents/${file.name}")
+          }
+        },
+      )
 
     val originalPdf = "%PDF-1.4\n%PAGES:3\n%INTEGRIDAD_EXACTA_V161\n%%EOF".toByteArray()
     val saved = repo.savePdfAtomic("Escritura_Notarial", originalPdf).getOrThrow()

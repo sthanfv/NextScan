@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.TextSnippet
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Compress
@@ -148,7 +149,7 @@ fun EditorMinimalHeader(
         val items =
           listOf(
             Triple("Comprimir (< 2 MB)", Icons.Rounded.Compress, onCompressPdf),
-            Triple("Extraer texto (OCR)", Icons.Rounded.TextSnippet, onExtractOcr),
+            Triple("Extraer texto (OCR)", Icons.AutoMirrored.Rounded.TextSnippet, onExtractOcr),
             Triple("Escribir / Corrector", Icons.Rounded.TextFields, onOpenTextAnnotate),
             Triple("Resaltar texto", Icons.Rounded.Highlight, onOpenHighlight),
             Triple("Firmar PDF", Icons.Rounded.Draw, onOpenSignature),

@@ -317,10 +317,17 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 - **Aislamiento de pruebas con `FileProvider`:** limpieza del caché estático `FileProvider.sCache` en pruebas Robolectric para garantizar independencia total respecto al orden de ejecución.
 
 ### Estado actual del sistema
-- **Versión:** `1.6.1` (`versionCode = 8`, gestionada exclusivamente en `version.properties`).
-- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL in 35s` (`:app:detekt` `0` incidencias, `:app:testDebugUnitTest` `28/28` pruebas reales/seguridad/arquitectura aprobadas, `:app:lintDebug` `0` errores).
-- `compile_applet`: ✅ `Build succeeded - the applet is compiled`.
-- **Pendiente únicamente en equipo local con Rust/NDK:** ejecutar `cargo clippy --all-targets -- -D warnings && cargo test`, compilar los `.so` con `cargo ndk` y empaquetar el APK Release final con `./gradlew :app:assembleRelease`.
+- **Versión:** `1.6.1` (`versionCode = 8`, gestionada exclusivamente en `version.properties`) — `C:\workspace\NextScan` · Repositorio `sthanfv/NextScan`.
+- **Auditoría y correcciones en cierre local:**
+  - `DocumentVaultRepository.kt` + pruebas Robolectric: inyectado `shareUriResolver` por defecto (`FileProvider.getUriForFile` intacto en producción) para compatibilidad multiplataforma de pruebas en Windows/Linux.
+  - Migrados 4 íconos deprecados a `Icons.AutoMirrored.Rounded` (`DriveFileMove`, `TextSnippet`, `MenuBook`) eliminando warnings en Kotlin main.
+  - Verificada alineación real de páginas nativas a **16 KB (`0x4000`)** en los 4 segmentos `LOAD` de `arm64-v8a/libnextscan_core.so` vía `llvm-readelf`.
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `9/9` pruebas reales aprobadas, `0` warnings.
+- `cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../app/src/main/jniLibs build --release`: ✅ `arm64-v8a` (`1,644,792` bytes / `1.57 MB`, alineación `0x4000` 16 KB) y `armeabi-v7a` (`983,980` bytes / `961 KB`).
+- `.\gradlew.bat verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL in 3m 24s` (`:app:detekt` `0` incidencias, `28/28` pruebas reales/seguridad/arquitectura `≤ 400` líneas aprobadas, `:app:lintDebug` `0` errores).
+- `.\gradlew.bat :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 6m 18s` (R8 Full Mode + `lintVitalRelease` limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.6.1-R8-instalable.apk`: `18,409,501` bytes (`17.56 MB`) | SHA-256 `6555892030064D5711AB2E8A1F194612CD7CC050E0AD227A5849321B139ECA59`.
 
 
 

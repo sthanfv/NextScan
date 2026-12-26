@@ -34,6 +34,9 @@ class DocumentVaultRepository(
   private val context: Context,
   private val engine: NativeScanEngine,
   private val scheduler: ProcessingScheduler? = null,
+  private val shareUriResolver: (File) -> Uri = { file ->
+    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+  },
 ) {
 
   private val pageCountCache = ConcurrentHashMap<String, Int>()
@@ -315,7 +318,7 @@ class DocumentVaultRepository(
     runCatching {
       val file = requireConfinedDocumentFile(entry.filePath)
       DocumentSecurityValidator.validatePdfFile(file).getOrThrow()
-      val contentUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+      val contentUri = shareUriResolver(file)
       val send = Intent(Intent.ACTION_SEND).apply {
         type = "application/pdf"
         putExtra(Intent.EXTRA_STREAM, contentUri)

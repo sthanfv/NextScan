@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.TextSnippet
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Image
@@ -192,7 +193,7 @@ fun ViewerBottomGlassCapsule(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
           IconButton(onClick = onExtractPageOcr, modifier = Modifier.testTag("visor_btn_ocr")) {
-            Icon(Icons.Rounded.TextSnippet, contentDescription = "Extraer texto (OCR)", tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(Icons.AutoMirrored.Rounded.TextSnippet, contentDescription = "Extraer texto (OCR)", tint = Color.White, modifier = Modifier.size(18.dp))
           }
           IconButton(onClick = onExportCurrentPageJpg) {
             Icon(Icons.Rounded.Image, contentDescription = "Guardar página como JPG", tint = Color.White, modifier = Modifier.size(18.dp))
