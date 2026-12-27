@@ -534,10 +534,15 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 - **0 dependencias nuevas y 0 permisos nuevos:** toda la funcionalidad se implementó sobre JDK/Android SDK (`java.util.zip`, `org.json`, `MessageDigest`, SAF `OpenDocument`) manteniendo el límite estricto de `≤ 400` líneas en cada `.kt` y modo 100 % offline.
 
 ### Estado actual del sistema
-- **Versión:** `1.10.0` (`versionCode = 15`, gestionada en `version.properties`).
-- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` `0` incidencias, `:app:testDebugUnitTest` `42/42` pruebas reales/forenses/WCAG AA/bóveda `v1.10.0`/arquitectura `≤ 400` líneas aprobadas, `:app:lintDebug` `0` errores).
-- `./gradlew :app:minifyReleaseWithR8 :app:lintVitalRelease --console=plain`: ✅ `BUILD SUCCESSFUL` sin errores ni warnings de minificación R8.
-- `compile_applet`: ✅ Compilación Android verificada en verde.
-- **Pendiente únicamente en equipo local con dispositivo físico:** generar APK Release firmado (`./gradlew :app:assembleRelease`) antes de publicar el tag `v1.10.0`.
+- **Versión:** `1.10.0` (`versionCode = 15`, gestionada en `version.properties`) — `C:\workspace\NextScan` · Repositorio `sthanfv/NextScan`.
+- **Auditoría y cierre local post-importación desde GitHub (`c9640c3`):**
+  - Corregido `VaultManagementSheets.kt` (`TrashBottomSheet` y `TrashDocumentRow`): pasado explícitamente `hazeState = null` a `NextScanGlassCard` dentro del `ModalBottomSheet` para impedir cruce de `GraphicsLayer` entre la ventana de diálogo y la `Activity` principal en `GlassTier.REAL`.
+  - Eliminado el directorio temporal `public/assets/aistudio/` generado por Google AI Studio.
+  - Ajustados los enlaces de `CHANGELOG.md` y `app/src/main/assets/CHANGELOG.md` (`[1.10.0]: compare/v1.8.0...v1.10.0` y `[1.9.0]: commit/c9640c3`) para evitar enlaces 404 en GitHub al haberse integrado `v1.9.0` dentro del lanzamiento `v1.10.0`.
+  - Recompiladas y sincronizadas las librerías nativas Rust `nextscan-core v1.10.0` (`Cargo.lock` + `jniLibs` ARM64 16 KB y ARMv7).
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `10/10` pruebas reales aprobadas, `0` warnings.
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL` (`0` warnings Kotlin main, `:app:detekt` `0` incidencias, `:app:testDebugUnitTest` `42/42` pruebas reales/forenses/WCAG AA/bóveda `v1.10.0`/arquitectura `≤ 400` líneas aprobadas, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.10.0-R8-instalable.apk`: `20,201,034` bytes (`19.27 MB`, solo `+74 KB` sobre `v1.8.0`) | SHA-256 `C519D5F3F786E1FB3FF6C74438DDA985245B57B8294E920F3CA503C459C35050`.
 
 

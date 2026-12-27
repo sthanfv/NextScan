@@ -8,8 +8,8 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 
 | Versión | Compilación | Fecha | Tipo | Enlaces en GitHub |
 | :--- | :---: | :---: | :--- | :--- |
-| **[1.10.0](#1100---2026-12-26)** | `15` | `2026-12-26` | Menor (Actual) | [Release v1.10.0](https://github.com/sthanfv/NextScan/releases/tag/v1.10.0) · [Cambios vs v1.9.0][1.10.0] |
-| **[1.9.0](#190---2026-12-26)** | `14` | `2026-12-26` | Menor | [Release v1.9.0](https://github.com/sthanfv/NextScan/releases/tag/v1.9.0) · [Cambios vs v1.8.0][1.9.0] |
+| **[1.10.0](#1100---2026-12-26)** | `15` | `2026-12-26` | Menor (Actual) | [Release v1.10.0](https://github.com/sthanfv/NextScan/releases/tag/v1.10.0) · [Cambios vs v1.8.0][1.10.0] |
+| **[1.9.0](#190---2026-12-26)** | `14` | `2026-12-26` | Menor (Integrada en v1.10.0) | [Árbol v1.10.0][1.9.0] |
 | **[1.8.0](#180---2026-12-26)** | `13` | `2026-12-26` | Menor | [Release v1.8.0](https://github.com/sthanfv/NextScan/releases/tag/v1.8.0) · [Cambios vs v1.7.0][1.8.0] |
 | **[1.7.0](#170---2026-12-26)** | `12` | `2026-12-26` | Menor | [Release v1.7.0](https://github.com/sthanfv/NextScan/releases/tag/v1.7.0) · [Cambios vs v1.6.4][1.7.0] |
 | **[1.6.4](#164---2026-12-26)** | `11` | `2026-12-26` | Parche | [Release v1.6.4](https://github.com/sthanfv/NextScan/releases/tag/v1.6.4) · [Cambios vs v1.6.3][1.6.4] |
@@ -219,8 +219,8 @@ Compilación `1` — Lanzamiento Inicial Open-Source (`GPL-3.0`).
 - **Motor óptico y estructural PDF 100 % local en Rust (`nextscan-core`, `lopdf`)**: homografía de 4 puntos, filtro *Realce Pro*, binarización *Sauvola*, Modo Cédula A4, unión, rotación, reordenamiento y limpieza de metadatos.
 - **Aplicación Android nativa en Kotlin + Jetpack Compose Material 3** sin permisos de red ni rastreadores.
 
-[1.10.0]: https://github.com/sthanfv/NextScan/compare/v1.9.0...v1.10.0
-[1.9.0]: https://github.com/sthanfv/NextScan/compare/v1.8.0...v1.9.0
+[1.10.0]: https://github.com/sthanfv/NextScan/compare/v1.8.0...v1.10.0
+[1.9.0]: https://github.com/sthanfv/NextScan/commit/c9640c3
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sthanfv/NextScan/compare/v1.6.4...v1.7.0
 [1.6.4]: https://github.com/sthanfv/NextScan/compare/v1.6.3...v1.6.4

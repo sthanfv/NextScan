@@ -237,7 +237,7 @@ fun TrashBottomSheet(
       }
 
       if (trashedDocuments.isEmpty()) {
-        NextScanGlassCard(modifier = Modifier.fillMaxWidth()) {
+        NextScanGlassCard(modifier = Modifier.fillMaxWidth(), hazeState = null) {
           Column(
             modifier = Modifier.fillMaxWidth().padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -313,7 +313,10 @@ private fun TrashDocumentRow(
   val expiryLabel = if (days == 1) "Expira en 1 día" else "Expira en $days días"
   val folderSuffix = if (item.originalFolder.isNotBlank()) " • ${item.originalFolder}" else ""
 
-  NextScanGlassCard(modifier = Modifier.fillMaxWidth().testTag("trash_card_${item.trashId}")) {
+  NextScanGlassCard(
+    modifier = Modifier.fillMaxWidth().testTag("trash_card_${item.trashId}"),
+    hazeState = null,
+  ) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
       verticalAlignment = Alignment.CenterVertically,
