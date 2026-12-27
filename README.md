@@ -1,6 +1,6 @@
 # NextScan
 
-![Estado](https://img.shields.io/badge/versión-v1.7.0-2563EB?style=flat-square)
+![Estado](https://img.shields.io/badge/versión-v1.8.0-2563EB?style=flat-square)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--37)-3DDC84?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=flat-square)
@@ -25,7 +25,7 @@ Combina una interfaz nativa **Content-First** (minimalismo documental con capas 
 
 ---
 
-## Capacidades Principales (`v1.6.1`)
+## Capacidades Principales (`v1.8.0`)
 
 1. **Escáner Profesional con Visión en Vivo, Modo Libro y Compilación Multipágina PDF:**
    - **Cámara a pantalla completa (`100 %`):** visor inmersivo sin zonas negras muertas, barra superior flotante (`←`, diagnóstico óptico en vivo y linterna), tira de filtros, importación múltiple desde Galería sin permisos amplios (`PickMultipleVisualMedia`), normalización automática **EXIF** (`ExifNormalizer`) y obturador circular con miniatura/contador del lote.
@@ -39,8 +39,8 @@ Combina una interfaz nativa **Content-First** (minimalismo documental con capas 
    - **Respaldo local ZIP en *streaming*:** exporta toda tu bóveda en un archivo `.zip` vía SAF sin cargar todos los PDFs en memoria a la vez.
 3. **Visor HD, OCR Offline y Editor PDF Estructural (`lopdf` en Rust):**
    - **Visor PDF HD con `HorizontalPager`:** desplazamiento lateral fluido, doble toque `1× ↔ 2.5×`, pellizco/arrastre hasta `5×`, toque inmersivo, *scrubber* rápido, modos *Normal / Noche / Sepia*, verificación estricta de confinamiento local, protección explícita ante PDFs cifrados y acciones directas (*Editar*, *OCR*, *Compartir*, *Imprimir*, *Exportar página a JPG*).
-   - **OCR 100 % sin conexión (`OfflineOcrEngine` + `Tesseract4Android 4.9.0`):** extrae texto en español de cualquier página PDF para copiarlo o compartirlo al instante, con reglas R8/ProGuard dedicadas para sus símbolos JNI. *(Para activar OCR offline en el APK, coloca `spa.traineddata` en `app/src/main/assets/tessdata/` antes de empaquetar).*
-   - **Editor estructural con Deshacer/Rehacer (`20` pasos) y Compresión de PDFs existentes (`< 2 MB`):** barra contextual flotante (*Ver*, *Subir*, *Bajar*, *Rotar*, *Copiar*, *Borrar*), historial *Deshacer / Rehacer*, compresión segura de PDFs ya guardados (`pdf_compress.rs` con protección contra bombas de descompresión), *Escribir + corrector blanco*, *Resaltar*, *Firmar PDF* con proyección exacta `1:1`, *Marca de agua*, *Numerar páginas*, *Extraer rango*, *Añadir páginas*, *OCR*, *Exportar JPG*, *Imprimir* y *Limpiar metadatos*.
+   - **OCR 100 % sin conexión + extracción digital posicional (`OfflineOcrEngine` + `pdf_text.rs`):** incluye de fábrica el diccionario oficial `spa.traineddata` (`tessdata_fast`, Apache-2.0) para hojas escaneadas y reconstruye renglones por coordenadas `(X, Y)` en PDFs digitales sin partir palabras ni duplicar espacios.
+   - **Editor estructural con Deshacer/Rehacer (`20` pasos), Manija Desplazada + Lupa HD y Compresión (`< 2 MB`):** barra contextual flotante (*Ver*, *Subir*, *Bajar*, *Rotar*, *Copiar*, *Borrar*), historial *Deshacer / Rehacer*, *Escribir + corrector blanco*, **Resaltador elástico multi-trazo** (*Palabra / 1 línea / Párrafo*), **Firma caligráfica Bézier HD + importación de foto de firma en papel** (todos con manija desplazada para no tapar el texto con el dedo y lupa circular `1080 px`), **inserción directa de imágenes con tamaño ajustable y resolución original sin pérdida (`4K`)**, *Hoja en blanco A4*, *Marca de agua*, *Numerar páginas*, *Extraer rango*, *Exportar JPG*, *Imprimir*, *Limpiar metadatos* y visor local de **Historial de versiones (`CHANGELOG.md`)**.
 4. **Diseño Responsivo y Accesible:**
    - **Teléfono (`< 600 dp`):** abre directo en Documentos con FAB principal **«Escanear»**; Escáner y Editor PDF operan a pantalla completa con objetivos táctiles accesibles (`≥ 48 dp`).
    - **Tablet / Horizontal (`≥ 600 dp`):** `NavigationRail` lateral transparente, ancho máximo equilibrado (`1120 dp`) y cuadrículas adaptativas.

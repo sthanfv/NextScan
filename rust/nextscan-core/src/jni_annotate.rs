@@ -4,11 +4,12 @@
 use crate::error::ScanError;
 use crate::jni_bridge::handle_result;
 use crate::{
-    add_highlight_on_pdf, add_page_numbers_to_pdf, add_text_annotation_on_pdf,
-    add_watermark_to_pdf, build_blank_a4_pdf, compress_existing_pdf, detect_live_quad_luma,
-    extract_pdf_page_text, split_book_spread_jpeg, PdfHighlightRequest, PdfTextAnnotationRequest,
+    add_highlight_on_pdf, add_highlights_batch_on_pdf, add_page_numbers_to_pdf,
+    add_text_annotation_on_pdf, add_watermark_to_pdf, build_blank_a4_pdf, compress_existing_pdf,
+    detect_live_quad_luma, extract_pdf_page_text, split_book_spread_jpeg, PdfHighlightRequest,
+    PdfTextAnnotationRequest,
 };
-use jni::objects::{JByteArray, JClass, JObject, JString};
+use jni::objects::{JByteArray, JClass, JFloatArray, JIntArray, JObject, JString};
 use jni::sys::{jboolean, jfloat, jfloatArray, jint, jobjectArray, jstring};
 use jni::JNIEnv;
 
@@ -84,6 +85,54 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
                 rgb_color: unpack_rgb(color_rgb),
             },
         )?;
+        let arr = env
+            .byte_array_from_slice(&out)
+            .map_err(|_| ScanError::ErrorCodificacion("No se pudo devolver el PDF resaltado.".to_string()))?;
+        Ok(arr.into_raw())
+    })
+}
+
+/// Aplica múltiples resaltados translúcidos sobre un PDF en una sola operación atómica.
+#[no_mangle]
+pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBridge_nativeAddHighlightsBatchOnPdf<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pdf_bytes: JByteArray<'local>,
+    pages_1based: JIntArray<'local>,
+    coords_xywh: JFloatArray<'local>,
+    colors_rgb: JIntArray<'local>,
+) -> jni::sys::jbyteArray {
+    handle_result(&mut env, std::ptr::null_mut(), |env| {
+        let raw_pdf = env
+            .convert_byte_array(&pdf_bytes)
+            .map_err(|_| ScanError::PdfCorrupto("No se pudo leer el archivo PDF.".to_string()))?;
+        let count = env
+            .get_array_length(&pages_1based)
+            .map_err(|_| ScanError::EsquinasInvalidas("Lista de páginas inválida.".to_string()))?
+            .max(0) as usize;
+        let mut pages = vec![0i32; count];
+        let mut coords = vec![0.0f32; count * 4];
+        let mut colors = vec![0i32; count];
+        env.get_int_array_region(&pages_1based, 0, &mut pages)
+            .map_err(|_| ScanError::EsquinasInvalidas("No se pudieron leer las páginas de resaltado.".to_string()))?;
+        env.get_float_array_region(&coords_xywh, 0, &mut coords)
+            .map_err(|_| ScanError::EsquinasInvalidas("No se pudieron leer las coordenadas de resaltado.".to_string()))?;
+        env.get_int_array_region(&colors_rgb, 0, &mut colors)
+            .map_err(|_| ScanError::EsquinasInvalidas("No se pudieron leer los colores de resaltado.".to_string()))?;
+
+        let mut reqs = Vec::with_capacity(count);
+        for i in 0..count {
+            let base = i * 4;
+            reqs.push(PdfHighlightRequest {
+                page_1based: pages[i].max(0) as u32,
+                x_norm: coords[base],
+                y_norm: coords[base + 1],
+                width_norm: coords[base + 2],
+                height_norm: coords[base + 3],
+                rgb_color: unpack_rgb(colors[i]),
+            });
+        }
+        let out = add_highlights_batch_on_pdf(&raw_pdf, &reqs)?;
         let arr = env
             .byte_array_from_slice(&out)
             .map_err(|_| ScanError::ErrorCodificacion("No se pudo devolver el PDF resaltado.".to_string()))?;

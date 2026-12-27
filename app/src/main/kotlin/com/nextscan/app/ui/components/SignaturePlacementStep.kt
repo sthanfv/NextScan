@@ -2,9 +2,6 @@ package com.nextscan.app.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas as AndroidCanvas
-import android.graphics.Paint
-import android.graphics.Path as AndroidPath
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,12 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -33,8 +25,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -48,18 +38,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.PdfDocumentEntry
-import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * Paso 2 del flujo de firma manuscrita: posiciona la firma con correspondencia exacta 1:1 sobre el
- * rectángulo visible de la página PDF (`ContentScale.Fit`) sin desviaciones por bordes negros.
+ * Paso 2 del flujo de firma manuscrita: posiciona la firma con correspondencia exacta 1:1 sobre la
+ * hoja PDF en alta nitidez (`1080 px`), respetando su proporción real y usando **manija desplazada**
+ * + **lupa circular** para que el dedo jamás tape la línea donde vas a firmar.
  */
 @Composable
 internal fun SignaturePlacementStep(
@@ -75,10 +66,10 @@ internal fun SignaturePlacementStep(
   onDragSignature: (Float, Float) -> Unit,
   onChangeWidth: (Float) -> Unit,
   onBack: () -> Unit,
-  onConfirm: () -> Unit,
+  onConfirm: (aspectRatio: Float) -> Unit,
 ) {
   val pageBmp by produceState<Bitmap?>(initialValue = null, document.filePath, targetPage) {
-    value = thumbnailLoader.loadPdfPageThumbnail(document.filePath, targetPage - 1, document.updatedAtMs, targetWidthPx = 420)
+    value = thumbnailLoader.loadPdfPageThumbnail(document.filePath, targetPage - 1, document.updatedAtMs, targetWidthPx = 1080)
   }
   val sigBmp by produceState<Bitmap?>(initialValue = null, signaturePng) {
     value =
@@ -91,8 +82,19 @@ internal fun SignaturePlacementStep(
   }
   val primary = MaterialTheme.colorScheme.primary
   var boxSize by remember { mutableStateOf(IntSize.Zero) }
+  var isDragging by remember { mutableStateOf(false) }
   val density = LocalDensity.current
   val paddingPx = with(density) { 8.dp.toPx() }
+
+  val sigAspect =
+    remember(sigBmp) {
+      val b = sigBmp
+      if (b != null && !b.isRecycled && b.width > 0) {
+        (b.height.toFloat() / b.width.toFloat()).coerceIn(0.20f, 1.10f)
+      } else {
+        0.42f
+      }
+    }
 
   val fittedRect =
     remember(boxSize, pageBmp, paddingPx) {
@@ -109,22 +111,20 @@ internal fun SignaturePlacementStep(
       }
     }
 
-  Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+  val moveByPx: (Float, Float) -> Unit = { dx, dy ->
+    val w = fittedRect.width.coerceAtLeast(1f)
+    val h = fittedRect.height.coerceAtLeast(1f)
+    onDragSignature(dx / w, dy / h)
+  }
+
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Text("Página destino", style = MaterialTheme.typography.labelLarge)
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onChangePage((targetPage - 1).coerceAtLeast(1)) }, enabled = targetPage > 1) {
-          Icon(Icons.Rounded.Remove, contentDescription = "Página anterior")
-        }
-        Text("$targetPage / ${document.pageCount}", fontWeight = FontWeight.Bold)
-        IconButton(onClick = { onChangePage((targetPage + 1).coerceAtMost(document.pageCount)) }, enabled = targetPage < document.pageCount) {
-          Icon(Icons.Rounded.Add, contentDescription = "Página siguiente")
-        }
-      }
+      Text("Página donde irá la firma", style = MaterialTheme.typography.labelLarge)
+      PageStepper(page = targetPage, total = document.pageCount, onChange = onChangePage)
     }
 
     Box(
@@ -135,12 +135,15 @@ internal fun SignaturePlacementStep(
           .background(Color(0xFF0F172A))
           .onSizeChanged { boxSize = it }
           .pointerInput(fittedRect) {
-            detectDragGestures { change, drag ->
-              change.consume()
-              val w = fittedRect.width.coerceAtLeast(1f)
-              val h = fittedRect.height.coerceAtLeast(1f)
-              onDragSignature(drag.x / w, drag.y / h)
-            }
+            detectDragGestures(
+              onDragStart = { isDragging = true },
+              onDragEnd = { isDragging = false },
+              onDragCancel = { isDragging = false },
+              onDrag = { change, drag ->
+                change.consume()
+                moveByPx(drag.x, drag.y)
+              },
+            )
           },
       contentAlignment = Alignment.Center,
     ) {
@@ -153,78 +156,70 @@ internal fun SignaturePlacementStep(
           modifier = Modifier.fillMaxSize().padding(8.dp),
         )
       }
-      Canvas(modifier = Modifier.fillMaxSize()) {
-        val rect =
-          computeFittedContentRect(
-            containerSize = size,
-            contentWidth = pageBmp?.width ?: 595,
-            contentHeight = pageBmp?.height ?: 842,
-            paddingPx = paddingPx,
-          )
-        val boxW = rect.width * sigWidth
-        val boxH = (boxW * 0.42f).coerceAtMost(rect.height * 0.35f)
-        val left = (rect.left + rect.width * posX).coerceIn(rect.left, (rect.right - boxW).coerceAtLeast(rect.left))
-        val top = (rect.top + rect.height * posY).coerceIn(rect.top, (rect.bottom - boxH).coerceAtLeast(rect.top))
-        drawRect(color = primary.copy(alpha = 0.16f), topLeft = Offset(left, top), size = Size(boxW, boxH))
-        drawRect(color = primary, topLeft = Offset(left, top), size = Size(boxW, boxH), style = Stroke(width = 2.dp.toPx()))
-        val currentSigBmp = sigBmp
-        if (currentSigBmp != null && !currentSigBmp.isRecycled) {
-          drawImage(
-            image = currentSigBmp.asImageBitmap(),
-            dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
-            dstSize = IntSize(boxW.roundToInt().coerceAtLeast(1), boxH.roundToInt().coerceAtLeast(1)),
+
+      if (fittedRect.width > 1f && fittedRect.height > 1f) {
+        val boxW = fittedRect.width * sigWidth
+        val boxH = (boxW * sigAspect).coerceAtMost(fittedRect.height * 0.42f)
+        val left = (fittedRect.left + fittedRect.width * posX).coerceIn(fittedRect.left, (fittedRect.right - boxW).coerceAtLeast(fittedRect.left))
+        val top = (fittedRect.top + fittedRect.height * posY).coerceIn(fittedRect.top, (fittedRect.bottom - boxH).coerceAtLeast(fittedRect.top))
+
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          drawRect(color = primary.copy(alpha = 0.14f), topLeft = Offset(left, top), size = Size(boxW, boxH))
+          drawRect(color = primary, topLeft = Offset(left, top), size = Size(boxW, boxH), style = Stroke(width = 1.8.dp.toPx()))
+          val currentSigBmp = sigBmp
+          if (currentSigBmp != null && !currentSigBmp.isRecycled) {
+            drawImage(
+              image = currentSigBmp.asImageBitmap(),
+              dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+              dstSize = IntSize(boxW.roundToInt().coerceAtLeast(1), boxH.roundToInt().coerceAtLeast(1)),
+            )
+          }
+        }
+
+        OffsetPlacementHandle(
+          targetLeftPx = left,
+          targetTopPx = top,
+          targetWidthPx = boxW,
+          targetHeightPx = boxH,
+          containerHeightPx = boxSize.height.toFloat(),
+          accentColor = primary,
+          onDragStateChange = { isDragging = it },
+          onDragDeltaPx = moveByPx,
+          testTag = "manija_ubicar_firma",
+        )
+
+        if (isDragging) {
+          val pageAspectRatio = fittedRect.width / fittedRect.height.coerceAtLeast(1f)
+          val normH = sigWidth * sigAspect * pageAspectRatio
+          PrecisionPageMagnifier(
+            pageBitmap = pageBmp,
+            focusXNorm = (posX + sigWidth * 0.5f).coerceIn(0f, 1f),
+            focusYNorm = (posY + normH * 0.5f).coerceIn(0f, 1f),
+            accentColor = primary,
           )
         }
       }
     }
 
+    val hintText =
+      if (dateText != null) "Agarra el botón azul inferior para ubicar sin tapar • $dateText"
+      else "Agarra el botón azul inferior para mover la firma sin taparla"
     Text(
-      text = if (dateText != null) "Arrastra el recuadro sobre la hoja • $dateText" else "Arrastra el recuadro para mover la firma",
+      text = hintText,
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Slider(value = sigWidth, onValueChange = onChangeWidth, valueRange = 0.18f..0.60f)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Text("Tamaño", style = MaterialTheme.typography.labelMedium)
+      @Suppress("DEPRECATION")
+      Slider(value = sigWidth, onValueChange = onChangeWidth, valueRange = 0.14f..0.60f, modifier = Modifier.weight(1f))
+    }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Redibujar") }
+      OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Cambiar firma") }
       Button(
-        onClick = onConfirm,
-        modifier = Modifier.weight(1f).testTag("btn_estampar_firma"),
+        onClick = { onConfirm(sigAspect) },
+        modifier = Modifier.weight(1.2f).testTag("btn_estampar_firma"),
       ) { Text("Estampar firma") }
     }
   }
-}
-
-/** Rasteriza los trazos dibujados a un PNG transparente (`ARGB_8888`) listo para el motor Rust `SMask`. */
-internal fun renderSignatureToPng(
-  strokes: List<List<Offset>>,
-  sourceSize: IntSize,
-  inkColorArgb: Int,
-): ByteArray? {
-  if (strokes.isEmpty() || sourceSize.width <= 0 || sourceSize.height <= 0) return null
-  val outW = 640
-  val outH = 260
-  val scaleX = outW.toFloat() / sourceSize.width.toFloat()
-  val scaleY = outH.toFloat() / sourceSize.height.toFloat()
-  val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-  val canvas = AndroidCanvas(bmp)
-  val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    color = inkColorArgb
-    style = Paint.Style.STROKE
-    strokeWidth = 9f
-    strokeCap = Paint.Cap.ROUND
-    strokeJoin = Paint.Join.ROUND
-  }
-  strokes.forEach { pts ->
-    if (pts.size >= 2) {
-      val path = AndroidPath().apply {
-        moveTo(pts.first().x * scaleX, pts.first().y * scaleY)
-        pts.drop(1).forEach { lineTo(it.x * scaleX, it.y * scaleY) }
-      }
-      canvas.drawPath(path, paint)
-    }
-  }
-  val out = ByteArrayOutputStream()
-  bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-  bmp.recycle()
-  return out.toByteArray()
 }

@@ -358,25 +358,68 @@ fn deteccion_en_vivo_luma_y_modo_libro_funcionan_con_precision() {
 }
 
 #[test]
-fn pagina_en_blanco_y_extraccion_de_texto_embebido_en_rust_funcionan() {
+fn pagina_en_blanco_extraccion_posicional_sin_partir_palabras_y_multiresaltado_funcionan() {
     let blank = build_blank_a4_pdf().expect("Página en blanco A4 válida");
     assert_eq!(1, inspect_pdf_page_count(&blank).expect("Debe tener 1 página"));
-    let annotated = add_text_annotation_on_pdf(
+
+    // Simular dos fragmentos BT..ET en la misma línea Y que antes lopdf partía con '\n':
+    // "presentad" en x=72 y "a" pegada inmediatamente en x=128 (misma altura y_norm=0.25)
+    let step1 = add_text_annotation_on_pdf(
         &blank,
         PdfTextAnnotationRequest {
             page_1based: 1,
-            x_norm: 0.15,
+            x_norm: 0.121, // ~72 pt
             y_norm: 0.25,
-            font_size_pt: 14.0,
+            font_size_pt: 12.0,
             rgb_color: [15, 23, 42],
             cover_background: false,
-            text: "Acta oficial NextScan 2026".to_string(),
+            text: "presentad".to_string(),
         },
     )
-    .expect("Texto vectorial agregado");
-    let extracted = extract_pdf_page_text(&annotated, 1).expect("Extracción exitosa");
-    assert!(
-        extracted.contains("Acta oficial NextScan 2026"),
-        "El texto embebido extraído debe contener la frase escrita, se obtuvo: {extracted}"
+    .expect("Fragmento 1");
+    let step2 = add_text_annotation_on_pdf(
+        &step1,
+        PdfTextAnnotationRequest {
+            page_1based: 1,
+            x_norm: 0.207, // ~123 pt (continuación inmediata de 'presentad')
+            y_norm: 0.25,
+            font_size_pt: 12.0,
+            rgb_color: [15, 23, 42],
+            cover_background: false,
+            text: "a  en   2026".to_string(),
+        },
+    )
+    .expect("Fragmento 2");
+
+    let extracted = extract_pdf_page_text(&step2, 1).expect("Extracción posicional exitosa");
+    assert_eq!(
+        "presentada en 2026",
+        extracted,
+        "Debe unir fragmentos de la misma palabra en la misma coordenada Y y colapsar espacios dobles"
     );
+
+    // Multi-resaltado atómico en una sola escritura
+    let batch_hi = nextscan_core::add_highlights_batch_on_pdf(
+        &step2,
+        &[
+            PdfHighlightRequest {
+                page_1based: 1,
+                x_norm: 0.10,
+                y_norm: 0.24,
+                width_norm: 0.35,
+                height_norm: 0.018,
+                rgb_color: [255, 235, 59],
+            },
+            PdfHighlightRequest {
+                page_1based: 1,
+                x_norm: 0.10,
+                y_norm: 0.32,
+                width_norm: 0.50,
+                height_norm: 0.08,
+                rgb_color: [74, 222, 128],
+            },
+        ],
+    )
+    .expect("Multi-resaltado debe funcionar");
+    assert_eq!(1, inspect_pdf_page_count(&batch_hi).expect("Debe conservar 1 página"));
 }

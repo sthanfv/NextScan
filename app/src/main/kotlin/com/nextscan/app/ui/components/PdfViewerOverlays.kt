@@ -2,6 +2,7 @@ package com.nextscan.app.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -20,7 +22,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.TextSnippet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,8 +35,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -164,7 +169,7 @@ fun ViewerBottomGlassCapsule(
         )
       }
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
@@ -184,39 +189,78 @@ fun ViewerBottomGlassCapsule(
                 text = shortLabel,
                 color = Color.White,
                 fontSize = 11.sp,
+                maxLines = 1,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
               )
             }
           }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          IconButton(onClick = onExtractPageOcr, modifier = Modifier.testTag("visor_btn_ocr")) {
-            Icon(Icons.AutoMirrored.Rounded.TextSnippet, contentDescription = "Extraer texto (OCR)", tint = Color.White, modifier = Modifier.size(18.dp))
-          }
-          IconButton(onClick = onExportCurrentPageJpg) {
-            Icon(Icons.Rounded.Image, contentDescription = "Guardar página como JPG", tint = Color.White, modifier = Modifier.size(18.dp))
-          }
-          IconButton(onClick = onPrevPage, enabled = canGoPrev, modifier = Modifier.testTag("visor_btn_prev")) {
-            Icon(
-              Icons.AutoMirrored.Rounded.ArrowBack,
-              contentDescription = "Página anterior",
-              tint = if (canGoPrev) Color.White else Color.White.copy(alpha = 0.30f),
-              modifier = Modifier.size(19.dp),
-            )
-          }
-          IconButton(onClick = onNextPage, enabled = canGoNext, modifier = Modifier.testTag("visor_btn_next")) {
-            Icon(
-              Icons.AutoMirrored.Rounded.ArrowForward,
-              contentDescription = "Página siguiente",
-              tint = if (canGoNext) Color.White else Color.White.copy(alpha = 0.30f),
-              modifier = Modifier.size(19.dp),
-            )
-          }
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          CompactViewerOrbButton(
+            icon = Icons.AutoMirrored.Rounded.TextSnippet,
+            description = "Extraer texto (OCR)",
+            enabled = true,
+            onClick = onExtractPageOcr,
+            modifier = Modifier.testTag("visor_btn_ocr"),
+          )
+          CompactViewerOrbButton(
+            icon = Icons.Rounded.Image,
+            description = "Guardar página como JPG",
+            enabled = true,
+            onClick = onExportCurrentPageJpg,
+            modifier = Modifier.testTag("visor_btn_jpg"),
+          )
+          CompactViewerOrbButton(
+            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+            description = "Página anterior",
+            enabled = canGoPrev,
+            onClick = onPrevPage,
+            modifier = Modifier.testTag("visor_btn_prev"),
+          )
+          CompactViewerOrbButton(
+            icon = Icons.AutoMirrored.Rounded.ArrowForward,
+            description = "Página siguiente",
+            enabled = canGoNext,
+            onClick = onNextPage,
+            modifier = Modifier.testTag("visor_btn_next"),
+          )
         }
       }
     }
+  }
+}
+
+@Composable
+private fun CompactViewerOrbButton(
+  icon: ImageVector,
+  description: String,
+  enabled: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier =
+      modifier
+        .size(36.dp)
+        .clip(CircleShape)
+        .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+        .semantics {
+          contentDescription = description
+          role = Role.Button
+        },
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = null,
+      tint = if (enabled) Color.White else Color.White.copy(alpha = 0.28f),
+      modifier = Modifier.size(18.dp),
+    )
   }
 }
 

@@ -138,6 +138,45 @@ object LocalMultiPagePdfCompiler {
     return writer.finish(rootObjectId = 1)
   }
 
+  /**
+   * Compila una imagen individual a una página PDF A4 permitiendo controlar el tamaño/encuadre
+   * en la hoja (`scaleFraction` entre `0.35` y `1.00`) y conservar su resolución JPEG original
+   * sin recodificar ni perder nitidez hasta `4096 px`.
+   */
+  fun compileCustomFramedImagePageSync(
+    imageBytes: ByteArray,
+    scaleFraction: Float = 0.94f,
+    preserveOriginalResolution: Boolean = true,
+  ): Result<ByteArray> =
+    runCatching {
+      val maxSide = if (preserveOriginalResolution) 4096 else 2000
+      val quality = if (preserveOriginalResolution) 95 else DEFAULT_JPEG_QUALITY
+      val encoded =
+        encodeBytesToBoundedJpeg(imageBytes, maxSide, quality)
+          ?: throw IllegalArgumentException("La imagen seleccionada no es válida o está dañada.")
+      val clampedScale = scaleFraction.coerceIn(0.35f, 1.00f)
+      val boxW = A4_WIDTH_PT * clampedScale
+      val boxH = A4_HEIGHT_PT * clampedScale
+      val scale = min(boxW / encoded.widthPx.coerceAtLeast(1), boxH / encoded.heightPx.coerceAtLeast(1))
+      val drawW = encoded.widthPx * scale
+      val drawH = encoded.heightPx * scale
+      val left = (A4_WIDTH_PT - drawW) * 0.5f
+      val bottom = (A4_HEIGHT_PT - drawH) * 0.5f
+
+      val writer = PdfStreamWriter()
+      writer.writeObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+      writer.writeObject(2, "<< /Type /Pages /Kids [ 5 0 R ] /Count 1 >>")
+      writer.writeImageObject(3, encoded)
+      val cmd = String.format(Locale.US, "q %.2f 0 0 %.2f %.2f %.2f cm /Im1 Do Q\n", drawW, drawH, left, bottom)
+      writer.writeStreamObject(4, cmd.toByteArray(Charsets.US_ASCII))
+      writer.writeObject(
+        5,
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] " +
+          "/Resources << /XObject << /Im1 3 0 R >> >> /Contents 4 0 R >>",
+      )
+      writer.finish(rootObjectId = 1)
+    }
+
   private fun assembleIdCardA4Pdf(front: EncodedPageImage, back: EncodedPageImage): ByteArray {
     val writer = PdfStreamWriter()
     writer.writeObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
@@ -170,17 +209,18 @@ object LocalMultiPagePdfCompiler {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.absolutePath, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-    val sample = computeSampleSize(bounds.outWidth, bounds.outHeight, maxSidePx)
-    if (sample == 1 && isJpegFile(file)) {
+    val longest = maxOf(bounds.outWidth, bounds.outHeight)
+    if (longest <= maxSidePx && isJpegFile(file)) {
       val raw = runCatching { file.readBytes() }.getOrNull() ?: return null
       return EncodedPageImage(raw, bounds.outWidth, bounds.outHeight)
     }
+    val sample = computeSampleSize(bounds.outWidth, bounds.outHeight, maxSidePx)
     val opts = BitmapFactory.Options().apply {
       inSampleSize = sample
       inPreferredConfig = Bitmap.Config.ARGB_8888
     }
     val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
-    return compressAndRecycle(bmp, jpegQuality)
+    return scaleCompressAndRecycle(bmp, maxSidePx, jpegQuality)
   }
 
   private fun encodeBytesToBoundedJpeg(bytes: ByteArray, maxSidePx: Int, jpegQuality: Int): EncodedPageImage? {
@@ -188,26 +228,40 @@ object LocalMultiPagePdfCompiler {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-    val sample = computeSampleSize(bounds.outWidth, bounds.outHeight, maxSidePx)
-    if (sample == 1 && isJpegBytes(bytes)) {
+    val longest = maxOf(bounds.outWidth, bounds.outHeight)
+    if (longest <= maxSidePx && isJpegBytes(bytes)) {
       return EncodedPageImage(bytes, bounds.outWidth, bounds.outHeight)
     }
+    val sample = computeSampleSize(bounds.outWidth, bounds.outHeight, maxSidePx)
     val opts = BitmapFactory.Options().apply {
       inSampleSize = sample
       inPreferredConfig = Bitmap.Config.ARGB_8888
     }
     val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
-    return compressAndRecycle(bmp, jpegQuality)
+    return scaleCompressAndRecycle(bmp, maxSidePx, jpegQuality)
   }
 
-  private fun compressAndRecycle(bmp: Bitmap, jpegQuality: Int): EncodedPageImage =
+  private fun scaleCompressAndRecycle(bmp: Bitmap, maxSidePx: Int, jpegQuality: Int): EncodedPageImage {
+    var working = bmp
     try {
+      val longest = maxOf(working.width, working.height)
+      if (longest > maxSidePx && maxSidePx > 0) {
+        val ratio = maxSidePx.toFloat() / longest.toFloat()
+        val targetW = (working.width * ratio).toInt().coerceAtLeast(1)
+        val targetH = (working.height * ratio).toInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(working, targetW, targetH, true)
+        if (scaled !== working) {
+          working.recycle()
+          working = scaled
+        }
+      }
       val out = ByteArrayOutputStream()
-      bmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality.coerceIn(50, 95), out)
-      EncodedPageImage(out.toByteArray(), bmp.width.coerceAtLeast(1), bmp.height.coerceAtLeast(1))
+      working.compress(Bitmap.CompressFormat.JPEG, jpegQuality.coerceIn(50, 95), out)
+      return EncodedPageImage(out.toByteArray(), working.width.coerceAtLeast(1), working.height.coerceAtLeast(1))
     } finally {
-      bmp.recycle()
+      if (!working.isRecycled) working.recycle()
     }
+  }
 
   private fun isJpegFile(file: File): Boolean =
     runCatching {
@@ -221,7 +275,7 @@ object LocalMultiPagePdfCompiler {
     bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()
 
   internal fun computeSampleSize(width: Int, height: Int, maxSidePx: Int): Int {
-    val target = maxSidePx.coerceIn(640, 2600)
+    val target = maxSidePx.coerceIn(640, 4096)
     val longest = maxOf(width, height).coerceAtLeast(1)
     var sample = 1
     while (longest / (sample * 2) >= target) {

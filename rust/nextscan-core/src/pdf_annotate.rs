@@ -100,44 +100,62 @@ pub fn add_highlight_on_pdf(
     pdf_bytes: &[u8],
     req: PdfHighlightRequest,
 ) -> ScanResult<Vec<u8>> {
-    let vals = [req.x_norm, req.y_norm, req.width_norm, req.height_norm];
-    if vals.iter().any(|v| !v.is_finite())
-        || !(0.0..=0.98).contains(&req.x_norm)
-        || !(0.0..=0.98).contains(&req.y_norm)
-        || !(0.02..=0.98).contains(&req.width_norm)
-        || !(0.01..=0.60).contains(&req.height_norm)
-    {
+    add_highlights_batch_on_pdf(pdf_bytes, &[req])
+}
+
+/// Aplica uno o varios resaltados translúcidos (`/ca 0.35`) en una sola escritura atómica sin rasterizar.
+pub fn add_highlights_batch_on_pdf(
+    pdf_bytes: &[u8],
+    requests: &[PdfHighlightRequest],
+) -> ScanResult<Vec<u8>> {
+    if requests.is_empty() {
         return Err(ScanError::EsquinasInvalidas(
-            "El área de resaltado está fuera del rango permitido.".to_string(),
+            "Agrega al menos un área de resaltado antes de guardar.".to_string(),
         ));
     }
+    for req in requests {
+        let vals = [req.x_norm, req.y_norm, req.width_norm, req.height_norm];
+        if vals.iter().any(|v| !v.is_finite())
+            || !(0.0..=0.985).contains(&req.x_norm)
+            || !(0.0..=0.985).contains(&req.y_norm)
+            || !(0.015..=0.985).contains(&req.width_norm)
+            || !(0.008..=0.85).contains(&req.height_norm)
+        {
+            return Err(ScanError::EsquinasInvalidas(
+                "El área de resaltado está fuera del rango permitido.".to_string(),
+            ));
+        }
+    }
     let mut doc = load_pdf_checked(pdf_bytes, "documento")?;
-    let page_id = resolve_page_id(&doc, req.page_1based)?;
-    let (mb_x0, mb_y0, mb_x1, mb_y1) = resolve_page_media_box(&doc, page_id);
-    let page_w = (mb_x1 - mb_x0).max(72.0);
-    let page_h = (mb_y1 - mb_y0).max(72.0);
-
-    let rect_w = (page_w * req.width_norm).max(12.0);
-    let rect_h = (page_h * req.height_norm).max(8.0);
-    let rect_x = (mb_x0 + page_w * req.x_norm).clamp(mb_x0, (mb_x1 - rect_w).max(mb_x0));
-    let rect_y = (mb_y1 - page_h * req.y_norm - rect_h).clamp(mb_y0, (mb_y1 - rect_h).max(mb_y0));
-
     let gs_id = add_alpha_gstate(&mut doc, 0.35);
-    attach_annotation_resources(&mut doc, page_id, None, Some(("GSNextScanHi", gs_id)))?;
 
-    let r = req.rgb_color[0] as f32 / 255.0;
-    let g = req.rgb_color[1] as f32 / 255.0;
-    let b = req.rgb_color[2] as f32 / 255.0;
-    let ops = vec![
-        Operation::new("q", vec![]),
-        Operation::new("gs", vec![Object::Name(b"GSNextScanHi".to_vec())]),
-        Operation::new("rg", vec![r.into(), g.into(), b.into()]),
-        Operation::new("re", vec![rect_x.into(), rect_y.into(), rect_w.into(), rect_h.into()]),
-        Operation::new("f", vec![]),
-        Operation::new("Q", vec![]),
-    ];
+    for req in requests {
+        let page_id = resolve_page_id(&doc, req.page_1based)?;
+        let (mb_x0, mb_y0, mb_x1, mb_y1) = resolve_page_media_box(&doc, page_id);
+        let page_w = (mb_x1 - mb_x0).max(72.0);
+        let page_h = (mb_y1 - mb_y0).max(72.0);
 
-    append_ops_to_page(&mut doc, page_id, ops)?;
+        let rect_w = (page_w * req.width_norm).max(8.0);
+        let rect_h = (page_h * req.height_norm).max(6.0);
+        let rect_x = (mb_x0 + page_w * req.x_norm).clamp(mb_x0, (mb_x1 - rect_w).max(mb_x0));
+        let rect_y = (mb_y1 - page_h * req.y_norm - rect_h).clamp(mb_y0, (mb_y1 - rect_h).max(mb_y0));
+
+        attach_annotation_resources(&mut doc, page_id, None, Some(("GSNextScanHi", gs_id)))?;
+
+        let r = req.rgb_color[0] as f32 / 255.0;
+        let g = req.rgb_color[1] as f32 / 255.0;
+        let b = req.rgb_color[2] as f32 / 255.0;
+        let ops = vec![
+            Operation::new("q", vec![]),
+            Operation::new("gs", vec![Object::Name(b"GSNextScanHi".to_vec())]),
+            Operation::new("rg", vec![r.into(), g.into(), b.into()]),
+            Operation::new("re", vec![rect_x.into(), rect_y.into(), rect_w.into(), rect_h.into()]),
+            Operation::new("f", vec![]),
+            Operation::new("Q", vec![]),
+        ];
+        append_ops_to_page(&mut doc, page_id, ops)?;
+    }
+
     doc.compress();
     save_pdf_bytes(&mut doc)
 }

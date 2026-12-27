@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -79,7 +80,7 @@ fun CropQuadOverlay(
   val accentColor = MaterialTheme.colorScheme.primary
 
   Column(
-    modifier = modifier.fillMaxSize().background(Color(0xFF0B111A)).padding(12.dp),
+    modifier = modifier.fillMaxSize().background(Color(0xFF0B111A)).systemBarsPadding().padding(12.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     Row(

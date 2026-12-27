@@ -135,6 +135,11 @@ sealed interface PdfEditorToolAction {
   data class AppendExternalPdf(val uri: Uri) : PdfEditorToolAction
   data object AppendScanBatch : PdfEditorToolAction
   data object AppendBlankPage : PdfEditorToolAction
+  data class AppendImagePage(
+    val uri: Uri,
+    val scaleFraction: Float = 0.94f,
+    val preserveOriginalResolution: Boolean = true,
+  ) : PdfEditorToolAction
   data class StampSignature(
     val signaturePng: ByteArray,
     val placement: PdfSignaturePlacement,
@@ -142,6 +147,7 @@ sealed interface PdfEditorToolAction {
   ) : PdfEditorToolAction
   data class AddTextAnnotation(val annotation: PdfTextAnnotation) : PdfEditorToolAction
   data class AddHighlight(val highlight: PdfHighlightPlacement) : PdfEditorToolAction
+  data class AddHighlightsBatch(val highlights: List<PdfHighlightPlacement>) : PdfEditorToolAction
   data class AddWatermark(val text: String) : PdfEditorToolAction
   data object AddPageNumbers : PdfEditorToolAction
   data class CompressPdf(val profile: PdfExportProfile = PdfExportProfile.LIGERA) : PdfEditorToolAction

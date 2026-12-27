@@ -11,13 +11,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -33,7 +36,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FileDownload
@@ -47,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -268,8 +271,11 @@ private fun DocumentActionsBottomSheet(
   onShare: () -> Unit,
   onRequestDelete: () -> Unit,
 ) {
+  @Suppress("DEPRECATION")
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   ModalBottomSheet(
     onDismissRequest = onDismiss,
+    sheetState = sheetState,
     containerColor = MaterialTheme.colorScheme.surface,
     contentColor = MaterialTheme.colorScheme.onSurface,
     shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -279,7 +285,6 @@ private fun DocumentActionsBottomSheet(
         Modifier
           .fillMaxWidth()
           .verticalScroll(rememberScrollState())
-          .navigationBarsPadding()
           .padding(horizontal = 18.dp, vertical = 6.dp),
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -303,6 +308,8 @@ private fun DocumentActionsBottomSheet(
       SheetActionRow(Icons.Rounded.DeleteOutline, "Eliminar", tint = MaterialTheme.colorScheme.error) {
         onDismiss(); onRequestDelete()
       }
+      Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+      Spacer(modifier = Modifier.height(24.dp))
     }
   }
 }

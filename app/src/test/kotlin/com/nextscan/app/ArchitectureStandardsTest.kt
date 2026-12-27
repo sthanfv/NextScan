@@ -65,7 +65,13 @@ class ArchitectureStandardsTest {
     assertEquals("Cargo.toml debe coincidir con version.properties", semVer, cargoVersion)
 
     val changelogText = File(root, "CHANGELOG.md").readText()
-    assertTrue("CHANGELOG.md debe documentar la versión [$semVer]", changelogText.contains("## [$semVer]"))
+    assertTrue("CHANGELOG.md debe documentar [$semVer] con fecha ISO", changelogText.contains("## [$semVer] - "))
+    val compareLink = "[$semVer]: https://github.com/sthanfv/NextScan/compare/"
+    assertTrue("CHANGELOG.md debe incluir enlaces GitHub compare", changelogText.contains(compareLink))
+
+    val assetChangelog = File(root, "app/src/main/assets/CHANGELOG.md")
+    assertTrue("Debe existir app/src/main/assets/CHANGELOG.md para el visor local", assetChangelog.exists())
+    assertEquals("assets/CHANGELOG.md debe estar sincronizado con CHANGELOG.md raíz", changelogText, assetChangelog.readText())
   }
 
   @Test

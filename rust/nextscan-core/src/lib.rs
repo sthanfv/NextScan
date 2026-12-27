@@ -27,8 +27,9 @@ use std::io::Cursor;
 
 pub use live_scan::{detect_live_quad_luma, split_book_spread_jpeg};
 pub use pdf_annotate::{
-    add_highlight_on_pdf, add_page_numbers_to_pdf, add_text_annotation_on_pdf,
-    add_watermark_to_pdf, PdfHighlightRequest, PdfTextAnnotationRequest,
+    add_highlight_on_pdf, add_highlights_batch_on_pdf, add_page_numbers_to_pdf,
+    add_text_annotation_on_pdf, add_watermark_to_pdf, PdfHighlightRequest,
+    PdfTextAnnotationRequest,
 };
 pub use pdf_builder::{build_id_card_pdf, build_pdf_from_jpegs};
 pub use pdf_compress::compress_existing_pdf;

@@ -4,14 +4,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.TextSnippet
@@ -31,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,67 +68,101 @@ fun EditorToolsBottomSheet(
   onPrintPdf: () -> Unit,
   onStripMetadata: () -> Unit,
 ) {
+  @Suppress("DEPRECATION")
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   ModalBottomSheet(
     onDismissRequest = onDismiss,
+    sheetState = sheetState,
     containerColor = MaterialTheme.colorScheme.surface,
     contentColor = MaterialTheme.colorScheme.onSurface,
     shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     modifier = Modifier.testTag("sheet_herramientas_editor"),
   ) {
-    Column(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState())
-          .navigationBarsPadding()
-          .padding(horizontal = 18.dp, vertical = 6.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+    LazyColumn(
+      modifier = Modifier.fillMaxWidth().testTag("lista_herramientas_editor"),
+      contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Column {
-        Text("Herramientas del PDF", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(documentName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+      item {
+        Column {
+          Text("Herramientas del PDF", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+          Text(documentName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
       }
 
-      SheetSectionLabel("Anotar y Texto")
-      SheetActionRow(Icons.AutoMirrored.Rounded.TextSnippet, "Extraer texto (PDF / OCR)", "Copia texto digital o escaneado en español") {
-        onDismiss(); onExtractOcr()
+      item { SheetSectionLabel("Anotar y Texto") }
+      item {
+        SheetActionRow(Icons.AutoMirrored.Rounded.TextSnippet, "Extraer texto (PDF / OCR)", "Copia texto digital o escaneado en español") {
+          onDismiss(); onExtractOcr()
+        }
       }
-      SheetActionRow(Icons.Rounded.TextFields, "Escribir / Corrector", "Tapa un dato viejo en blanco y escribe encima") {
-        onDismiss(); onOpenTextAnnotate()
+      item {
+        SheetActionRow(Icons.Rounded.TextFields, "Escribir / Corrector", "Tapa un dato viejo en blanco y escribe encima") {
+          onDismiss(); onOpenTextAnnotate()
+        }
       }
-      SheetActionRow(Icons.Rounded.Highlight, "Resaltar texto", "Marca líneas importantes en color translúcido") {
-        onDismiss(); onOpenHighlight()
+      item {
+        SheetActionRow(Icons.Rounded.Highlight, "Resaltar texto", "Marca líneas importantes en color translúcido") {
+          onDismiss(); onOpenHighlight()
+        }
       }
-      SheetActionRow(Icons.Rounded.Draw, "Firmar PDF", "Estampa tu firma manuscrita y fecha") {
-        onDismiss(); onOpenSignature()
-      }
-
-      SheetSectionLabel("Organizar y Optimizar")
-      SheetActionRow(Icons.AutoMirrored.Rounded.NoteAdd, "Añadir páginas", "Desde otro PDF, el escáner o una hoja en blanco") {
-        onDismiss(); onOpenAppend()
-      }
-      SheetActionRow(Icons.Rounded.ContentCut, "Extraer rango", "Crea un nuevo PDF con páginas específicas") {
-        onDismiss(); onOpenRange()
-      }
-      SheetActionRow(Icons.Rounded.Compress, "Comprimir PDF (< 2 MB)", "Reduce peso manteniendo el texto nítido") {
-        onDismiss(); onCompressPdf()
-      }
-      SheetActionRow(Icons.Rounded.WaterDrop, "Marca de agua", "Texto diagonal en todas las páginas") {
-        onDismiss(); onOpenWatermark()
-      }
-      SheetActionRow(Icons.Rounded.FormatListNumbered, "Numerar páginas", "Agrega numeración 1 / N al pie") {
-        onDismiss(); onAddPageNumbers()
+      item {
+        SheetActionRow(Icons.Rounded.Draw, "Firmar PDF", "Estampa tu firma manuscrita y fecha") {
+          onDismiss(); onOpenSignature()
+        }
       }
 
-      SheetSectionLabel("Exportar y Privacidad")
-      SheetActionRow(Icons.Rounded.Image, "Exportar hojas JPG", "Guarda todas las páginas en la Galería") {
-        onDismiss(); onExportImages()
+      item { SheetSectionLabel("Organizar y Optimizar") }
+      item {
+        SheetActionRow(Icons.AutoMirrored.Rounded.NoteAdd, "Añadir páginas", "Imagen, otro PDF, escáner u hoja en blanco") {
+          onDismiss(); onOpenAppend()
+        }
       }
-      SheetActionRow(Icons.Rounded.Print, "Imprimir PDF", "Envía el documento al servicio de impresión") {
-        onDismiss(); onPrintPdf()
+      item {
+        SheetActionRow(Icons.Rounded.ContentCut, "Extraer rango", "Crea un nuevo PDF con páginas específicas") {
+          onDismiss(); onOpenRange()
+        }
       }
-      SheetActionRow(Icons.Rounded.PrivacyTip, "Limpiar metadatos", "Elimina autor, equipo y datos ocultos") {
-        onDismiss(); onStripMetadata()
+      item {
+        SheetActionRow(Icons.Rounded.Compress, "Comprimir PDF (< 2 MB)", "Reduce peso manteniendo el texto nítido") {
+          onDismiss(); onCompressPdf()
+        }
+      }
+      item {
+        SheetActionRow(Icons.Rounded.WaterDrop, "Marca de agua", "Texto diagonal en todas las páginas") {
+          onDismiss(); onOpenWatermark()
+        }
+      }
+      item {
+        SheetActionRow(Icons.Rounded.FormatListNumbered, "Numerar páginas", "Agrega numeración 1 / N al pie") {
+          onDismiss(); onAddPageNumbers()
+        }
+      }
+
+      item { SheetSectionLabel("Exportar y Privacidad") }
+      item {
+        SheetActionRow(Icons.Rounded.Image, "Exportar hojas JPG", "Guarda todas las páginas en la Galería") {
+          onDismiss(); onExportImages()
+        }
+      }
+      item {
+        SheetActionRow(Icons.Rounded.Print, "Imprimir PDF", "Envía el documento al servicio de impresión") {
+          onDismiss(); onPrintPdf()
+        }
+      }
+      item(key = "limpiar_metadatos") {
+        SheetActionRow(
+          icon = Icons.Rounded.PrivacyTip,
+          title = "Limpiar metadatos",
+          subtitle = "Elimina autor, equipo y datos ocultos",
+          modifier = Modifier.testTag("accion_limpiar_metadatos"),
+        ) {
+          onDismiss(); onStripMetadata()
+        }
+      }
+      item {
+        Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+        Spacer(modifier = Modifier.height(28.dp))
       }
     }
   }
@@ -146,11 +185,12 @@ fun SheetActionRow(
   title: String,
   subtitle: String? = null,
   tint: Color = MaterialTheme.colorScheme.primary,
+  modifier: Modifier = Modifier,
   onClick: () -> Unit,
 ) {
   Row(
     modifier =
-      Modifier
+      modifier
         .fillMaxWidth()
         .clip(RoundedCornerShape(14.dp))
         .clickable(onClick = onClick)

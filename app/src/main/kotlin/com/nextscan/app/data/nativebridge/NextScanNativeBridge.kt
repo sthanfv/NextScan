@@ -40,6 +40,14 @@ interface NativeScanEngine {
   ): Result<ByteArray>
   fun addTextAnnotationOnPdf(pdfBytes: ByteArray, annotation: PdfTextAnnotation): Result<ByteArray>
   fun addHighlightOnPdf(pdfBytes: ByteArray, highlight: PdfHighlightPlacement): Result<ByteArray>
+  fun addHighlightsBatchOnPdf(pdfBytes: ByteArray, highlights: List<PdfHighlightPlacement>): Result<ByteArray> {
+    if (highlights.isEmpty()) return Result.failure(IllegalArgumentException("Agrega al menos un área de resaltado."))
+    var current = pdfBytes
+    for (hi in highlights) {
+      current = addHighlightOnPdf(current, hi).getOrElse { return Result.failure(it) }
+    }
+    return Result.success(current)
+  }
   fun addWatermarkToPdf(pdfBytes: ByteArray, text: String, opacity: Float = 0.20f): Result<ByteArray>
   fun addPageNumbersToPdf(pdfBytes: ByteArray): Result<ByteArray>
   fun compressExistingPdf(pdfBytes: ByteArray, maxSidePx: Int, jpegQuality: Int): Result<ByteArray>
@@ -181,6 +189,22 @@ object NextScanNativeBridge : NativeScanEngine {
       )
     }
 
+  override fun addHighlightsBatchOnPdf(pdfBytes: ByteArray, highlights: List<PdfHighlightPlacement>): Result<ByteArray> =
+    ensureLoaded().mapCatching {
+      require(highlights.isNotEmpty()) { "Agrega al menos un área de resaltado." }
+      val pages = IntArray(highlights.size) { highlights[it].page1Based }
+      val coords = FloatArray(highlights.size * 4)
+      val colors = IntArray(highlights.size) { highlights[it].colorRgb }
+      highlights.forEachIndexed { idx, hi ->
+        val b = idx * 4
+        coords[b] = hi.xNorm
+        coords[b + 1] = hi.yNorm
+        coords[b + 2] = hi.widthNorm
+        coords[b + 3] = hi.heightNorm
+      }
+      nativeAddHighlightsBatchOnPdf(pdfBytes, pages, coords, colors)
+    }
+
   override fun addWatermarkToPdf(pdfBytes: ByteArray, text: String, opacity: Float): Result<ByteArray> =
     ensureLoaded().mapCatching { nativeAddWatermarkToPdf(pdfBytes, text, opacity) }
 
@@ -277,6 +301,12 @@ object NextScanNativeBridge : NativeScanEngine {
     widthNorm: Float,
     heightNorm: Float,
     colorRgb: Int,
+  ): ByteArray
+  private external fun nativeAddHighlightsBatchOnPdf(
+    pdfBytes: ByteArray,
+    pages1Based: IntArray,
+    coordsXywh: FloatArray,
+    colorsRgb: IntArray,
   ): ByteArray
   private external fun nativeAddWatermarkToPdf(pdfBytes: ByteArray, text: String, opacity: Float): ByteArray
   private external fun nativeAddPageNumbersToPdf(pdfBytes: ByteArray): ByteArray

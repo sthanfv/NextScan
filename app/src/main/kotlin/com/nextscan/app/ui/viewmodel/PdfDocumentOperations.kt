@@ -2,8 +2,10 @@ package com.nextscan.app.ui.viewmodel
 
 import android.net.Uri
 import com.nextscan.app.core.DocumentSecurityValidator
+import com.nextscan.app.core.ExifNormalizer
 import com.nextscan.app.core.ProcessingScheduler
 import com.nextscan.app.data.nativebridge.NativeScanEngine
+import com.nextscan.app.data.pdf.LocalMultiPagePdfCompiler
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PdfDocumentEntry
@@ -71,6 +73,29 @@ internal class PdfDocumentOperations(
       repository.savePdfAtomic("${doc.displayName}_ampliado", merged, initialFolder = doc.folder)
     }
 
+  suspend fun appendFramedImagePage(
+    doc: PdfDocumentEntry,
+    uri: Uri,
+    scaleFraction: Float,
+    preserveOriginalResolution: Boolean,
+  ): Result<PdfDocumentEntry> =
+    runCpu {
+      val (name, imgBytes) = repository.readUriBytesBounded(uri).getOrElse { return@runCpu Result.failure(it) }
+      DocumentSecurityValidator.validateImageBytes(imgBytes).onFailure { err ->
+        return@runCpu Result.failure(IllegalArgumentException("«$name»: ${err.message ?: "Imagen no válida."}", err))
+      }
+      val normalized = ExifNormalizer.normalizeIfNeeded(imgBytes)
+      val imagePagePdf =
+        LocalMultiPagePdfCompiler.compileCustomFramedImagePageSync(
+          imageBytes = normalized,
+          scaleFraction = scaleFraction,
+          preserveOriginalResolution = preserveOriginalResolution,
+        ).getOrElse { return@runCpu Result.failure(it) }
+      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val merged = engine.mergePdfs(listOf(raw, imagePagePdf)).getOrElse { return@runCpu Result.failure(it) }
+      repository.savePdfAtomic("${doc.displayName}_ampliado", merged, initialFolder = doc.folder)
+    }
+
   suspend fun stampSignature(
     doc: PdfDocumentEntry,
     signaturePng: ByteArray,
@@ -98,9 +123,12 @@ internal class PdfDocumentOperations(
     }
 
   suspend fun addHighlight(doc: PdfDocumentEntry, highlight: PdfHighlightPlacement): Result<PdfDocumentEntry> =
+    addHighlightsBatch(doc, listOf(highlight))
+
+  suspend fun addHighlightsBatch(doc: PdfDocumentEntry, highlights: List<PdfHighlightPlacement>): Result<PdfDocumentEntry> =
     runCpu {
       val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
-      val out = engine.addHighlightOnPdf(raw, highlight).getOrElse { return@runCpu Result.failure(it) }
+      val out = engine.addHighlightsBatchOnPdf(raw, highlights).getOrElse { return@runCpu Result.failure(it) }
       repository.savePdfAtomic("${doc.displayName}_resaltado", out, initialFolder = doc.folder)
     }
 

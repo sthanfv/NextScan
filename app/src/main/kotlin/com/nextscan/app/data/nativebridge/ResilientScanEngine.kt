@@ -65,6 +65,9 @@ class ResilientScanEngine(
   override fun addHighlightOnPdf(pdfBytes: ByteArray, highlight: PdfHighlightPlacement): Result<ByteArray> =
     activeEngine().addHighlightOnPdf(pdfBytes, highlight)
 
+  override fun addHighlightsBatchOnPdf(pdfBytes: ByteArray, highlights: List<PdfHighlightPlacement>): Result<ByteArray> =
+    activeEngine().addHighlightsBatchOnPdf(pdfBytes, highlights)
+
   override fun addWatermarkToPdf(pdfBytes: ByteArray, text: String, opacity: Float): Result<ByteArray> =
     activeEngine().addWatermarkToPdf(pdfBytes, text, opacity)
 

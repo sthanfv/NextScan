@@ -68,6 +68,14 @@ internal object PdfEditorMutationResolver {
         Spec("Resaltando área en el PDF…", "No se pudo resaltar la página.", reloadEditor = true) {
           pdfOps.addHighlight(doc, action.highlight)
         }
+      is PdfEditorToolAction.AddHighlightsBatch ->
+        Spec("Aplicando ${action.highlights.size} resaltados al PDF…", "No se pudo resaltar el documento.", reloadEditor = true) {
+          pdfOps.addHighlightsBatch(doc, action.highlights)
+        }
+      is PdfEditorToolAction.AppendImagePage ->
+        Spec("Insertando imagen como página PDF…", "No se pudo insertar la imagen en el PDF.", reloadEditor = true) {
+          pdfOps.appendFramedImagePage(doc, action.uri, action.scaleFraction, action.preserveOriginalResolution)
+        }
       is PdfEditorToolAction.AddWatermark ->
         Spec("Aplicando marca de agua…", "No se pudo aplicar la marca de agua.", reloadEditor = true) {
           pdfOps.addWatermark(doc, action.text)

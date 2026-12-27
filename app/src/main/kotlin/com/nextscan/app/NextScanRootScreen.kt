@@ -21,14 +21,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DocumentScanner
-import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarDuration
@@ -53,9 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nextscan.app.core.DocumentSecurityValidator
 import com.nextscan.app.core.ProcessingScheduler
-import com.nextscan.app.data.pdf.PdfExportAndPrintHelper
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
-import com.nextscan.app.data.storage.PublicDownloadsExporter
 import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.domain.model.PdfDocumentEntry
@@ -72,7 +66,6 @@ import com.nextscan.app.ui.viewmodel.PdfEditorToolAction
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.launch
 
 /**
  * Raíz de interfaz adaptable de NextScan: coordina lanzadores SAF/PhotoPicker, respaldo ZIP,
@@ -93,6 +86,7 @@ fun NextScanRootScreen(
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   var pendingExportDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
+  var pendingEditorImageSpec by remember { mutableStateOf(0.94f to true) }
 
   BackHandler(enabled = state.selectedTab != NextScanTab.DOCUMENTOS) {
     viewModel.selectTab(NextScanTab.DOCUMENTOS)
@@ -109,6 +103,18 @@ fun NextScanRootScreen(
   }
   val appendPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) viewModel.performEditorTool(PdfEditorToolAction.AppendExternalPdf(uri))
+  }
+  val appendImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    if (uri != null) {
+      val (scale, keepOrig) = pendingEditorImageSpec
+      viewModel.performEditorTool(PdfEditorToolAction.AppendImagePage(uri, scale, keepOrig))
+    }
+  }
+  val appendImageFallback = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    if (uri != null) {
+      val (scale, keepOrig) = pendingEditorImageSpec
+      viewModel.performEditorTool(PdfEditorToolAction.AppendImagePage(uri, scale, keepOrig))
+    }
   }
   val importImageLauncher = rememberLauncherForActivityResult(
     ActivityResultContracts.PickMultipleVisualMedia(DocumentSecurityValidator.MAX_IMPORT_IMAGE_BATCH),
@@ -141,34 +147,8 @@ fun NextScanRootScreen(
       .onFailure { viewModel.reportNotice("No se pudo abrir la galería en tu teléfono.", isError = true) }
   }
 
-  val exportToGallery: (PdfDocumentEntry, Int?) -> Unit = { doc, page0 ->
-    scope.launch {
-      PdfExportAndPrintHelper.exportPdfPagesToGallery(context, doc, page0, processingScheduler).fold(
-        onSuccess = { n -> viewModel.reportNotice(if (n == 1) "Imagen guardada en Galería (NextScan)." else "$n imágenes guardadas en Galería.", false) },
-        onFailure = { e -> viewModel.reportNotice(e.message ?: "No se pudieron guardar las imágenes.", true) },
-      )
-    }
-  }
-  val printDocument: (PdfDocumentEntry) -> Unit = { doc ->
-    PdfExportAndPrintHelper.printPdfDocument(context, doc).onFailure { e ->
-      viewModel.reportNotice(e.message ?: "No se pudo iniciar la impresión.", isError = true)
-    }
-  }
-  val fallbackSaveDownloads: (PdfDocumentEntry) -> Unit = { entry ->
-    scope.launch {
-      PublicDownloadsExporter.savePdfToDownloads(context, entry).fold(
-        onSuccess = { p -> viewModel.reportNotice("PDF guardado en $p.", false) },
-        onFailure = { e -> viewModel.reportNotice(e.message ?: "No se pudo guardar el PDF.", true) },
-      )
-    }
-  }
-  val fallbackZipDownloads: (String) -> Unit = { zipName ->
-    scope.launch {
-      PublicDownloadsExporter.exportVaultZipToDownloads(context, zipName).fold(
-        onSuccess = { (c, p) -> viewModel.reportNotice("Respaldo ZIP guardado en $p ($c PDFs).", false) },
-        onFailure = { e -> viewModel.reportNotice(e.message ?: "No se pudo crear el respaldo ZIP.", true) },
-      )
-    }
+  val exporter = remember(context, scope, viewModel, processingScheduler) {
+    RootExportCoordinator(context, scope, viewModel, processingScheduler)
   }
 
   LaunchedEffect(state.statusMessage, state.errorMessage) {
@@ -209,28 +189,11 @@ fun NextScanRootScreen(
       ) { innerPadding ->
         Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
           if (isWideLayout) {
-            NavigationRail(containerColor = Color.Transparent, modifier = Modifier.fillMaxHeight().padding(top = 8.dp)) {
-              NavigationRailItem(
-                selected = state.selectedTab == NextScanTab.DOCUMENTOS,
-                onClick = { viewModel.selectTab(NextScanTab.DOCUMENTOS) },
-                icon = { Icon(Icons.Rounded.FolderCopy, contentDescription = null) },
-                label = { Text("Documentos") },
-              )
-              NavigationRailItem(
-                selected = state.selectedTab == NextScanTab.ESCANEAR,
-                onClick = { viewModel.selectTab(NextScanTab.ESCANEAR) },
-                icon = { Icon(Icons.Rounded.DocumentScanner, contentDescription = null) },
-                label = { Text("Escanear") },
-              )
-              if (state.editorDocument != null) {
-                NavigationRailItem(
-                  selected = state.selectedTab == NextScanTab.EDITOR_PDF,
-                  onClick = { viewModel.selectTab(NextScanTab.EDITOR_PDF) },
-                  icon = { Icon(Icons.Rounded.EditNote, contentDescription = null) },
-                  label = { Text("Editor") },
-                )
-              }
-            }
+            NextScanWideNavigationRail(
+              selectedTab = state.selectedTab,
+              hasEditorDocument = state.editorDocument != null,
+              onSelectTab = viewModel::selectTab,
+            )
           }
 
           Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
@@ -275,7 +238,7 @@ fun NextScanRootScreen(
                         pendingExportDoc = entry
                         onSystemPickerLaunching()
                         runCatching { exportPdfLauncher.launch("${entry.displayName}.pdf") }
-                          .onFailure { pendingExportDoc = null; fallbackSaveDownloads(entry) }
+                          .onFailure { pendingExportDoc = null; exporter.savePdfToDownloadsFallback(entry) }
                       },
                       onShare = onSharePdf,
                       onDelete = viewModel::deleteDocument,
@@ -289,7 +252,7 @@ fun NextScanRootScreen(
                       onExportZipBackup = {
                         val zipName = "NextScan_Respaldo_${SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}.zip"
                         onSystemPickerLaunching()
-                        runCatching { exportZipLauncher.launch(zipName) }.onFailure { fallbackZipDownloads(zipName) }
+                        runCatching { exportZipLauncher.launch(zipName) }.onFailure { exporter.saveZipToDownloadsFallback(zipName) }
                       },
                       onToggleBiometricLock = onToggleBiometricLock,
                     )
@@ -345,26 +308,32 @@ fun NextScanRootScreen(
                         onSystemPickerLaunching()
                         runCatching { appendPdfLauncher.launch(arrayOf("application/pdf")) }
                           .recoverCatching { appendPdfLauncher.launch(arrayOf("*/*")) }
-                          .onFailure {
-                            viewModel.reportNotice("Sin selector de archivos activo en tu teléfono.", isError = true)
-                          }
+                          .onFailure { viewModel.reportNotice("Sin selector de archivos activo en tu teléfono.", isError = true) }
                       },
                       onAppendScanBatch = { viewModel.performEditorTool(PdfEditorToolAction.AppendScanBatch) },
                       onAppendBlankPage = { viewModel.performEditorTool(PdfEditorToolAction.AppendBlankPage) },
+                      onAppendImageWithConfig = { scale, keepOrig ->
+                        pendingEditorImageSpec = scale to keepOrig
+                        onSystemPickerLaunching()
+                        runCatching { appendImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                          .recoverCatching { appendImageFallback.launch("image/*") }
+                          .onFailure { viewModel.reportNotice("No se pudo abrir la galería en tu teléfono.", isError = true) }
+                      },
                       onStampSignature = { pngBytes, placement ->
                         viewModel.performEditorTool(PdfEditorToolAction.StampSignature(pngBytes, placement))
                       },
                       onAddTextAnnotation = { ann -> viewModel.performEditorTool(PdfEditorToolAction.AddTextAnnotation(ann)) },
-                      onAddHighlight = { hi -> viewModel.performEditorTool(PdfEditorToolAction.AddHighlight(hi)) },
+                      onAddHighlightsBatch = { list -> viewModel.performEditorTool(PdfEditorToolAction.AddHighlightsBatch(list)) },
                       onAddWatermark = { label -> viewModel.performEditorTool(PdfEditorToolAction.AddWatermark(label)) },
                       onAddPageNumbers = { viewModel.performEditorTool(PdfEditorToolAction.AddPageNumbers) },
-                      onExportImages = { doc -> exportToGallery(doc, null) },
-                      onPrintPdf = printDocument,
+                      onExportImages = { doc -> exporter.exportToGallery(doc, null) },
+                      onPrintPdf = exporter::printDocument,
                       onStripMetadata = { viewModel.performEditorTool(PdfEditorToolAction.StripMetadata) },
                       onUndo = { viewModel.performEditorTool(PdfEditorToolAction.Undo) },
                       onRedo = { viewModel.performEditorTool(PdfEditorToolAction.Redo) },
                       onCompressPdf = { viewModel.performEditorTool(PdfEditorToolAction.CompressPdf(PdfExportProfile.LIGERA)) },
                       onExtractOcr = { page0 -> viewModel.performEditorTool(PdfEditorToolAction.ExtractOcrText(page0)) },
+                      onSystemPickerLaunching = onSystemPickerLaunching,
                     )
                 }
               }
@@ -381,8 +350,8 @@ fun NextScanRootScreen(
       onDismiss = viewModel::closeViewer,
       onOpenEditor = { viewModel.openInEditor(req.document) },
       onShare = { onSharePdf(req.document) },
-      onPrint = { printDocument(req.document) },
-      onExportPageJpg = { page0 -> exportToGallery(req.document, page0) },
+      onPrint = { exporter.printDocument(req.document) },
+      onExportPageJpg = { page0 -> exporter.exportToGallery(req.document, page0) },
       onExtractPageOcr = { page0 ->
         viewModel.performLibraryAction(LibraryAction.ExtractOcrFromDocument(req.document, page0))
       },

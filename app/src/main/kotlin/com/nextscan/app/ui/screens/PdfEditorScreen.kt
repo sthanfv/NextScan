@@ -11,11 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,6 +31,7 @@ import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfHighlightPlacement
 import com.nextscan.app.domain.model.PdfSignaturePlacement
 import com.nextscan.app.domain.model.PdfTextAnnotation
+import com.nextscan.app.ui.components.AppendPagesDialog
 import com.nextscan.app.ui.components.CleanEditablePageTile
 import com.nextscan.app.ui.components.EditorFloatingActionBar
 import com.nextscan.app.ui.components.EditorMinimalHeader
@@ -68,9 +67,10 @@ fun PdfEditorScreen(
   onAppendExternalPdf: () -> Unit,
   onAppendScanBatch: () -> Unit,
   onAppendBlankPage: () -> Unit = {},
+  onAppendImageWithConfig: (Float, Boolean) -> Unit = { _, _ -> },
   onStampSignature: (ByteArray, PdfSignaturePlacement) -> Unit,
   onAddTextAnnotation: (PdfTextAnnotation) -> Unit,
-  onAddHighlight: (PdfHighlightPlacement) -> Unit,
+  onAddHighlightsBatch: (List<PdfHighlightPlacement>) -> Unit,
   onAddWatermark: (String) -> Unit,
   onAddPageNumbers: () -> Unit,
   onExportImages: (PdfDocumentEntry) -> Unit,
@@ -82,6 +82,7 @@ fun PdfEditorScreen(
   onRedo: () -> Unit = {},
   onCompressPdf: () -> Unit = {},
   onExtractOcr: (Int) -> Unit = {},
+  onSystemPickerLaunching: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var selectedUid by remember(document?.id) { mutableStateOf(pages.firstOrNull()?.uid) }
@@ -195,34 +196,16 @@ fun PdfEditorScreen(
   }
 
   if (showAppendDialog) {
-    AlertDialog(
-      onDismissRequest = { showAppendDialog = false },
-      title = { Text("Añadir páginas al PDF") },
-      text = {
-        Text(
-          text = "Elige si deseas anexar otro PDF del dispositivo, una hoja en blanco A4 (para notas o firmas) o el lote del escáner.",
-          style = MaterialTheme.typography.bodySmall,
-        )
+    AppendPagesDialog(
+      hasScannedBatch = hasScannedBatch,
+      onDismiss = { showAppendDialog = false },
+      onAppendImageWithConfig = { scale, keepOrig ->
+        showAppendDialog = false
+        onAppendImageWithConfig(scale, keepOrig)
       },
-      confirmButton = {
-        Row {
-          TextButton(onClick = { showAppendDialog = false; onAppendBlankPage() }) { Text("Hoja en blanco") }
-          TextButton(onClick = { showAppendDialog = false; onAppendExternalPdf() }) { Text("Otro PDF") }
-        }
-      },
-      dismissButton = {
-        Row {
-          if (hasScannedBatch) {
-            TextButton(
-              onClick = {
-                showAppendDialog = false
-                onAppendScanBatch()
-              },
-            ) { Text("Desde escáner") }
-          }
-          TextButton(onClick = { showAppendDialog = false }) { Text("Cancelar") }
-        }
-      },
+      onAppendExternalPdf = { showAppendDialog = false; onAppendExternalPdf() },
+      onAppendBlankPage = { showAppendDialog = false; onAppendBlankPage() },
+      onAppendScanBatch = { showAppendDialog = false; onAppendScanBatch() },
     )
   }
 
@@ -232,6 +215,7 @@ fun PdfEditorScreen(
       savedSignaturePng = savedSignaturePng,
       thumbnailLoader = thumbnailLoader,
       onDismiss = { showSignatureDialog = false },
+      onSystemPickerLaunching = onSystemPickerLaunching,
       onConfirmStamp = { pngBytes, placement ->
         showSignatureDialog = false
         onStampSignature(pngBytes, placement)
@@ -258,9 +242,9 @@ fun PdfEditorScreen(
       initialPage1Based = selectedPage?.sourcePage1Based ?: 1,
       thumbnailLoader = thumbnailLoader,
       onDismiss = { showHighlightDialog = false },
-      onConfirm = { hi ->
+      onConfirmBatch = { list ->
         showHighlightDialog = false
-        onAddHighlight(hi)
+        onAddHighlightsBatch(list)
       },
     )
   }

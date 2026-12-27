@@ -1,6 +1,7 @@
 package com.nextscan.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.rounded.Add
@@ -39,13 +41,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.BuildConfig
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.DEFAULT_DOCUMENT_FOLDERS
 import com.nextscan.app.domain.model.DocumentSortOrder
 import com.nextscan.app.domain.model.PdfDocumentEntry
+import com.nextscan.app.ui.components.ChangelogHistoryDialog
 import com.nextscan.app.ui.components.DocumentRowCard
 import com.nextscan.app.ui.components.LibraryFilterAndSortBar
 import com.nextscan.app.ui.components.LibrarySearchBar
@@ -84,6 +89,7 @@ fun DocumentsLibraryScreen(
   modifier: Modifier = Modifier,
 ) {
   var searchQuery by remember { mutableStateOf("") }
+  var showChangelog by remember { mutableStateOf(false) }
   var pendingDelete by remember { mutableStateOf<PdfDocumentEntry?>(null) }
   var pendingRename by remember { mutableStateOf<PdfDocumentEntry?>(null) }
   var pendingFolder by remember { mutableStateOf<PdfDocumentEntry?>(null) }
@@ -125,11 +131,30 @@ fun DocumentsLibraryScreen(
           fontWeight = FontWeight.Bold,
           color = MaterialTheme.colorScheme.onBackground,
         )
-        Text(
-          text = if (documents.isEmpty()) "Sin archivos" else "${documents.size} ${if (documents.size == 1) "archivo" else "archivos"}",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = if (documents.isEmpty()) "Sin archivos" else "${documents.size} ${if (documents.size == 1) "archivo" else "archivos"}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+            modifier =
+              Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable { showChangelog = true }
+                .testTag("btn_ver_changelog"),
+          ) {
+            Text(
+              text = "v${BuildConfig.VERSION_NAME} • Cambios",
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.SemiBold,
+              color = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+          }
+        }
       }
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onToggleBiometricLock, modifier = Modifier.testTag("btn_candado_biometrico")) {
@@ -265,6 +290,10 @@ fun DocumentsLibraryScreen(
         }
       }
     }
+  }
+
+  if (showChangelog) {
+    ChangelogHistoryDialog(onDismiss = { showChangelog = false })
   }
 
   pendingDelete?.let { doc ->

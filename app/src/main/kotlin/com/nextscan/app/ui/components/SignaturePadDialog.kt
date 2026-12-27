@@ -1,5 +1,8 @@
 package com.nextscan.app.ui.components
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -10,8 +13,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -28,18 +35,20 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
@@ -52,13 +61,17 @@ import com.nextscan.app.domain.model.PdfSignaturePlacement
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.hypot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val INK_BLACK = Color(0xFF0F172A)
 private val INK_BLUE = Color(0xFF1D4ED8)
 
 /**
- * Diálogo de firma manuscrita local y sello de fecha sobre PDF:
- * Paso 1 dibuja o reutiliza la firma transparente PNG; Paso 2 delega a [SignaturePlacementStep].
+ * Diálogo de firma manuscrita caligráfica HD (curvas Bézier suaves) con soporte de importación
+ * de foto en papel blanco (plan B si falla el táctil) y colocación precisa sin tapar con el dedo.
  */
 @Composable
 fun SignaturePadDialog(
@@ -67,17 +80,21 @@ fun SignaturePadDialog(
   thumbnailLoader: PdfThumbnailLoader,
   onDismiss: () -> Unit,
   onConfirmStamp: (ByteArray, PdfSignaturePlacement) -> Unit,
+  onSystemPickerLaunching: () -> Unit = {},
 ) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   var step by remember { mutableIntStateOf(0) }
   val strokes = remember { mutableStateListOf<List<Offset>>() }
   var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
-  var canvasSize by remember { mutableStateOf(IntSize(600, 260)) }
+  var canvasSize by remember { mutableStateOf(IntSize(640, 260)) }
   var inkColor by remember { mutableStateOf(INK_BLACK) }
   var includeDate by remember { mutableStateOf(true) }
   var activeSignaturePng by remember { mutableStateOf<ByteArray?>(null) }
+  var photoError by remember { mutableStateOf<String?>(null) }
 
   var targetPage by remember(document.pageCount) { mutableIntStateOf(1) }
-  var posX by remember { mutableFloatStateOf(0.56f) }
+  var posX by remember { mutableFloatStateOf(0.54f) }
   var posY by remember { mutableFloatStateOf(0.76f) }
   var sigWidth by remember { mutableFloatStateOf(0.34f) }
 
@@ -85,21 +102,48 @@ fun SignaturePadDialog(
     "Firmado ${SimpleDateFormat("dd/MM/yyyy", Locale.forLanguageTag("es")).format(Date())}"
   }
 
+  val handlePickedSignatureUri: (android.net.Uri?) -> Unit = { uri ->
+    if (uri != null) {
+      scope.launch {
+        val result =
+          withContext(Dispatchers.Default) {
+            runCatching {
+              val bytes =
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                  ?: throw IllegalArgumentException("No se pudo leer la imagen seleccionada.")
+              SignatureInkProcessor.extractSignaturePngFromPhoto(bytes, inkColor.toArgb()).getOrThrow()
+            }
+          }
+        result.fold(
+          onSuccess = { png ->
+            photoError = null
+            activeSignaturePng = png
+            step = 1
+          },
+          onFailure = { err -> photoError = err.message ?: "No se pudo extraer la firma de la imagen." },
+        )
+      }
+    }
+  }
+
+  val pickPhotoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), handlePickedSignatureUri)
+  val pickPhotoFallback = rememberLauncherForActivityResult(ActivityResultContracts.GetContent(), handlePickedSignatureUri)
+
   Dialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(modifier = Modifier.fillMaxSize().systemBarsPadding(), color = MaterialTheme.colorScheme.background) {
       Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
           IconButton(onClick = onDismiss) {
             Icon(Icons.Rounded.Close, contentDescription = "Cerrar firma")
           }
           Text(
-            text = if (step == 0) "Dibujar firma manuscrita" else "Ubicar firma en el PDF",
+            text = if (step == 0) "Paso 1: Crear o importar tu firma" else "Paso 2: Ubicar firma sobre la hoja",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
@@ -107,64 +151,106 @@ fun SignaturePadDialog(
         }
 
         if (step == 0) {
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
             FilterChip(selected = inkColor == INK_BLACK, onClick = { inkColor = INK_BLACK }, label = { Text("Tinta negra") })
             FilterChip(selected = inkColor == INK_BLUE, onClick = { inkColor = INK_BLUE }, label = { Text("Tinta azul") })
+            if (strokes.isNotEmpty()) {
+              IconButton(onClick = { strokes.removeAt(strokes.lastIndex) }) {
+                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Deshacer último trazo")
+              }
+            }
           }
 
           Surface(
-            modifier = Modifier
-              .fillMaxWidth()
-              .height(230.dp)
-              .onSizeChanged { canvasSize = it },
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .height(225.dp)
+                .onSizeChanged { canvasSize = it },
             shape = MaterialTheme.shapes.medium,
             color = Color.White,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
           ) {
             Canvas(
-              modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                  detectDragGestures(
-                    onDragStart = { start -> currentStroke = listOf(start) },
-                    onDrag = { change, _ ->
-                      change.consume()
-                      currentStroke = currentStroke + change.position
-                    },
-                    onDragEnd = {
-                      if (currentStroke.size >= 2) strokes.add(currentStroke)
-                      currentStroke = emptyList()
-                    },
-                    onDragCancel = { currentStroke = emptyList() },
-                  )
-                },
+              modifier =
+                Modifier
+                  .fillMaxSize()
+                  .pointerInput(Unit) {
+                    detectDragGestures(
+                      onDragStart = { start -> currentStroke = listOf(start) },
+                      onDrag = { change, _ ->
+                        change.consume()
+                        val last = currentStroke.lastOrNull()
+                        if (last == null || hypot(change.position.x - last.x, change.position.y - last.y) >= 1.8f) {
+                          currentStroke = currentStroke + change.position
+                        }
+                      },
+                      onDragEnd = {
+                        if (currentStroke.isNotEmpty()) strokes.add(currentStroke)
+                        currentStroke = emptyList()
+                      },
+                      onDragCancel = { currentStroke = emptyList() },
+                    )
+                  },
             ) {
+              // Línea base punteada de apoyo caligráfico (no se exporta al PNG)
+              val guideY = size.height * 0.74f
+              drawLine(
+                color = Color(0xFFCBD5E1),
+                start = Offset(size.width * 0.08f, guideY),
+                end = Offset(size.width * 0.92f, guideY),
+                strokeWidth = 1.2.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+              )
+
+              val strokeWidthPx = 4.2.dp.toPx()
               (strokes + listOf(currentStroke)).forEach { pts ->
-                if (pts.size >= 2) {
-                  val path = Path().apply {
-                    moveTo(pts.first().x, pts.first().y)
-                    pts.drop(1).forEach { lineTo(it.x, it.y) }
-                  }
+                if (pts.size == 1) {
+                  drawCircle(color = inkColor, radius = strokeWidthPx * 0.55f, center = pts.first())
+                } else if (pts.size >= 2) {
                   drawPath(
-                    path = path,
+                    path = SignatureInkProcessor.buildSmoothComposePath(pts),
                     color = inkColor,
-                    style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
                   )
                 }
               }
             }
           }
 
+          Text(
+            text = photoError ?: "¿Tu pantalla falla o prefieres tu firma en papel? Usa «Foto de firma» para quitarle el fondo blanco automáticamente.",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (photoError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+
           Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = includeDate, onCheckedChange = { includeDate = it })
-            Text("Añadir sello: $todayText", style = MaterialTheme.typography.bodySmall)
+            Text("Añadir sello debajo: $todayText", style = MaterialTheme.typography.bodySmall)
           }
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
-              onClick = { strokes.clear(); currentStroke = emptyList() },
+              onClick = { strokes.clear(); currentStroke = emptyList(); photoError = null },
               modifier = Modifier.weight(1f),
             ) { Text("Limpiar") }
+
+            OutlinedButton(
+              onClick = {
+                onSystemPickerLaunching()
+                runCatching { pickPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                  .recoverCatching { pickPhotoFallback.launch("image/*") }
+                  .onFailure { photoError = "No se pudo abrir la galería en este teléfono." }
+              },
+              modifier = Modifier.weight(1.3f).testTag("btn_importar_foto_firma"),
+            ) {
+              Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(17.dp))
+              Text(" Foto de firma")
+            }
 
             if (savedSignaturePng != null) {
               OutlinedButton(
@@ -172,14 +258,14 @@ fun SignaturePadDialog(
                   activeSignaturePng = savedSignaturePng
                   step = 1
                 },
-                modifier = Modifier.weight(1f),
-              ) { Text("Usar guardada") }
+                modifier = Modifier.weight(1.1f),
+              ) { Text("Guardada") }
             }
           }
 
           Button(
             onClick = {
-              val png = renderSignatureToPng(strokes.toList(), canvasSize, inkColor.toArgb())
+              val png = SignatureInkProcessor.renderStrokesToHdPng(strokes.toList(), canvasSize, inkColor.toArgb())
               if (png != null) {
                 activeSignaturePng = png
                 step = 1
@@ -187,7 +273,7 @@ fun SignaturePadDialog(
             },
             enabled = strokes.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().testTag("btn_continuar_ubicacion_firma"),
-          ) { Text("Elegir posición en página") }
+          ) { Text("Siguiente: ubicar firma en la hoja →") }
         } else {
           SignaturePlacementStep(
             document = document,
@@ -201,20 +287,20 @@ fun SignaturePadDialog(
             onChangePage = { targetPage = it },
             onDragSignature = { dx, dy ->
               posX = (posX + dx).coerceIn(0.02f, (0.98f - sigWidth).coerceAtLeast(0.02f))
-              posY = (posY + dy).coerceIn(0.02f, 0.86f)
+              posY = (posY + dy).coerceIn(0.02f, 0.90f)
             },
             onChangeWidth = { sigWidth = it },
             onBack = { step = 0 },
-            onConfirm = {
+            onConfirm = { aspect ->
               val png = activeSignaturePng ?: return@SignaturePlacementStep
-              val sigHeight = (sigWidth * 0.42f).coerceIn(0.06f, 0.35f)
+              val sigHeight = (sigWidth * aspect).coerceIn(0.04f, 0.42f)
               onConfirmStamp(
                 png,
                 PdfSignaturePlacement(
                   page1Based = targetPage,
                   xNorm = posX.coerceIn(0.02f, (0.98f - sigWidth).coerceAtLeast(0.02f)),
                   yNorm = posY.coerceIn(0.02f, (0.96f - sigHeight).coerceAtLeast(0.02f)),
-                  widthNorm = sigWidth.coerceIn(0.14f, 0.65f),
+                  widthNorm = sigWidth.coerceIn(0.12f, 0.65f),
                   heightNorm = sigHeight,
                   dateLabel = if (includeDate) todayText else null,
                 ),
@@ -226,3 +312,10 @@ fun SignaturePadDialog(
     }
   }
 }
+
+/** Compatibilidad interna para pruebas unitarias existentes de rasterizado de firma PNG. */
+internal fun renderSignatureToPng(
+  strokes: List<List<Offset>>,
+  sourceSize: IntSize,
+  inkColorArgb: Int,
+): ByteArray? = SignatureInkProcessor.renderStrokesToHdPng(strokes, sourceSize, inkColorArgb)

@@ -421,3 +421,36 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 - **Nota ADB:** Redmi Note 10 Pro (`583dcc77`) desconectado al cierre; APK firmado disponible directamente en GitHub Release `v1.7.0`.
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v1.7.0-R8-instalable.apk`: `20,055,132` bytes (`19.13 MB`) | SHA-256 `A7472480A1617124676F814D9F60B739E9056F5E052EAC72B5AF9219DEE3308C`.
+
+
+---
+
+## Registro de Cierre — Ergonomía Táctil con Manija Desplazada, Resaltador Elástico Multi-trazo, Firma Bézier HD + Foto, Imagen 4K sin Pérdida, Edge-to-Edge M3 y Changelog Navegable `v1.8.0` (`Compilación 13`)
+
+### Qué cambió y por qué
+1. **Manija desplazada de precisión + Lupa circular HD (`PrecisionPlacementHandle.kt`):**
+   - Soluciona el problema ergonómico de que el dedo tapa el renglón al mover *Escribir / Corrector*, *Resaltar texto* o *Ubicar firma*: incorpora una manija circular `46 dp` separada debajo (o arriba cerca del pie de página) conectada por guía punteada y una lupa `2.4×` sobre miniatura subida de `420 px` a **`1080 px`**.
+2. **Resaltador elástico de 1 renglón real y multi-trazo atómico (`PdfHighlightDialog.kt`, `pdf_annotate.rs`):**
+   - Reducida la altura inicial de `0.045f` (`38 pt`) a `0.019f` (`~16 pt`, 1 renglón real), añadido tirador de esquina `⤡` para estirar libremente ancho y alto, presets (*Palabra*, *1 línea*, *3 líneas*, *Párrafo*) y botón *«+ Fijar y otro»* respaldado por `add_highlights_batch_on_pdf` en Rust.
+3. **Firma caligráfica Bézier HD + Importación de foto de firma (`SignatureInkProcessor.kt`, `SignaturePadDialog.kt`, `SignaturePlacementStep.kt`):**
+   - Trazado suavizado con curvas de Bézier cuadráticas (`quadraticTo`), línea guía base, botón *Deshacer trazo*, recorte automático a `1400 px` y botón **«Foto de firma»** (plan B si falla el táctil) que elimina automáticamente el fondo blanco del papel.
+4. **Inserción directa de imagen en el Editor con resolución original (`AppendPagesDialog.kt`, `LocalMultiPagePdfCompiler.kt`):**
+   - Nueva opción *Elegir imagen de Galería* en *Añadir páginas* con selector de tamaño en la hoja A4 (*100 % Completa*, *Con margen*, *Mediana 68 %*, *Compacta 45 %*) y modo *Original sin pérdida* (incrusta JPEGs hasta `4096 px` sin recodificar) frente a *Ligera A4* (`scaleCompressAndRecycle` exacto a `2000 px`).
+5. **Estándar Android Edge-to-Edge / Material 3 y extracción posicional `(X, Y)` en Rust (`pdf_text.rs`):**
+   - `EditorToolsBottomSheet` migrado a `LazyColumn` con `skipPartiallyExpanded = true` y espaciador `WindowInsets.navigationBars` para que *Limpiar metadatos* nunca quede oculto tras la barra de 3 botones; `systemBarsPadding()` añadido a todos los diálogos fullscreen; barra inferior del Visor HD compactada en orbes de `36 dp` para caber completa desde `320 dp`.
+   - `pdf_text.rs` reconstruye renglones mediante matrices afines `(X, Y)`, uniendo sílabas de la misma palabra partidas en bloques `BT..ET` y colapsando espacios dobles de textos justificados.
+6. **Changelog oficial Keep a Changelog 1.1.0 + Visor local en la app (`CHANGELOG.md`, `ChangelogHistoryDialog.kt`):**
+   - Reestructurado `CHANGELOG.md` con tabla índice navegable, fechas ISO, categorías estándar y enlaces GitHub `compare` verificados contra los tags reales de `origin`, sincronizado automáticamente con `app/src/main/assets/CHANGELOG.md` y consultable sin conexión desde la píldora `v1.8.0 • Cambios` en Documentos.
+
+### Archivos afectados
+- **Rust:** `rust/nextscan-core/src/pdf_text.rs`, `pdf_annotate.rs`, `jni_annotate.rs`, `lib.rs`, `Cargo.toml`, `tests/engine_real_tests.rs`, `app/src/main/jniLibs/` recompiladas (ARM64 `0x4000` 16 KB + ARMv7).
+- **Android / Kotlin:** `ui/components/PrecisionPlacementHandle.kt` (nuevo), `ui/components/PdfHighlightDialog.kt` (nuevo), `ui/components/SignatureInkProcessor.kt` (nuevo), `ui/components/AppendPagesDialog.kt` (nuevo), `ui/components/ChangelogHistoryDialog.kt` (nuevo), `NextScanRootHelpers.kt` (nuevo), `app/src/main/assets/CHANGELOG.md` (nuevo), `PdfAnnotateDialogs.kt`, `SignaturePadDialog.kt`, `SignaturePlacementStep.kt`, `EditorToolsBottomSheet.kt`, `DocumentLibraryComponents.kt`, `PdfViewerOverlays.kt`, `ScannedPagePreviewDialog.kt`, `CropQuadOverlay.kt`, `LocalMultiPagePdfCompiler.kt`, `DocumentsLibraryScreen.kt`, `PdfEditorScreen.kt`, `NextScanRootScreen.kt`, `NextScanNativeBridge.kt`, `ResilientScanEngine.kt`, `NextScanUiState.kt`, `PdfDocumentOperations.kt`, `PdfEditorMutationResolver.kt`.
+- **Pruebas y Documentación:** `NextScanPrecisionAndChangelogV18Test.kt` (nuevo, 5 pruebas reales), `ArchitectureStandardsTest.kt`, `version.properties` (`1.8.0` / `VERSION_CODE=13`), `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Estado actual del sistema
+- **Versión:** `1.8.0` (`versionCode = 13`, gestionada en `version.properties`) — `C:\workspace\NextScan` · Repositorio `sthanfv/NextScan`.
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `10/10` pruebas reales aprobadas, `0` warnings.
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL` (`0` warnings Kotlin main, `:app:detekt` `0` incidencias, `33/33` pruebas reales/E2E/seguridad/precisión/arquitectura `≤ 400` líneas aprobadas, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **Auditoría en vivo en Redmi Note 10 Pro (`583dcc77` / `M2101K6R`):** instalación limpia, arranque en frío en `339 ms`, `0` crashes, `Native Heap` `6.8 MB`, `Dalvik Heap` `4.1 MB`, `TOTAL PSS` `32.4 MB`.
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.8.0-R8-instalable.apk`: `20,126,525` bytes (`19.19 MB`) | SHA-256 `48269C91E1688DC513D305B1D3DEDED3B3AE5A0323F7FBC28E7E627A94203B39`.
