@@ -11,13 +11,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FontDownload
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,11 +40,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.BuildConfig
 import com.nextscan.app.core.GlassDecision
 import com.nextscan.app.core.GlassPreference
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
 
-/** Panel inferior para elegir el skin visual (Automático, Cristal, Ligero o Plano). */
+/**
+ * Panel oficial de «Ajustes y acerca de» siguiendo el estándar Android / Material 3:
+ * centraliza la apariencia adaptativa, las tipografías instaladas del editor y la sección
+ * «Acerca de NextScan» con versión, número de compilación e historial de cambios.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VisualEffectsBottomSheet(
@@ -46,6 +57,9 @@ fun VisualEffectsBottomSheet(
   activeDecision: GlassDecision,
   onSelectPreference: (GlassPreference) -> Unit,
   onDismiss: () -> Unit,
+  installedFontsSummary: String = "4 familias métricas de oficina incluidas de fábrica",
+  onOpenAddFont: (() -> Unit)? = null,
+  onOpenChangelog: () -> Unit = {},
 ) {
   @Suppress("DEPRECATION")
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -71,15 +85,22 @@ fun VisualEffectsBottomSheet(
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         Text(
-          text = "Apariencia / Efectos visuales",
+          text = "Ajustes y acerca de",
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
           modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onDismiss, modifier = Modifier.testTag("btn_cerrar_skin")) {
-          Icon(Icons.Rounded.Close, contentDescription = "Cerrar selector de apariencia")
+          Icon(Icons.Rounded.Close, contentDescription = "Cerrar ajustes")
         }
       }
+
+      Text(
+        text = "Apariencia de la interfaz",
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+      )
 
       Surface(
         shape = RoundedCornerShape(12.dp),
@@ -87,7 +108,7 @@ fun VisualEffectsBottomSheet(
         modifier = Modifier.fillMaxWidth(),
       ) {
         Text(
-          text = "Activo ahora: ${activeDecision.effectiveTier.shortLabel} — ${activeDecision.reasonEs}",
+          text = "Estado actual: ${activeDecision.effectiveTier.shortLabel} — ${activeDecision.reasonEs}",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onPrimaryContainer,
           modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -102,7 +123,7 @@ fun VisualEffectsBottomSheet(
               .heightIn(min = 48.dp)
               .clip(RoundedCornerShape(14.dp))
               .clickable(role = Role.RadioButton) { onSelectPreference(option) }
-              .padding(horizontal = 6.dp, vertical = 10.dp)
+              .padding(horizontal = 6.dp, vertical = 8.dp)
               .testTag("opcion_skin_${option.storageKey}"),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -117,6 +138,87 @@ fun VisualEffectsBottomSheet(
             )
           }
         }
+      }
+
+      if (onOpenAddFont != null) {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+        Text(
+          text = "Tipografías del editor PDF",
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.SemiBold,
+          color = MaterialTheme.colorScheme.primary,
+        )
+        Row(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .clip(RoundedCornerShape(14.dp))
+              .clickable(role = Role.Button) { onOpenAddFont() }
+              .padding(horizontal = 8.dp, vertical = 10.dp)
+              .testTag("btn_ajustes_fuentes"),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Icon(Icons.Rounded.FontDownload, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text("Añadir o descargar fuente", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(installedFontsSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+          Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+
+      HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+      Text(
+        text = "Acerca de NextScan",
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+      )
+
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button) {
+              onDismiss()
+              onOpenChangelog()
+            }
+            .padding(horizontal = 8.dp, vertical = 10.dp)
+            .testTag("btn_ver_changelog"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Icon(Icons.Rounded.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Versión ${BuildConfig.VERSION_NAME} (Compilación ${BuildConfig.VERSION_CODE})",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+          )
+          Text(
+            text = "Toca para ver el historial de cambios • Licencia GPL-3.0",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        Text(
+          text = "Tus documentos se procesan 100 % en tu teléfono. Solo se usa conexión segura si autorizas descargar una fuente.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
       }
 
       Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))

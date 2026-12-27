@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.TextSnippet
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Draw
@@ -68,6 +69,7 @@ fun EditorToolsBottomSheet(
   onExportImages: () -> Unit,
   onPrintPdf: () -> Unit,
   onStripMetadata: () -> Unit,
+  onOpenImageOverlay: () -> Unit = {},
 ) {
   @Suppress("DEPRECATION")
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -98,8 +100,23 @@ fun EditorToolsBottomSheet(
         }
       }
       item {
-        SheetActionRow(Icons.Rounded.TextFields, "Escribir / Corrector", "Tapa un dato viejo en blanco y escribe encima") {
+        SheetActionRow(
+          Icons.Rounded.TextFields,
+          "Editar texto / Corrector en página",
+          "Toca renglones detectando su fuente o estira el corrector",
+          modifier = Modifier.testTag("accion_editar_texto_directo"),
+        ) {
           onDismiss(); onOpenTextAnnotate()
+        }
+      }
+      item {
+        SheetActionRow(
+          Icons.Rounded.AddPhotoAlternate,
+          "Insertar imagen sobre página",
+          "Coloca y redimensiona libremente una foto, logo o sello",
+          modifier = Modifier.testTag("accion_insertar_imagen_pagina"),
+        ) {
+          onDismiss(); onOpenImageOverlay()
         }
       }
       item {

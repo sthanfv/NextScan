@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Folder
@@ -44,8 +43,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.nextscan.app.BuildConfig
-import com.nextscan.app.core.GlassDecision
 import com.nextscan.app.data.storage.VaultMetadataStore
 import com.nextscan.app.domain.model.DEFAULT_DOCUMENT_FOLDERS
 import com.nextscan.app.domain.model.DocumentSortOrder
@@ -271,23 +268,20 @@ fun DocumentsEmptyStateCard(
 }
 
 /**
- * Fila secundaria adaptativa de píldoras de la cabecera de Documentos (conteo, Cambios,
- * skin Mica/Cristal y acceso rápido a Papelera) con objetivo táctil accesible `≥ 48 dp`.
+ * Subtítulo limpio bajo «Documentos» siguiendo el estándar Material 3 (Google Files / Drive):
+ * muestra únicamente el conteo de archivos (y acceso directo a Papelera cuando tiene elementos).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LibraryHeaderStatusPills(
   documentCount: Int,
   trashedCount: Int,
-  glassDecision: GlassDecision,
-  onOpenChangelog: () -> Unit,
-  onOpenAppearance: () -> Unit,
   onOpenTrash: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   FlowRow(
     modifier = modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalArrangement = Arrangement.spacedBy(2.dp),
     itemVerticalAlignment = Alignment.CenterVertically,
   ) {
@@ -295,40 +289,8 @@ fun LibraryHeaderStatusPills(
       text = if (documentCount == 0) "Sin archivos" else "$documentCount ${if (documentCount == 1) "archivo" else "archivos"}",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.testTag("txt_conteo_documentos"),
     )
-    HeaderTappablePill(tag = "btn_ver_changelog", onClick = onOpenChangelog) {
-      Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)) {
-        Text(
-          text = "v${BuildConfig.VERSION_NAME} • Cambios",
-          style = MaterialTheme.typography.labelSmall,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-        )
-      }
-    }
-    HeaderTappablePill(tag = "btn_apariencia_skin", onClick = onOpenAppearance) {
-      Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f)) {
-        Row(
-          modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.AutoAwesome,
-            contentDescription = "Apariencia y efectos visuales",
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(13.dp),
-          )
-          Text(
-            text = glassDecision.effectiveTier.shortLabel,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-          )
-        }
-      }
-    }
     if (trashedCount > 0) {
       HeaderTappablePill(tag = "btn_papelera_pildora", onClick = onOpenTrash) {
         Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.78f)) {

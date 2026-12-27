@@ -1,18 +1,18 @@
 package com.nextscan.app.core
 
-/** Nivel efectivo de renderizado del skin visual Mica / Cristal en el dispositivo actual. */
+/** Nivel efectivo de acabado visual adaptativo en las barras y superficies de la aplicación. */
 enum class GlassTier(val shortLabel: String) {
-  /** Desenfoque GPU real (Android 12+, RAM suficiente y sin ahorro de batería). */
-  REAL("Cristal"),
+  /** Desenfoque GPU dinámico en barras flotantes sobre documentos (Android 12+, RAM suficiente). */
+  REAL("Dinámico"),
 
-  /** Degradado translúcido estilo Mica sin shader de desenfoque (costo casi cero). */
-  LITE("Ligero"),
+  /** Superficie translúcida suave sin costo de shader de desenfoque. */
+  LITE("Translúcido"),
 
-  /** Superficies sólidas Material 3 sin transparencias (ahorro máximo). */
-  FLAT("Plano"),
+  /** Superficies opacas Material 3 de alto contraste y máximo ahorro energético. */
+  FLAT("Sólido"),
 }
 
-/** Preferencia elegida por el usuario en el selector «Apariencia / Efectos visuales». */
+/** Preferencia elegida por el usuario en «Ajustes → Apariencia de la interfaz». */
 enum class GlassPreference(
   val storageKey: String,
   val label: String,
@@ -21,22 +21,22 @@ enum class GlassPreference(
   AUTO(
     storageKey = "auto",
     label = "Automático (recomendado)",
-    description = "Adapta el efecto según tu Android, memoria RAM y batería.",
+    description = "Ajusta automáticamente el acabado según tu Android, memoria RAM y batería.",
   ),
   REAL(
     storageKey = "real",
-    label = "Cristal (Mica GPU)",
-    description = "Desenfoque real en barras y tarjetas. En Android 8–11 usa modo ligero.",
+    label = "Transparencia dinámica",
+    description = "Desenfoque suave en barras flotantes sobre tus documentos (Android 12+).",
   ),
   LITE(
     storageKey = "lite",
-    label = "Ligero (sin desenfoque)",
-    description = "Mismo estilo translúcido con degradado suave y mínimo consumo.",
+    label = "Translúcido ligero",
+    description = "Acabado suave y limpio con consumo mínimo de energía.",
   ),
   FLAT(
     storageKey = "flat",
-    label = "Plano clásico",
-    description = "Colores sólidos de alto contraste y máximo ahorro de batería.",
+    label = "Alto contraste sólido",
+    description = "Superficies opacas clásicas y máximo ahorro de batería.",
   );
 
   companion object {

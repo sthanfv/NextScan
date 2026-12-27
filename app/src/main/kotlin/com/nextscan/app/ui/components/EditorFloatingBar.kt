@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -53,6 +54,7 @@ fun EditorFloatingActionBar(
   onRotate: () -> Unit,
   onDuplicate: () -> Unit,
   onDelete: () -> Unit,
+  onOpenDirectStudio: (() -> Unit)? = null,
   hazeState: HazeState? = null,
   modifier: Modifier = Modifier,
 ) {
@@ -73,6 +75,16 @@ fun EditorFloatingActionBar(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        if (onOpenDirectStudio != null) {
+          FloatingBarAction(
+            icon = Icons.Rounded.EditNote,
+            label = "Editar",
+            enabled = true,
+            tint = MaterialTheme.colorScheme.primary,
+            testTag = "btn_editor_direct_studio",
+            onClick = onOpenDirectStudio,
+          )
+        }
         FloatingBarAction(
           icon = Icons.Rounded.Visibility,
           label = "Ver",

@@ -131,7 +131,7 @@ pub fn stamp_signature_on_pdf(
         ops.push(Operation::new("Tf", vec![Object::Name(b"FNextScanSig".to_vec()), 9.into()]));
         ops.push(Operation::new("rg", vec![0.12_f32.into(), 0.16_f32.into(), 0.23_f32.into()]));
         ops.push(Operation::new("Td", vec![draw_x.into(), text_y.into()]));
-        ops.push(Operation::new("Tj", vec![Object::string_literal(date_text)]));
+        ops.push(Operation::new("Tj", vec![crate::pdf_truetype::pdf_winansi_literal(&date_text)]));
         ops.push(Operation::new("ET", vec![]));
         ops.push(Operation::new("Q", vec![]));
     }

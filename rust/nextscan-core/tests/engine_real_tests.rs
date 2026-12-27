@@ -423,3 +423,93 @@ fn pagina_en_blanco_extraccion_posicional_sin_partir_palabras_y_multiresaltado_f
     .expect("Multi-resaltado debe funcionar");
     assert_eq!(1, inspect_pdf_page_count(&batch_hi).expect("Debe conservar 1 página"));
 }
+
+#[test]
+fn motor_tipografico_v111_incrusta_ttf_detecta_fuente_y_permite_corrector_puro_e_imagen_libre() {
+    let blank = build_blank_a4_pdf().expect("Página A4 base");
+    let tinos_bytes = std::fs::read("../../app/src/main/assets/fonts/Tinos-Regular.ttf")
+        .expect("Fuente de fábrica Tinos-Regular.ttf debe existir");
+
+    // 1. Validador SFNT acepta TTF real y rechaza binarios falsos o HTML
+    let family = nextscan_core::validate_sfnt_font_bytes(&tinos_bytes).expect("TTF válido");
+    assert!(family.contains("Tinos"), "Familia detectada debe ser Tinos, obtuvo {family}");
+    assert!(nextscan_core::validate_sfnt_font_bytes(b"<html>no soy fuente</html>").is_err());
+
+    // 2. Caja rica con fuente TrueType incrustada, tildes en español y ajuste multilínea
+    let edited = nextscan_core::apply_rich_text_box_on_pdf(
+        &blank,
+        nextscan_core::RichTextBoxRequest {
+            page_1based: 1,
+            x_norm: 0.10,
+            y_norm: 0.18,
+            width_norm: 0.45,
+            height_norm: 0.10,
+            font_size_pt: 11.5,
+            line_spacing_mult: 1.25,
+            char_spacing_pt: 0.1,
+            word_spacing_pt: 0.2,
+            text_rgb: [20, 30, 60],
+            cover_background: true,
+            cover_rgb: [248, 246, 240],
+            family_class: "serif".to_string(),
+            is_bold: false,
+            is_italic: false,
+            custom_ttf_bytes: Some(tinos_bytes),
+            text: "Acción de tutela en San José de Cúcuta número 2026 con párrafo largo".to_string(),
+        },
+    )
+    .expect("Caja rica con TTF incrustado debe funcionar");
+
+    // 3. Inspección tipográfica detecta líneas, tamaño ~11.5 pt, tildes intactas y color de tinta
+    let layout = nextscan_core::inspect_pdf_page_layout(&edited, 1).expect("Inspección layout");
+    assert!(layout.len() >= 2, "El párrafo debe haberse ajustado en >= 2 líneas dentro de la caja");
+    assert!(
+        layout.iter().any(|l| l.text.contains("Acción") && l.text.contains("Cúcuta")),
+        "El texto extraído debe conservar tildes exactas en español: {:?}",
+        layout
+    );
+    assert!((layout[0].font_size_pt - 11.5).abs() < 0.25);
+    assert_eq!([20, 30, 60], layout[0].color_rgb);
+
+    // 4. Corrector elástico puro SIN texto (tapa una línea sin obligar a escribir encima)
+    let whiteout_only = nextscan_core::apply_rich_text_box_on_pdf(
+        &edited,
+        nextscan_core::RichTextBoxRequest {
+            page_1based: 1,
+            x_norm: 0.10,
+            y_norm: 0.50,
+            width_norm: 0.70,
+            height_norm: 0.025,
+            font_size_pt: 12.0,
+            line_spacing_mult: 1.2,
+            char_spacing_pt: 0.0,
+            word_spacing_pt: 0.0,
+            text_rgb: [0, 0, 0],
+            cover_background: true,
+            cover_rgb: [255, 255, 255],
+            family_class: "sans".to_string(),
+            is_bold: false,
+            is_italic: false,
+            custom_ttf_bytes: None,
+            text: String::new(),
+        },
+    )
+    .expect("Corrector elástico sin texto debe ser válido");
+
+    // 5. Estampar imagen JPEG libre redimensionada sobre la página existente sin pérdida
+    let sample_jpg = make_sample_jpeg(640, 480, [220, 235, 250]);
+    let with_img = nextscan_core::stamp_image_on_pdf(
+        &whiteout_only,
+        &sample_jpg,
+        nextscan_core::PdfImageOverlayRequest {
+            page_1based: 1,
+            x_norm: 0.55,
+            y_norm: 0.65,
+            width_norm: 0.32,
+            height_norm: 0.20,
+            keep_aspect_ratio: true,
+        },
+    )
+    .expect("Estampar imagen redimensionada sobre página debe funcionar");
+    assert_eq!(1, inspect_pdf_page_count(&with_img).expect("Sigue teniendo 1 página"));
+}

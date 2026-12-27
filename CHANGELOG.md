@@ -8,7 +8,8 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 
 | Versión | Compilación | Fecha | Tipo | Enlaces en GitHub |
 | :--- | :---: | :---: | :--- | :--- |
-| **[1.10.0](#1100---2026-12-26)** | `15` | `2026-12-26` | Menor (Actual) | [Release v1.10.0](https://github.com/sthanfv/NextScan/releases/tag/v1.10.0) · [Cambios vs v1.8.0][1.10.0] |
+| **[1.11.0](#1110---2026-12-26)** | `16` | `2026-12-26` | Menor (Actual) | [Release v1.11.0](https://github.com/sthanfv/NextScan/releases/tag/v1.11.0) · [Cambios vs v1.10.0][1.11.0] |
+| **[1.10.0](#1100---2026-12-26)** | `15` | `2026-12-26` | Menor | [Release v1.10.0](https://github.com/sthanfv/NextScan/releases/tag/v1.10.0) · [Cambios vs v1.8.0][1.10.0] |
 | **[1.9.0](#190---2026-12-26)** | `14` | `2026-12-26` | Menor (Integrada en v1.10.0) | [Árbol v1.10.0][1.9.0] |
 | **[1.8.0](#180---2026-12-26)** | `13` | `2026-12-26` | Menor | [Release v1.8.0](https://github.com/sthanfv/NextScan/releases/tag/v1.8.0) · [Cambios vs v1.7.0][1.8.0] |
 | **[1.7.0](#170---2026-12-26)** | `12` | `2026-12-26` | Menor | [Release v1.7.0](https://github.com/sthanfv/NextScan/releases/tag/v1.7.0) · [Cambios vs v1.6.4][1.7.0] |
@@ -23,6 +24,27 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 | **[1.2.0](#120---2026-12-26)** | `3` | `2026-12-26` | Menor | [Release v1.2.0](https://github.com/sthanfv/NextScan/releases/tag/v1.2.0) · [Cambios vs v1.1.0][1.2.0] |
 | **[1.1.0](#110---2026-12-26)** | `2` | `2026-12-26` | Menor | [Release v1.1.0](https://github.com/sthanfv/NextScan/releases/tag/v1.1.0) · [Cambios vs v1.0.0][1.1.0] |
 | **[1.0.0](#100---2026-12-26)** | `1` | `2026-12-26` | Inicial | [Release v1.0.0][1.0.0] |
+
+---
+
+## [1.11.0] - 2026-12-26
+
+Compilación `16` — Estudio de Edición Directa sobre la Página (*Tap-to-Edit*), Motor Tipográfico Nativo con Fuentes Métricas de Fábrica + Descarga Segura Google Fonts, Corrector e Imágenes Elásticas y Limpieza Material 3.
+
+### Añadido
+- **Estudio de Edición Directa sobre la Página (`DirectPageStudioDialog.kt`, `DirectStudioCanvas.kt`, `DirectStudioControls.kt`):** detecta los renglones de la hoja (en PDFs digitales vía Rust y en escaneados vía HOCR local); al tocar cualquier renglón del PDF, copia automáticamente su texto, posición, familia tipográfica, tamaño exacto en `pt`, negrita/cursiva, interlineado, color de tinta y muestrea el **tono real del papel** de fondo.
+- **Motor tipográfico TrueType nativo en Rust (`pdf_truetype.rs`, `pdf_layout.rs`, `pdf_font_meta.rs`, `pdf_direct_edit.rs`):** incrusta fuentes `.ttf` reales (`/Subtype /TrueType` + `/FontFile2` + `/Widths` reales con `ttf-parser 0.25`), codifica español completo en `WinAnsiEncoding` (`áéíóúñ¿¡€«»“”`) y ajusta párrafos multilínea con interlineado (`TL`) y espaciado (`Tc`/`Tw`).
+- **4 familias tipográficas métricas incluidas de fábrica (`assets/fonts/`, `PdfFontCatalogManager.kt`):** *Arimo* (métrica exacta Arial/Helvetica), *Tinos* (métrica exacta Times New Roman), *Carlito* (métrica exacta Calibri) y *Cousine* (métrica exacta Courier New), más importación de archivos `.ttf`/`.otf` locales.
+- **Pasarela segura bidireccional Google Fonts bajo acción del usuario (`SecureGoogleFontGateway.kt`, `SfntFontValidator.kt`, `network_security_config.xml`):** cuando un PDF usa una fuente externa no instalada (ej. *Montserrat*, *Lora*), ofrece descargarla solo si el usuario lo solicita; impone HTTPS sin texto plano (`cleartextTrafficPermitted="false"`), lista blanca estricta (`fonts.googleapis.com` / `fonts.gstatic.com`), bloqueo de redirecciones y auditoría binaria de tablas SFNT antes de activarla.
+- **Corrector elástico puro y estampado libre de imágenes sobre página (`PdfImageOverlayDialog.kt`, `stamp_image_on_pdf`):** el cuadro corrector ahora tiene tirador de esquina `⤡` para estirarse libremente en ancho y alto y permite aplicar **solo corrector** (sin obligar a escribir texto), además de una nueva herramienta para colocar y redimensionar cualquier foto, sello o logo sobre páginas existentes sin perder calidad.
+- **Suite de pruebas v1.11.0 (`NextScanDirectStudioAndFontsV111Test.kt`):** valida tablas SFNT de las 4 familias de fábrica, defensa de ida y vuelta ante CSS/binarios adulterados en `SecureGoogleFontGateway`, muestreo real de papel crema, flujo *Tap-to-Edit* y guardia arquitectónica contra conexiones de red fuera de la pasarela autorizada.
+
+### Cambiado
+- **Cabecera limpia Material 3 y hoja oficial «Ajustes y acerca de» (`DocumentsLibraryScreen.kt`, `VisualEffectsDialog.kt`, `GlassTier.kt`):** debajo de «Documentos» ahora aparece únicamente el conteo limpio de archivos; la versión (`v1.11.0`), el historial de cambios, la gestión de tipografías y la apariencia adaptativa (con vocabulario limpio sin jerga técnica «Cristal/Mica») se centralizan en el icono de **Ajustes (`⚙️`)**.
+- **Barra inferior del Visor HD sin iconos mudos (`PdfViewerOverlays.kt`):** eliminado el icono ambiguo de imagen junto a las flechas; la barra inferior conserva temas de lectura, botón etiquetado **«OCR»** y flechas `← →`, moviendo **«Guardar esta página como JPG»** con texto explícito al menú superior `⋮` del visor.
+
+### Corregido
+- **Codificación de tildes y eñes en anotaciones PDF (`pdf_annotate.rs`, `pdf_stamp.rs`, `pdf_truetype.rs`):** sustituida la escritura cruda de bytes UTF-8 sobre fuentes `WinAnsiEncoding` por conversión real a Windows-1252 de 1 byte para que `áéíóúÁÉÍÓÚñÑ¿¡` nunca se deformen en visores externos.
 
 ---
 
@@ -219,6 +241,7 @@ Compilación `1` — Lanzamiento Inicial Open-Source (`GPL-3.0`).
 - **Motor óptico y estructural PDF 100 % local en Rust (`nextscan-core`, `lopdf`)**: homografía de 4 puntos, filtro *Realce Pro*, binarización *Sauvola*, Modo Cédula A4, unión, rotación, reordenamiento y limpieza de metadatos.
 - **Aplicación Android nativa en Kotlin + Jetpack Compose Material 3** sin permisos de red ni rastreadores.
 
+[1.11.0]: https://github.com/sthanfv/NextScan/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/sthanfv/NextScan/compare/v1.8.0...v1.10.0
 [1.9.0]: https://github.com/sthanfv/NextScan/commit/c9640c3
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0

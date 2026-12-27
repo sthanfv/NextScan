@@ -1,9 +1,6 @@
 package com.nextscan.app
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -35,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,11 +45,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.nextscan.app.core.DocumentSecurityValidator
 import com.nextscan.app.core.GlassDecision
 import com.nextscan.app.core.GlassPreference
 import com.nextscan.app.core.GlassTier
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.data.fonts.PdfFontCatalogManager
+import com.nextscan.app.data.fonts.SecureGoogleFontGateway
+import com.nextscan.app.data.ocr.PageLayoutAnalyzer
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.NextScanTab
@@ -72,7 +72,7 @@ import java.util.Locale
 
 /**
  * Raíz de interfaz adaptable de NextScan: coordina lanzadores SAF/PhotoPicker, respaldo ZIP,
- * navegación móvil/tablet, Visor PDF HD, Editor con Undo/Redo, OCR local y Escáner en vivo.
+ * navegación móvil/tablet, Visor PDF HD, Editor con estudio directo *Tap-to-Edit* y Escáner.
  */
 @Composable
 fun NextScanRootScreen(
@@ -82,83 +82,45 @@ fun NextScanRootScreen(
   processingScheduler: ProcessingScheduler? = null,
   liveQuadAnalyzer: ((ByteArray, Int, Int) -> DocumentQuadModel?)? = null,
   glassPreference: GlassPreference = GlassPreference.AUTO,
-  glassDecision: GlassDecision = GlassDecision(GlassTier.FLAT, "Modo plano por defecto."),
+  glassDecision: GlassDecision = GlassDecision(GlassTier.FLAT, "Alto contraste sólido activo."),
   onSelectGlassPreference: (GlassPreference) -> Unit = {},
   onToggleBiometricLock: () -> Unit = {},
   onSystemPickerLaunching: () -> Unit = {},
+  fontCatalog: PdfFontCatalogManager? = null,
+  fontGateway: SecureGoogleFontGateway? = null,
+  layoutAnalyzer: PageLayoutAnalyzer? = null,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
-  var pendingExportDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
-  var pendingEditorImageSpec by remember { mutableStateOf(0.94f to true) }
+  val activeFontCatalog = remember(fontCatalog, context) { fontCatalog ?: PdfFontCatalogManager(context) }
+  val activeFontGateway = remember(fontGateway, activeFontCatalog) { fontGateway ?: SecureGoogleFontGateway(activeFontCatalog) }
+  var fontCountVersion by remember { mutableIntStateOf(0) }
+  var showGlobalFontDialog by remember { mutableStateOf(false) }
+
+  val fontsSummary = remember(fontCountVersion, activeFontCatalog) {
+    val customCount = activeFontCatalog.listAvailableFonts().count { !it.isBundled }
+    if (customCount == 0) "4 familias métricas de oficina incluidas de fábrica"
+    else "4 familias de fábrica + $customCount ${if (customCount == 1) "fuente instalada" else "fuentes instaladas"}"
+  }
 
   BackHandler(enabled = state.selectedTab != NextScanTab.DOCUMENTOS) {
     viewModel.selectTab(NextScanTab.DOCUMENTOS)
   }
 
-  val importPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-    if (uris.isNotEmpty()) viewModel.importExternalPdfUris(uris, openInViewer = false)
-  }
-  val importPdfSingleFallbackLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-    if (uri != null) viewModel.importExternalPdfUris(listOf(uri), openInViewer = false)
-  }
-  val importPdfGetContentFallback = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-    if (uri != null) viewModel.importExternalPdfUris(listOf(uri), openInViewer = false)
-  }
-  val appendPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-    if (uri != null) viewModel.performEditorTool(PdfEditorToolAction.AppendExternalPdf(uri))
-  }
-  val appendImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-    if (uri != null) {
-      val (scale, keepOrig) = pendingEditorImageSpec
-      viewModel.performEditorTool(PdfEditorToolAction.AppendImagePage(uri, scale, keepOrig))
-    }
-  }
-  val appendImageFallback = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-    if (uri != null) {
-      val (scale, keepOrig) = pendingEditorImageSpec
-      viewModel.performEditorTool(PdfEditorToolAction.AppendImagePage(uri, scale, keepOrig))
-    }
-  }
-  val importImageLauncher = rememberLauncherForActivityResult(
-    ActivityResultContracts.PickMultipleVisualMedia(DocumentSecurityValidator.MAX_IMPORT_IMAGE_BATCH),
-  ) { uris -> if (uris.isNotEmpty()) viewModel.importImageUris(uris) }
-  val importImageFallbackLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-    if (uri != null) viewModel.importImageUris(listOf(uri))
-  }
-  val exportPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destUri ->
-    val doc = pendingExportDoc; pendingExportDoc = null
-    if (destUri != null && doc != null) viewModel.exportDocumentToSaf(doc, destUri)
-  }
-  val exportZipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { destUri ->
-    if (destUri != null) viewModel.performLibraryAction(LibraryAction.ExportZipBackup(destUri))
-  }
-  val restoreZipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { zipUri ->
-    if (zipUri != null) viewModel.performLibraryAction(LibraryAction.RestoreZipBackup(zipUri))
-  }
-  val safeLaunchPdfImport: () -> Unit = {
-    onSystemPickerLaunching()
-    runCatching { importPdfLauncher.launch(arrayOf("application/pdf")) }
-      .recoverCatching { importPdfSingleFallbackLauncher.launch(arrayOf("application/pdf")) }
-      .recoverCatching { importPdfGetContentFallback.launch("application/pdf") }
-      .recoverCatching { importPdfGetContentFallback.launch("*/*") }
-      .onFailure {
-        viewModel.reportNotice("Sin selector de archivos activo. Abre el PDF desde tu gestor y elige «NextScan».", isError = true)
-      }
-  }
-  val safeLaunchImageImport: () -> Unit = {
-    onSystemPickerLaunching()
-    runCatching { importImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-      .recoverCatching { importImageFallbackLauncher.launch("image/*") }
-      .recoverCatching { importImageFallbackLauncher.launch("*/*") }
-      .onFailure { viewModel.reportNotice("No se pudo abrir la galería en tu teléfono.", isError = true) }
-  }
-
   val exporter = remember(context, scope, viewModel, processingScheduler) {
     RootExportCoordinator(context, scope, viewModel, processingScheduler)
   }
+  val launchers = rememberRootSystemLaunchers(
+    context = context,
+    scope = scope,
+    viewModel = viewModel,
+    exporter = exporter,
+    fontCatalog = activeFontCatalog,
+    onSystemPickerLaunching = onSystemPickerLaunching,
+    onFontInstalled = { fontCountVersion++ },
+  )
 
   LaunchedEffect(state.statusMessage, state.errorMessage) {
     val msg = state.errorMessage ?: state.statusMessage
@@ -238,37 +200,24 @@ fun NextScanRootScreen(
                       selectedFolder = state.selectedFolder,
                       sortOrder = state.sortOrder,
                       biometricLockEnabled = state.biometricLockEnabled,
-                      onImportPdf = safeLaunchPdfImport,
+                      onImportPdf = launchers.launchPdfImport,
                       onOpenViewer = { entry -> viewModel.openViewer(entry) },
                       onOpenEditor = viewModel::openInEditor,
                       onToggleMerge = viewModel::toggleMergeSelection,
                       onMergeSelected = viewModel::mergeSelectedDocuments,
-                      onExportSaf = { entry ->
-                        pendingExportDoc = entry
-                        onSystemPickerLaunching()
-                        runCatching { exportPdfLauncher.launch("${entry.displayName}.pdf") }
-                          .onFailure { pendingExportDoc = null; exporter.savePdfToDownloadsFallback(entry) }
-                      },
+                      onExportSaf = launchers.launchExportPdfSaf,
                       onShare = onSharePdf,
                       onDelete = viewModel::deleteDocument,
                       onSelectFolder = { folder -> viewModel.performLibraryAction(LibraryAction.SelectFolder(folder)) },
                       onSelectSortOrder = { order -> viewModel.performLibraryAction(LibraryAction.SelectSortOrder(order)) },
                       onRenameDocument = { doc, name -> viewModel.performLibraryAction(LibraryAction.RenameDocument(doc, name)) },
                       onMoveDocumentToFolder = { doc, folder -> viewModel.performLibraryAction(LibraryAction.MoveToFolder(doc, folder)) },
-                      onCompressDocument = { doc ->
-                        viewModel.performLibraryAction(LibraryAction.CompressDocument(doc, PdfExportProfile.LIGERA))
-                      },
+                      onCompressDocument = { doc -> viewModel.performLibraryAction(LibraryAction.CompressDocument(doc, PdfExportProfile.LIGERA)) },
                       onExportZipBackup = {
                         val zipName = "NextScan_Respaldo_${SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}.zip"
-                        onSystemPickerLaunching()
-                        runCatching { exportZipLauncher.launch(zipName) }.onFailure { exporter.saveZipToDownloadsFallback(zipName) }
+                        launchers.launchExportZipSaf(zipName)
                       },
-                      onRestoreZipBackup = {
-                        onSystemPickerLaunching()
-                        runCatching { restoreZipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed")) }
-                          .recoverCatching { restoreZipLauncher.launch(arrayOf("*/*")) }
-                          .onFailure { viewModel.reportNotice("No se pudo abrir el selector para restaurar el respaldo ZIP.", isError = true) }
-                      },
+                      onRestoreZipBackup = launchers.launchRestoreZipSaf,
                       onIndexDocumentOcr = { doc -> viewModel.performLibraryAction(LibraryAction.IndexDocumentOcr(doc)) },
                       onIndexPendingOcr = { viewModel.performLibraryAction(LibraryAction.IndexPendingOcr) },
                       trashedDocuments = state.trashedDocuments,
@@ -281,6 +230,8 @@ fun NextScanRootScreen(
                       glassPreference = glassPreference,
                       glassDecision = glassDecision,
                       onSelectGlassPreference = onSelectGlassPreference,
+                      installedFontsSummary = fontsSummary,
+                      onOpenAddFontFromSettings = { showGlobalFontDialog = true },
                     )
                   NextScanTab.ESCANEAR ->
                     ScannerScreen(
@@ -299,7 +250,7 @@ fun NextScanRootScreen(
                       onToggleBookMode = { viewModel.updateScanConfig(bookMode = !state.bookModeEnabled) },
                       onToggleAutoCapture = { viewModel.updateScanConfig(autoCapture = !state.autoCaptureEnabled) },
                       onCapturedImageBytes = { bytes -> viewModel.addImageBytesToScanBatch(bytes) },
-                      onImportFromGallery = safeLaunchImageImport,
+                      onImportFromGallery = launchers.launchImageImport,
                       onReprocessPage = viewModel::reprocessScannedPage,
                       onMovePage = viewModel::moveScannedPage,
                       onRemovePage = viewModel::removeScannedPage,
@@ -330,25 +281,16 @@ fun NextScanRootScreen(
                       onRemovePage = viewModel::removeEditorPage,
                       onSaveEdited = viewModel::saveEditedPdf,
                       onExtractRange = { from, to -> viewModel.performEditorTool(PdfEditorToolAction.ExtractRange(from, to)) },
-                      onAppendExternalPdf = {
-                        onSystemPickerLaunching()
-                        runCatching { appendPdfLauncher.launch(arrayOf("application/pdf")) }
-                          .recoverCatching { appendPdfLauncher.launch(arrayOf("*/*")) }
-                          .onFailure { viewModel.reportNotice("Sin selector de archivos activo en tu teléfono.", isError = true) }
-                      },
+                      onAppendExternalPdf = launchers.launchAppendExternalPdf,
                       onAppendScanBatch = { viewModel.performEditorTool(PdfEditorToolAction.AppendScanBatch) },
                       onAppendBlankPage = { viewModel.performEditorTool(PdfEditorToolAction.AppendBlankPage) },
-                      onAppendImageWithConfig = { scale, keepOrig ->
-                        pendingEditorImageSpec = scale to keepOrig
-                        onSystemPickerLaunching()
-                        runCatching { appendImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                          .recoverCatching { appendImageFallback.launch("image/*") }
-                          .onFailure { viewModel.reportNotice("No se pudo abrir la galería en tu teléfono.", isError = true) }
-                      },
+                      onAppendImageWithConfig = launchers.launchAppendImageWithSpec,
                       onStampSignature = { pngBytes, placement ->
                         viewModel.performEditorTool(PdfEditorToolAction.StampSignature(pngBytes, placement))
                       },
                       onAddTextAnnotation = { ann -> viewModel.performEditorTool(PdfEditorToolAction.AddTextAnnotation(ann)) },
+                      onApplyRichTextBox = { spec -> viewModel.performEditorTool(PdfEditorToolAction.ApplyRichTextBox(spec)) },
+                      onStampImageOverlay = { uri, spec -> viewModel.performEditorTool(PdfEditorToolAction.StampImageOverlay(uri, spec)) },
                       onAddHighlightsBatch = { list -> viewModel.performEditorTool(PdfEditorToolAction.AddHighlightsBatch(list)) },
                       onAddWatermark = { label -> viewModel.performEditorTool(PdfEditorToolAction.AddWatermark(label)) },
                       onAddPageNumbers = { viewModel.performEditorTool(PdfEditorToolAction.AddPageNumbers) },
@@ -360,6 +302,10 @@ fun NextScanRootScreen(
                       onCompressPdf = { viewModel.performEditorTool(PdfEditorToolAction.CompressPdf(PdfExportProfile.LIGERA)) },
                       onExtractOcr = { page0 -> viewModel.performEditorTool(PdfEditorToolAction.ExtractOcrText(page0)) },
                       onSystemPickerLaunching = onSystemPickerLaunching,
+                      fontCatalog = activeFontCatalog,
+                      fontGateway = activeFontGateway,
+                      layoutAnalyzer = layoutAnalyzer,
+                      onReportNotice = { msg, err -> viewModel.reportNotice(msg, isError = err) },
                     )
                 }
               }
@@ -383,6 +329,17 @@ fun NextScanRootScreen(
       },
     )
   }
+
+  GlobalFontManagementDialogHost(
+    visible = showGlobalFontDialog,
+    fontCatalog = activeFontCatalog,
+    fontGateway = activeFontGateway,
+    scope = scope,
+    onLaunchLocalFontPicker = launchers.launchFontFilePicker,
+    onFontsUpdated = { fontCountVersion++ },
+    onNotice = { msg, err -> viewModel.reportNotice(msg, isError = err) },
+    onDismiss = { showGlobalFontDialog = false },
+  )
 
   state.ocrResultDialog?.let { ocr ->
     OcrResultDialog(

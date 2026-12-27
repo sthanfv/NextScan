@@ -84,6 +84,7 @@ fun EditorMinimalHeader(
   onRedo: () -> Unit = {},
   onCompressPdf: () -> Unit = {},
   onExtractOcr: () -> Unit = {},
+  onOpenImageOverlay: () -> Unit = {},
   hazeState: HazeState? = null,
   modifier: Modifier = Modifier,
 ) {
@@ -168,6 +169,7 @@ fun EditorMinimalHeader(
           onExportImages = onExportImages,
           onPrintPdf = onPrintPdf,
           onStripMetadata = onStripMetadata,
+          onOpenImageOverlay = onOpenImageOverlay,
         )
       }
     }

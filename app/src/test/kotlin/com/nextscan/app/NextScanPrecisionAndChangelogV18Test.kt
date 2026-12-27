@@ -178,7 +178,6 @@ class NextScanPrecisionAndChangelogV18Test {
     }
 
     composeRule.onNodeWithTag("visor_btn_ocr").assertIsDisplayed()
-    composeRule.onNodeWithTag("visor_btn_jpg").assertIsDisplayed()
     composeRule.onNodeWithTag("visor_btn_prev").assertIsDisplayed()
     val nextBounds = composeRule.onNodeWithTag("visor_btn_next").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
     val maxPx = with(composeRule.density) { 360.dp.toPx() }

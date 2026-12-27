@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -106,8 +108,10 @@ fun DocumentsLibraryScreen(
   onEmptyTrash: () -> Unit = {},
   onToggleBiometricLock: () -> Unit = {},
   glassPreference: GlassPreference = GlassPreference.AUTO,
-  glassDecision: GlassDecision = GlassDecision(GlassTier.FLAT, "Modo plano por defecto."),
+  glassDecision: GlassDecision = GlassDecision(GlassTier.FLAT, "Alto contraste sólido activo."),
   onSelectGlassPreference: (GlassPreference) -> Unit = {},
+  installedFontsSummary: String = "4 familias métricas de oficina incluidas de fábrica",
+  onOpenAddFontFromSettings: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   var searchQuery by remember { mutableStateOf("") }
@@ -189,6 +193,16 @@ fun DocumentsLibraryScreen(
               tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
+          IconButton(
+            onClick = { showAppearanceSheet = true },
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_ajustes_app"),
+          ) {
+            Icon(
+              Icons.Rounded.Settings,
+              contentDescription = "Ajustes y acerca de NextScan",
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
           Box(
             modifier =
               if (glassTier == GlassTier.FLAT) {
@@ -210,9 +224,6 @@ fun DocumentsLibraryScreen(
       LibraryHeaderStatusPills(
         documentCount = documents.size,
         trashedCount = trashedDocuments.size,
-        glassDecision = glassDecision,
-        onOpenChangelog = { showChangelog = true },
-        onOpenAppearance = { showAppearanceSheet = true },
         onOpenTrash = { showTrashSheet = true },
       )
     }
@@ -316,6 +327,15 @@ fun DocumentsLibraryScreen(
       activeDecision = glassDecision,
       onSelectPreference = onSelectGlassPreference,
       onDismiss = { showAppearanceSheet = false },
+      installedFontsSummary = installedFontsSummary,
+      onOpenAddFont =
+        onOpenAddFontFromSettings?.let { action ->
+          {
+            showAppearanceSheet = false
+            action()
+          }
+        },
+      onOpenChangelog = { showChangelog = true },
     )
   }
 

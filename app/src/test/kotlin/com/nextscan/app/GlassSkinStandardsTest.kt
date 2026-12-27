@@ -176,7 +176,7 @@ class GlassSkinStandardsTest {
   }
 
   @Test
-  fun cabeceraDocumentosEn360DpCumpleTouchTargets48DpYAbreSelectorYTarjetaCristalEsClicable() {
+  fun cabeceraDocumentosLimpiaCumpleMaterial3YAbreAjustesConTouchTargets48Dp() {
     var selected: GlassPreference? = null
     var cardClicks = 0
     composeRule.setContent {
@@ -196,7 +196,7 @@ class GlassSkinStandardsTest {
             onShare = {},
             onDelete = {},
             glassPreference = GlassPreference.AUTO,
-            glassDecision = GlassDecision(GlassTier.REAL, "Equipo compatible: desenfoque Mica/Cristal real activo."),
+            glassDecision = GlassDecision(GlassTier.REAL, "Equipo compatible: transparencia dinámica activa."),
             onSelectGlassPreference = { selected = it },
           )
           NextScanGlassCard(
@@ -210,19 +210,24 @@ class GlassSkinStandardsTest {
     }
     composeRule.waitForIdle()
 
+    // Debajo de Documentos solo va el conteo limpio de archivos (sin píldoras de versión ni modo gráfico)
+    composeRule.onNodeWithTag("txt_conteo_documentos").assertIsDisplayed()
+
     val minTouchPx = with(composeRule.density) { 48.dp.toPx() }
-    listOf("btn_ver_changelog", "btn_apariencia_skin").forEach { tag ->
-      val h = composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().size.height.toFloat()
-      assertTrue("Píldora $tag debe garantizar área táctil >= 48 dp ($h < $minTouchPx)", h >= minTouchPx - 1f)
-    }
+    val settingsBtn = composeRule.onNodeWithTag("btn_ajustes_app").assertIsDisplayed()
+    val settingsHeight = settingsBtn.fetchSemanticsNode().size.height.toFloat()
+    assertTrue("Botón Ajustes debe medir >= 48 dp ($settingsHeight < $minTouchPx)", settingsHeight >= minTouchPx - 1f)
 
     composeRule.onNodeWithTag("tarjeta_cristal_prueba").assertIsDisplayed().performClick()
     composeRule.waitForIdle()
     assertEquals(1, cardClicks)
 
-    composeRule.onNodeWithTag("btn_apariencia_skin").performClick()
+    settingsBtn.performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("sheet_efectos_visuales").assertIsDisplayed()
+    val changelogRowH = composeRule.onNodeWithTag("btn_ver_changelog").fetchSemanticsNode().size.height.toFloat()
+    assertTrue("Fila Acerca de / Versión debe medir >= 48 dp ($changelogRowH < $minTouchPx)", changelogRowH >= minTouchPx - 1f)
+
     composeRule.onNodeWithTag("opcion_skin_lite").assertHasClickAction().performSemanticsAction(SemanticsActions.OnClick)
     composeRule.waitForIdle()
     assertEquals(GlassPreference.LITE, selected)

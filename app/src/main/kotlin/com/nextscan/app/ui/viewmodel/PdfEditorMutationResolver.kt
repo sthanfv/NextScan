@@ -64,6 +64,22 @@ internal object PdfEditorMutationResolver {
         Spec("Aplicando texto al PDF…", "No se pudo insertar el texto.", reloadEditor = true) {
           pdfOps.addTextAnnotation(doc, action.annotation)
         }
+      is PdfEditorToolAction.ApplyRichTextBox ->
+        Spec(
+          if (action.spec.text.isBlank()) "Aplicando parche corrector al PDF…" else "Aplicando edición tipográfica en página ${action.spec.page1Based}…",
+          "No se pudo aplicar la edición sobre la página.",
+          reloadEditor = true,
+        ) {
+          pdfOps.applyRichTextBox(doc, action.spec)
+        }
+      is PdfEditorToolAction.StampImageOverlay ->
+        Spec(
+          "Insertando imagen en página ${action.spec.page1Based}…",
+          "No se pudo insertar la imagen sobre la página.",
+          reloadEditor = true,
+        ) {
+          pdfOps.stampImageOverlay(doc, action.uri, action.spec)
+        }
       is PdfEditorToolAction.AddHighlight ->
         Spec("Resaltando área en el PDF…", "No se pudo resaltar la página.", reloadEditor = true) {
           pdfOps.addHighlight(doc, action.highlight)

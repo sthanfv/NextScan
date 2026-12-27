@@ -1,5 +1,9 @@
 package com.nextscan.app.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,22 +27,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.core.GlassTier
+import com.nextscan.app.data.fonts.PdfFontCatalogManager
+import com.nextscan.app.data.fonts.SecureGoogleFontGateway
+import com.nextscan.app.data.ocr.PageLayoutAnalyzer
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfHighlightPlacement
+import com.nextscan.app.domain.model.PdfImageOverlaySpec
+import com.nextscan.app.domain.model.PdfRichTextBoxSpec
 import com.nextscan.app.domain.model.PdfSignaturePlacement
 import com.nextscan.app.domain.model.PdfTextAnnotation
 import com.nextscan.app.ui.components.AppendPagesDialog
 import com.nextscan.app.ui.components.CleanEditablePageTile
+import com.nextscan.app.ui.components.DirectPageStudioDialog
 import com.nextscan.app.ui.components.EditorFloatingActionBar
 import com.nextscan.app.ui.components.EditorMinimalHeader
 import com.nextscan.app.ui.components.PdfHighlightDialog
+import com.nextscan.app.ui.components.PdfImageOverlayDialog
 import com.nextscan.app.ui.components.PdfRangeDialog
 import com.nextscan.app.ui.components.PdfTextAnnotateDialog
 import com.nextscan.app.ui.components.PdfWatermarkDialog
@@ -49,9 +61,9 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
 /**
- * Editor estructural de PDFs (*Content-First*): cabecera limpia con botón único Guardar + menú de
- * herramientas, cuadrícula de hojas sin controles repetidos y una sola barra contextual flotante
- * en cristal sutil abajo para operar sobre la hoja seleccionada.
+ * Editor estructural y directo de PDFs (*Content-First*, `v1.11.0`): cuadrícula limpia, barra
+ * contextual con acceso en 1 toque al **Estudio Directo sobre la Página (*Tap-to-Edit* + Corrector
+ * elástico)** y estampado libre de imágenes redimensionables.
  */
 @Composable
 fun PdfEditorScreen(
@@ -76,6 +88,8 @@ fun PdfEditorScreen(
   onAppendImageWithConfig: (Float, Boolean) -> Unit = { _, _ -> },
   onStampSignature: (ByteArray, PdfSignaturePlacement) -> Unit,
   onAddTextAnnotation: (PdfTextAnnotation) -> Unit,
+  onApplyRichTextBox: ((PdfRichTextBoxSpec) -> Unit)? = null,
+  onStampImageOverlay: (Uri, PdfImageOverlaySpec) -> Unit = { _, _ -> },
   onAddHighlightsBatch: (List<PdfHighlightPlacement>) -> Unit,
   onAddWatermark: (String) -> Unit,
   onAddPageNumbers: () -> Unit,
@@ -89,15 +103,37 @@ fun PdfEditorScreen(
   onCompressPdf: () -> Unit = {},
   onExtractOcr: (Int) -> Unit = {},
   onSystemPickerLaunching: () -> Unit = {},
+  fontCatalog: PdfFontCatalogManager? = null,
+  fontGateway: SecureGoogleFontGateway? = null,
+  layoutAnalyzer: PageLayoutAnalyzer? = null,
+  onReportNotice: (String, Boolean) -> Unit = { _, _ -> },
   modifier: Modifier = Modifier,
 ) {
+  val context = LocalContext.current
+  val effectiveFontCatalog = remember(fontCatalog, context) { fontCatalog ?: PdfFontCatalogManager(context) }
+  val effectiveFontGateway = remember(fontGateway, effectiveFontCatalog) { fontGateway ?: SecureGoogleFontGateway(effectiveFontCatalog) }
+
   var selectedUid by remember(document?.id) { mutableStateOf(pages.firstOrNull()?.uid) }
   var showRangeDialog by remember { mutableStateOf(false) }
   var showAppendDialog by remember { mutableStateOf(false) }
   var showSignatureDialog by remember { mutableStateOf(false) }
-  var showTextDialog by remember { mutableStateOf(false) }
+  var showDirectStudio by remember { mutableStateOf(false) }
   var showHighlightDialog by remember { mutableStateOf(false) }
   var showWatermarkDialog by remember { mutableStateOf(false) }
+  var overlayImageUri by remember { mutableStateOf<Uri?>(null) }
+
+  val pickOverlayImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    if (uri != null) overlayImageUri = uri
+  }
+  val pickOverlayImageFallback = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    if (uri != null) overlayImageUri = uri
+  }
+  val launchOverlayImagePicker: () -> Unit = {
+    onSystemPickerLaunching()
+    runCatching { pickOverlayImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+      .recoverCatching { pickOverlayImageFallback.launch("image/*") }
+      .onFailure { onReportNotice("No se pudo abrir la galería de imágenes.", true) }
+  }
 
   LaunchedEffect(pages) {
     if (selectedUid == null || pages.none { it.uid == selectedUid }) {
@@ -130,9 +166,7 @@ fun PdfEditorScreen(
   var headerHeightPx by remember { mutableIntStateOf(0) }
   val headerTopPadding = with(LocalDensity.current) { headerHeightPx.toDp() }.coerceAtLeast(66.dp) + 8.dp
 
-  LaunchedEffect(glassTier) {
-    editorHazeState.blurEnabled = (glassTier == GlassTier.REAL)
-  }
+  LaunchedEffect(glassTier) { editorHazeState.blurEnabled = (glassTier == GlassTier.REAL) }
 
   Box(modifier = modifier.fillMaxSize()) {
     LazyVerticalGrid(
@@ -148,12 +182,11 @@ fun PdfEditorScreen(
       contentPadding = PaddingValues(top = headerTopPadding, bottom = 96.dp),
     ) {
       itemsIndexed(pages, key = { _, p -> p.uid }) { idx, page ->
-        val isSelected = page.uid == selectedPage?.uid
         CleanEditablePageTile(
           document = document,
           index = idx,
           page = page,
-          isSelected = isSelected,
+          isSelected = page.uid == selectedPage?.uid,
           thumbnailLoader = thumbnailLoader,
           onSelect = { selectedUid = page.uid },
           onOpenInViewer = { onOpenPageInViewer(page.sourcePage1Based - 1, page.extraRotationDeg) },
@@ -171,7 +204,7 @@ fun PdfEditorScreen(
       onOpenRange = { showRangeDialog = true },
       onOpenAppend = { showAppendDialog = true },
       onOpenSignature = { showSignatureDialog = true },
-      onOpenTextAnnotate = { showTextDialog = true },
+      onOpenTextAnnotate = { showDirectStudio = true },
       onOpenHighlight = { showHighlightDialog = true },
       onOpenWatermark = { showWatermarkDialog = true },
       onAddPageNumbers = onAddPageNumbers,
@@ -184,6 +217,7 @@ fun PdfEditorScreen(
       onRedo = onRedo,
       onCompressPdf = onCompressPdf,
       onExtractOcr = { onExtractOcr((selectedPage?.sourcePage1Based ?: 1) - 1) },
+      onOpenImageOverlay = launchOverlayImagePicker,
       hazeState = activeEditorHaze,
       modifier = Modifier.align(Alignment.TopCenter).onSizeChanged { headerHeightPx = it.height },
     )
@@ -193,6 +227,7 @@ fun PdfEditorScreen(
         canMoveUp = selectedIdx > 0,
         canMoveDown = selectedIdx < pages.size - 1,
         canDelete = pages.size > 1,
+        onOpenDirectStudio = { showDirectStudio = true },
         onOpenViewer = { onOpenPageInViewer(selectedPage.sourcePage1Based - 1, selectedPage.extraRotationDeg) },
         onMoveUp = { onMovePage(selectedIdx, -1) },
         onMoveDown = { onMovePage(selectedIdx, 1) },
@@ -206,30 +241,20 @@ fun PdfEditorScreen(
   }
 
   if (showRangeDialog) {
-    PdfRangeDialog(
-      totalPages = document.pageCount,
-      onDismiss = { showRangeDialog = false },
-      onConfirmRange = { from, to ->
-        showRangeDialog = false
-        onExtractRange(from, to)
-      },
-    )
+    PdfRangeDialog(document.pageCount, onDismiss = { showRangeDialog = false }) { from, to ->
+      showRangeDialog = false; onExtractRange(from, to)
+    }
   }
-
   if (showAppendDialog) {
     AppendPagesDialog(
       hasScannedBatch = hasScannedBatch,
       onDismiss = { showAppendDialog = false },
-      onAppendImageWithConfig = { scale, keepOrig ->
-        showAppendDialog = false
-        onAppendImageWithConfig(scale, keepOrig)
-      },
+      onAppendImageWithConfig = { scale, keepOrig -> showAppendDialog = false; onAppendImageWithConfig(scale, keepOrig) },
       onAppendExternalPdf = { showAppendDialog = false; onAppendExternalPdf() },
       onAppendBlankPage = { showAppendDialog = false; onAppendBlankPage() },
       onAppendScanBatch = { showAppendDialog = false; onAppendScanBatch() },
     )
   }
-
   if (showSignatureDialog) {
     SignaturePadDialog(
       document = document,
@@ -237,46 +262,56 @@ fun PdfEditorScreen(
       thumbnailLoader = thumbnailLoader,
       onDismiss = { showSignatureDialog = false },
       onSystemPickerLaunching = onSystemPickerLaunching,
-      onConfirmStamp = { pngBytes, placement ->
-        showSignatureDialog = false
-        onStampSignature(pngBytes, placement)
-      },
+      onConfirmStamp = { pngBytes, placement -> showSignatureDialog = false; onStampSignature(pngBytes, placement) },
     )
   }
-
-  if (showTextDialog) {
-    PdfTextAnnotateDialog(
+  if (showDirectStudio) {
+    if (onApplyRichTextBox != null) {
+      DirectPageStudioDialog(
+        document = document,
+        initialPage1Based = selectedPage?.sourcePage1Based ?: 1,
+        thumbnailLoader = thumbnailLoader,
+        fontCatalog = effectiveFontCatalog,
+        fontGateway = effectiveFontGateway,
+        layoutAnalyzer = layoutAnalyzer,
+        onSystemPickerLaunching = onSystemPickerLaunching,
+        onNotice = onReportNotice,
+        onDismiss = { showDirectStudio = false },
+        onConfirm = { spec -> showDirectStudio = false; onApplyRichTextBox(spec) },
+      )
+    } else {
+      PdfTextAnnotateDialog(
+        document = document,
+        initialPage1Based = selectedPage?.sourcePage1Based ?: 1,
+        thumbnailLoader = thumbnailLoader,
+        onDismiss = { showDirectStudio = false },
+        onConfirm = { ann -> showDirectStudio = false; onAddTextAnnotation(ann) },
+      )
+    }
+  }
+  overlayImageUri?.let { activeUri ->
+    PdfImageOverlayDialog(
       document = document,
+      imageUri = activeUri,
       initialPage1Based = selectedPage?.sourcePage1Based ?: 1,
       thumbnailLoader = thumbnailLoader,
-      onDismiss = { showTextDialog = false },
-      onConfirm = { ann ->
-        showTextDialog = false
-        onAddTextAnnotation(ann)
-      },
+      onPickAnotherImage = launchOverlayImagePicker,
+      onDismiss = { overlayImageUri = null },
+      onConfirm = { uri, spec -> overlayImageUri = null; onStampImageOverlay(uri, spec) },
     )
   }
-
   if (showHighlightDialog) {
     PdfHighlightDialog(
       document = document,
       initialPage1Based = selectedPage?.sourcePage1Based ?: 1,
       thumbnailLoader = thumbnailLoader,
       onDismiss = { showHighlightDialog = false },
-      onConfirmBatch = { list ->
-        showHighlightDialog = false
-        onAddHighlightsBatch(list)
-      },
+      onConfirmBatch = { list -> showHighlightDialog = false; onAddHighlightsBatch(list) },
     )
   }
-
   if (showWatermarkDialog) {
-    PdfWatermarkDialog(
-      onDismiss = { showWatermarkDialog = false },
-      onConfirm = { label ->
-        showWatermarkDialog = false
-        onAddWatermark(label)
-      },
-    )
+    PdfWatermarkDialog(onDismiss = { showWatermarkDialog = false }) { label ->
+      showWatermarkDialog = false; onAddWatermark(label)
+    }
   }
 }

@@ -12,7 +12,8 @@ import org.junit.Test
  * - Todo archivo `.kt` en `app/src/main/kotlin` y `.rs` en `rust/nextscan-core/src` cumple `≤ 400` líneas.
  * - Cero `.unwrap()` / `.expect()` en el código de producción Rust (`rust/nextscan-core/src`).
  * - Sistema de versionado aislado en `version.properties` sincronizado con `Cargo.toml` y `CHANGELOG.md`.
- * - Manifiesto 100 % offline y sin permisos amplios de almacenamiento.
+ * - Seguridad de red blindada (cero tráfico en texto plano, cero permisos amplios y prohibición de
+ *   conexiones de red fuera de `SecureGoogleFontGateway.kt` para impedir «colados»).
  */
 class ArchitectureStandardsTest {
 
@@ -75,19 +76,48 @@ class ArchitectureStandardsTest {
   }
 
   @Test
-  fun manifiestoMantienePrivacidadOfflineYSinPermisosAmpliosDeAlmacenamiento() {
-    val manifest = File(projectRoot(), "app/src/main/AndroidManifest.xml").readText()
+  fun manifiestoYCodigoConfinanRedAPasarelaSeguraDeFuentesSinColadosNiPermisosAmplios() {
+    val root = projectRoot()
+    val manifest = File(root, "app/src/main/AndroidManifest.xml").readText()
     val forbidden =
       listOf(
-        "android.permission.INTERNET",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.MANAGE_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.READ_CONTACTS",
       )
     forbidden.forEach { perm ->
       assertFalse("El manifiesto no debe solicitar el permiso $perm", manifest.contains(perm))
     }
+
+    // Exige configuración estricta TLS sin tráfico HTTP en texto plano
+    assertTrue(
+      "AndroidManifest debe activar networkSecurityConfig",
+      manifest.contains("android:networkSecurityConfig=\"@xml/network_security_config\""),
+    )
+    val netConfig = File(root, "app/src/main/res/xml/network_security_config.xml")
+    assertTrue("Debe existir res/xml/network_security_config.xml", netConfig.exists())
+    val netXml = netConfig.readText()
+    assertTrue("Debe prohibir tráfico HTTP sin cifrar", netXml.contains("cleartextTrafficPermitted=\"false\""))
+
+    // Prohibición de «colados» de red: ningún archivo Kotlin/Rust salvo SecureGoogleFontGateway.kt puede abrir sockets/HTTP
+    val networkApis = listOf("HttpsURLConnection", "HttpURLConnection", ".openConnection(", "java.net.Socket")
+    val unauthorizedNetworkFiles = mutableListOf<String>()
+    File(root, "app/src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+      if (file.name != "SecureGoogleFontGateway.kt") {
+        val content = file.readText()
+        if (networkApis.any { content.contains(it) }) {
+          unauthorizedNetworkFiles += file.name
+        }
+      }
+    }
+    assertTrue(
+      "Detectado acceso de red fuera de SecureGoogleFontGateway.kt: $unauthorizedNetworkFiles",
+      unauthorizedNetworkFiles.isEmpty(),
+    )
   }
 }

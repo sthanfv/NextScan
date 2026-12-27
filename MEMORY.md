@@ -546,3 +546,38 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
   - `NextScan-v1.10.0-R8-instalable.apk`: `20,201,034` bytes (`19.27 MB`, solo `+74 KB` sobre `v1.8.0`) | SHA-256 `C519D5F3F786E1FB3FF6C74438DDA985245B57B8294E920F3CA503C459C35050`.
 
 
+---
+
+## Registro de Cierre — Estudio Directo sobre la Página y Motor Tipográfico `v1.11.0` (`Compilación 16`)
+
+### Qué cambió y por qué
+1. **Motor tipográfico TrueType nativo y diseño de página en Rust (`rust/nextscan-core`):**
+   - `pdf_truetype.rs` (`ttf-parser 0.25`): validador binario SFNT (`validate_sfnt_font_bytes`), codificador completo UTF-8 → `WinAnsiEncoding` (Windows-1252) de 1 byte para español (`áéíóúÁÉÍÓÚñÑ¿¡€«»“”`), incrustación vectorial real `/Subtype /TrueType` (`/FontFile2` + `/Widths` reales `32..=255` + `/FontDescriptor`) y ajuste multilínea por ancho de glifo (`wrap_text_lines_to_width`).
+   - `pdf_font_meta.rs` + `pdf_layout.rs`: inspección tipográfica y geométrica por página (`inspect_pdf_page_layout`) extrayendo coordenadas normalizadas `(x, y, w, h)`, nombre limpio de `/BaseFont`, clase (`sans`/`serif`/`mono`), `is_bold`, `is_italic`, `font_size_pt` real, `line_spacing_pt`, `Tc`/`Tw` y color de tinta (`rg`/`g`/`k`), separando columnas distantes.
+   - `pdf_direct_edit.rs` + `jni_direct_edit.rs`: `apply_rich_text_box_on_pdf` (parche corrector elástico del tono real del papel con o sin texto + texto multilínea ajustado con fuente `.ttf` incrustada o Base-14) y `stamp_image_on_pdf` (estampado y redimensionado libre de imágenes sobre páginas existentes con vía rápida JPEG `/DCTDecode` sin pérdida hasta `4096 px` o PNG/WebP con `SMask`).
+   - Corregido en `pdf_annotate.rs` y `pdf_stamp.rs` el uso de `pdf_winansi_literal` para evitar deformación UTF-8 de tildes en marcas de agua, numeración y sellos.
+2. **4 familias métricas incluidas de fábrica + Pasarela Segura Google Fonts bajo permiso (`data/fonts/`):**
+   - Empaquetadas en `app/src/main/assets/fonts/`: `Arimo` (métrica exacta Arial/Helvetica), `Tinos` (métrica exacta Times New Roman), `Carlito` (métrica exacta Calibri) y `Cousine` (métrica exacta Courier New).
+   - `PdfFontCatalogManager.kt` + `SfntFontValidator.kt` + `SecureGoogleFontGateway.kt` + `network_security_config.xml`: cero conexiones automáticas; si el PDF usa una fuente externa no instalada (ej. *Montserrat* o *Lora*), el usuario puede autorizar su descarga segura con lista blanca HTTPS estricta (`fonts.googleapis.com` y `fonts.gstatic.com`), `cleartextTrafficPermitted="false"`, `instanceFollowRedirects = false`, tope `2 MB` y doble validación binaria SFNT (Kotlin + Rust) antes de guardarla en `filesDir/fonts_cache/`.
+   - `ArchitectureStandardsTest.kt` prohíbe automáticamente cualquier uso de APIs de red fuera de `SecureGoogleFontGateway.kt` (cero colados).
+3. **Estudio Directo *Tap-to-Edit*, Corrector Puro e Imágenes Redimensionables (`ui/components/`):**
+   - `DirectPageStudioDialog.kt` + `DirectStudioCanvas.kt` + `DirectStudioControls.kt` + `PageLayoutAnalyzer.kt`: muestra guías sobre los renglones detectados (digitales en Rust o escaneados vía HOCR lineal `O(n)`); al tocar cualquier renglón, copia texto, posición, fuente, tamaño exacto en `pt`, negrita/cursiva, interlineado, tinta y muestrea la mediana RGB del papel debajo (`samplePaperBackgroundRgb`). Incluye tirador de esquina `⤡` para estirar ancho/alto libremente y permite aplicar **solo parche corrector** con texto vacío.
+   - `PdfImageOverlayDialog.kt`: permite colocar y redimensionar cualquier imagen de Galería directamente sobre una página existente con tirador de esquina, bloqueo opcional de proporción, manija desplazada y lupa HD.
+4. **Limpieza Material 3 según estándar Google / Android:**
+   - `DocumentsLibraryScreen.kt` + `DocumentLibraryDialogs.kt`: debajo de «Documentos» solo aparece el conteo limpio de archivos (y `Papelera (N)` cuando contiene elementos). Eliminadas de la cabecera las píldoras `v1.10.0 • Cambios` y `✨ Cristal`.
+   - `VisualEffectsDialog.kt` + `GlassTier.kt`: unificado en el icono `⚙️` (`btn_ajustes_app`) el panel oficial **«Ajustes y acerca de»** con vocabulario limpio sin jerga (*Automático*, *Transparencia dinámica*, *Translúcido ligero*, *Alto contraste sólido*), gestión de tipografías y fila **«Acerca de NextScan → Versión 1.11.0 (Compilación 16)»** que abre el historial de cambios.
+   - `PdfViewerOverlays.kt`: eliminado el icono mudo de imagen de la barra inferior del Visor HD, dejando etiqueta explícita **«OCR»** abajo y moviendo **«Guardar esta página como JPG»** con texto claro al menú superior `⋮`.
+
+### Archivos afectados
+- **Versión y configuración:** `version.properties` (`1.11.0` / `VERSION_CODE=16`), `rust/nextscan-core/Cargo.toml`, `app/src/main/AndroidManifest.xml`, `app/src/main/res/xml/network_security_config.xml`.
+- **Rust nuevos/modificados:** `src/pdf_truetype.rs`, `src/pdf_font_meta.rs`, `src/pdf_layout.rs`, `src/pdf_direct_edit.rs`, `src/jni_direct_edit.rs`, `src/pdf_annotate.rs`, `src/pdf_stamp.rs`, `src/lib.rs`, `tests/engine_real_tests.rs`.
+- **Activos tipográficos:** `app/src/main/assets/fonts/` (`Arimo`, `Tinos`, `Carlito`, `Cousine` Regular/Bold).
+- **Kotlin nuevos/modificados:** `domain/model/DirectEditModels.kt`, `data/fonts/SfntFontValidator.kt`, `data/fonts/PdfFontCatalogManager.kt`, `data/fonts/SecureGoogleFontGateway.kt`, `data/nativebridge/NativeScanEngine.kt`, `data/nativebridge/PageLayoutJsonParser.kt`, `data/nativebridge/NextScanNativeBridge.kt`, `data/nativebridge/ResilientScanEngine.kt`, `data/ocr/PageLayoutAnalyzer.kt`, `ui/components/DirectStudioControls.kt`, `ui/components/DirectStudioCanvas.kt`, `ui/components/DirectPageStudioDialog.kt`, `ui/components/PdfImageOverlayDialog.kt`, `ui/components/VisualEffectsDialog.kt`, `ui/components/PdfViewerOverlays.kt`, `ui/components/EditorFloatingBar.kt`, `ui/components/EditorToolsBottomSheet.kt`, `ui/components/PdfEditorComponents.kt`, `ui/components/DocumentLibraryDialogs.kt`, `ui/screens/DocumentsLibraryScreen.kt`, `ui/screens/PdfEditorScreen.kt`, `ui/screens/PdfViewerDialog.kt`, `core/GlassTier.kt`, `core/GlassCapabilityDetector.kt`, `ui/viewmodel/NextScanUiState.kt`, `ui/viewmodel/PdfDocumentOperations.kt`, `ui/viewmodel/PdfEditorMutationResolver.kt`, `NextScanApplication.kt`, `NextScanRootHelpers.kt`, `NextScanRootScreen.kt`, `MainActivity.kt`.
+- **Pruebas y documentación:** `NextScanDirectStudioAndFontsV111Test.kt`, `ArchitectureStandardsTest.kt`, `GlassSkinStandardsTest.kt`, `NextScanPrecisionAndChangelogV18Test.kt`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md`, `NOTICE.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Estado actual del sistema
+- **Versión:** `1.11.0` (`versionCode = 16`).
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `11/11` pruebas reales aprobadas, `0` warnings.
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL` (`0` warnings Kotlin main, `:app:detekt` `0` incidencias, `:app:testDebugUnitTest` `46/46` pruebas reales/forenses/seguridad/WCAG AA/estudio directo `v1.11.0`/arquitectura `≤ 400` líneas aprobadas, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.11.0-R8-instalable.apk`: `22,299,067` bytes (`21.27 MB`) | SHA-256 `A5748D91E402F9722E99E2579EC4802812514EBDD9FF5BF8374D8E750C3801CA`.

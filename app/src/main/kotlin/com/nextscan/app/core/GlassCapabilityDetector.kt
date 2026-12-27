@@ -37,16 +37,16 @@ object GlassCapabilityDetector {
     // 1. Preferencia manual del usuario (nunca se fuerza desenfoque GPU en API < 31).
     when (input.userPreference) {
       GlassPreference.FLAT ->
-        return GlassDecision(GlassTier.FLAT, "Modo plano elegido manualmente.")
+        return GlassDecision(GlassTier.FLAT, "Alto contraste sólido elegido manualmente.")
       GlassPreference.LITE ->
-        return GlassDecision(GlassTier.LITE, "Modo ligero elegido manualmente.")
+        return GlassDecision(GlassTier.LITE, "Modo translúcido ligero elegido manualmente.")
       GlassPreference.REAL ->
         return if (supportsRealBlur) {
-          GlassDecision(GlassTier.REAL, "Cristal activo por elección manual.")
+          GlassDecision(GlassTier.REAL, "Transparencia dinámica activa por elección manual.")
         } else {
           GlassDecision(
             GlassTier.LITE,
-            "Tu versión de Android no soporta desenfoque GPU; usando modo ligero.",
+            "Tu versión de Android no soporta desenfoque dinámico; usando modo translúcido ligero.",
           )
         }
       GlassPreference.AUTO -> Unit
@@ -65,7 +65,7 @@ object GlassCapabilityDetector {
       !supportsRealBlur ->
         GlassDecision(GlassTier.LITE, "Android 8–11 detectado: se usa modo ligero compatible.")
       else ->
-        GlassDecision(GlassTier.REAL, "Equipo compatible: desenfoque Mica/Cristal real activo.")
+        GlassDecision(GlassTier.REAL, "Equipo compatible: transparencia dinámica activa.")
     }
   }
 

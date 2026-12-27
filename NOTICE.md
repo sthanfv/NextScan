@@ -15,6 +15,9 @@ NextScan está licenciado bajo **GNU General Public License v3.0 (GPL-3.0)** y u
 - **`image`** — MIT / Apache License 2.0
 - **`lopdf`** — MIT License
 - **`jni`** — MIT / Apache License 2.0
+- **`ttf-parser`** — MIT / Apache License 2.0 (lectura segura sin `unsafe` de métricas y tablas SFNT TrueType/OpenType).
 
+## Modelos y Tipografías Abiertas Empaquetadas
 - **tesseract-ocr/tessdata_fast (`spa.traineddata`)** — Apache License 2.0 (modelo de reconocimiento de texto en español 100 % offline).
+- **Croscore Fonts (`Arimo`, `Tinos`, `Cousine`) y `Carlito`** — SIL Open Font License 1.1 / Apache License 2.0 (familias tipográficas métricas equivalentes a Arial, Times New Roman, Courier New y Calibri).
 - **AndroidX Fragment (`androidx.fragment:fragment-ktx`)** — Apache License 2.0.

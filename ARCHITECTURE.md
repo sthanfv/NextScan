@@ -12,7 +12,7 @@ Documento vivo de arquitectura para **NextScan**, escáner de documentos, visor 
 NextScan/
 ├── rust/nextscan-core/                  # Núcleo nativo en Rust (compila a libnextscan_core.so)
 │   ├── .cargo/config.toml               # Alineación ELF 16 KB (-Wl,-z,max-page-size=16384) para Android 15+
-│   ├── Cargo.toml                       # Dependencias auditadas (image, lopdf, jni) — MIT/Apache-2.0
+│   ├── Cargo.toml                       # Dependencias auditadas (image, lopdf, jni, ttf-parser) — MIT/Apache-2.0
 │   └── src/
 │       ├── lib.rs                       # Entrada del crate y re-exportaciones
 │       ├── error.rs                     # Errores tipados ScanError (cero unwrap/expect)
@@ -25,9 +25,14 @@ NextScan/
 │       ├── pdf_stamp.rs                 # Estampado vectorial de firma PNG transparente (SMask) y sello de fecha
 │       ├── pdf_annotate.rs              # Anotaciones vectoriales: texto + corrector, multi-resaltador atómico, marca de agua y numeración
 │       ├── pdf_text.rs                  # Extracción posicional (X, Y) de texto digital embebido sin partir palabras y página A4 en blanco
+│       ├── pdf_font_meta.rs             # Clasificación de /BaseFont y /FontDescriptor (familia, serif/sans/mono, bold, italic) y JSON
+│       ├── pdf_layout.rs                # Mapa tipográfico y geométrico por renglón para edición directa Tap-to-Edit
+│       ├── pdf_truetype.rs              # Validación SFNT, WinAnsi español completo, incrustación TrueType (/FontFile2) y ajuste multilínea
+│       ├── pdf_direct_edit.rs           # Corrector elástico con tono real del papel, texto multilínea y estampado libre de imágenes
+│       ├── jni_direct_edit.rs           # Frontera JNI segura para SFNT, layout de página, caja tipográfica e imágenes superpuestas
 │       ├── jni_annotate.rs              # Frontera JNI segura para anotaciones, multi-resaltado, texto/página en blanco, compresión PDF y visión
 │       └── jni_bridge.rs                # Frontera JNI segura (panic=unwind, catch_unwind, JSON escapado)
-├── version.properties                   # Fuente única aislada de versión SemVer 2.0.0 (v1.10.0 / versionCode = 15)
+├── version.properties                   # Fuente única aislada de versión SemVer 2.0.0 (v1.11.0 / versionCode = 16)
 ├── app/
 │   ├── build.gradle.kts                 # AGP 9.1.1, Kotlin 2.3.20, Compose BOM 2026.12.00, Haze 1.7.3, minSdk 26, targetSdk 37 (lee version.properties)
 │   ├── proguard-rules.pro               # Reglas R8 protegiendo JNI de NextScanNativeBridge, Tesseract4Android/Leptonica y modelos de dominio
@@ -39,9 +44,10 @@ NextScan/
 │       ├── IncomingIntentParser.kt      # Extracción y validación estricta de URIs en ACTION_VIEW / ACTION_SEND / ACTION_SEND_MULTIPLE
 │       ├── core/                        # DocumentSecurityValidator, MemoryGuard, ProcessingScheduler, ExifNormalizer, BiometricLockHelper, CameraHardwareProfile, DocumentTimeFormatter, GlassTier, GlassCapabilityDetector y VisualEffectsPreferences
 │       ├── domain/                      # Modelos @Immutable (ScanModels: carpetas, ordenación, filtros, compresión, visor, firma y anotaciones)
-│       ├── data/
-│       │   ├── nativebridge/            # NextScanNativeBridge, AndroidLocalFallbackEngine y ResilientScanEngine
-│       │   ├── ocr/                     # OfflineOcrEngine (extracción nativa Rust + Tesseract4Android 4.9.0 offline) y VaultOcrIndexer (indexación cooperativa por documento/lote)
+│       └── data/
+│           ├── fonts/                   # SfntFontValidator, PdfFontCatalogManager (4 familias de fábrica + caché) y SecureGoogleFontGateway (única pasarela HTTPS)
+│           ├── nativebridge/            # NativeScanEngine, NextScanNativeBridge, PageLayoutJsonParser, AndroidLocalFallbackEngine y ResilientScanEngine
+│           ├── ocr/                     # OfflineOcrEngine, PageLayoutAnalyzer (digital + HOCR + muestreo de color de papel) y VaultOcrIndexer
 │       │   ├── pdf/                     # LocalMultiPagePdfCompiler (streaming), PdfViewerSession, PdfThumbnailLoader y PdfExportAndPrintHelper
 │       │   └── storage/                 # DocumentVaultRepository, VaultMetadataStore (.vault_meta.json), VaultOcrIndexStore (.vault_ocr_index.json), VaultTrashManager (papelera 30 días), VaultBackupManager (ZIP bidireccional seguro) y PublicDownloadsExporter
 │       └── ui/
@@ -89,4 +95,5 @@ NextScan/
   - `NextScanPrecisionAndChangelogV18Test`: verificación real de firma Bézier HD + extracción desde foto, imagen 4K sin pérdida, barra inferior del Visor HD en `360 dp`, resaltador multi-trazo de 1 renglón y visor local de `CHANGELOG.md`.
   - `GlassSkinStandardsTest`: verificación de la matriz completa de decisiones de `GlassCapabilityDetector`, contraste matemático WCAG 2.1 AA (`≥ 4.5:1`) en el peor escenario para ambos temas y niveles, persistencia con recuperación ante valores corruptos y objetivos táctiles `≥ 48 dp` del selector «Apariencia / Efectos visuales».
   - `NextScanVaultV110Test`: verificación integral de índice OCR atómico y búsqueda sin tildes con salto a página exacta, papelera de 30 días con restauración de carpeta/OCR y purga por expiración, ciclo completo exportar → restaurar ZIP con deduplicación SHA-256 y bloqueo *Zip Slip*, y flujo UI Compose en `360 dp`.
-  - `ArchitectureStandardsTest`: guardia automática del límite `≤ 400` líneas por `.kt`/`.rs`, cero `.unwrap()`/`.expect()` en Rust, versionado aislado `version.properties` sincronizado con `Cargo.toml` y `CHANGELOG.md`, y manifiesto 100 % offline sin permisos amplios de almacenamiento.
+  - `NextScanDirectStudioAndFontsV111Test`: validación SFNT de las 4 familias métricas de fábrica, defensa de ida y vuelta en `SecureGoogleFontGateway` (hosts no permitidos, CSS infiltrado y binarios corruptos), muestreo real de papel crema, HOCR y flujo UI Compose *Tap-to-Edit* + corrector puro sin texto.
+  - `ArchitectureStandardsTest`: guardia automática del límite `≤ 400` líneas por `.kt`/`.rs`, cero `.unwrap()`/`.expect()` en Rust, versionado aislado `version.properties` sincronizado con `Cargo.toml` y `CHANGELOG.md`, `network_security_config.xml` sin HTTP plano y prohibición de conexiones de red fuera de `SecureGoogleFontGateway.kt`.

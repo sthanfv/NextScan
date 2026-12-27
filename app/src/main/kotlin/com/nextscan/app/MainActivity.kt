@@ -86,6 +86,9 @@ class MainActivity : FragmentActivity() {
             onSelectGlassPreference = ::handleSelectGlassPreference,
             onToggleBiometricLock = ::handleToggleBiometricLock,
             onSystemPickerLaunching = { suppressNextRelock = true },
+            fontCatalog = container.fontCatalogManager,
+            fontGateway = container.fontGateway,
+            layoutAnalyzer = container.pageLayoutAnalyzer,
             onSharePdf = { entry ->
               container.documentRepository.createSharePdfIntent(entry).fold(
                 onSuccess = { shareIntent ->

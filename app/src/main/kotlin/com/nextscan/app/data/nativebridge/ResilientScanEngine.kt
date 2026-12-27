@@ -1,9 +1,12 @@
 package com.nextscan.app.data.nativebridge
 
+import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.OpticalDiagnosis
 import com.nextscan.app.domain.model.PdfHighlightPlacement
+import com.nextscan.app.domain.model.PdfImageOverlaySpec
+import com.nextscan.app.domain.model.PdfRichTextBoxSpec
 import com.nextscan.app.domain.model.PdfSignaturePlacement
 import com.nextscan.app.domain.model.PdfTextAnnotation
 import com.nextscan.app.domain.model.ScanFilterMode
@@ -88,4 +91,16 @@ class ResilientScanEngine(
 
   override fun buildBlankA4Pdf(): Result<ByteArray> =
     activeEngine().buildBlankA4Pdf()
+
+  override fun validateSfntFontBytes(fontBytes: ByteArray): Result<String> =
+    activeEngine().validateSfntFontBytes(fontBytes)
+
+  override fun inspectPdfPageLayout(pdfBytes: ByteArray, page1Based: Int): Result<List<DetectedPdfTextLine>> =
+    activeEngine().inspectPdfPageLayout(pdfBytes, page1Based)
+
+  override fun applyRichTextBoxOnPdf(pdfBytes: ByteArray, spec: PdfRichTextBoxSpec): Result<ByteArray> =
+    activeEngine().applyRichTextBoxOnPdf(pdfBytes, spec)
+
+  override fun stampImageOnPdf(pdfBytes: ByteArray, imageBytes: ByteArray, spec: PdfImageOverlaySpec): Result<ByteArray> =
+    activeEngine().stampImageOnPdf(pdfBytes, imageBytes, spec)
 }

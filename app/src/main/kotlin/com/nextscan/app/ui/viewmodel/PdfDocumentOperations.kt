@@ -11,6 +11,8 @@ import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfExportProfile
 import com.nextscan.app.domain.model.PdfHighlightPlacement
+import com.nextscan.app.domain.model.PdfImageOverlaySpec
+import com.nextscan.app.domain.model.PdfRichTextBoxSpec
 import com.nextscan.app.domain.model.PdfSignaturePlacement
 import com.nextscan.app.domain.model.PdfTextAnnotation
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +122,25 @@ internal class PdfDocumentOperations(
       val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
       val out = engine.addTextAnnotationOnPdf(raw, annotation).getOrElse { return@runCpu Result.failure(it) }
       repository.savePdfAtomic("${doc.displayName}_anotado", out, initialFolder = doc.folder)
+    }
+
+  suspend fun applyRichTextBox(doc: PdfDocumentEntry, spec: PdfRichTextBoxSpec): Result<PdfDocumentEntry> =
+    runCpu {
+      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val out = engine.applyRichTextBoxOnPdf(raw, spec).getOrElse { return@runCpu Result.failure(it) }
+      repository.savePdfAtomic("${doc.displayName}_editado", out, initialFolder = doc.folder)
+    }
+
+  suspend fun stampImageOverlay(doc: PdfDocumentEntry, uri: Uri, spec: PdfImageOverlaySpec): Result<PdfDocumentEntry> =
+    runCpu {
+      val (name, imgBytes) = repository.readUriBytesBounded(uri).getOrElse { return@runCpu Result.failure(it) }
+      DocumentSecurityValidator.validateImageBytes(imgBytes).onFailure { err ->
+        return@runCpu Result.failure(IllegalArgumentException("«$name»: ${err.message ?: "Imagen no válida."}", err))
+      }
+      val normalized = ExifNormalizer.normalizeIfNeeded(imgBytes)
+      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val out = engine.stampImageOnPdf(raw, normalized, spec).getOrElse { return@runCpu Result.failure(it) }
+      repository.savePdfAtomic("${doc.displayName}_imagen", out, initialFolder = doc.folder)
     }
 
   suspend fun addHighlight(doc: PdfDocumentEntry, highlight: PdfHighlightPlacement): Result<PdfDocumentEntry> =

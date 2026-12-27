@@ -265,6 +265,7 @@ fun PdfViewerDialog(
           onShare = onShare,
           onPrint = onPrint,
           onDismiss = onDismiss,
+          onExportCurrentPageJpg = { onExportPageJpg(pagerState.currentPage) },
           hazeState = if (glassTier == GlassTier.REAL) viewerHazeState else null,
         )
       }

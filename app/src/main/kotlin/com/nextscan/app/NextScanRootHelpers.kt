@@ -1,6 +1,9 @@
 package com.nextscan.app
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -12,15 +15,25 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.core.DocumentSecurityValidator
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.data.fonts.PdfFontCatalogManager
+import com.nextscan.app.data.fonts.SecureGoogleFontGateway
 import com.nextscan.app.data.pdf.PdfExportAndPrintHelper
 import com.nextscan.app.data.storage.PublicDownloadsExporter
 import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.domain.model.PdfDocumentEntry
+import com.nextscan.app.ui.components.AddFontChoiceDialog
+import com.nextscan.app.ui.viewmodel.LibraryAction
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
+import com.nextscan.app.ui.viewmodel.PdfEditorToolAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -97,4 +110,171 @@ internal class RootExportCoordinator(
       )
     }
   }
+}
+
+/** Diálogo global invocable desde «Ajustes» para importar fuentes locales o descargar de Google Fonts. */
+@Composable
+internal fun GlobalFontManagementDialogHost(
+  visible: Boolean,
+  fontCatalog: PdfFontCatalogManager,
+  fontGateway: SecureGoogleFontGateway,
+  scope: CoroutineScope,
+  onLaunchLocalFontPicker: () -> Unit,
+  onFontsUpdated: () -> Unit,
+  onNotice: (String, Boolean) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  if (!visible) return
+  AddFontChoiceDialog(
+    onDismiss = onDismiss,
+    onImportLocalFile = {
+      onDismiss()
+      onLaunchLocalFontPicker()
+    },
+    onDownloadFromGoogleFonts = { query ->
+      onDismiss()
+      onNotice("Consultando y verificando fuente «$query»…", false)
+      scope.launch {
+        fontGateway.downloadAndVerifyFontFamily(query).fold(
+          onSuccess = { desc ->
+            onFontsUpdated()
+            onNotice("Fuente «${desc.displayName}» instalada y verificada.", false)
+          },
+          onFailure = { err -> onNotice(err.message ?: "No se pudo descargar la fuente.", true) },
+        )
+      }
+    },
+  )
+}
+
+/** Agrupador de selectores SAF y PhotoPicker del sistema para mantener `NextScanRootScreen` limpio. */
+internal class RootSystemLaunchers(
+  val launchPdfImport: () -> Unit,
+  val launchImageImport: () -> Unit,
+  val launchAppendExternalPdf: () -> Unit,
+  val launchAppendImageWithSpec: (Float, Boolean) -> Unit,
+  val launchExportPdfSaf: (PdfDocumentEntry) -> Unit,
+  val launchExportZipSaf: (String) -> Unit,
+  val launchRestoreZipSaf: () -> Unit,
+  val launchFontFilePicker: () -> Unit,
+)
+
+@Composable
+internal fun rememberRootSystemLaunchers(
+  context: Context,
+  scope: CoroutineScope,
+  viewModel: NextScanViewModel,
+  exporter: RootExportCoordinator,
+  fontCatalog: PdfFontCatalogManager,
+  onSystemPickerLaunching: () -> Unit,
+  onFontInstalled: () -> Unit,
+): RootSystemLaunchers {
+  var pendingExportDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
+  var pendingEditorImageSpec by remember { mutableStateOf(0.94f to true) }
+
+  val importPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    if (uris.isNotEmpty()) viewModel.importExternalPdfUris(uris, openInViewer = false)
+  }
+  val importPdfSingle = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) viewModel.importExternalPdfUris(listOf(uri), openInViewer = false)
+  }
+  val importPdfContent = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    if (uri != null) viewModel.importExternalPdfUris(listOf(uri), openInViewer = false)
+  }
+  val appendPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) viewModel.performEditorTool(PdfEditorToolAction.AppendExternalPdf(uri))
+  }
+  val appendImg = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    if (uri != null) {
+      val (scale, keep) = pendingEditorImageSpec
+      viewModel.performEditorTool(PdfEditorToolAction.AppendImagePage(uri, scale, keep))
+    }
+  }
+  val appendImgFallback = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    if (uri != null) {
+      val (scale, keep) = pendingEditorImageSpec
+      viewModel.performEditorTool(PdfEditorToolAction.AppendImagePage(uri, scale, keep))
+    }
+  }
+  val maxImgBatch = DocumentSecurityValidator.MAX_IMPORT_IMAGE_BATCH
+  val importImgs = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxImgBatch)) { uris ->
+    if (uris.isNotEmpty()) viewModel.importImageUris(uris)
+  }
+  val importImgFallback = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    if (uri != null) viewModel.importImageUris(listOf(uri))
+  }
+  val exportPdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destUri ->
+    val doc = pendingExportDoc; pendingExportDoc = null
+    if (destUri != null && doc != null) viewModel.exportDocumentToSaf(doc, destUri)
+  }
+  val exportZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { destUri ->
+    if (destUri != null) viewModel.performLibraryAction(LibraryAction.ExportZipBackup(destUri))
+  }
+  val restoreZip = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { zipUri ->
+    if (zipUri != null) viewModel.performLibraryAction(LibraryAction.RestoreZipBackup(zipUri))
+  }
+  val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { fontUri ->
+    if (fontUri != null) {
+      scope.launch {
+        val bytes = runCatching { context.contentResolver.openInputStream(fontUri)?.use { it.readBytes() } }.getOrNull()
+        if (bytes == null) { viewModel.reportNotice("No se pudo leer el archivo de fuente.", true); return@launch }
+        fontCatalog.registerVerifiedFont(bytes).fold(
+          onSuccess = { d -> onFontInstalled(); viewModel.reportNotice("Fuente «${d.displayName}» instalada.", false) },
+          onFailure = { e -> viewModel.reportNotice(e.message ?: "Fuente no válida.", true) },
+        )
+      }
+    }
+  }
+
+  return RootSystemLaunchers(
+    launchPdfImport = {
+      onSystemPickerLaunching()
+      runCatching { importPdf.launch(arrayOf("application/pdf")) }
+        .recoverCatching { importPdfSingle.launch(arrayOf("application/pdf")) }
+        .recoverCatching { importPdfContent.launch("application/pdf") }
+        .recoverCatching { importPdfContent.launch("*/*") }
+        .onFailure { viewModel.reportNotice("Sin selector de archivos activo. Abre el PDF desde tu gestor y elige «NextScan».", true) }
+    },
+    launchImageImport = {
+      onSystemPickerLaunching()
+      runCatching { importImgs.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        .recoverCatching { importImgFallback.launch("image/*") }
+        .recoverCatching { importImgFallback.launch("*/*") }
+        .onFailure { viewModel.reportNotice("No se pudo abrir la galería en tu teléfono.", true) }
+    },
+    launchAppendExternalPdf = {
+      onSystemPickerLaunching()
+      runCatching { appendPdf.launch(arrayOf("application/pdf")) }
+        .recoverCatching { appendPdf.launch(arrayOf("*/*")) }
+        .onFailure { viewModel.reportNotice("Sin selector de archivos activo en tu teléfono.", true) }
+    },
+    launchAppendImageWithSpec = { scale, keepOrig ->
+      pendingEditorImageSpec = scale to keepOrig
+      onSystemPickerLaunching()
+      runCatching { appendImg.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        .recoverCatching { appendImgFallback.launch("image/*") }
+        .onFailure { viewModel.reportNotice("No se pudo abrir la galería en tu teléfono.", true) }
+    },
+    launchExportPdfSaf = { entry ->
+      pendingExportDoc = entry
+      onSystemPickerLaunching()
+      runCatching { exportPdf.launch("${entry.displayName}.pdf") }
+        .onFailure { pendingExportDoc = null; exporter.savePdfToDownloadsFallback(entry) }
+    },
+    launchExportZipSaf = { zipName ->
+      onSystemPickerLaunching()
+      runCatching { exportZip.launch(zipName) }.onFailure { exporter.saveZipToDownloadsFallback(zipName) }
+    },
+    launchRestoreZipSaf = {
+      onSystemPickerLaunching()
+      runCatching { restoreZip.launch(arrayOf("application/zip", "application/x-zip-compressed")) }
+        .recoverCatching { restoreZip.launch(arrayOf("*/*")) }
+        .onFailure { viewModel.reportNotice("No se pudo abrir el selector para restaurar el respaldo ZIP.", true) }
+    },
+    launchFontFilePicker = {
+      onSystemPickerLaunching()
+      runCatching { fontPicker.launch(arrayOf("font/*", "application/x-font-ttf", "*/*")) }
+        .onFailure { viewModel.reportNotice("Sin selector de archivos disponible.", true) }
+    },
+  )
 }

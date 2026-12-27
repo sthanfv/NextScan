@@ -9,14 +9,19 @@ pub mod error;
 pub mod geometry;
 pub mod jni_annotate;
 pub mod jni_bridge;
+pub mod jni_direct_edit;
 pub mod live_scan;
 pub mod optics;
 pub mod pdf_annotate;
 pub mod pdf_builder;
 pub mod pdf_compress;
+pub mod pdf_direct_edit;
 pub mod pdf_editor;
+pub mod pdf_font_meta;
+pub mod pdf_layout;
 pub mod pdf_stamp;
 pub mod pdf_text;
+pub mod pdf_truetype;
 
 use error::{ScanError, ScanResult};
 use geometry::{suggest_document_quad, warp_perspective, DocumentQuad, MAX_INPUT_SIDE};
@@ -33,12 +38,19 @@ pub use pdf_annotate::{
 };
 pub use pdf_builder::{build_id_card_pdf, build_pdf_from_jpegs};
 pub use pdf_compress::compress_existing_pdf;
+pub use pdf_direct_edit::{
+    apply_rich_text_box_on_pdf, stamp_image_on_pdf, PdfImageOverlayRequest, RichTextBoxRequest,
+};
 pub use pdf_editor::{
     inspect_pdf_page_count, merge_pdfs, reorder_and_transform_pdf, split_pdf_range,
     strip_pdf_metadata, PageTransformSpec,
 };
+pub use pdf_layout::{
+    inspect_pdf_page_layout, inspect_pdf_page_layout_json, PdfDetectedTextLine,
+};
 pub use pdf_stamp::{stamp_signature_on_pdf, PdfStampRequest};
 pub use pdf_text::{build_blank_a4_pdf, extract_pdf_page_text};
+pub use pdf_truetype::{encode_winansi_bytes, validate_sfnt_font_bytes};
 
 /// Límite máximo de archivo de imagen de entrada (25 MB) para evitar ataques o OOM.
 pub const MAX_IMAGE_INPUT_BYTES: usize = 25 * 1024 * 1024;

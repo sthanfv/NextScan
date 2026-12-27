@@ -1,6 +1,6 @@
 [package]
 name = "nextscan-core"
-version = "1.10.0"
+version = "1.11.0"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "Motor nativo en Rust para escaneo óptico en condiciones difíciles y edición estructural PDF de NextScan"
@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 lopdf = { version = "0.34", default-features = false, features = ["nom_parser"] }
 jni = { version = "0.21", default-features = false }
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 
 [profile.release]
 opt-level = "z"

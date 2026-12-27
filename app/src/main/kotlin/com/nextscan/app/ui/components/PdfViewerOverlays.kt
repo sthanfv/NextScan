@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -20,8 +22,11 @@ import androidx.compose.material.icons.automirrored.rounded.TextSnippet
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +35,10 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,7 +61,10 @@ import dev.chrisbanes.haze.HazeState
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Cápsula superior estilizada del Visor PDF con acceso directo a Editar, Compartir e Imprimir. */
+/**
+ * Cápsula superior del Visor PDF con acceso directo a Editar, Compartir y menú explícito `⋮`
+ * («Guardar esta página como JPG» e «Imprimir PDF»), eliminando iconos ambiguos.
+ */
 @Composable
 fun ViewerTopGlassCapsule(
   title: String,
@@ -64,8 +76,10 @@ fun ViewerTopGlassCapsule(
   onShare: () -> Unit,
   onPrint: () -> Unit,
   onDismiss: () -> Unit,
+  onExportCurrentPageJpg: () -> Unit = {},
   hazeState: HazeState? = null,
 ) {
+  var moreExpanded by remember { mutableStateOf(false) }
   val capsuleShape = RoundedCornerShape(50)
   val viewerAccent = Color(0xFF0A84FF)
   Box(
@@ -123,16 +137,38 @@ fun ViewerTopGlassCapsule(
       IconButton(onClick = onShare) {
         Icon(Icons.Rounded.Share, contentDescription = "Compartir PDF", tint = Color.White, modifier = Modifier.size(18.dp))
       }
-      IconButton(onClick = onPrint) {
-        Icon(Icons.Rounded.Print, contentDescription = "Imprimir PDF", tint = Color.White, modifier = Modifier.size(18.dp))
+      Box {
+        IconButton(onClick = { moreExpanded = true }, modifier = Modifier.testTag("visor_btn_mas")) {
+          Icon(Icons.Rounded.MoreVert, contentDescription = "Más acciones de la página", tint = Color.White, modifier = Modifier.size(19.dp))
+        }
+        DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
+          DropdownMenuItem(
+            text = { Text("Guardar esta página como JPG") },
+            leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            onClick = {
+              moreExpanded = false
+              onExportCurrentPageJpg()
+            },
+            modifier = Modifier.testTag("visor_menu_guardar_jpg"),
+          )
+          DropdownMenuItem(
+            text = { Text("Imprimir PDF") },
+            leadingIcon = { Icon(Icons.Rounded.Print, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            onClick = {
+              moreExpanded = false
+              onPrint()
+            },
+            modifier = Modifier.testTag("visor_menu_imprimir"),
+          )
+        }
       }
     }
   }
 }
 
 /**
- * Cápsula inferior compacta del Visor PDF con deslizador rápido de páginas (*scrubber*),
- * modos de lectura Normal/Noche/Sepia, exportación de hoja a JPG y flechas de apoyo.
+ * Cápsula inferior limpia del Visor PDF: modos de lectura (*Normal / Noche / Sepia*), botón
+ * explícito «OCR» con etiqueta clara y flechas de navegación (sin iconos mudos ambiguos).
  */
 @Composable
 fun ViewerBottomGlassCapsule(
@@ -141,7 +177,7 @@ fun ViewerBottomGlassCapsule(
   totalPages: Int,
   onSelectTheme: (PdfReaderTheme) -> Unit,
   onJumpToPage: (Int) -> Unit,
-  onExportCurrentPageJpg: () -> Unit,
+  onExportCurrentPageJpg: () -> Unit = {},
   onPrevPage: () -> Unit,
   onNextPage: () -> Unit,
   onExtractPageOcr: () -> Unit = {},
@@ -209,20 +245,29 @@ fun ViewerBottomGlassCapsule(
           horizontalArrangement = Arrangement.spacedBy(4.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          CompactViewerOrbButton(
-            icon = Icons.AutoMirrored.Rounded.TextSnippet,
-            description = "Extraer texto (OCR)",
-            enabled = true,
-            onClick = onExtractPageOcr,
-            modifier = Modifier.testTag("visor_btn_ocr"),
-          )
-          CompactViewerOrbButton(
-            icon = Icons.Rounded.Image,
-            description = "Guardar página como JPG",
-            enabled = true,
-            onClick = onExportCurrentPageJpg,
-            modifier = Modifier.testTag("visor_btn_jpg"),
-          )
+          Surface(
+            shape = RoundedCornerShape(50),
+            color = Color.White.copy(alpha = 0.14f),
+            modifier =
+              Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable(role = Role.Button, onClick = onExtractPageOcr)
+                .testTag("visor_btn_ocr"),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.TextSnippet,
+                contentDescription = "Extraer texto OCR",
+                tint = Color.White,
+                modifier = Modifier.size(14.dp),
+              )
+              Spacer(modifier = Modifier.width(4.dp))
+              Text(text = "OCR", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+          }
           CompactViewerOrbButton(
             icon = Icons.AutoMirrored.Rounded.ArrowBack,
             description = "Página anterior",
@@ -272,17 +317,17 @@ private fun CompactViewerOrbButton(
   }
 }
 
-/** Construye la matriz de color de lectura para los modos Normal, Nocturno y Sepia. */
-fun buildReaderColorFilter(readerTheme: PdfReaderTheme): ColorFilter? =
-  when (readerTheme) {
+/** Construye el filtro cromático en GPU para los modos Nocturno y Sepia del visor PDF. */
+fun buildReaderColorFilter(theme: PdfReaderTheme): ColorFilter? =
+  when (theme) {
     PdfReaderTheme.NORMAL -> null
     PdfReaderTheme.NOCTURNO ->
       ColorFilter.colorMatrix(
         ColorMatrix(
           floatArrayOf(
-            -1f, 0f, 0f, 0f, 245f,
-            0f, -1f, 0f, 0f, 245f,
-            0f, 0f, -1f, 0f, 245f,
+            -0.88f, 0f, 0f, 0f, 240f,
+            0f, -0.88f, 0f, 0f, 240f,
+            0f, 0f, -0.86f, 0f, 245f,
             0f, 0f, 0f, 1f, 0f,
           ),
         ),
@@ -291,9 +336,9 @@ fun buildReaderColorFilter(readerTheme: PdfReaderTheme): ColorFilter? =
       ColorFilter.colorMatrix(
         ColorMatrix(
           floatArrayOf(
-            0.96f, 0f, 0f, 0f, 10f,
-            0f, 0.90f, 0f, 0f, 5f,
-            0f, 0f, 0.78f, 0f, 0f,
+            0.94f, 0.04f, 0.0f, 0f, 6f,
+            0.02f, 0.88f, 0.02f, 0f, 2f,
+            0.0f, 0.04f, 0.74f, 0f, -8f,
             0f, 0f, 0f, 1f, 0f,
           ),
         ),

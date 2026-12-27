@@ -10,6 +10,8 @@ import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfExportProfile
 import com.nextscan.app.domain.model.PdfHighlightPlacement
+import com.nextscan.app.domain.model.PdfImageOverlaySpec
+import com.nextscan.app.domain.model.PdfRichTextBoxSpec
 import com.nextscan.app.domain.model.PdfSignaturePlacement
 import com.nextscan.app.domain.model.PdfTextAnnotation
 import com.nextscan.app.domain.model.PdfViewerRequest
@@ -161,6 +163,8 @@ sealed interface PdfEditorToolAction {
     val saveAsDefault: Boolean = true,
   ) : PdfEditorToolAction
   data class AddTextAnnotation(val annotation: PdfTextAnnotation) : PdfEditorToolAction
+  data class ApplyRichTextBox(val spec: PdfRichTextBoxSpec) : PdfEditorToolAction
+  data class StampImageOverlay(val uri: Uri, val spec: PdfImageOverlaySpec) : PdfEditorToolAction
   data class AddHighlight(val highlight: PdfHighlightPlacement) : PdfEditorToolAction
   data class AddHighlightsBatch(val highlights: List<PdfHighlightPlacement>) : PdfEditorToolAction
   data class AddWatermark(val text: String) : PdfEditorToolAction

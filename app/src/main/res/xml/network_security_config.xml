@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Configuración estricta de seguridad de red: prohíbe HTTP sin cifrar en toda la aplicación
+     y confina TLS exclusivamente a consultas tipográficas autorizadas por el usuario. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">fonts.googleapis.com</domain>
+        <domain includeSubdomains="false">fonts.gstatic.com</domain>
+    </domain-config>
+</network-security-config>

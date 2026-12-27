@@ -86,7 +86,7 @@ pub fn add_text_annotation_on_pdf(
     ops.push(Operation::new("Tf", vec![Object::Name(b"FNextScanTxt".to_vec()), font_pt.into()]));
     ops.push(Operation::new("rg", vec![r.into(), g.into(), b.into()]));
     ops.push(Operation::new("Td", vec![x_pt.into(), y_pt.into()]));
-    ops.push(Operation::new("Tj", vec![Object::string_literal(clean)]));
+    ops.push(Operation::new("Tj", vec![crate::pdf_truetype::pdf_winansi_literal(&clean)]));
     ops.push(Operation::new("ET", vec![]));
     ops.push(Operation::new("Q", vec![]));
 
@@ -211,7 +211,7 @@ pub fn add_watermark_to_pdf(
                 "Tm",
                 vec![cos45.into(), sin45.into(), (-sin45).into(), cos45.into(), tx.into(), ty.into()],
             ),
-            Operation::new("Tj", vec![Object::string_literal(clean.clone())]),
+            Operation::new("Tj", vec![crate::pdf_truetype::pdf_winansi_literal(&clean)]),
             Operation::new("ET", vec![]),
             Operation::new("Q", vec![]),
         ];
@@ -248,7 +248,7 @@ pub fn add_page_numbers_to_pdf(pdf_bytes: &[u8]) -> ScanResult<Vec<u8>> {
             Operation::new("Tf", vec![Object::Name(b"FNextScanNum".to_vec()), font_pt.into()]),
             Operation::new("rg", vec![0.25_f32.into(), 0.27_f32.into(), 0.32_f32.into()]),
             Operation::new("Td", vec![x_pt.into(), y_pt.into()]),
-            Operation::new("Tj", vec![Object::string_literal(label)]),
+            Operation::new("Tj", vec![crate::pdf_truetype::pdf_winansi_literal(&label)]),
             Operation::new("ET", vec![]),
             Operation::new("Q", vec![]),
         ];

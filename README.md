@@ -1,6 +1,6 @@
 # NextScan
 
-![Estado](https://img.shields.io/badge/versión-v1.10.0-2563EB?style=flat-square)
+![Estado](https://img.shields.io/badge/versión-v1.11.0-2563EB?style=flat-square)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--37)-3DDC84?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=flat-square)
@@ -15,7 +15,7 @@ Combina una interfaz nativa **Content-First** con **Skin Adaptativo «Mica / Cri
 
 ## Principios de Ingeniería y Privacidad
 
-- **100 % local y sin nube:** tus cédulas, facturas, contratos y firmas nunca salen del teléfono. Sin anuncios, sin rastreadores, sin permiso `INTERNET` y sin Google Play Services (compatible con F-Droid y GitHub Releases).
+- **Privacidad local estricta y red confinada bajo tu permiso:** tus cédulas, facturas, contratos y firmas nunca salen del teléfono. Sin anuncios, sin rastreadores y sin Google Play Services; la conexión HTTPS cifrada solo existe en una única pasarela aislada (`SecureGoogleFontGateway`) si tú decides explícitamente descargar una fuente tipográfica verificada desde Google Fonts.
 - **Concurrencia controlada sin saturar el procesador:** `ProcessingScheduler` dosifica tareas de CPU y E/S según el hardware real (`Semaphore` + `limitedParallelism`), cede tiempo entre páginas pesadas (`yield` / respiro térmico ante presión de heap), protege equipos de baja RAM ante PDFs gigantes (`> 40 MB`) y compila PDFs multipágina en *streaming*.
 - **Cero consumo en segundo plano:** cada módulo arranca solo cuando lo usas, verifica su resultado y se detiene al terminar (`ON_STOP` y `DisposableEffect` desvinculan CameraX y liberan memoria al instante).
 - **Cero fallas silenciosas:** el motor Rust prohíbe `.unwrap()`/`.expect()` en producción; PDFs protegidos por contraseña, imágenes rotadas por EXIF o modelos OCR ausentes se gestionan con mensajes claros y recuperables en español.
@@ -25,7 +25,7 @@ Combina una interfaz nativa **Content-First** con **Skin Adaptativo «Mica / Cri
 
 ---
 
-## Capacidades Principales (`v1.10.0`)
+## Capacidades Principales (`v1.11.0`)
 
 1. **Escáner Profesional con Visión en Vivo, Modo Libro y Compilación Multipágina PDF:**
    - **Cámara a pantalla completa (`100 %`):** visor inmersivo sin zonas negras muertas, barra superior flotante (`←`, diagnóstico óptico en vivo y linterna), tira de filtros, importación múltiple desde Galería sin permisos amplios (`PickMultipleVisualMedia`), normalización automática **EXIF** (`ExifNormalizer`) y obturador circular con miniatura/contador del lote.
@@ -37,12 +37,12 @@ Combina una interfaz nativa **Content-First** con **Skin Adaptativo «Mica / Cri
    - **Búsqueda por contenido OCR 100 % offline (`VaultOcrIndexStore` + `VaultOcrIndexer`):** busca por título o por cualquier palabra dentro de tus PDFs indexados sin distinguir tildes ni mayúsculas, mostrando el fragmento hallado (`Pág. N`) y abriendo el Visor HD directamente en esa página.
    - **Papelera temporal de 30 días (`VaultTrashManager` + `TrashBottomSheet`):** protege contra borrados accidentales conservando el PDF, su carpeta y su índice OCR durante 30 días con restauración íntegra y purga automática al vencer.
    - **Respaldo local ZIP bidireccional seguro (`VaultBackupManager` + `VaultToolsBottomSheet`):** exporta y restaura toda tu bóveda vía SAF (PDFs + carpetas + índice OCR) con protección *Zip Slip* / *Zip Bomb* y deduplicación SHA-256 sin sobrescribir archivos existentes.
-   - **Skin adaptativo «Mica / Cristal» (`GlassCapabilityDetector` + Haze `1.7.3`):** selecciona automáticamente entre *Cristal* (desenfoque GPU en Android 12+), *Ligero* (degradado translúcido Mica sin costo de shader en Android 8–11 o batería baja) y *Plano clásico* (ahorro de batería o animaciones reducidas), personalizable desde la píldora junto a `v1.10.0 • Cambios` con contraste WCAG 2.1 AA (`≥ 4.5:1`) y preservando siempre las hojas PDF 100 % nítidas.
+   - **Cabecera limpia Material 3 y Ajustes/Acerca de (`GlassCapabilityDetector` + Haze `1.7.3`):** muestra bajo «Documentos» únicamente el conteo de archivos y centraliza en **Ajustes (`⚙️`)** la apariencia adaptativa (*Automático, Transparencia dinámica, Translúcido ligero y Alto contraste sólido*), las tipografías instaladas y el historial de versiones (`v1.11.0`).
    - **Carpetas, ordenación, renombrado atómico y bloqueo biométrico:** organiza en carpetas locales (`.vault_meta.json`), renombra preservando carpeta e índice OCR, y protege el acceso con huella, rostro o PIN (`FLAG_SECURE` + rebloqueo automático).
 3. **Visor HD, OCR Offline y Editor PDF Estructural (`lopdf` en Rust):**
    - **Visor PDF HD con `HorizontalPager`:** desplazamiento lateral fluido, doble toque `1× ↔ 2.5×`, pellizco/arrastre hasta `5×`, toque inmersivo, *scrubber* rápido, modos *Normal / Noche / Sepia*, cápsulas flotantes Mica/Cristal, verificación estricta de confinamiento local, protección explícita ante PDFs cifrados y acciones directas (*Editar*, *OCR*, *Compartir*, *Imprimir*, *Exportar página a JPG*).
    - **OCR 100 % sin conexión + extracción digital posicional (`OfflineOcrEngine` + `pdf_text.rs`):** incluye de fábrica el diccionario oficial `spa.traineddata` (`tessdata_fast`, Apache-2.0) para hojas escaneadas y reconstruye renglones por coordenadas `(X, Y)` en PDFs digitales sin partir palabras ni duplicar espacios.
-   - **Editor estructural con Deshacer/Rehacer (`20` pasos), Manija Desplazada + Lupa HD y Compresión (`< 2 MB`):** cabecera y barra contextual flotante Mica/Cristal (*Ver*, *Subir*, *Bajar*, *Rotar*, *Copiar*, *Borrar*), historial *Deshacer / Rehacer*, *Escribir + corrector blanco*, **Resaltador elástico multi-trazo** (*Palabra / 1 línea / Párrafo*), **Firma caligráfica Bézier HD + importación de foto de firma en papel** (todos con manija desplazada para no tapar el texto con el dedo y lupa circular `1080 px`), **inserción directa de imágenes con tamaño ajustable y resolución original sin pérdida (`4K`)**, *Hoja en blanco A4*, *Marca de agua*, *Numerar páginas*, *Extraer rango*, *Exportar JPG*, *Imprimir*, *Limpiar metadatos* y visor local de **Historial de versiones (`CHANGELOG.md`)**.
+   - **Estudio de Edición Directa sobre la Página (*Tap-to-Edit*), Fuentes Reales e Imágenes Libres:** detecta renglones digitales y escaneados con su fuente (`/BaseFont`), tamaño exacto en `pt`, interlineado, espaciados y tono real del papel; incluye de fábrica *Arimo (Arial)*, *Tinos (Times)*, *Carlito (Calibri)* y *Cousine (Courier)* + descarga segura Google Fonts con auditoría SFNT, **corrector elástico libre** (con o sin texto), **estampado libre de imágenes redimensionables sobre páginas existentes**, resaltador elástico multi-trazo, firma caligráfica Bézier HD + foto, Deshacer/Rehacer (`20` pasos) y compresión `< 2 MB`.
 4. **Diseño Responsivo y Accesible:**
    - **Teléfono (`< 600 dp`):** abre directo en Documentos con FAB principal **«Escanear»**; Escáner y Editor PDF operan a pantalla completa con objetivos táctiles accesibles (`≥ 48 dp`).
    - **Tablet / Horizontal (`≥ 600 dp`):** `NavigationRail` lateral transparente, ancho máximo equilibrado (`1120 dp`) y cuadrículas adaptativas.
