@@ -1,6 +1,6 @@
 # NextScan
 
-![Estado](https://img.shields.io/badge/versión-v1.15.0-2563EB?style=flat-square)
+![Estado](https://img.shields.io/badge/versión-v1.16.0-2563EB?style=flat-square)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--37)-3DDC84?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=flat-square)
@@ -25,11 +25,11 @@ Combina una interfaz nativa **Content-First** con **Skin Adaptativo «Mica / Cri
 
 ---
 
-## Capacidades Principales (`v1.15.0`)
+## Capacidades Principales (`v1.16.0`)
 
 1. **Creación de PDFs desde Cero y Compositor Visual Multi-Capa Vectorial:**
    - **Botón unificado «Crear» en la biblioteca:** ofrece en una hoja Material 3 en dos pasos *Nuevo PDF en blanco* (A4, Carta u Oficio, vertical u horizontal, `1..20` páginas y carpeta), *Escanear con cámara*, *Importar archivo PDF* e *Importar fotos de galería*.
-   - **Compositor Visual Multi-Capa con Formas, Casillas, Sellos Rápidos y Orden Z:** combina sobre el mismo lienzo cuadros de texto (fuentes métricas, negrita/cursiva, interlineado y alineación izquierda/centro/derecha), **formas vectoriales y casillas** (`□ ○ ─ → ✓ ✗ ☑` con color, grosor y relleno suave opcional), **sellos rápidos profesionales** (*APROBADO*, *CONFIDENCIAL*, *PAGADO*, *REVISADO*, *BORRADOR* o texto personalizado con fecha e inclinación `-12°`), imágenes de galería (`PickVisualMedia`), firmas manuscritas y resaltados, con controles **Traer al frente / Enviar atrás**, guías magnéticas, zoom calibrado (`1×..3.5×`) e historial Deshacer/Rehacer local.
+   - **Compositor Visual Multi-Capa con Marco de Márgenes Magnéticos, Formas, Sellos y Orden Z claro:** combina cuadros de texto (fuentes métricas + 10 sugerencias populares de Google Fonts con descarga verificada y progreso visible en primer plano), **formas vectoriales y casillas** (`□ ○ ─ → ✓ ✗ ☑`), **sellos rápidos profesionales** (*APROBADO*, *CONFIDENCIAL*, *PAGADO*, *REVISADO*, *BORRADOR* o personalizado con fecha e inclinación `-12°`), imágenes de galería (`PickVisualMedia`), firmas manuscritas y resaltados, con controles explícitos **Atrás / Al frente**, detector **«Renglones (N)»**, **marco azul magnético de márgenes de impresión estilo Canva** (con libertad total), guías de centrado, zoom calibrado (`1×..3.5×`) y Deshacer/Rehacer local.
    - **Motor híbrido con paridad vectorial 100 % en Kotlin y Rust:** todas las operaciones de creación, composición multi-capa vectorial (`pdf_shapes.rs` / `LocalPdfShapeOps.kt`), unión, reordenamiento, rotación, extracción, marca de agua, numeración y limpieza funcionan de forma nativa en Rust (`libnextscan_core.so`) y mediante respaldo vectorial puro en Kotlin sin rasterizar.
 2. **Escáner Profesional con Modo Lote Fluido, Visión en Vivo y Compilación Multipágina PDF:**
    - **Modo Lote Fluido (`ScanBatchQueueCoordinator` + `ScannerLiveBatchFilmstrip`):** dispara página tras página sin bloquear el obturador gracias a una cola secuencial no bloqueante en segundo plano, con baja latencia en cámara, destello + háptica de confirmación, enfoque táctil (`FocusMeteringAction`), tira viva de miniaturas con indicador de cola y acceso directo **«PDF (N)»**.
@@ -40,7 +40,7 @@ Combina una interfaz nativa **Content-First** con **Skin Adaptativo «Mica / Cri
    - **Búsqueda por contenido OCR 100 % offline (`VaultOcrIndexStore` + `VaultOcrIndexer`):** busca por título o por cualquier palabra dentro de tus PDFs indexados sin distinguir tildes ni mayúsculas, mostrando el fragmento hallado (`Pág. N`) y abriendo el Visor HD directamente en esa página.
    - **Papelera temporal de 30 días (`VaultTrashManager` + `TrashBottomSheet`):** protege contra borrados accidentales conservando el PDF, su carpeta y su índice OCR durante 30 días con restauración íntegra y purga automática al vencer.
    - **Respaldo local ZIP bidireccional seguro (`VaultBackupManager` + `VaultToolsBottomSheet`):** exporta y restaura toda tu bóveda vía SAF (PDFs + carpetas + índice OCR) con protección *Zip Slip* / *Zip Bomb* y deduplicación SHA-256 sin sobrescribir archivos existentes.
-   - **Cabecera limpia Material 3 y Ajustes/Acerca de (`GlassCapabilityDetector` + Haze `1.7.3`):** muestra bajo «Documentos» únicamente el conteo de archivos y centraliza en **Ajustes (`⚙️`)** la apariencia adaptativa (*Automático, Transparencia dinámica, Translúcido ligero y Alto contraste sólido*), las tipografías instaladas y el historial de versiones (`v1.15.0`).
+   - **Cabecera limpia Material 3 y Ajustes/Acerca de (`GlassCapabilityDetector` + Haze `1.7.3`):** muestra bajo «Documentos» únicamente el conteo de archivos y centraliza en **Ajustes (`⚙️`)** la apariencia adaptativa con **indicadores de impacto CPU/GPU por equipo** (*Automático, Transparencia dinámica, Translúcido ligero y Alto contraste sólido*), las tipografías con 10 sugerencias populares y el **Historial de versiones Material 3** 100 % en español por categorías (`v1.16.0`).
    - **Carpetas, ordenación, renombrado atómico y bloqueo biométrico:** organiza en carpetas locales (`.vault_meta.json`), renombra preservando carpeta e índice OCR, y protege el acceso con huella, rostro o PIN (`FLAG_SECURE` + rebloqueo automático).
 4. **Visor HD, OCR Offline y Editor PDF Estructural (`lopdf` en Rust + respaldo Kotlin):**
    - **Visor PDF HD con `HorizontalPager`:** desplazamiento lateral fluido, doble toque `1× ↔ 2.5×`, pellizco/arrastre hasta `5×`, toque inmersivo, *scrubber* rápido, modos *Normal / Noche / Sepia*, cápsulas flotantes Mica/Cristal, verificación estricta de confinamiento local, protección explícita ante PDFs cifrados y acciones directas (*Editar*, *OCR*, *Compartir*, *Imprimir*, *Exportar página a JPG*).

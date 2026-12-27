@@ -12,6 +12,14 @@ enum class GlassTier(val shortLabel: String) {
   FLAT("Sólido"),
 }
 
+/** Perfil transparente de impacto estimado en CPU y GPU de cada modo visual (solo con la app abierta). */
+data class VisualModeImpactProfile(
+  val cpuLabelEs: String,
+  val gpuLabelEs: String,
+  val guidanceEs: String,
+  val elevatedGpuLoad: Boolean = false,
+)
+
 /** Preferencia elegida por el usuario en «Ajustes → Apariencia de la interfaz». */
 enum class GlassPreference(
   val storageKey: String,
@@ -38,6 +46,44 @@ enum class GlassPreference(
     label = "Alto contraste sólido",
     description = "Superficies opacas clásicas y máximo ahorro de batería.",
   );
+
+  /** Calcula el consumo promedio estimado de CPU/GPU y la guía específica para el equipo actual. */
+  fun estimateImpactForDevice(
+    activeDecision: GlassDecision,
+    supportsRealBlur: Boolean = true,
+  ): VisualModeImpactProfile =
+    when (this) {
+      AUTO ->
+        VisualModeImpactProfile(
+          cpuLabelEs = "CPU: Bajo",
+          gpuLabelEs = "GPU: Adaptativo",
+          guidanceEs = "En este teléfono aplica «${activeDecision.effectiveTier.shortLabel}» equilibrando nitidez y batería.",
+        )
+      REAL ->
+        VisualModeImpactProfile(
+          cpuLabelEs = "CPU: Bajo",
+          gpuLabelEs = "GPU: Medio-Alto",
+          guidanceEs =
+            if (supportsRealBlur) {
+              "Usa shader de desenfoque en vivo al desplazarte; ideal para equipos de gama media o alta."
+            } else {
+              "Tu versión de Android no admite desenfoque dinámico; se mantendrá en Translúcido ligero."
+            },
+          elevatedGpuLoad = true,
+        )
+      LITE ->
+        VisualModeImpactProfile(
+          cpuLabelEs = "CPU: Muy bajo",
+          gpuLabelEs = "GPU: Bajo",
+          guidanceEs = "Sin cálculo de desenfoque en tiempo real; fluido incluso en teléfonos con RAM ajustada.",
+        )
+      FLAT ->
+        VisualModeImpactProfile(
+          cpuLabelEs = "CPU: Mínimo",
+          gpuLabelEs = "GPU: Mínimo",
+          guidanceEs = "Superficies sólidas de alto contraste; máximo rendimiento y menor uso de batería.",
+        )
+    }
 
   companion object {
     /** Recupera la preferencia guardada o retorna [AUTO] ante valores nulos o desconocidos. */

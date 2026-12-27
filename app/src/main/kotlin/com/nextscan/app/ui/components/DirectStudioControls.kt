@@ -24,11 +24,13 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
@@ -53,8 +55,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Cápsula compacta superior que informa desde el primer instante la fuente y tamaño detectados
- * automáticamente en el documento, ofreciendo descarga segura en 1 toque si falta la fuente original.
+ * Cápsula superior de dos líneas que informa sin cortes la fuente y el tamaño detectados en la
+ * hoja, ofreciendo descarga segura con indicador circular activo y retroalimentación visible en vivo.
  */
 @Composable
 internal fun SmartFontDiagnosisBanner(
@@ -63,17 +65,22 @@ internal fun SmartFontDiagnosisBanner(
   activeFontSizePt: Float,
   missingExternalFont: String?,
   isDownloadingFont: Boolean,
+  fontStatusNotice: Pair<String, Boolean>? = null,
   onDownloadMissingFont: (String) -> Unit,
 ) {
   val ptFormatted = String.format(Locale.US, "%.1f", activeFontSizePt).removeSuffix(".0")
-  val infoText =
+  val primaryLine =
     when {
-      !missingExternalFont.isNullOrBlank() ->
-        "Fuente detectada: «$missingExternalFont» ($ptFormatted pt) • Usando ${activeFont.displayName}"
-      smartProfile != null && smartProfile.detectedLineCount > 0 ->
-        "${smartProfile.summaryBadgeEs} • Activa: ${activeFont.displayName}"
-      else ->
-        "Estilo activo: ${activeFont.displayName} • $ptFormatted pt"
+      !missingExternalFont.isNullOrBlank() -> "Detectada: «$missingExternalFont» · $ptFormatted pt"
+      smartProfile != null && smartProfile.detectedLineCount > 0 -> smartProfile.summaryBadgeEs
+      else -> "Estilo activo: ${activeFont.displayName} · $ptFormatted pt"
+    }
+  val secondaryLine =
+    when {
+      isDownloadingFont -> "Descargando y verificando tipografía de forma segura…"
+      !missingExternalFont.isNullOrBlank() -> "Usando equivalente local: ${activeFont.displayName}"
+      smartProfile != null && smartProfile.detectedLineCount > 0 -> "Fuente activa: ${activeFont.displayName}"
+      else -> null
     }
 
   Surface(
@@ -81,33 +88,74 @@ internal fun SmartFontDiagnosisBanner(
     color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
     modifier = Modifier.fillMaxWidth().testTag("banner_diagnostico_fuente"),
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      Icon(
-        Icons.Rounded.AutoAwesome,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size(16.dp),
-      )
-      Text(
-        text = infoText,
-        style = MaterialTheme.typography.labelMedium,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f),
-      )
-      if (!missingExternalFont.isNullOrBlank()) {
-        TextButton(
-          enabled = !isDownloadingFont,
-          onClick = { onDownloadMissingFont(missingExternalFont) },
-          modifier = Modifier.testTag("btn_descargar_fuente_detectada"),
+    Column(modifier = Modifier.fillMaxWidth()) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Icon(
+          Icons.Rounded.AutoAwesome,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.size(18.dp),
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+          Text(
+            text = primaryLine,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          if (!secondaryLine.isNullOrBlank()) {
+            Text(
+              text = secondaryLine,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+        if (!missingExternalFont.isNullOrBlank()) {
+          TextButton(
+            enabled = !isDownloadingFont,
+            onClick = { onDownloadMissingFont(missingExternalFont) },
+            modifier = Modifier.testTag("btn_descargar_fuente_detectada"),
+          ) {
+            if (isDownloadingFont) {
+              CircularProgressIndicator(
+                modifier = Modifier.size(15.dp).testTag("progreso_descarga_fuente"),
+                strokeWidth = 2.dp,
+              )
+              Spacer(modifier = Modifier.width(5.dp))
+              Text("Buscando…", maxLines = 1)
+            } else {
+              Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(4.dp))
+              Text("Descargar", maxLines = 1)
+            }
+          }
+        }
+      }
+      if (isDownloadingFont) {
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp))
+      }
+      if (fontStatusNotice != null && !isDownloadingFont) {
+        val (msg, isError) = fontStatusNotice
+        Surface(
+          color =
+            if (isError) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+            else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
+          modifier = Modifier.fillMaxWidth().testTag("estado_descarga_fuente_banner"),
         ) {
-          Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(15.dp))
-          Spacer(modifier = Modifier.width(4.dp))
-          Text(if (isDownloadingFont) "Verificando…" else "Descargar")
+          Text(
+            text = msg,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+          )
         }
       }
     }

@@ -2,7 +2,6 @@ package com.nextscan.app.ui.components
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,11 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -53,7 +50,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.PageComposerLayer
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -76,6 +72,7 @@ internal fun DirectPageInteractiveCanvas(
   onTapSelectedLayer: (PageComposerLayer) -> Unit,
   onMoveSelectedNorm: (dxNorm: Float, dyNorm: Float) -> Unit,
   onResizeSelectedNorm: (dwNorm: Float, dhNorm: Float) -> Unit,
+  onSetSelectedBoundsNorm: ((Float, Float, Float, Float) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
@@ -83,6 +80,11 @@ internal fun DirectPageInteractiveCanvas(
   val primary = MaterialTheme.colorScheme.primary
   var previewBoxSize by remember { mutableStateOf(IntSize.Zero) }
   var isInteracting by remember { mutableStateOf(false) }
+  var activeGuideState by remember { mutableStateOf<MagneticSnapResult?>(null) }
+  var rawMoveX by remember { mutableFloatStateOf(0f) }
+  var rawMoveY by remember { mutableFloatStateOf(0f) }
+  var rawResizeW by remember { mutableFloatStateOf(0f) }
+  var rawResizeH by remember { mutableFloatStateOf(0f) }
   var canvasZoom by remember(pageNumber) { mutableFloatStateOf(1f) }
   var panX by remember(pageNumber) { mutableFloatStateOf(0f) }
   var panY by remember(pageNumber) { mutableFloatStateOf(0f) }
@@ -103,17 +105,54 @@ internal fun DirectPageInteractiveCanvas(
 
   val selectedLayer = remember(layers, selectedLayerId) { layers.firstOrNull { it.id == selectedLayerId } }
 
-  // Calibración exacta teniendo en cuenta el zoom activo del lienzo
+  // Calibración exacta teniendo en cuenta el zoom activo y las guías magnéticas de centro/márgenes
+  val beginMoveGesture: (PageComposerLayer?) -> Unit = { target ->
+    val active = target ?: selectedLayer
+    if (active != null) {
+      rawMoveX = active.xNorm
+      rawMoveY = active.yNorm
+      activeGuideState = snapMoveToMagneticGuides(active.xNorm, active.yNorm, active.widthNorm, active.heightNorm)
+    }
+    isInteracting = true
+  }
+
+  val endInteractiveGesture: () -> Unit = {
+    isInteracting = false
+    activeGuideState = null
+  }
+
   val moveByPx: (Float, Float) -> Unit = { dx, dy ->
     val w = (fittedRect.width * canvasZoom).coerceAtLeast(1f)
     val h = (fittedRect.height * canvasZoom).coerceAtLeast(1f)
-    onMoveSelectedNorm(dx / w, dy / h)
+    val dxN = dx / w
+    val dyN = dy / h
+    val active = selectedLayer
+    if (onSetSelectedBoundsNorm != null && active != null) {
+      rawMoveX += dxN
+      rawMoveY += dyN
+      val snapped = snapMoveToMagneticGuides(rawMoveX, rawMoveY, active.widthNorm, active.heightNorm)
+      activeGuideState = snapped
+      onSetSelectedBoundsNorm(snapped.xNorm, snapped.yNorm, snapped.widthNorm, snapped.heightNorm)
+    } else {
+      onMoveSelectedNorm(dxN, dyN)
+    }
   }
 
   val resizeByPx: (Float, Float) -> Unit = { dx, dy ->
     val w = (fittedRect.width * canvasZoom).coerceAtLeast(1f)
     val h = (fittedRect.height * canvasZoom).coerceAtLeast(1f)
-    onResizeSelectedNorm(dx / w, dy / h)
+    val dwN = dx / w
+    val dhN = dy / h
+    val active = selectedLayer
+    if (onSetSelectedBoundsNorm != null && active != null) {
+      rawResizeW += dwN
+      rawResizeH += dhN
+      val snapped = snapResizeToMagneticGuides(active.xNorm, active.yNorm, rawResizeW, rawResizeH)
+      activeGuideState = snapped
+      onSetSelectedBoundsNorm(snapped.xNorm, snapped.yNorm, snapped.widthNorm, snapped.heightNorm)
+    } else {
+      onResizeSelectedNorm(dwN, dhN)
+    }
   }
 
   Box(
@@ -210,25 +249,22 @@ internal fun DirectPageInteractiveCanvas(
           }
         }
 
-        // Guías magnéticas de centrado horizontal y vertical mientras el usuario arrastra una capa
+        // Marco azul suave de márgenes seguros de impresión + guías magnéticas centrales
         if (isInteracting && selectedLayer != null) {
-          val cx = selectedLayer.xNorm + selectedLayer.widthNorm * 0.5f
-          val cy = selectedLayer.yNorm + selectedLayer.heightNorm * 0.5f
-          val alignedX = abs(cx - 0.5f) <= 0.015f
-          val alignedY = abs(cy - 0.5f) <= 0.015f
-          if (alignedX || alignedY) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-              val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-              if (alignedX) {
-                val midX = fittedRect.left + fittedRect.width * 0.5f
-                drawLine(primary, Offset(midX, fittedRect.top), Offset(midX, fittedRect.bottom), strokeWidth = 2f, pathEffect = dash)
-              }
-              if (alignedY) {
-                val midY = fittedRect.top + fittedRect.height * 0.5f
-                drawLine(primary, Offset(fittedRect.left, midY), Offset(fittedRect.right, midY), strokeWidth = 2f, pathEffect = dash)
-              }
-            }
-          }
+          val guideSnapshot =
+            activeGuideState
+              ?: snapMoveToMagneticGuides(
+                selectedLayer.xNorm,
+                selectedLayer.yNorm,
+                selectedLayer.widthNorm,
+                selectedLayer.heightNorm,
+              )
+          ComposerMagneticGuidesOverlay(
+            fittedRect = fittedRect,
+            guideState = guideSnapshot,
+            guideBlueColor = MaterialTheme.colorScheme.primary,
+            centerGuideColor = MaterialTheme.colorScheme.tertiary,
+          )
         }
 
         layers.forEach { layer ->
@@ -244,9 +280,9 @@ internal fun DirectPageInteractiveCanvas(
             },
             onDragStart = {
               if (!isSelected) onSelectLayer(layer.id)
-              isInteracting = true
+              beginMoveGesture(layer)
             },
-            onDragEnd = { isInteracting = false },
+            onDragEnd = endInteractiveGesture,
             onDragDelta = moveByPx,
           )
         }
@@ -274,9 +310,20 @@ internal fun DirectPageInteractiveCanvas(
                 .testTag("manija_estirar_corrector")
                 .pointerInput(selectedLayer.id, fittedRect, canvasZoom) {
                   detectDragGestures(
-                    onDragStart = { isInteracting = true },
-                    onDragEnd = { isInteracting = false },
-                    onDragCancel = { isInteracting = false },
+                    onDragStart = {
+                      rawResizeW = selectedLayer.widthNorm
+                      rawResizeH = selectedLayer.heightNorm
+                      activeGuideState =
+                        snapResizeToMagneticGuides(
+                          selectedLayer.xNorm,
+                          selectedLayer.yNorm,
+                          selectedLayer.widthNorm,
+                          selectedLayer.heightNorm,
+                        )
+                      isInteracting = true
+                    },
+                    onDragEnd = endInteractiveGesture,
+                    onDragCancel = endInteractiveGesture,
                     onDrag = { change, drag ->
                       change.consume()
                       resizeByPx(drag.x, drag.y)
@@ -305,7 +352,9 @@ internal fun DirectPageInteractiveCanvas(
             targetHeightPx = heightPx,
             containerHeightPx = previewBoxSize.height.toFloat(),
             accentColor = primary,
-            onDragStateChange = { isInteracting = it },
+            onDragStateChange = { dragging ->
+              if (dragging) beginMoveGesture(selectedLayer) else endInteractiveGesture()
+            },
             onDragDeltaPx = moveByPx,
             testTag = "manija_corrector_pdf",
           )

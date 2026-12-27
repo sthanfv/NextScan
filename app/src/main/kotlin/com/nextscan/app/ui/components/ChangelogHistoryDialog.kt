@@ -11,13 +11,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BuildCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -28,21 +37,61 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+
+/** Categorías semánticas orientadas al usuario para presentar las notas de versión en Material 3. */
+internal enum class ReleaseNoteCategory(
+  val labelEs: String,
+  val tagKey: String,
+  val icon: ImageVector,
+) {
+  NOVEDADES("Novedades", "novedades", Icons.Rounded.AutoAwesome),
+  DISENO("Diseño y experiencia", "diseno", Icons.Rounded.Palette),
+  SEGURIDAD("Seguridad y privacidad", "seguridad", Icons.Rounded.Shield),
+  RENDIMIENTO("Rendimiento", "rendimiento", Icons.Rounded.Speed),
+  ESTABILIDAD("Estabilidad y correcciones", "estabilidad", Icons.Rounded.BuildCircle),
+}
+
+/** Elemento individual limpio para presentar en tarjeta sin ruido de nombres internos de archivo. */
+internal data class ReleaseNoteItem(
+  val title: String,
+  val detail: String,
+  val category: ReleaseNoteCategory,
+)
 
 internal data class ChangelogEntry(
   val version: String,
   val date: String,
   val summary: String,
   val sections: List<Pair<String, List<String>>>,
-)
+) {
+  /** Agrupa los cambios en categorías visuales claras ordenadas por importancia para el usuario. */
+  val categorizedItems: Map<ReleaseNoteCategory, List<ReleaseNoteItem>>
+    get() {
+      val grouped = LinkedHashMap<ReleaseNoteCategory, MutableList<ReleaseNoteItem>>()
+      sections.forEach { (rawHeading, bullets) ->
+        bullets.forEach { bullet ->
+          val item = ChangelogMarkdownParser.toReleaseNoteItem(rawHeading, bullet)
+          grouped.getOrPut(item.category) { mutableListOf() }.add(item)
+        }
+      }
+      return ReleaseNoteCategory.entries.mapNotNull { cat ->
+        grouped[cat]?.takeIf { it.isNotEmpty() }?.let { cat to it }
+      }.toMap()
+    }
+}
 
 internal object ChangelogMarkdownParser {
   private val headerRegex = Regex("""^## \[([0-9]+\.[0-9]+\.[0-9]+)]\s*-\s*(.+)$""")
+  private val internalFileParensRegex =
+    Regex("""\s*\([^)]*(?:\.kt|\.rs|\.xml|\.toml|\.pro|\.json|\.md|assets/|jniLibs/)[^)]*\)""")
 
   fun loadFromAssets(context: Context): List<ChangelogEntry> {
     val raw =
@@ -99,11 +148,47 @@ internal object ChangelogMarkdownParser {
     flushRelease()
     return result
   }
+
+  /** Limpia referencias internas de archivos y clasifica la mejora en su categoría visual en español. */
+  fun toReleaseNoteItem(rawHeading: String, rawBullet: String): ReleaseNoteItem {
+    val cleaned =
+      rawBullet
+        .replace(internalFileParensRegex, "")
+        .replace(Regex("""\s{2,}"""), " ")
+        .replace(" :", ":")
+        .trim()
+    val colonIdx = cleaned.indexOf(':')
+    val (title, detail) =
+      if (colonIdx in 4..96 && colonIdx < cleaned.lastIndex) {
+        cleaned.substring(0, colonIdx).trim() to cleaned.substring(colonIdx + 1).trim()
+      } else {
+        cleaned to ""
+      }
+    val category = classifyNote(rawHeading, "$title $detail")
+    return ReleaseNoteItem(title = title, detail = detail, category = category)
+  }
+
+  private val securityKeys = listOf("seguridad", "privacidad", "biométri", "cifrad", "sfnt", "zip slip", "https", "malicioso")
+  private val stabilityKeys = listOf("parpadeo", "fallo", "pérdida", "recuperación", "guardia", "error", "duplicad")
+  private val perfKeys = listOf("cpu", "gpu", "memoria", "ram", "latencia", "concurrencia", "streaming", "batería")
+  private val designKeys = listOf("interfaz", "material 3", "apariencia", "accesibilidad", "48 dp", "cabecera", "etiqueta", "visual")
+
+  internal fun classifyNote(rawHeading: String, text: String): ReleaseNoteCategory {
+    val h = rawHeading.lowercase()
+    val t = text.lowercase()
+    return when {
+      "seguridad" in h || securityKeys.any { it in t } -> ReleaseNoteCategory.SEGURIDAD
+      "estabilidad" in h || "corregido" in h || stabilityKeys.any { it in t } -> ReleaseNoteCategory.ESTABILIDAD
+      "rendimiento" in h || perfKeys.any { it in t } -> ReleaseNoteCategory.RENDIMIENTO
+      "diseño" in h || "cambiado" in h || designKeys.any { it in t } -> ReleaseNoteCategory.DISENO
+      else -> ReleaseNoteCategory.NOVEDADES
+    }
+  }
 }
 
 /**
- * Visor interactivo 100 % local del Historial de Versiones (`assets/CHANGELOG.md`), permitiendo
- * saltar entre la versión actual y cualquier versión o parche anterior desde `v1.0.0`.
+ * Visor profesional 100 % en español del Historial de versiones con tarjetas Material 3 clasificadas
+ * por categoría (*Novedades*, *Diseño*, *Seguridad*, *Rendimiento* y *Estabilidad*).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,7 +207,7 @@ fun ChangelogHistoryDialog(
     sheetState = sheetState,
     containerColor = MaterialTheme.colorScheme.surface,
     contentColor = MaterialTheme.colorScheme.onSurface,
-    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     modifier = Modifier.testTag("sheet_changelog_historial"),
   ) {
     Column(
@@ -130,15 +215,31 @@ fun ChangelogHistoryDialog(
         Modifier
           .fillMaxWidth()
           .verticalScroll(rememberScrollState())
-          .padding(horizontal = 18.dp, vertical = 6.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+          .padding(horizontal = 18.dp, vertical = 4.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Text("Historial de versiones (Changelog)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-      Text(
-        text = "Toca cualquier versión para revisar sus funciones, mejoras y parches aplicados.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Historial de versiones",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.testTag("titulo_historial_versiones"),
+          )
+          Text(
+            text = "Novedades, diseño, seguridad y estabilidad en cada versión.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        IconButton(onClick = onDismiss) {
+          Icon(Icons.Rounded.Close, contentDescription = "Cerrar historial de versiones")
+        }
+      }
 
       Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -148,42 +249,53 @@ fun ChangelogHistoryDialog(
           FilterChip(
             selected = idx == selectedIdx,
             onClick = { selectedIdx = idx },
-            label = { Text("v${item.version}") },
+            label = { Text(if (idx == 0) "v${item.version} · Actual" else "v${item.version}") },
+            modifier = Modifier.testTag("chip_version_${item.version}"),
           )
         }
       }
 
       if (active != null) {
         Surface(
-          shape = RoundedCornerShape(16.dp),
-          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+          shape = RoundedCornerShape(18.dp),
+          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-              Text("Versión ${active.version}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Versión ${active.version}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                if (selectedIdx == 0) {
+                  Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primary) {
+                    Text(
+                      text = "Actual",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onPrimary,
+                      fontWeight = FontWeight.SemiBold,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                  }
+                }
+              }
               Text(active.date, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
             if (active.summary.isNotBlank()) {
-              Text(active.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            active.sections.forEach { (category, bullets) ->
-              HorizontalDivider()
               Text(
-                text = category,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
+                text = active.summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
               )
-              bullets.forEach { line ->
-                Text(
-                  text = "• $line",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurface,
-                )
-              }
             }
           }
+        }
+
+        val categorized = remember(active) { active.categorizedItems }
+        categorized.forEach { (category, items) ->
+          ReleaseCategoryCard(category = category, items = items)
         }
       }
 
@@ -192,6 +304,69 @@ fun ChangelogHistoryDialog(
     }
   }
 }
+
+@Composable
+private fun ReleaseCategoryCard(
+  category: ReleaseNoteCategory,
+  items: List<ReleaseNoteItem>,
+) {
+  val (badgeBg, badgeFg) = categoryBadgeColors(category)
+  Surface(
+    shape = RoundedCornerShape(16.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    modifier = Modifier.fillMaxWidth().testTag("tarjeta_categoria_${category.tagKey}"),
+  ) {
+    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Surface(shape = RoundedCornerShape(10.dp), color = badgeBg) {
+        Row(
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Icon(category.icon, contentDescription = null, tint = badgeFg, modifier = Modifier.size(16.dp))
+          Text(
+            text = "${category.labelEs} (${items.size})",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = badgeFg,
+          )
+        }
+      }
+      items.forEach { note ->
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = note.title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+          if (note.detail.isNotBlank()) {
+            Text(
+              text = note.detail,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun categoryBadgeColors(category: ReleaseNoteCategory): Pair<Color, Color> =
+  when (category) {
+    ReleaseNoteCategory.NOVEDADES ->
+      MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+    ReleaseNoteCategory.DISENO ->
+      MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+    ReleaseNoteCategory.SEGURIDAD ->
+      MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+    ReleaseNoteCategory.RENDIMIENTO ->
+      MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f) to MaterialTheme.colorScheme.onPrimaryContainer
+    ReleaseNoteCategory.ESTABILIDAD ->
+      MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.78f) to MaterialTheme.colorScheme.onErrorContainer
+  }
 
 internal fun loadChangelogEntries(context: Context): List<ChangelogEntry> =
   ChangelogMarkdownParser.loadFromAssets(context)

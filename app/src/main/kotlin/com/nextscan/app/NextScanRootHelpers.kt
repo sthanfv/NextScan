@@ -117,7 +117,7 @@ internal class RootExportCoordinator(
   }
 }
 
-/** Diálogo global invocable desde «Ajustes» para importar fuentes locales o descargar de Google Fonts. */
+/** Diálogo global invocable desde «Ajustes» para elegir fuentes sugeridas, buscar o importar `.ttf`/`.otf`. */
 @Composable
 internal fun GlobalFontManagementDialogHost(
   visible: Boolean,
@@ -130,23 +130,42 @@ internal fun GlobalFontManagementDialogHost(
   onDismiss: () -> Unit,
 ) {
   if (!visible) return
+  var installedNames by remember { mutableStateOf(fontCatalog.listAvailableFonts().map { it.displayName }.toSet()) }
+  var isDownloading by remember { mutableStateOf(false) }
+  var activeFamily by remember { mutableStateOf<String?>(null) }
+  var statusNotice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+
   AddFontChoiceDialog(
+    installedFontNames = installedNames,
+    isDownloading = isDownloading,
+    downloadingFamily = activeFamily,
+    statusNotice = statusNotice,
     onDismiss = onDismiss,
     onImportLocalFile = {
       onDismiss()
       onLaunchLocalFontPicker()
     },
     onDownloadFromGoogleFonts = { query ->
-      onDismiss()
-      onNotice("Consultando y verificando fuente «$query»…", false)
+      isDownloading = true
+      activeFamily = query
+      statusNotice = null
       scope.launch {
         fontGateway.downloadAndVerifyFontFamily(query).fold(
           onSuccess = { desc ->
+            installedNames = fontCatalog.listAvailableFonts().map { it.displayName }.toSet()
             onFontsUpdated()
-            onNotice("Fuente «${desc.displayName}» instalada y verificada.", false)
+            val ok = "Fuente «${desc.displayName}» verificada y guardada en tu biblioteca privada de NextScan."
+            statusNotice = ok to false
+            onNotice(ok, false)
           },
-          onFailure = { err -> onNotice(err.message ?: "No se pudo descargar la fuente.", true) },
+          onFailure = { err ->
+            val msg = err.message ?: "No se pudo descargar la fuente."
+            statusNotice = msg to true
+            onNotice(msg, true)
+          },
         )
+        isDownloading = false
+        activeFamily = null
       }
     },
   )

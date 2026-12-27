@@ -206,6 +206,7 @@ internal object PdfEditorMutationResolver {
     touchedSource: PdfDocumentEntry,
     activeDoc: PdfDocumentEntry,
     hasDraftSession: Boolean,
+    clearViewer: Boolean = true,
   ): NextScanUiState =
     state.copy(
       documents = state.documents.map { if (it.id == touchedSource.id) touchedSource else it },
@@ -220,6 +221,7 @@ internal object PdfEditorMutationResolver {
       isNewEditorDocument = false,
       autoOpenPageComposer = false,
       recoverableDraft = null,
+      viewerRequest = if (clearViewer) null else state.viewerRequest,
       selectedTab = NextScanTab.EDITOR_PDF,
       errorMessage = null,
     )

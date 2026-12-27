@@ -115,7 +115,15 @@ fun VisualEffectsBottomSheet(
         )
       }
 
+      val supportsRealBlur = android.os.Build.VERSION.SDK_INT >= com.nextscan.app.core.GlassCapabilityDetector.MIN_SDK_FOR_REAL_BLUR
       GlassPreference.entries.forEach { option ->
+        val impact = option.estimateImpactForDevice(activeDecision, supportsRealBlur)
+        val badgeBg =
+          if (impact.elevatedGpuLoad) MaterialTheme.colorScheme.secondaryContainer
+          else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f)
+        val badgeFg =
+          if (impact.elevatedGpuLoad) MaterialTheme.colorScheme.onSecondaryContainer
+          else MaterialTheme.colorScheme.onTertiaryContainer
         Row(
           modifier =
             Modifier
@@ -125,19 +133,50 @@ fun VisualEffectsBottomSheet(
               .clickable(role = Role.RadioButton) { onSelectPreference(option) }
               .padding(horizontal = 6.dp, vertical = 8.dp)
               .testTag("opcion_skin_${option.storageKey}"),
-          verticalAlignment = Alignment.CenterVertically,
+          verticalAlignment = Alignment.Top,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           RadioButton(selected = selectedPreference == option, onClick = null)
-          Column(modifier = Modifier.weight(1f)) {
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(option.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+              Surface(shape = RoundedCornerShape(8.dp), color = badgeBg) {
+                Text(
+                  text = "${impact.cpuLabelEs} • ${impact.gpuLabelEs}",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Medium,
+                  color = badgeFg,
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp).testTag("impacto_skin_${option.storageKey}"),
+                )
+              }
+            }
             Text(
               text = option.description,
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Text(
+              text = impact.guidanceEs,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f),
+            )
           }
         }
+      }
+
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().testTag("aviso_consumo_solo_app_abierta"),
+      ) {
+        Text(
+          text =
+            "Nota de rendimiento: el efecto visual solo trabaja mientras NextScan está abierta en pantalla. " +
+              "Al cerrar o cambiar de app, el uso de CPU y GPU vuelve a cero.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
       }
 
       if (onOpenAddFont != null) {

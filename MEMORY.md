@@ -770,6 +770,45 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v1.15.0-R8-instalable.apk`: `22,500,703` bytes (`21.46 MB`) | SHA-256 `973E5A1AEF0D44D3FF6A40A7ADD429A341F315147B598379980AFC3E14F8800F`.
 
+---
+
+## Registro de Cierre — Pulido UX Integral, Margen Magnético de Impresión, Transición Cero-Parpadeo y Tipografía Guiada `v1.16.0` (`Compilación 21`)
+
+### Qué cambió y por qué
+1. **Guías magnéticas de margen seguro de impresión estilo Canva (`ComposerMagneticGuides.kt`, `DirectStudioCanvas.kt`, `DirectPageStudioDialog.kt`):**
+   - Añadido marco guía azul suave (`MARGIN_X_NORM = 0.065f`, `MARGIN_Y_NORM = 0.055f`, umbral `SNAP_THRESHOLD_NORM = 0.014f`) con imantado suave en los 4 bordes y ejes centrales H/V tanto al arrastrar como al redimensionar.
+   - El seguimiento usa coordenadas crudas acumuladas (`rawMoveX/Y`, `rawResizeW/H`) para que el elemento nunca quede atrapado en el margen y conserve libertad total hasta los bordes de la hoja.
+2. **Transición cero-parpadeo Visor PDF → Editor PDF (`NextScanViewModel.kt`, `PdfEditorMutationResolver.kt`, `PdfViewerDialog.kt`):**
+   - Eliminado el cierre prematuro (`onDismiss()`) del Visor antes de abrir el Editor.
+   - `NextScanViewModel.openInEditor` puebla `editorPages` y cambia a `NextScanTab.EDITOR_PDF` de forma síncrona manteniendo `viewerRequest` visible sobre el Editor mientras la sesión de borrador protegido (`EditorWorkingDraftManager`) se prepara en `Dispatchers.IO`; tras un `yield()`, cierra el Visor suavemente revelando la cuadrícula ya montada (eliminando el «destello de bombillo»).
+3. **Claridad visual del Compositor en pantallas `360 dp` (`PageComposerToolbar.kt`, `DirectStudioControls.kt`, `DirectPageStudioDialog.kt`, `PageComposerOverlaysHost.kt`):**
+   - Renombrado el filtro ambiguo «Guías» a **«Renglones (N)»** con icono `Icons.AutoMirrored.Rounded.Segment` (0 advertencias de deprecación).
+   - Reemplazados los iconos ambiguos de orden Z por botones claros etiquetados **«Atrás»** y **«Al frente»** con indicador `Capa X/Y` y altura táctil garantizada `≥ 48 dp` (`heightIn(min = 48.dp)`).
+   - Rediseñado `SmartFontDiagnosisBanner` a 2 líneas completas sin truncar palabras (*«Detectada: «Fuente» · N pt»* / *«Usando equivalente local: …»*), incorporando `CircularProgressIndicator`, `LinearProgressIndicator`, aviso de estado en línea y un `SnackbarHost` interno dentro del diálogo a pantalla completa del Compositor para que ningún aviso quede detrás del diálogo.
+4. **Catálogo de 10 fuentes populares sugeridas y progreso visible (`DirectStudioDialogs.kt`, `PageComposerOverlaysHost.kt`, `NextScanRootHelpers.kt`):**
+   - `AddFontChoiceDialog` incorpora 10 familias populares de Google Fonts (*Montserrat, Roboto, Open Sans, Lato, Poppins, Inter, Merriweather, Lora, Playfair Display, Roboto Mono*) en una cuadrícula estable de 2 columnas (`Surface` accesibles `≥ 48 dp`, eliminando bucles de medición `FlowRow`/`WRAP_CONTENT` en `AlertDialog` con `DialogProperties(usePlatformDefaultWidth = false)`), insignia `✓ Instalada` y estado/progreso en vivo sin cerrar el diálogo prematuramente.
+5. **Impacto estimado de CPU/GPU en Apariencia (`GlassTier.kt`, `VisualEffectsDialog.kt`):**
+   - Añadido `GlassPreference.estimateImpactForDevice` con etiquetas de carga CPU/GPU y recomendación adaptada al hardware real en cada opción, más nota explícita aclarando que los efectos visuales solo actúan mientras NextScan está abierto en pantalla.
+6. **Historial de versiones 100 % en español con tarjetas por categoría (`ChangelogHistoryDialog.kt`):**
+   - Eliminado el anglicismo «Changelog» del título visible (**«Historial de versiones»**).
+   - Notas agrupadas en tarjetas Material 3 con etiquetas e iconos por categoría (*Novedades*, *Diseño y experiencia*, *Seguridad y privacidad*, *Rendimiento*, *Estabilidad y correcciones*) y limpieza automática de nombres internos de archivos técnicos (`.kt`, `.rs`, etc.).
+
+### Archivos afectados
+- **Kotlin nuevos:** `ui/components/ComposerMagneticGuides.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanUxPolishV116Test.kt`.
+- **Kotlin modificados:** `core/GlassTier.kt`, `ui/viewmodel/PdfEditorMutationResolver.kt`, `ui/viewmodel/NextScanViewModel.kt`, `ui/screens/PdfViewerDialog.kt`, `ui/components/DirectStudioCanvas.kt`, `ui/components/PageComposerToolbar.kt`, `ui/components/DirectStudioControls.kt`, `ui/components/DirectStudioDialogs.kt`, `ui/components/DirectPageStudioDialog.kt`, `ui/components/PageComposerOverlaysHost.kt`, `ui/components/VisualEffectsDialog.kt`, `ui/components/ChangelogHistoryDialog.kt`, `NextScanRootHelpers.kt`.
+- **Versionado y documentación:** `version.properties` (`1.16.0` / `versionCode = 21`), `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Cuadrícula estable de 2 columnas + ancho controlado en `AddFontChoiceDialog`:** las pruebas reales en Robolectric `360 dp` detectaron una oscilación de medición entre `FlowRow`/`verticalScroll` y el ancho `WRAP_CONTENT` por defecto de `AlertDialog`; usar `chunked(2)` + `DialogProperties(usePlatformDefaultWidth = false)` con `widthIn(max = 480.dp)` eliminó la oscilación y mejoró la legibilidad en pantallas compactas.
+- **Montaje síncrono + preparación IO del borrador en `openInEditor`:** garantiza compatibilidad inmediata con la sesión de edición y pruebas E2E mientras protege visualmente la transición desde `PdfViewerDialog` con cero parpadeos.
+- **Preservación de disciplina modular:** todos los archivos Kotlin en `app/src/main/kotlin/` y Rust en `rust/nextscan-core/src/` continúan estrictamente `≤ 400` líneas.
+
+### Estado actual del sistema
+- **Versión:** `1.16.0` (`versionCode = 21`).
+- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` `0` incidencias, `0` warnings Kotlin main, `:app:testDebugUnitTest` **74/74 pruebas aprobadas** incluyendo las `6` nuevas de `NextScanUxPolishV116Test` y `ArchitectureStandardsTest`, `:app:lintDebug` `0` errores).
+- `compile_applet`: ✅ Validado en el cierre.
+
+
 
 
 

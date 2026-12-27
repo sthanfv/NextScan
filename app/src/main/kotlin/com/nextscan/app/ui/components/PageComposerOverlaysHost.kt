@@ -19,6 +19,9 @@ internal fun PageComposerOverlaysHost(
   availableFonts: List<EditorFontDescriptor>,
   selectedFont: EditorFontDescriptor,
   missingExternalFont: String?,
+  isDownloadingFont: Boolean = false,
+  downloadingFontName: String? = null,
+  fontStatusNotice: Pair<String, Boolean>? = null,
   activeTextLayer: PageComposerLayer.TextBox?,
   selectedLayer: PageComposerLayer?,
   detectedInkRgb: Int,
@@ -94,15 +97,16 @@ internal fun PageComposerOverlaysHost(
   if (showAddFontDialog) {
     AddFontChoiceDialog(
       initialQuery = missingExternalFont.orEmpty(),
+      installedFontNames = availableFonts.map { it.displayName }.toSet(),
+      isDownloading = isDownloadingFont,
+      downloadingFamily = downloadingFontName,
+      statusNotice = fontStatusNotice,
       onDismiss = onDismissAddFontDialog,
       onImportLocalFile = {
         onDismissAddFontDialog()
         onImportLocalFontFile()
       },
-      onDownloadFromGoogleFonts = { fam ->
-        onDismissAddFontDialog()
-        onDownloadFontFamily(fam)
-      },
+      onDownloadFromGoogleFonts = onDownloadFontFamily,
     )
   }
 

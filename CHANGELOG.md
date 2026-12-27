@@ -8,7 +8,8 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 
 | Versión | Compilación | Fecha | Tipo | Enlaces en GitHub |
 | :--- | :---: | :---: | :--- | :--- |
-| **[1.15.0](#1150---2026-12-27)** | `20` | `2026-12-27` | Menor (Actual) | [Release v1.15.0](https://github.com/sthanfv/NextScan/releases/tag/v1.15.0) · [Cambios vs v1.14.0][1.15.0] |
+| **[1.16.0](#1160---2026-12-27)** | `21` | `2026-12-27` | Menor (Actual) | [Release v1.16.0](https://github.com/sthanfv/NextScan/releases/tag/v1.16.0) · [Cambios vs v1.15.0][1.16.0] |
+| **[1.15.0](#1150---2026-12-27)** | `20` | `2026-12-27` | Menor | [Release v1.15.0](https://github.com/sthanfv/NextScan/releases/tag/v1.15.0) · [Cambios vs v1.14.0][1.15.0] |
 | **[1.14.0](#1140---2026-12-27)** | `19` | `2026-12-27` | Menor | [Release v1.14.0](https://github.com/sthanfv/NextScan/releases/tag/v1.14.0) · [Cambios vs v1.13.0][1.14.0] |
 | **[1.13.0](#1130---2026-12-27)** | `18` | `2026-12-27` | Menor | [Release v1.13.0](https://github.com/sthanfv/NextScan/releases/tag/v1.13.0) · [Cambios vs v1.12.0][1.13.0] |
 | **[1.12.0](#1120---2026-12-27)** | `17` | `2026-12-27` | Menor | [Release v1.12.0](https://github.com/sthanfv/NextScan/releases/tag/v1.12.0) · [Cambios vs v1.11.0][1.12.0] |
@@ -28,6 +29,26 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 | **[1.2.0](#120---2026-12-26)** | `3` | `2026-12-26` | Menor | [Release v1.2.0](https://github.com/sthanfv/NextScan/releases/tag/v1.2.0) · [Cambios vs v1.1.0][1.2.0] |
 | **[1.1.0](#110---2026-12-26)** | `2` | `2026-12-26` | Menor | [Release v1.1.0](https://github.com/sthanfv/NextScan/releases/tag/v1.1.0) · [Cambios vs v1.0.0][1.1.0] |
 | **[1.0.0](#100---2026-12-26)** | `1` | `2026-12-26` | Inicial | [Release v1.0.0][1.0.0] |
+
+---
+
+## [1.16.0] - 2026-12-27
+
+Compilación `21` — Pulido Profesional de Experiencia de Usuario: Marco Magnético de Márgenes de Impresión, Transición Fluida Visor → Editor, Descarga Visible de Fuentes con 10 Sugerencias, Métricas CPU/GPU e Historial de Versiones Material 3 en Español.
+
+### Añadido
+- **Marco guía magnético de márgenes de impresión estilo Canva (`ComposerMagneticGuides.kt`, `DirectStudioCanvas.kt`, `DirectPageStudioDialog.kt`):** al arrastrar o redimensionar cualquier elemento en el Compositor Visual aparece un marco azul suave alrededor del área segura de impresión con imán suave en los 4 bordes y en el centro horizontal/vertical, manteniendo libertad total para salir del margen si el diseño lo requiere.
+- **Catálogo de 10 fuentes populares sugeridas en un toque (`DirectStudioDialogs.kt`, `NextScanRootHelpers.kt`):** el diálogo «Añadir fuente tipográfica» incluye ahora 10 familias populares de Google Fonts (*Montserrat*, *Roboto*, *Open Sans*, *Lato*, *Poppins*, *Inter*, *Merriweather*, *Lora*, *Playfair Display* y *Roboto Mono*) con marca `✓` en las ya instaladas, barra/indicador de progreso real y aviso del destino en la biblioteca privada de NextScan.
+- **Indicadores promedio de CPU y GPU en «Ajustes → Apariencia de la interfaz» (`GlassTier.kt`, `VisualEffectsDialog.kt`):** cada modo visual (*Automático*, *Transparencia dinámica*, *Translúcido ligero* y *Alto contraste sólido*) muestra su carga estimada de CPU/GPU, recomendación adaptada al hardware real del teléfono y una nota clara indicando que el efecto solo actúa mientras la app está abierta.
+- **Suite de pruebas reales `v1.16.0` (`NextScanUxPolishV116Test.kt`):** valida anclaje magnético y libertad fuera del margen, transición atómica sin pérdida de sesión, etiquetas accesibles `≥ 48 dp` en `360 dp`, las 10 sugerencias tipográficas, métricas CPU/GPU y el Historial de versiones 100 % en español.
+
+### Cambiado
+- **Claridad inmediata de controles en el Compositor Visual (`PageComposerToolbar.kt`, `DirectStudioControls.kt`):** el selector de texto detectado pasa a **«Renglones (N)»** con icono descriptivo, los botones de orden de capa muestran etiquetas explícitas **«Atrás»** y **«Al frente»** con posición `Capa X/Y`, y el banner superior de fuente se organiza en dos líneas limpias que eliminan cortes de palabras en pantallas compactas.
+- **Historial de versiones profesional 100 % en español (`ChangelogHistoryDialog.kt`):** eliminada la palabra inglesa *Changelog* de la interfaz y rediseñado en tarjetas Material 3 con insignias e iconos por categoría (*Novedades*, *Diseño y experiencia*, *Seguridad y privacidad*, *Rendimiento* y *Estabilidad y correcciones*), filtrando referencias internas de archivos de código para ofrecer una lectura clara orientada al usuario.
+
+### Corregido
+- **Parpadeo al pasar del Visor PDF al Editor PDF (`NextScanViewModel.kt`, `PdfEditorMutationResolver.kt`, `PdfViewerDialog.kt`):** la preparación del borrador ahora corre fuera del hilo principal manteniendo estable el visor hasta montar el Editor PDF en una transición atómica, evitando el destello intermedio de la biblioteca y reutilizando instantáneamente la sesión si ya se editaba ese documento.
+- **Progreso y avisos ocultos al descargar fuentes en el Compositor (`DirectPageStudioDialog.kt`, `PageComposerOverlaysHost.kt`):** incorporado un `SnackbarHost` propio en primer plano dentro del Compositor junto con indicador circular y barra de progreso en el banner, para informar siempre en pantalla si la fuente se verificó y guardó o si no existe en Google Fonts.
 
 ---
 
@@ -317,6 +338,7 @@ Compilación `1` — Lanzamiento Inicial Open-Source (`GPL-3.0`).
 - **Motor óptico y estructural PDF 100 % local en Rust (`nextscan-core`, `lopdf`)**: homografía de 4 puntos, filtro *Realce Pro*, binarización *Sauvola*, Modo Cédula A4, unión, rotación, reordenamiento y limpieza de metadatos.
 - **Aplicación Android nativa en Kotlin + Jetpack Compose Material 3** sin permisos de red ni rastreadores.
 
+[1.16.0]: https://github.com/sthanfv/NextScan/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/sthanfv/NextScan/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/sthanfv/NextScan/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/sthanfv/NextScan/compare/v1.12.0...v1.13.0

@@ -259,7 +259,6 @@ fun PdfViewerDialog(
             offsetY = 0f
           },
           onOpenEditor = {
-            onDismiss()
             onOpenEditor()
           },
           onShare = onShare,

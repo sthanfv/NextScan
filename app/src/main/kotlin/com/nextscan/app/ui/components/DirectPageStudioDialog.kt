@@ -6,12 +6,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,8 +26,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -72,7 +78,18 @@ fun DirectPageStudioDialog(
   var selectedFont by remember { mutableStateOf(availableFonts.first()) }
   var missingExternalFont by remember { mutableStateOf<String?>(null) }
   var isDownloadingFont by remember { mutableStateOf(false) }
+  var downloadingFontName by remember { mutableStateOf<String?>(null) }
+  var fontStatusNotice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+  val studioSnackbarHost = remember { SnackbarHostState() }
   var userManuallyPickedStyle by remember(page) { mutableStateOf(false) }
+
+  fun reportStudioNotice(message: String, isError: Boolean) {
+    onNotice(message, isError)
+    scope.launch {
+      studioSnackbarHost.currentSnackbarData?.dismiss()
+      studioSnackbarHost.showSnackbar(message, duration = SnackbarDuration.Short)
+    }
+  }
 
   var useSampledPaper by remember { mutableStateOf(!isNewBlankDocument) }
   var sampledPaperRgb by remember { mutableIntStateOf(0xFFFFFF) }
@@ -147,51 +164,47 @@ fun DirectPageStudioDialog(
     if (uri != null) {
       scope.launch {
         val raw = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() }
-        if (raw == null) { onNotice("No se pudo leer la imagen elegida.", true); return@launch }
-        DocumentSecurityValidator.validateImageBytes(raw).onFailure { onNotice(it.message ?: "Imagen no válida.", true); return@launch }
+        if (raw == null) { reportStudioNotice("No se pudo leer la imagen elegida.", true); return@launch }
+        DocumentSecurityValidator.validateImageBytes(raw).onFailure { reportStudioNotice(it.message ?: "Imagen no válida.", true); return@launch }
         val normalized = withContext(Dispatchers.Default) { ExifNormalizer.normalizeIfNeeded(raw) }
         val newImg =
           PageComposerLayer.ImageBox(
-            xNorm = 0.18f,
-            yNorm = (0.16f + (layers.size * 0.05f) % 0.45f).coerceAtMost(0.62f),
-            widthNorm = 0.48f,
-            heightNorm = 0.28f,
-            imageBytes = normalized,
+            xNorm = 0.18f, yNorm = (0.16f + (layers.size * 0.05f) % 0.45f).coerceAtMost(0.62f),
+            widthNorm = 0.48f, heightNorm = 0.28f, imageBytes = normalized,
           )
         commitLayers(layers + newImg, selectId = newImg.id, recordHistory = true)
       }
     }
   }
 
+  val onFontRegistered: (com.nextscan.app.domain.model.EditorFontDescriptor) -> Unit = { desc ->
+    availableFonts = fontCatalog.listAvailableFonts(); selectedFont = desc; missingExternalFont = null; userManuallyPickedStyle = true
+    updateSelectedLayer(true) { l -> if (l is PageComposerLayer.TextBox) l.copy(fontId = desc.id, familyClass = desc.familyClass) else l }
+    val ok = "Fuente «${desc.displayName}» verificada y guardada en tu biblioteca privada de NextScan."
+    fontStatusNotice = ok to false; reportStudioNotice(ok, false)
+  }
+
   val importFontLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) {
       scope.launch {
         val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-        if (bytes == null) { onNotice("No se pudo leer el archivo de fuente.", true); return@launch }
+        if (bytes == null) { reportStudioNotice("No se pudo leer el archivo de fuente.", true); return@launch }
         fontCatalog.registerVerifiedFont(bytes).fold(
-          onSuccess = { desc ->
-            availableFonts = fontCatalog.listAvailableFonts(); selectedFont = desc; missingExternalFont = null; userManuallyPickedStyle = true
-            updateSelectedLayer(true) { l -> if (l is PageComposerLayer.TextBox) l.copy(fontId = desc.id, familyClass = desc.familyClass) else l }
-            onNotice("Fuente «${desc.displayName}» verificada y activada.", false)
-          },
-          onFailure = { e -> onNotice(e.message ?: "Archivo de fuente inválido.", true) },
+          onSuccess = onFontRegistered,
+          onFailure = { e -> val err = e.message ?: "Archivo de fuente inválido."; fontStatusNotice = err to true; reportStudioNotice(err, true) },
         )
       }
     }
   }
 
   val triggerFontDownload: (String) -> Unit = { fam ->
-    isDownloadingFont = true
+    isDownloadingFont = true; downloadingFontName = fam; fontStatusNotice = null
     scope.launch {
       fontGateway.downloadAndVerifyFontFamily(fam, selectedFont.familyClass).fold(
-        onSuccess = { desc ->
-          availableFonts = fontCatalog.listAvailableFonts(); selectedFont = desc; missingExternalFont = null; userManuallyPickedStyle = true
-          updateSelectedLayer(true) { l -> if (l is PageComposerLayer.TextBox) l.copy(fontId = desc.id, familyClass = desc.familyClass) else l }
-          onNotice("Fuente «${desc.displayName}» descargada y verificada.", false)
-        },
-        onFailure = { e -> onNotice(e.message ?: "No se pudo descargar la fuente.", true) },
+        onSuccess = onFontRegistered,
+        onFailure = { e -> val err = e.message ?: "No se pudo descargar la fuente «$fam»."; fontStatusNotice = err to true; reportStudioNotice(err, true) },
       )
-      isDownloadingFont = false
+      isDownloadingFont = false; downloadingFontName = null
     }
   }
 
@@ -208,6 +221,7 @@ fun DirectPageStudioDialog(
 
   Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
     Surface(modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = MaterialTheme.colorScheme.background) {
+      Box(modifier = Modifier.fillMaxSize()) {
       Column(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         PageComposerHeaderBar(
           documentName = document.displayName, detectedLineCount = detectedLines.size, showLineGuides = showLineGuides,
@@ -216,10 +230,13 @@ fun DirectPageStudioDialog(
         )
         SmartFontDiagnosisBanner(
           smartProfile = smartProfile, activeFont = selectedFont, activeFontSizePt = activeTextLayer?.fontSizePt ?: 11.5f,
-          missingExternalFont = missingExternalFont, isDownloadingFont = isDownloadingFont, onDownloadMissingFont = triggerFontDownload,
+          missingExternalFont = missingExternalFont, isDownloadingFont = isDownloadingFont,
+          fontStatusNotice = fontStatusNotice, onDownloadMissingFont = triggerFontDownload,
         )
         PageComposerLayerActionStrip(
-          layerCount = layers.size, selectedLayer = selectedLayer, canUndoLayer = undoStack.isNotEmpty(),
+          layerCount = layers.size, selectedLayer = selectedLayer,
+          selectedLayerPosition1Based = if (selectedLayerIdx >= 0) selectedLayerIdx + 1 else 0,
+          canUndoLayer = undoStack.isNotEmpty(),
           canRedoLayer = redoStack.isNotEmpty(), canAddBlankPage = onAddBlankPage != null,
           canBringForward = selectedLayerIdx in 0 until layers.lastIndex, canSendBackward = selectedLayerIdx > 0,
           onAddText = {
@@ -295,6 +312,7 @@ fun DirectPageStudioDialog(
           },
           onMoveSelectedNorm = { dxN, dyN -> updateSelectedLayer(false) { moveComposerLayerNorm(it, dxN, dyN) } },
           onResizeSelectedNorm = { dwN, dhN -> updateSelectedLayer(false) { resizeComposerLayerNorm(it, dwN, dhN) } },
+          onSetSelectedBoundsNorm = { nx, ny, nw, nh -> updateSelectedLayer(false) { it.withBounds(nx, ny, nw, nh) } },
           modifier = Modifier.weight(1f),
         )
         PageComposerBottomBar(
@@ -320,12 +338,18 @@ fun DirectPageStudioDialog(
           },
         )
       }
+      SnackbarHost(
+        hostState = studioSnackbarHost,
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 68.dp).testTag("snackbar_compositor_visual"),
+      )
+      }
     }
   }
 
   PageComposerOverlaysHost(
     document = document, thumbnailLoader = thumbnailLoader, savedSignaturePng = savedSignaturePng,
     availableFonts = availableFonts, selectedFont = selectedFont, missingExternalFont = missingExternalFont,
+    isDownloadingFont = isDownloadingFont, downloadingFontName = downloadingFontName, fontStatusNotice = fontStatusNotice,
     activeTextLayer = activeTextLayer, selectedLayer = selectedLayer, detectedInkRgb = detectedInkRgb,
     useSampledPaper = useSampledPaper, showTextBubble = showTextBubble, showStyleSheet = showStyleSheet,
     showAddFontDialog = showAddFontDialog, showSignaturePad = showSignaturePad,

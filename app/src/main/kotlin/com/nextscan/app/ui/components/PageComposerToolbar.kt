@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -15,8 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Segment
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
@@ -24,9 +28,8 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.FlipToBack
-import androidx.compose.material.icons.rounded.FlipToFront
 import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material3.AssistChip
@@ -39,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.nextscan.app.domain.model.PageComposerLayer
 import java.util.Locale
 
-/** Cabecera compacta del Compositor Visual con título, guías detectadas y selector de página. */
+/** Cabecera compacta del Compositor Visual con título, renglones detectados y selector de página. */
 @Composable
 internal fun PageComposerHeaderBar(
   documentName: String,
@@ -79,7 +83,8 @@ internal fun PageComposerHeaderBar(
       FilterChip(
         selected = showLineGuides,
         onClick = onToggleGuides,
-        label = { Text("Guías ($detectedLineCount)") },
+        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Segment, contentDescription = null, modifier = Modifier.size(15.dp)) },
+        label = { Text("Renglones ($detectedLineCount)", maxLines = 1) },
         modifier = Modifier.testTag("chip_guias_renglones"),
       )
     }
@@ -90,12 +95,13 @@ internal fun PageComposerHeaderBar(
 /**
  * Barra compacta del **Compositor Visual Multi-Capa**:
  * permite agregar textos, imágenes, firmas, formas/sellos, resaltados y nuevas hojas,
- * además de ordenar capas (frente/atrás), duplicar, borrar y deshacer/rehacer (`>= 48 dp` táctiles).
+ * además de ordenar capas con botones claros (**Atrás** / **Al frente**), duplicar, borrar y deshacer/rehacer (`>= 48 dp`).
  */
 @Composable
 internal fun PageComposerLayerActionStrip(
   layerCount: Int,
   selectedLayer: PageComposerLayer?,
+  selectedLayerPosition1Based: Int = 0,
   canUndoLayer: Boolean,
   canRedoLayer: Boolean,
   canAddBlankPage: Boolean,
@@ -166,78 +172,113 @@ internal fun PageComposerLayerActionStrip(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          val selectedLabel =
-            when (selectedLayer) {
-              is PageComposerLayer.TextBox -> "Texto ($layerCount)"
-              is PageComposerLayer.ImageBox -> "Imagen ($layerCount)"
-              is PageComposerLayer.SignatureBox -> "Firma ($layerCount)"
-              is PageComposerLayer.HighlightBox -> "Resaltado ($layerCount)"
-              is PageComposerLayer.ShapeBox -> "${selectedLayer.kind.labelEs} ($layerCount)"
-              is PageComposerLayer.StampBox -> "Sello «${selectedLayer.label}»"
-              null -> "$layerCount elemento(s)"
-            }
-          Text(
-            text = selectedLabel,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(start = 4.dp),
-          )
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-              enabled = canUndoLayer,
-              onClick = onUndoLayer,
-              modifier = Modifier.testTag("btn_composer_undo"),
-            ) {
-              Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Deshacer capa", modifier = Modifier.size(20.dp))
-            }
-            IconButton(
-              enabled = canRedoLayer,
-              onClick = onRedoLayer,
-              modifier = Modifier.testTag("btn_composer_redo"),
-            ) {
-              Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "Rehacer capa", modifier = Modifier.size(20.dp))
-            }
-            if (selectedLayer != null && layerCount > 1) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            val selectedLabel =
+              when (selectedLayer) {
+                is PageComposerLayer.TextBox -> "Texto"
+                is PageComposerLayer.ImageBox -> "Imagen"
+                is PageComposerLayer.SignatureBox -> "Firma"
+                is PageComposerLayer.HighlightBox -> "Resaltado"
+                is PageComposerLayer.ShapeBox -> selectedLayer.kind.labelEs
+                is PageComposerLayer.StampBox -> "Sello «${selectedLayer.label}»"
+                null -> "$layerCount elemento(s)"
+              }
+            val depthSuffix =
+              if (selectedLayer != null && layerCount > 1 && selectedLayerPosition1Based > 0) {
+                " • Capa $selectedLayerPosition1Based/$layerCount"
+              } else if (selectedLayer != null) {
+                " ($layerCount)"
+              } else {
+                ""
+              }
+            Text(
+              text = "$selectedLabel$depthSuffix",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f).padding(start = 4.dp),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
               IconButton(
+                enabled = canUndoLayer,
+                onClick = onUndoLayer,
+                modifier = Modifier.testTag("btn_composer_undo"),
+              ) {
+                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Deshacer cambio", modifier = Modifier.size(20.dp))
+              }
+              IconButton(
+                enabled = canRedoLayer,
+                onClick = onRedoLayer,
+                modifier = Modifier.testTag("btn_composer_redo"),
+              ) {
+                Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "Rehacer cambio", modifier = Modifier.size(20.dp))
+              }
+              if (selectedLayer != null) {
+                IconButton(
+                  onClick = onDuplicateSelected,
+                  modifier = Modifier.testTag("btn_composer_duplicate"),
+                ) {
+                  Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicar elemento", modifier = Modifier.size(19.dp))
+                }
+                IconButton(
+                  enabled = layerCount > 1 || selectedLayer !is PageComposerLayer.TextBox,
+                  onClick = onDeleteSelected,
+                  modifier = Modifier.testTag("btn_composer_delete"),
+                ) {
+                  Icon(
+                    Icons.Rounded.DeleteOutline,
+                    contentDescription = "Quitar elemento",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(20.dp),
+                  )
+                }
+              }
+            }
+          }
+
+          if (selectedLayer != null && layerCount > 1) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Icon(
+                Icons.Rounded.Layers,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp),
+              )
+              Text(
+                text = "Orden de capa:",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+              )
+              TextButton(
                 enabled = canSendBackward,
                 onClick = onSendBackward,
-                modifier = Modifier.testTag("btn_composer_send_back"),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("btn_composer_send_back"),
               ) {
-                Icon(Icons.Rounded.FlipToBack, contentDescription = "Enviar atrás", modifier = Modifier.size(19.dp))
+                Icon(Icons.Rounded.ArrowDownward, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(3.dp))
+                Text("Atrás", maxLines = 1)
               }
-              IconButton(
+              TextButton(
                 enabled = canBringForward,
                 onClick = onBringForward,
-                modifier = Modifier.testTag("btn_composer_bring_front"),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("btn_composer_bring_front"),
               ) {
-                Icon(Icons.Rounded.FlipToFront, contentDescription = "Traer al frente", modifier = Modifier.size(19.dp))
-              }
-            }
-            if (selectedLayer != null) {
-              IconButton(
-                onClick = onDuplicateSelected,
-                modifier = Modifier.testTag("btn_composer_duplicate"),
-              ) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicar elemento", modifier = Modifier.size(19.dp))
-              }
-              IconButton(
-                enabled = layerCount > 1 || selectedLayer !is PageComposerLayer.TextBox,
-                onClick = onDeleteSelected,
-                modifier = Modifier.testTag("btn_composer_delete"),
-              ) {
-                Icon(
-                  Icons.Rounded.DeleteOutline,
-                  contentDescription = "Quitar elemento",
-                  tint = MaterialTheme.colorScheme.error,
-                  modifier = Modifier.size(20.dp),
-                )
+                Icon(Icons.Rounded.ArrowUpward, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(3.dp))
+                Text("Al frente", maxLines = 1)
               }
             }
           }

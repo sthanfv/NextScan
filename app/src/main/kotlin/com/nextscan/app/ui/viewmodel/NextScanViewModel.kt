@@ -17,11 +17,14 @@ import com.nextscan.app.domain.model.PdfExportProfile
 import com.nextscan.app.domain.model.PdfViewerRequest
 import com.nextscan.app.domain.model.ScanFilterMode
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 
 /**
  * ViewModel principal de NextScan: coordina escaneo óptico, modo libro, compilación multipágina bajo
@@ -173,26 +176,33 @@ class NextScanViewModel(
   fun closeViewer() = _uiState.update { it.copy(viewerRequest = null) }
 
   fun openInEditor(entry: PdfDocumentEntry) {
-    val now = System.currentTimeMillis()
-    val touched = entry.copy(updatedAtMs = now)
+    val cur = _uiState.value
+    if (cur.editorDocument != null && (cur.editorDocument.id == entry.id || cur.editorSourceDocument?.id == entry.id)) {
+      _uiState.update { it.copy(selectedTab = NextScanTab.EDITOR_PDF, viewerRequest = null, errorMessage = null) }; return
+    }
+    val now = System.currentTimeMillis(); val touched = entry.copy(updatedAtMs = now); val hadViewer = cur.viewerRequest != null
+    _uiState.update { PdfEditorMutationResolver.applyEditorOpenedState(it, touched, touched, draftManager != null, clearViewer = !hadViewer) }
     viewModelScope.launch {
-      runCatching { File(entry.filePath).setLastModified(now) }
-      val activeDoc = draftManager?.startSession(touched)?.getOrNull() ?: touched
-      _uiState.update { PdfEditorMutationResolver.applyEditorOpenedState(it, touched, activeDoc, draftManager != null) }
+      val draftDoc = withContext(Dispatchers.IO) {
+        runCatching { File(entry.filePath).setLastModified(now) }
+        draftManager?.startSession(touched)?.getOrNull()
+      }
+      if (hadViewer) yield()
+      _uiState.update { s ->
+        val nextDoc = if (draftDoc != null && s.editorSourceDocument?.id == touched.id) draftDoc else s.editorDocument
+        s.copy(editorDocument = nextDoc, viewerRequest = if (hadViewer) null else s.viewerRequest)
+      }
     }
   }
 
   fun moveEditorPage(index: Int, delta: Int) {
-    val list = _uiState.value.editorPages.toMutableList()
-    val dst = index + delta
+    val list = _uiState.value.editorPages.toMutableList(); val dst = index + delta
     if (index !in list.indices || dst !in list.indices) return
     list.add(dst, list.removeAt(index)); _uiState.update { it.withEditorPagesChange(list) }
   }
-
   fun rotateEditorPage(uid: String) = _uiState.update { s ->
     s.withEditorPagesChange(s.editorPages.map { p -> if (p.uid == uid) p.copy(extraRotationDeg = (p.extraRotationDeg + 90) % 360) else p })
   }
-
   fun removeEditorPage(uid: String) {
     if (_uiState.value.editorPages.size <= 1) { reportNotice("El documento debe conservar al menos una página.", isError = true); return }
     _uiState.update { s -> s.withEditorPagesChange(s.editorPages.filterNot { p -> p.uid == uid }) }
@@ -370,19 +380,19 @@ class NextScanViewModel(
     openViewerOnSuccess: Boolean = false, renamedFromId: String? = null, queueIfBusy: Boolean = false,
     isCommittedSave: Boolean = false, block: suspend () -> Result<PdfDocumentEntry>,
   ) = launchBusyTask(busyLabel, fallbackError, block, queueIfBusy = queueIfBusy) { entry ->
-    val snap = vaultOps.loadSnapshot()
+    val s = vaultOps.loadSnapshot()
     _uiState.update {
       PdfEditorMutationResolver.applyMutationResult(
-        it, snap.documents, snap.trashedDocuments, entry, reloadEditor, clearMerge,
+        it, s.documents, s.trashedDocuments, entry, reloadEditor, clearMerge,
         openViewerOnSuccess, renamedFromId, draftManager, isCommittedSave,
-      ).copy(ocrIndex = snap.ocrIndex)
+      ).copy(ocrIndex = s.ocrIndex)
     }
   }
 
   private fun setBusy(msg: String) = _uiState.update { it.copy(isBusy = true, busyMessage = msg, errorMessage = null) }
   private fun updateBusyProgress(msg: String) = _uiState.update { if (it.isBusy) it.copy(busyMessage = msg) else it }
-  private fun reportFailure(err: Throwable, fallback: String) =
-    _uiState.update { it.copy(isBusy = false, busyMessage = "", errorMessage = DocumentSecurityValidator.toFriendlyMessage(err, fallback)) }
-
+  private fun reportFailure(err: Throwable, fallback: String) = _uiState.update {
+    it.copy(isBusy = false, busyMessage = "", errorMessage = DocumentSecurityValidator.toFriendlyMessage(err, fallback))
+  }
   companion object { private const val MAX_QUEUED_TASKS = 8 }
 }
