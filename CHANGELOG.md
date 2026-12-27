@@ -8,7 +8,10 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 
 | Versión | Compilación | Fecha | Tipo | Enlaces en GitHub |
 | :--- | :---: | :---: | :--- | :--- |
-| **[1.12.0](#1120---2026-12-27)** | `17` | `2026-12-27` | Menor (Actual) | [Release v1.12.0](https://github.com/sthanfv/NextScan/releases/tag/v1.12.0) · [Cambios vs v1.11.0][1.12.0] |
+| **[1.15.0](#1150---2026-12-27)** | `20` | `2026-12-27` | Menor (Actual) | [Release v1.15.0](https://github.com/sthanfv/NextScan/releases/tag/v1.15.0) · [Cambios vs v1.14.0][1.15.0] |
+| **[1.14.0](#1140---2026-12-27)** | `19` | `2026-12-27` | Menor | [Release v1.14.0](https://github.com/sthanfv/NextScan/releases/tag/v1.14.0) · [Cambios vs v1.13.0][1.14.0] |
+| **[1.13.0](#1130---2026-12-27)** | `18` | `2026-12-27` | Menor | [Release v1.13.0](https://github.com/sthanfv/NextScan/releases/tag/v1.13.0) · [Cambios vs v1.12.0][1.13.0] |
+| **[1.12.0](#1120---2026-12-27)** | `17` | `2026-12-27` | Menor | [Release v1.12.0](https://github.com/sthanfv/NextScan/releases/tag/v1.12.0) · [Cambios vs v1.11.0][1.12.0] |
 | **[1.11.0](#1110---2026-12-26)** | `16` | `2026-12-26` | Menor | [Release v1.11.0](https://github.com/sthanfv/NextScan/releases/tag/v1.11.0) · [Cambios vs v1.10.0][1.11.0] |
 | **[1.10.0](#1100---2026-12-26)** | `15` | `2026-12-26` | Menor | [Release v1.10.0](https://github.com/sthanfv/NextScan/releases/tag/v1.10.0) · [Cambios vs v1.8.0][1.10.0] |
 | **[1.9.0](#190---2026-12-26)** | `14` | `2026-12-26` | Menor (Integrada en v1.10.0) | [Árbol v1.10.0][1.9.0] |
@@ -25,6 +28,58 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 | **[1.2.0](#120---2026-12-26)** | `3` | `2026-12-26` | Menor | [Release v1.2.0](https://github.com/sthanfv/NextScan/releases/tag/v1.2.0) · [Cambios vs v1.1.0][1.2.0] |
 | **[1.1.0](#110---2026-12-26)** | `2` | `2026-12-26` | Menor | [Release v1.1.0](https://github.com/sthanfv/NextScan/releases/tag/v1.1.0) · [Cambios vs v1.0.0][1.1.0] |
 | **[1.0.0](#100---2026-12-26)** | `1` | `2026-12-26` | Inicial | [Release v1.0.0][1.0.0] |
+
+---
+
+## [1.15.0] - 2026-12-27
+
+Compilación `20` — Formas Vectoriales, Casillas, Sellos Rápidos con Orden Z y Editor de Páginas con Arrastre y Selección Múltiple.
+
+### Añadido
+- **Formas vectoriales, flechas, casillas y sellos rápidos en el Compositor Visual (`PageComposerModels.kt`, `ComposerVectorLayerRenderers.kt`, `ComposerShapeStampSheets.kt`, `DirectPageStudioDialog.kt`):** nuevo botón **«+ Formas»** con galería Material 3 en dos pestañas (*Formas y casillas*: rectángulo, círculo/óvalo, línea, flecha, marca `✓`, cruz `✗` y casilla marcada `☑`; *Sellos rápidos*: *APROBADO*, *CONFIDENCIAL*, *PAGADO*, *REVISADO*, *BORRADOR* y sello personalizado con fecha `dd/MM/yyyy` e inclinación `-12°` opcionales), además de hoja contextual de estilo (color, grosor y relleno translúcido).
+- **Control de profundidad Z-order (`PageComposerToolbar.kt`, `PageComposerOverlaysHost.kt`):** botones accesibles **Traer al frente** y **Enviar atrás** para apilar texto, formas, sellos, firmas, imágenes y resaltados con precisión.
+- **Paridad vectorial 100 % en Kotlin y Rust (`LocalPdfShapeOps.kt`, `LocalPdfVectorWriter.kt`, `rust/nextscan-core/src/pdf_shapes.rs`, `jni_direct_edit.rs`, `ResilientScanEngine.kt`):** escribe operadores nativos PDF 1.4 (`re`, curvas Bézier `c`, trazos `m`/`l`/`S`, transparencia `/GSFill` y rotaciones `cm`) sin rasterizar la página, con respaldo automático transparente ante binarios `.so` previos (`UnsatisfiedLinkError`).
+- **Reordenamiento táctil por arrastre en el Editor PDF (`EditorGridDragSupport.kt`, `PdfEditorScreen.kt`, `PdfEditorComponents.kt`):** pulsación larga y arrastre directo de tarjetas sobre la cuadrícula con elevación visual, vibración háptica, auto-scroll en los bordes y confirmación atómica como un solo paso en Deshacer/Rehacer.
+- **Modo de selección múltiple por lote (`EditorMultiSelectBars.kt`, `PdfEditorDialogsHost.kt`, `PdfEditorMutationResolver.kt`, `PdfDocumentOperations.kt`):** cabecera contextual con contador e insignias numeradas (`1, 2, 3…`), alternador *Todas/Ninguna*, botón `BackHandler` dedicado y barra flotante con **Rotar 90°**, **Duplicar**, **Extraer páginas seleccionadas (incluso no contiguas) a nuevo PDF** y **Borrar lote** con guarda de última página.
+- **Suite de pruebas reales `v1.15.0` (`NextScanComposerAndEditorV115Test.kt` y `engine_real_tests.rs`):** verifica estampado vectorial de todas las formas/sellos, resiliencia JNI, orden Z, arrastre atómico, lotes, extracción no contigua y objetivos táctiles `≥ 48 dp` en `360 dp`.
+
+---
+
+## [1.14.0] - 2026-12-27
+
+Compilación `19` — Auditoría Forense del Escáner y Modo Lote Fluido Multipágina.
+
+### Añadido
+- **Modo Lote Fluido sin bloqueo de obturador (`ScanBatchQueueCoordinator.kt`, `ScannerBatchFilmstripBar.kt`, `ScannerScreen.kt`):** nueva cola secuencial no bloqueante (`Channel` FIFO) que permite capturar página tras página en ráfaga mientras el motor óptico procesa en segundo plano, con píldora `Lote / 1 pág.`, destello visual + háptica de confirmación, tira viva de miniaturas con indicadores de cola y acceso directo **«PDF (N)»**.
+- **Enfoque táctil y modo baja latencia (`CameraHardwareProfile.kt`, `ScannerCameraComponents.kt`, `LiveQuadOverlay.kt`):** toque sobre el visor para enfocar/medir exposición (`FocusMeteringAction`) con anillo visual, captura `CAPTURE_MODE_MINIMIZE_LATENCY` en Modo Lote y aviso en vivo de estabilidad/cambio de hoja en auto-captura.
+- **Gestión avanzada del lote (`ScannerBatchSheet.kt`, `ScannedPagePreviewDialog.kt`, `ScanBatchOperations.kt`):** rotación rápida `90°`, **retoma en su posición exacta** (`StartRetake`), aplicación masiva de filtro a todas las páginas en un toque, botón **«+ Añadir hojas»**, selector de carpeta de destino y guardia `BackHandler` para no perder páginas escaneadas al salir.
+- **Suite forense `v1.14.0` (`NextScanBatchScannerV114Test.kt`):** valida ráfagas simultáneas sin pérdida, anti-duplicado por cambio de escena en `QuadStabilityTracker`, retoma, rotación, filtro masivo, carpeta destino, límites de seguridad y objetivos táctiles `≥ 48 dp` en `360 dp`.
+
+### Corregido (Auditoría Forense)
+- **Pérdida silenciosa de disparos rápidos (`NextScanViewModel.kt`):** `addImageBytesToScanBatch` usaba `launchBusyTask(queueIfBusy = false)` y descartaba capturas mientras otra página se procesaba; ahora todas se encolan en orden FIFO sin descartes (hasta el tope seguro de `50` páginas por lote).
+- **Bucle de capturas duplicadas en auto-captura (`QuadStabilityTracker.kt`):** tras disparar en Modo Lote ahora exige cambio real de escena o retirada de la hoja antes de volver a disparar.
+- **Accesibilidad `< 48 dp` y recorte en `360 dp` (`ScannerOverlayControls.kt`, `ScannerBatchSheet.kt`, `ScannerScreen.kt`):** elevados todos los chips de filtro a altura mínima `48 dp`, añadido `verticalScroll + imePadding` en la revisión del lote y restaurado el regreso automático a la revisión al salir de la vista previa de una hoja.
+- **Seguridad, limpieza y rendimiento (`ScanBatchOperations.kt`, `NextScanViewModel.kt`):** añadida validación explícita de 2 páginas en `buildPdfBytesFromBatch` para Modo Cédula, limpieza automática de borradores huérfanos en `scan_drafts` al iniciar sin lote activo y compresión rápida sin recalcular doble homografía al bajar de perfil.
+
+---
+
+## [1.13.0] - 2026-12-27
+
+Compilación `18` — Creación de PDFs desde Cero, Compositor Visual Multi-Capa, Motor Local Kotlin Completo Sincronizado con Rust y Auditoría Integral Material 3.
+
+### Añadido
+- **Creación real de PDFs desde cero (`CreateDocumentSheets.kt`, `PageComposerModels.kt`, `pdf_text.rs`):** nuevo punto de entrada unificado **«Crear»** (`btn_crear_menu`) en la biblioteca con menú Material 3 (*Nuevo PDF en blanco*, *Escanear con cámara*, *Importar archivo PDF* e *Importar fotos de galería*) y diálogo **Nuevo PDF en blanco** para configurar título, carpeta, tamaño de hoja (*A4*, *Carta*, *Oficio*), orientación (*Vertical* / *Horizontal*) y cantidad inicial de páginas (`1..20`).
+- **Compositor Visual Multi-Capa sobre lienzo (`DirectPageStudioDialog.kt`, `DirectStudioCanvas.kt`, `ComposerLayerNode.kt`, `PageComposerToolbar.kt`, `PageComposerOverlaysHost.kt`):** permite componer una hoja combinando múltiples cuadros de texto (con alineación izquierda/centro/derecha, familias métricas, negrita/cursiva e interlineado), imágenes de galería sin permisos amplios (`PickVisualMedia`), firmas manuscritas y resaltados sobre el mismo lienzo, con guías magnéticas de centrado, zoom calibrado (`1×..3.5×`), botón **«+ Hoja»** e historial local Deshacer/Rehacer de capas.
+- **Motor de respaldo 100 % funcional en Kotlin puro sincronizado con Rust (`LocalPdfVectorWriter.kt`, `LocalPdfStreamBuilder.kt`, `LocalPdfFallbackOperations.kt`, `AndroidLocalFallbackEngine.kt`):** garantiza paridad total incluso cuando no se empaqueta `libnextscan_core.so`, ejecutando creación de PDFs en blanco con tamaño exacto, composición multi-capa (texto WinAnsi español, `/DCTDecode`, `/SMask` transparente, `/ExtGState`), unión, reordenamiento, rotación, extracción de rangos, marca de agua, numeración y limpieza de metadatos.
+- **Suite de pruebas v1.13.0 (`NextScanCreatorAndAuditV113Test.kt`):** verifica creación multipágina A4/Carta/Horizontal, paridad completa del respaldo puro Kotlin sin `.so`, preservación de giros/reordenamientos pendientes al editar contenido y accesibilidad táctil `≥ 48 dp` en `360 dp`.
+
+### Cambiado
+- **Reorganización limpia de herramientas y barra flotante accesible (`EditorFloatingBar.kt`, `EditorToolsBottomSheet.kt`, `LibraryTopHeader.kt`, `SaveAndConvertSheets.kt`):** eliminada la redundancia del botón `+` superior en la biblioteca; la barra inferior del Editor PDF se depura a 5 botones accesibles `≥ 48 dp` (*Componer*, *Ver*, *Rotar*, *Página* con hoja de orden/duplicado/OCR y *Borrar*); la hoja **«Herramientas»** se agrupa en 3 bloques claros (*Diseñar y Anotar*, *Estructura de páginas* y *Optimizar, Convertir y Privacidad*); y el guardado adapta su lenguaje para documentos nuevos frente a documentos existentes.
+
+### Corregido
+- **Preservación de giros y reordenamientos pendientes antes de editar contenido (`PdfDocumentOperations.kt`, `PdfEditorMutationResolver.kt`):** `readPdfMaterialized` materializa automáticamente rotaciones, eliminaciones y cambios de orden pendientes antes de aplicar cualquier capa o anotación binaria, evitando sobrescribir cambios estructurales.
+- **Guardia de salida ante cambios sin guardar y borrador nuevo (`PdfEditorScreen.kt`, `EditorWorkingDraftManager.kt`):** `BackHandler` intercepta la salida cuando hay cambios pendientes ofreciendo *Guardar*, *Seguir editando* o *Descartar borrador*, y al guardar un PDF nuevo por primera vez se omite el movimiento innecesario a Papelera.
+- **Accesibilidad táctil `≥ 48 dp`, calibración con zoom y limpieza de código (`DirectStudioControls.kt`, `PdfImageOverlayDialog.kt`, `PdfViewerOverlays.kt`, `detekt.yml`):** corregidos botones e iconos menores a `48 dp`, tiradores de redimensión con área táctil `48×48 dp`, división de desplazamiento por `canvasZoom`, eliminación de operadores `!!` y borrado de código muerto y reglas huérfanas.
 
 ---
 
@@ -262,6 +317,9 @@ Compilación `1` — Lanzamiento Inicial Open-Source (`GPL-3.0`).
 - **Motor óptico y estructural PDF 100 % local en Rust (`nextscan-core`, `lopdf`)**: homografía de 4 puntos, filtro *Realce Pro*, binarización *Sauvola*, Modo Cédula A4, unión, rotación, reordenamiento y limpieza de metadatos.
 - **Aplicación Android nativa en Kotlin + Jetpack Compose Material 3** sin permisos de red ni rastreadores.
 
+[1.15.0]: https://github.com/sthanfv/NextScan/compare/v1.14.0...v1.15.0
+[1.14.0]: https://github.com/sthanfv/NextScan/compare/v1.13.0...v1.14.0
+[1.13.0]: https://github.com/sthanfv/NextScan/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/sthanfv/NextScan/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/sthanfv/NextScan/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/sthanfv/NextScan/compare/v1.8.0...v1.10.0

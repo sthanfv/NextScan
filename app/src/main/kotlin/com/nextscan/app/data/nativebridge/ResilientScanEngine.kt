@@ -4,6 +4,7 @@ import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.OpticalDiagnosis
+import com.nextscan.app.domain.model.PageCompositionBatch
 import com.nextscan.app.domain.model.PdfHighlightPlacement
 import com.nextscan.app.domain.model.PdfImageOverlaySpec
 import com.nextscan.app.domain.model.PdfRichTextBoxSpec
@@ -14,7 +15,7 @@ import com.nextscan.app.domain.model.ScanFilterMode
 /**
  * Motor resiliente híbrido de NextScan: utiliza el motor nativo en Rust (`libnextscan_core.so`)
  * cuando está cargado y conmuta de forma determinista al respaldo local Android puro para
- * escaneo, recorte, filtros y compilación multipágina PDF si la librería nativa no está presente.
+ * creación, escaneo, recorte, filtros, composición y edición completa de PDF si no está la librería nativa.
  */
 class ResilientScanEngine(
   private val primaryRust: NativeScanEngine,
@@ -92,6 +93,9 @@ class ResilientScanEngine(
   override fun buildBlankA4Pdf(): Result<ByteArray> =
     activeEngine().buildBlankA4Pdf()
 
+  override fun buildBlankPdf(widthPt: Float, heightPt: Float, pageCount: Int): Result<ByteArray> =
+    activeEngine().buildBlankPdf(widthPt, heightPt, pageCount)
+
   override fun validateSfntFontBytes(fontBytes: ByteArray): Result<String> =
     activeEngine().validateSfntFontBytes(fontBytes)
 
@@ -103,4 +107,47 @@ class ResilientScanEngine(
 
   override fun stampImageOnPdf(pdfBytes: ByteArray, imageBytes: ByteArray, spec: PdfImageOverlaySpec): Result<ByteArray> =
     activeEngine().stampImageOnPdf(pdfBytes, imageBytes, spec)
+
+  override fun stampShapeOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    shape: com.nextscan.app.domain.model.PageComposerLayer.ShapeBox,
+  ): Result<ByteArray> =
+    runWithNativeFallback(
+      primary = { primaryRust.stampShapeOnPdf(pdfBytes, page1Based, shape) },
+      fallback = { fallbackAndroid.stampShapeOnPdf(pdfBytes, page1Based, shape) },
+    )
+
+  override fun stampQuickStampOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    stamp: com.nextscan.app.domain.model.PageComposerLayer.StampBox,
+  ): Result<ByteArray> =
+    runWithNativeFallback(
+      primary = { primaryRust.stampQuickStampOnPdf(pdfBytes, page1Based, stamp) },
+      fallback = { fallbackAndroid.stampQuickStampOnPdf(pdfBytes, page1Based, stamp) },
+    )
+
+  override fun composePageLayersOnPdf(pdfBytes: ByteArray, batch: PageCompositionBatch): Result<ByteArray> =
+    runWithNativeFallback(
+      primary = { primaryRust.composePageLayersOnPdf(pdfBytes, batch) },
+      fallback = { fallbackAndroid.composePageLayersOnPdf(pdfBytes, batch) },
+    )
+
+  private inline fun runWithNativeFallback(
+    primary: () -> Result<ByteArray>,
+    fallback: () -> Result<ByteArray>,
+  ): Result<ByteArray> {
+    if (!isNativeAvailable()) return fallback()
+    val res =
+      try {
+        primary()
+      } catch (_: UnsatisfiedLinkError) {
+        return fallback()
+      } catch (_: UnsupportedOperationException) {
+        return fallback()
+      }
+    val err = res.exceptionOrNull()
+    return if (err is UnsatisfiedLinkError || err is UnsupportedOperationException) fallback() else res
+  }
 }

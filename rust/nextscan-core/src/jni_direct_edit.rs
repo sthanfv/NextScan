@@ -173,3 +173,97 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
         Ok(arr.into_raw())
     })
 }
+
+/// Estampa una forma geométrica, flecha o casilla vectorial (`0..=6`) sobre una página PDF.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBridge_nativeStampShapeOnPdf<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pdf_bytes: JByteArray<'local>,
+    page_1based: jint,
+    kind_code: jint,
+    rect_4: JFloatArray<'local>,
+    stroke_rgb: jint,
+    stroke_width_pt: jni::sys::jfloat,
+    filled: jboolean,
+) -> jbyteArray {
+    handle_result(&mut env, std::ptr::null_mut(), |env| {
+        let raw_pdf = env
+            .convert_byte_array(&pdf_bytes)
+            .map_err(|_| ScanError::PdfCorrupto("No se pudo leer el archivo PDF.".to_string()))?;
+        let mut r = [0.0_f32; 4];
+        env.get_float_array_region(&rect_4, 0, &mut r)
+            .map_err(|_| ScanError::EsquinasInvalidas("Coordenadas de forma inválidas.".to_string()))?;
+        let out = crate::pdf_shapes::stamp_shape_on_pdf(
+            &raw_pdf,
+            crate::pdf_shapes::PdfShapeRequest {
+                page_1based: page_1based.max(0) as u32,
+                kind_code,
+                x_norm: r[0],
+                y_norm: r[1],
+                width_norm: r[2],
+                height_norm: r[3],
+                stroke_rgb: unpack_rgb24(stroke_rgb),
+                stroke_width_pt,
+                filled: filled != 0,
+            },
+        )?;
+        let arr = env
+            .byte_array_from_slice(&out)
+            .map_err(|_| ScanError::ErrorCodificacion("No se pudo devolver el PDF con forma.".to_string()))?;
+        Ok(arr.into_raw())
+    })
+}
+
+/// Estampa un sello rápido profesional con marco doble, rotación opcional y fecha en español.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBridge_nativeStampQuickStampOnPdf<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pdf_bytes: JByteArray<'local>,
+    page_1based: jint,
+    rect_4: JFloatArray<'local>,
+    color_rgb: jint,
+    tilted: jboolean,
+    label: JString<'local>,
+    date_label: JString<'local>,
+) -> jbyteArray {
+    handle_result(&mut env, std::ptr::null_mut(), |env| {
+        let raw_pdf = env
+            .convert_byte_array(&pdf_bytes)
+            .map_err(|_| ScanError::PdfCorrupto("No se pudo leer el archivo PDF.".to_string()))?;
+        let mut r = [0.0_f32; 4];
+        env.get_float_array_region(&rect_4, 0, &mut r)
+            .map_err(|_| ScanError::EsquinasInvalidas("Coordenadas del sello inválidas.".to_string()))?;
+        let label_str = env
+            .get_string(&label)
+            .map_err(|_| ScanError::EsquinasInvalidas("Etiqueta de sello inválida.".to_string()))?
+            .to_string_lossy()
+            .into_owned();
+        let date_str = env
+            .get_string(&date_label)
+            .map_err(|_| ScanError::EsquinasInvalidas("Fecha de sello inválida.".to_string()))?
+            .to_string_lossy()
+            .into_owned();
+        let out = crate::pdf_shapes::stamp_quick_stamp_on_pdf(
+            &raw_pdf,
+            crate::pdf_shapes::PdfQuickStampRequest {
+                page_1based: page_1based.max(0) as u32,
+                x_norm: r[0],
+                y_norm: r[1],
+                width_norm: r[2],
+                height_norm: r[3],
+                color_rgb: unpack_rgb24(color_rgb),
+                tilted: tilted != 0,
+                label: label_str,
+                date_label: date_str,
+            },
+        )?;
+        let arr = env
+            .byte_array_from_slice(&out)
+            .map_err(|_| ScanError::ErrorCodificacion("No se pudo devolver el PDF con sello.".to_string()))?;
+        Ok(arr.into_raw())
+    })
+}

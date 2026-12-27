@@ -24,6 +24,9 @@ class VaultOcrIndexer(
   private val pageExtractor: suspend (filePath: String, pageIndex0Based: Int) -> Result<String>,
   private val scheduler: ProcessingScheduler? = null,
   private val isLowRamTier: Boolean = false,
+  private val documentBatchExtractor:
+    (suspend (filePath: String, maxPages: Int, onPageStarting: (Int, Int) -> Unit) -> Result<Map<Int, Result<String>>>)? =
+    null,
 ) {
 
   /** Indexa hasta `maxPagesPerDocument` páginas de un documento PDF y guarda el resultado en disco. */
@@ -37,32 +40,53 @@ class VaultOcrIndexer(
     }
     val extractedPages = LinkedHashMap<Int, String>(maxPages)
     var readablePages = 0
-    for (pageIdx in 0 until maxPages) {
-      currentCoroutineContext().ensureActive()
-      onProgress("Indexando «${document.displayName}» (pág. ${pageIdx + 1}/$maxPages)…")
-      val res = pageExtractor(document.filePath, pageIdx)
-      if (res.isFailure) {
-        val err = res.exceptionOrNull()
-        val msg = err?.message.orEmpty()
-        if (isFatalOcrFailure(err, msg)) {
-          return Result.failure(err ?: IllegalStateException(OfflineOcrEngine.MISSING_MODEL_MESSAGE))
+
+    val batchFn = documentBatchExtractor
+    if (batchFn != null) {
+      val batchRes =
+        batchFn(document.filePath, maxPages) { pageIdx, total ->
+          onProgress("Indexando «${document.displayName}» (pág. ${pageIdx + 1}/$total)…")
         }
-        // Página puramente gráfica o sin texto legible: se registra vacía para evitar bucles futuros
-        extractedPages[pageIdx] = ""
-      } else {
-        val clean = VaultOcrIndexStore.sanitizeExtractedText(res.getOrDefault(""))
-        extractedPages[pageIdx] = clean
-        if (clean.isNotBlank()) readablePages++
+      if (batchRes.isFailure) {
+        return Result.failure(batchRes.exceptionOrNull() ?: IllegalStateException(OfflineOcrEngine.MISSING_MODEL_MESSAGE))
       }
-      if (scheduler != null) {
-        scheduler.breatheBetweenHeavySteps()
-      } else {
-        yield()
+      for ((pageIdx, pageRes) in batchRes.getOrDefault(emptyMap())) {
+        val fatal = recordExtractedPage(pageIdx, pageRes, extractedPages) { readablePages++ }
+        if (fatal != null) return Result.failure(fatal)
+      }
+    } else {
+      for (pageIdx in 0 until maxPages) {
+        currentCoroutineContext().ensureActive()
+        onProgress("Indexando «${document.displayName}» (pág. ${pageIdx + 1}/$maxPages)…")
+        val fatal = recordExtractedPage(pageIdx, pageExtractor(document.filePath, pageIdx), extractedPages) { readablePages++ }
+        if (fatal != null) return Result.failure(fatal)
+        if (scheduler != null) scheduler.breatheBetweenHeavySteps() else yield()
       }
     }
     val fingerprint = VaultOcrIndexStore.fingerprintFor(document)
     indexStore.upsertDocument(document.id, fingerprint, extractedPages)
     return Result.success(readablePages)
+  }
+
+  private fun recordExtractedPage(
+    pageIdx: Int,
+    res: Result<String>,
+    extractedPages: MutableMap<Int, String>,
+    onReadable: () -> Unit,
+  ): Throwable? {
+    if (res.isFailure) {
+      val err = res.exceptionOrNull()
+      if (isFatalOcrFailure(err, err?.message.orEmpty())) {
+        return err ?: IllegalStateException(OfflineOcrEngine.MISSING_MODEL_MESSAGE)
+      }
+      // Página puramente gráfica o sin texto legible: se registra vacía para evitar bucles futuros
+      extractedPages[pageIdx] = ""
+    } else {
+      val clean = VaultOcrIndexStore.sanitizeExtractedText(res.getOrDefault(""))
+      extractedPages[pageIdx] = clean
+      if (clean.isNotBlank()) onReadable()
+    }
+    return null
   }
 
   /** Indexa todos los documentos de la biblioteca cuya versión actual aún no figure en el índice OCR. */

@@ -3,7 +3,6 @@ package com.nextscan.app.data.storage
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import com.nextscan.app.core.DocumentSecurityValidator
-import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import java.io.File
 import java.util.UUID
@@ -11,7 +10,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 
 /** Metadatos de una sesión de edición autoguardada recuperable tras un cierre inesperado. */
@@ -26,6 +24,7 @@ data class RecoverableDraftInfo(
   val sizeBytes: Long,
   val updatedAtMs: Long,
   val editStepCount: Int,
+  val isNewDocument: Boolean = false,
 ) {
   fun toDraftDocumentEntry(): PdfDocumentEntry =
     PdfDocumentEntry(
@@ -94,8 +93,42 @@ class EditorWorkingDraftManager(
             pageCount = source.pageCount,
             dirty = false,
             editSteps = 0,
+            isNewDocument = false,
           )
           buildActiveEntry(source.displayName, source.folder, source.pageCount)
+        }
+      }
+    }
+
+  /** Inicia una sesión de borrador vivo para un nuevo PDF en blanco recién creado desde cero. */
+  suspend fun startNewBlankSession(
+    displayName: String,
+    folder: String,
+    blankPdfBytes: ByteArray,
+    pageCount: Int,
+  ): Result<PdfDocumentEntry> =
+    mutex.withLock {
+      withContext(Dispatchers.IO) {
+        runCatching {
+          clearSnapshotsInternal()
+          writeBytesAtomic(activePdfFile, blankPdfBytes)
+          DocumentSecurityValidator.validateOutputPdfFile(
+            activePdfFile,
+            expectedSizeBytes = blankPdfBytes.size.toLong(),
+          ).getOrThrow()
+          val cleanTitle = displayName.trim().ifBlank { "Documento_Nuevo" }
+          val safePages = pageCount.coerceAtLeast(1)
+          writeSessionMeta(
+            sourceDocId = NEW_DRAFT_SOURCE_ID,
+            sourceDisplayName = cleanTitle,
+            sourceFilePath = "",
+            sourceFolder = folder,
+            pageCount = safePages,
+            dirty = true,
+            editSteps = 1,
+            isNewDocument = true,
+          )
+          buildActiveEntry(cleanTitle, folder, safePages)
         }
       }
     }
@@ -128,6 +161,7 @@ class EditorWorkingDraftManager(
           ).getOrThrow()
 
           val nextSteps = currentStepCount + 1
+          val isNew = source.filePath.isBlank() || source.id == NEW_DRAFT_SOURCE_ID
           writeSessionMeta(
             sourceDocId = source.id,
             sourceDisplayName = source.displayName,
@@ -136,6 +170,7 @@ class EditorWorkingDraftManager(
             pageCount = pages,
             dirty = true,
             editSteps = nextSteps,
+            isNewDocument = isNew,
           )
           buildActiveEntry(source.displayName, source.folder, pages)
         }
@@ -159,7 +194,8 @@ class EditorWorkingDraftManager(
           val bytes = activePdfFile.readBytes()
           val pages = pageCounter(bytes).coerceAtLeast(1)
           val steps = (currentStepCount - 1).coerceAtLeast(0)
-          writeSessionMeta(source.id, source.displayName, source.filePath, source.folder, pages, steps > 0, steps)
+          val isNew = source.filePath.isBlank() || source.id == NEW_DRAFT_SOURCE_ID
+          writeSessionMeta(source.id, source.displayName, source.filePath, source.folder, pages, steps > 0 || isNew, steps, isNew)
           buildActiveEntry(source.displayName, source.folder, pages)
         }
       }
@@ -182,7 +218,8 @@ class EditorWorkingDraftManager(
           val bytes = activePdfFile.readBytes()
           val pages = pageCounter(bytes).coerceAtLeast(1)
           val steps = currentStepCount + 1
-          writeSessionMeta(source.id, source.displayName, source.filePath, source.folder, pages, true, steps)
+          val isNew = source.filePath.isBlank() || source.id == NEW_DRAFT_SOURCE_ID
+          writeSessionMeta(source.id, source.displayName, source.filePath, source.folder, pages, true, steps, isNew)
           buildActiveEntry(source.displayName, source.folder, pages)
         }
       }
@@ -202,13 +239,14 @@ class EditorWorkingDraftManager(
           RecoverableDraftInfo(
             sourceDocId = obj.getString("sourceId"),
             sourceDisplayName = obj.getString("displayName"),
-            sourceFilePath = obj.getString("sourcePath"),
+            sourceFilePath = obj.optString("sourcePath", ""),
             sourceFolder = obj.optString("folder", ""),
             draftFilePath = activePdfFile.absolutePath,
             pageCount = obj.optInt("pages", 1).coerceAtLeast(1),
             sizeBytes = activePdfFile.length(),
             updatedAtMs = activePdfFile.lastModified(),
             editStepCount = obj.optInt("steps", 1).coerceAtLeast(1),
+            isNewDocument = obj.optBoolean("isNewDocument", false),
           )
         }.getOrNull()
       }
@@ -243,6 +281,7 @@ class EditorWorkingDraftManager(
     pageCount: Int,
     dirty: Boolean,
     editSteps: Int,
+    isNewDocument: Boolean,
   ) {
     val json =
       JSONObject()
@@ -253,6 +292,7 @@ class EditorWorkingDraftManager(
         .put("pages", pageCount)
         .put("dirty", dirty)
         .put("steps", editSteps)
+        .put("isNewDocument", isNewDocument)
         .put("savedAt", System.currentTimeMillis())
     val tmp = File(draftDir, "$META_FILE_NAME.tmp")
     tmp.writeText(json.toString())
@@ -298,15 +338,8 @@ class EditorWorkingDraftManager(
 
   companion object {
     const val DRAFT_SUBDIR = ".draft_session"
+    const val NEW_DRAFT_SOURCE_ID = "__new_blank_pdf__"
     private const val META_FILE_NAME = "session_meta.json"
     private const val MAX_BINARY_SNAPSHOTS = 8
-
-    /** Serializa las páginas estructurales actuales por si se requieren en restauración. */
-    fun encodePagesJson(pages: List<EditablePdfPage>): String =
-      JSONArray().apply {
-        pages.forEach { p ->
-          put(JSONObject().put("src", p.sourcePage1Based).put("rot", p.extraRotationDeg))
-        }
-      }.toString()
   }
 }

@@ -170,6 +170,7 @@ fun ViewerTopGlassCapsule(
  * Cápsula inferior limpia del Visor PDF: modos de lectura (*Normal / Noche / Sepia*), botón
  * explícito «OCR» con etiqueta clara y flechas de navegación (sin iconos mudos ambiguos).
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun ViewerBottomGlassCapsule(
   readerTheme: PdfReaderTheme,
@@ -300,7 +301,7 @@ private fun CompactViewerOrbButton(
     contentAlignment = Alignment.Center,
     modifier =
       modifier
-        .size(36.dp)
+        .size(48.dp)
         .clip(CircleShape)
         .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
         .semantics {
@@ -312,7 +313,7 @@ private fun CompactViewerOrbButton(
       imageVector = icon,
       contentDescription = null,
       tint = if (enabled) Color.White else Color.White.copy(alpha = 0.28f),
-      modifier = Modifier.size(18.dp),
+      modifier = Modifier.size(20.dp),
     )
   }
 }

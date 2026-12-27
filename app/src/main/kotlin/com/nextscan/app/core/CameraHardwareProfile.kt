@@ -21,6 +21,10 @@ data class CameraHardwareProfile(
   val isHighResSensor: Boolean
     get() = maxMegapixels >= 11.5f
 
+  /** En Modo Lote prioriza baja latencia para ráfagas fluidas; en página única prioriza máxima calidad. */
+  fun captureModeFor(batchModeEnabled: Boolean): Int =
+    if (batchModeEnabled) ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY else captureMode
+
   companion object {
     /** Inspecciona de forma segura el sensor trasero principal y selecciona el perfil óptimo. */
     fun inspectBackCamera(context: Context): CameraHardwareProfile =

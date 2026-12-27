@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.data.ocr.DocumentSmartProfile
+import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
 import java.util.Locale
@@ -130,6 +131,7 @@ internal fun DirectStudioStyleBottomSheet(
   detectedInkRgb: Int,
   coverBackground: Boolean,
   useSampledPaperColor: Boolean,
+  textAlignment: ComposerTextAlignment = ComposerTextAlignment.LEFT,
   onSelectFont: (EditorFontDescriptor) -> Unit,
   onOpenAddFontDialog: () -> Unit,
   onChangeFontSizePt: (Float) -> Unit,
@@ -139,6 +141,7 @@ internal fun DirectStudioStyleBottomSheet(
   onSelectTextRgb: (Int) -> Unit,
   onToggleCoverBackground: (Boolean) -> Unit,
   onToggleUseSampledPaper: (Boolean) -> Unit,
+  onSelectAlignment: (ComposerTextAlignment) -> Unit = {},
   onApplyBoxPreset: (widthNorm: Float, heightNorm: Float) -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -203,12 +206,12 @@ internal fun DirectStudioStyleBottomSheet(
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.primary,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-          IconButton(onClick = { onChangeFontSizePt((fontSizePt - 0.5f).coerceAtLeast(6.5f)) }, modifier = Modifier.size(36.dp)) {
-            Icon(Icons.Rounded.Remove, contentDescription = "Reducir tamaño")
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+          IconButton(onClick = { onChangeFontSizePt((fontSizePt - 0.5f).coerceAtLeast(6.5f)) }) {
+            Icon(Icons.Rounded.Remove, contentDescription = "Reducir tamaño", modifier = Modifier.size(20.dp))
           }
-          IconButton(onClick = { onChangeFontSizePt((fontSizePt + 0.5f).coerceAtMost(36f)) }, modifier = Modifier.size(36.dp)) {
-            Icon(Icons.Rounded.Add, contentDescription = "Aumentar tamaño")
+          IconButton(onClick = { onChangeFontSizePt((fontSizePt + 0.5f).coerceAtMost(36f)) }) {
+            Icon(Icons.Rounded.Add, contentDescription = "Aumentar tamaño", modifier = Modifier.size(20.dp))
           }
           FilterChip(
             selected = isBold,
@@ -232,7 +235,17 @@ internal fun DirectStudioStyleBottomSheet(
         modifier = Modifier.fillMaxWidth().height(30.dp),
       )
 
-      Text("3. Separación entre líneas (interlineado)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+      Text("3. Alineación e interlineado", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ComposerTextAlignment.entries.forEach { align ->
+          FilterChip(
+            selected = textAlignment == align,
+            onClick = { onSelectAlignment(align) },
+            label = { Text(align.labelEs) },
+            modifier = Modifier.testTag("chip_alineacion_${align.name.lowercase()}"),
+          )
+        }
+      }
       FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf(1.05f to "Compacto 1.0×", 1.22f to "Normal 1.2×", 1.45f to "Amplio 1.45×", 1.70f to "Doble 1.7×").forEach { (mult, lbl) ->
           FilterChip(

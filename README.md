@@ -1,6 +1,6 @@
 # NextScan
 
-![Estado](https://img.shields.io/badge/versión-v1.12.0-2563EB?style=flat-square)
+![Estado](https://img.shields.io/badge/versión-v1.15.0-2563EB?style=flat-square)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--37)-3DDC84?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=flat-square)
@@ -25,27 +25,31 @@ Combina una interfaz nativa **Content-First** con **Skin Adaptativo «Mica / Cri
 
 ---
 
-## Capacidades Principales (`v1.12.0`)
+## Capacidades Principales (`v1.15.0`)
 
-1. **Escáner Profesional con Visión en Vivo, Modo Libro y Compilación Multipágina PDF:**
-   - **Cámara a pantalla completa (`100 %`):** visor inmersivo sin zonas negras muertas, barra superior flotante (`←`, diagnóstico óptico en vivo y linterna), tira de filtros, importación múltiple desde Galería sin permisos amplios (`PickMultipleVisualMedia`), normalización automática **EXIF** (`ExifNormalizer`) y obturador circular con miniatura/contador del lote.
-   - **Detección de bordes en vivo y Autocaptura (`live_scan.rs` + `LiveQuadOverlay`):** analiza el plano de luminancia Y a `4 fps` sin saturar el procesador, dibuja el cuadrilátero guía suave en pantalla y dispara automáticamente tras `3` fotogramas estables (`Δ < 0.025`).
-   - **Modo Libro (2 páginas por foto):** divide automáticamente un libro abierto en página izquierda y derecha, mejorando cada hoja por separado con el filtro activo.
-   - **Recorte interactivo de perspectiva (4 esquinas con lupa circular)** y filtros profesionales: *Realce Pro*, *Blanco y negro* (`Sauvola`/`Bradley`), *Color*, *Grises* y *Original*.
-   - **Compilación multipágina PDF en *streaming* (`LocalMultiPagePdfCompiler` + Rust `pdf_builder`):** compila lotes hacia PDFs A4 multipágina (o **Modo Cédula** frente/reverso) con perfiles *Alta*, *Equilibrada* y *Ligera (< 2 MB)*.
-2. **Bóveda Inteligente, Búsqueda por Contenido OCR, Papelera 30 Días y Respaldo ZIP Bidireccional:**
+1. **Creación de PDFs desde Cero y Compositor Visual Multi-Capa Vectorial:**
+   - **Botón unificado «Crear» en la biblioteca:** ofrece en una hoja Material 3 en dos pasos *Nuevo PDF en blanco* (A4, Carta u Oficio, vertical u horizontal, `1..20` páginas y carpeta), *Escanear con cámara*, *Importar archivo PDF* e *Importar fotos de galería*.
+   - **Compositor Visual Multi-Capa con Formas, Casillas, Sellos Rápidos y Orden Z:** combina sobre el mismo lienzo cuadros de texto (fuentes métricas, negrita/cursiva, interlineado y alineación izquierda/centro/derecha), **formas vectoriales y casillas** (`□ ○ ─ → ✓ ✗ ☑` con color, grosor y relleno suave opcional), **sellos rápidos profesionales** (*APROBADO*, *CONFIDENCIAL*, *PAGADO*, *REVISADO*, *BORRADOR* o texto personalizado con fecha e inclinación `-12°`), imágenes de galería (`PickVisualMedia`), firmas manuscritas y resaltados, con controles **Traer al frente / Enviar atrás**, guías magnéticas, zoom calibrado (`1×..3.5×`) e historial Deshacer/Rehacer local.
+   - **Motor híbrido con paridad vectorial 100 % en Kotlin y Rust:** todas las operaciones de creación, composición multi-capa vectorial (`pdf_shapes.rs` / `LocalPdfShapeOps.kt`), unión, reordenamiento, rotación, extracción, marca de agua, numeración y limpieza funcionan de forma nativa en Rust (`libnextscan_core.so`) y mediante respaldo vectorial puro en Kotlin sin rasterizar.
+2. **Escáner Profesional con Modo Lote Fluido, Visión en Vivo y Compilación Multipágina PDF:**
+   - **Modo Lote Fluido (`ScanBatchQueueCoordinator` + `ScannerLiveBatchFilmstrip`):** dispara página tras página sin bloquear el obturador gracias a una cola secuencial no bloqueante en segundo plano, con baja latencia en cámara, destello + háptica de confirmación, enfoque táctil (`FocusMeteringAction`), tira viva de miniaturas con indicador de cola y acceso directo **«PDF (N)»**.
+   - **Revisión completa del lote (`ScannerBatchReviewDialog` + `ScannedPagePreviewDialog`):** reordenar, rotar `90°`, **retomar cualquier hoja en su posición exacta**, aplicar un filtro óptico a todo el lote en un toque, añadir más páginas, elegir carpeta de destino y compilar hasta `50` páginas en un solo PDF A4 (o **Modo Cédula** frente/reverso) con perfiles *Alta*, *Equilibrada* y *Ligera (< 2 MB)*.
+   - **Detección de bordes en vivo y Autocaptura anti-duplicados (`live_scan.rs` + `QuadStabilityTracker`):** analiza el plano Y a `4 fps`, muestra progreso de estabilidad y exige cambio real de hoja antes de disparar la siguiente captura automática en Modo Lote.
+   - **Modo Libro (2 páginas por foto)** y **recorte interactivo de 4 esquinas** con lupa circular y filtros profesionales (*Realce Pro*, *Blanco y negro*, *Color*, *Grises* y *Original*).
+3. **Bóveda Inteligente, Búsqueda por Contenido OCR, Papelera 30 Días y Respaldo ZIP Bidireccional:**
    - **Búsqueda por contenido OCR 100 % offline (`VaultOcrIndexStore` + `VaultOcrIndexer`):** busca por título o por cualquier palabra dentro de tus PDFs indexados sin distinguir tildes ni mayúsculas, mostrando el fragmento hallado (`Pág. N`) y abriendo el Visor HD directamente en esa página.
    - **Papelera temporal de 30 días (`VaultTrashManager` + `TrashBottomSheet`):** protege contra borrados accidentales conservando el PDF, su carpeta y su índice OCR durante 30 días con restauración íntegra y purga automática al vencer.
    - **Respaldo local ZIP bidireccional seguro (`VaultBackupManager` + `VaultToolsBottomSheet`):** exporta y restaura toda tu bóveda vía SAF (PDFs + carpetas + índice OCR) con protección *Zip Slip* / *Zip Bomb* y deduplicación SHA-256 sin sobrescribir archivos existentes.
-   - **Cabecera limpia Material 3 y Ajustes/Acerca de (`GlassCapabilityDetector` + Haze `1.7.3`):** muestra bajo «Documentos» únicamente el conteo de archivos y centraliza en **Ajustes (`⚙️`)** la apariencia adaptativa (*Automático, Transparencia dinámica, Translúcido ligero y Alto contraste sólido*), las tipografías instaladas y el historial de versiones (`v1.12.0`).
+   - **Cabecera limpia Material 3 y Ajustes/Acerca de (`GlassCapabilityDetector` + Haze `1.7.3`):** muestra bajo «Documentos» únicamente el conteo de archivos y centraliza en **Ajustes (`⚙️`)** la apariencia adaptativa (*Automático, Transparencia dinámica, Translúcido ligero y Alto contraste sólido*), las tipografías instaladas y el historial de versiones (`v1.15.0`).
    - **Carpetas, ordenación, renombrado atómico y bloqueo biométrico:** organiza en carpetas locales (`.vault_meta.json`), renombra preservando carpeta e índice OCR, y protege el acceso con huella, rostro o PIN (`FLAG_SECURE` + rebloqueo automático).
-3. **Visor HD, OCR Offline y Editor PDF Estructural (`lopdf` en Rust):**
+4. **Visor HD, OCR Offline y Editor PDF Estructural (`lopdf` en Rust + respaldo Kotlin):**
    - **Visor PDF HD con `HorizontalPager`:** desplazamiento lateral fluido, doble toque `1× ↔ 2.5×`, pellizco/arrastre hasta `5×`, toque inmersivo, *scrubber* rápido, modos *Normal / Noche / Sepia*, cápsulas flotantes Mica/Cristal, verificación estricta de confinamiento local, protección explícita ante PDFs cifrados y acciones directas (*Editar*, *OCR*, *Compartir*, *Imprimir*, *Exportar página a JPG*).
    - **OCR 100 % sin conexión + extracción digital posicional (`OfflineOcrEngine` + `pdf_text.rs`):** incluye de fábrica el diccionario oficial `spa.traineddata` (`tessdata_fast`, Apache-2.0) para hojas escaneadas y reconstruye renglones por coordenadas `(X, Y)` en PDFs digitales sin partir palabras ni duplicar espacios.
-   - **Estudio Material 3 de Edición Directa (*Tap-to-Edit*), Diagnóstico Automático y Sesión de Borrador Vivo:** diagnostica al abrir la hoja la fuente dominante y su tamaño en `pt` (con anchos reales `/Widths` de glifos en Rust, pellizco de zoom `1×..3.5×`, burbuja de texto bajo demanda y hoja `Aa Estilo` sin recortes horizontales); incluye *Arimo (Arial)*, *Tinos (Times)*, *Carlito (Calibri)* y *Cousine (Courier)* + pasarela segura Google Fonts con reintentos exponenciales y mensajes 100 % en español; opera sobre un **borrador vivo autoguardado** con recuperación ante cierres inesperados, Deshacer/Rehacer binario real (`8` instantáneas) y guardado limpio sin duplicar archivos en la biblioteca.
+   - **Reordenamiento táctil por arrastre y Selección Múltiple por Lote (`EditorGridDragSupport` + `EditorMultiSelectBars`):** mantén pulsada y arrastra cualquier miniatura en la cuadrícula del Editor con elevación, háptica y auto-scroll para reordenar en un único paso Deshacer/Rehacer, o activa el modo selección múltiple para **Rotar 90°**, **Duplicar**, **Extraer páginas seleccionadas (incluso no contiguas) a nuevo PDF** y **Borrar en lote** protegiendo siempre la última página.
+   - **Estudio Material 3 (*Tap-to-Edit*), Borrador Vivo con Guardia de Salida y Herramientas Reorganizadas:** diagnostica al abrir la hoja la fuente dominante y su tamaño en `pt`, conserva giros/reordenamientos pendientes antes de editar contenido, organiza las herramientas en 3 grupos claros (*Diseñar y Anotar*, *Estructura de páginas* y *Optimizar, Convertir y Privacidad*), incluye barra flotante de 5 botones accesibles (`≥ 48 dp`), guardia `BackHandler` ante cambios sin guardar y guardado limpio sin duplicar archivos.
    - **Convertidor Universal 100 % Local (`PdfUniversalConverter`):** exporta cualquier PDF sin internet hacia **Word editable (`.docx`)**, **Presentación panorámica HD (`.pptx`)**, **Imágenes PNG `300 DPI` sin pérdida** (Galería o `.zip`), **JPG** y **Markdown (`.md`)**, liberando motores OCR y cachés tipográficas automáticamente al salir (`onStop` / `onTrimMemory`).
-4. **Diseño Responsivo y Accesible:**
-   - **Teléfono (`< 600 dp`):** abre directo en Documentos con FAB principal **«Escanear»**; Escáner y Editor PDF operan a pantalla completa con objetivos táctiles accesibles (`≥ 48 dp`).
+5. **Diseño Responsivo y Accesible:**
+   - **Teléfono (`< 600 dp`):** abre directo en Documentos con FAB principal unificado **«Crear»**; Escáner, Compositor y Editor PDF operan a pantalla completa con objetivos táctiles accesibles (`≥ 48 dp`).
    - **Tablet / Horizontal (`≥ 600 dp`):** `NavigationRail` lateral transparente, ancho máximo equilibrado (`1120 dp`) y cuadrículas adaptativas.
 
 ---

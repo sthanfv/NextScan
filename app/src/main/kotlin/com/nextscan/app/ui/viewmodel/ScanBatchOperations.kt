@@ -1,5 +1,8 @@
 package com.nextscan.app.ui.viewmodel
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import com.nextscan.app.core.DevicePerformanceProfile
 import com.nextscan.app.core.DocumentSecurityValidator
@@ -14,12 +17,13 @@ import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfExportProfile
 import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.domain.model.ScannedPageItem
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 
 /**
  * Operaciones del lote de escaneo óptico y compilación controlada a PDF multipágina A4 / Modo Cédula
- * con perfiles de compresión (`< 2 MB`) y programación por lotes que evita saturar CPU/RAM.
+ * con perfiles de compresión (`< 2 MB`), rotación rápida, filtro masivo y programación acotada.
  */
 internal class ScanBatchOperations(
   private val engine: NativeScanEngine,
@@ -30,13 +34,17 @@ internal class ScanBatchOperations(
   suspend fun importImageUrisBatch(
     uris: List<Uri>,
     filter: ScanFilterMode,
+    currentBatchSize: Int = 0,
     onProgress: (String) -> Unit = {},
   ): Result<List<ScannedPageItem>> {
     if (uris.size > DocumentSecurityValidator.MAX_IMPORT_IMAGE_BATCH) {
       return Result.failure(
-        IllegalArgumentException(
-          "Puedes importar hasta ${DocumentSecurityValidator.MAX_IMPORT_IMAGE_BATCH} fotos a la vez.",
-        ),
+        IllegalArgumentException("Puedes importar hasta ${DocumentSecurityValidator.MAX_IMPORT_IMAGE_BATCH} fotos a la vez."),
+      )
+    }
+    if (currentBatchSize + uris.size > MAX_BATCH_PAGES) {
+      return Result.failure(
+        IllegalArgumentException("El lote admite hasta $MAX_BATCH_PAGES páginas para cuidar la memoria del equipo."),
       )
     }
     val total = uris.size
@@ -118,6 +126,55 @@ internal class ScanBatchOperations(
       Result.success(target.copy(processedJpegPath = outFile.absolutePath, quad = quad, filterMode = newFilter))
     }
 
+  /** Rota 90° en sentido horario una página del lote (borrador crudo y procesado) liberando memoria. */
+  suspend fun rotatePage90(target: ScannedPageItem): Result<ScannedPageItem> =
+    scheduler.runCpuTask {
+      val rotatedProcessed = rotateJpegFile90(File(target.processedJpegPath), perfProfile.recommendedJpegQuality)
+        .getOrElse { return@runCpuTask Result.failure(it) }
+      val newProcFile = repository.saveDraftBytes("page", "jpg", rotatedProcessed).getOrElse { return@runCpuTask Result.failure(it) }
+      val rawFile = File(target.rawImagePath)
+      val rotatedRaw = if (rawFile.exists()) rotateJpegFile90(rawFile, 92).getOrNull() else null
+      val newRawPath =
+        if (rotatedRaw != null) {
+          repository.saveDraftBytes("raw", "img", rotatedRaw).getOrNull()?.absolutePath ?: target.rawImagePath
+        } else {
+          target.rawImagePath
+        }
+      val toDelete = buildList {
+        add(target.processedJpegPath)
+        if (newRawPath != target.rawImagePath) add(target.rawImagePath)
+      }
+      repository.deleteDraftPaths(toDelete)
+      Result.success(
+        target.copy(
+          rawImagePath = newRawPath,
+          processedJpegPath = newProcFile.absolutePath,
+          quad = DocumentQuadModel(),
+        ),
+      )
+    }
+
+  /** Aplica el mismo filtro óptico a todas las páginas del lote de forma secuencial y segura en RAM. */
+  suspend fun reprocessAllPagesFilter(
+    pages: List<ScannedPageItem>,
+    newFilter: ScanFilterMode,
+    onProgress: (String) -> Unit = {},
+  ): Result<List<ScannedPageItem>> {
+    if (pages.isEmpty()) return Result.success(emptyList())
+    val updated = ArrayList<ScannedPageItem>(pages.size)
+    for ((idx, page) in pages.withIndex()) {
+      onProgress("Aplicando ${newFilter.label} (${idx + 1} de ${pages.size})…")
+      if (page.filterMode == newFilter) {
+        updated.add(page)
+      } else {
+        val next = reprocessPage(page, newFilter, newQuad = null).getOrElse { return Result.failure(it) }
+        updated.add(next)
+        if (idx + 1 < pages.size) scheduler.breatheBetweenHeavySteps()
+      }
+    }
+    return Result.success(updated)
+  }
+
   /**
    * Compila las páginas capturadas en bytes de un PDF multipágina A4 (o Modo Cédula) procesando
    * de una página a la vez bajo [ProcessingScheduler] con progreso en tiempo real.
@@ -131,11 +188,14 @@ internal class ScanBatchOperations(
     if (pages.isEmpty()) {
       return Result.failure(IllegalArgumentException("Agrega al menos una página escaneada antes de generar el PDF."))
     }
+    if (idCardMode && pages.size != 2) {
+      return Result.failure(IllegalArgumentException("Modo Cédula requiere exactamente 2 páginas (frente y reverso)."))
+    }
     val baseMaxSide = minOf(exportProfile.maxSidePx, perfProfile.recommendedMaxScanSidePx.coerceAtLeast(1600))
     val effectiveQuality = exportProfile.jpegQuality
-    val needsReencode =
-      baseMaxSide != perfProfile.recommendedMaxScanSidePx ||
-        effectiveQuality != perfProfile.recommendedJpegQuality
+    val needsHigherDetail = baseMaxSide > perfProfile.recommendedMaxScanSidePx
+    val needsDownscaleOrCompress =
+      baseMaxSide < perfProfile.recommendedMaxScanSidePx || effectiveQuality < perfProfile.recommendedJpegQuality
 
     val total = pages.size
     val jpegs = ArrayList<ByteArray>(total)
@@ -144,29 +204,19 @@ internal class ScanBatchOperations(
       onProgress("Preparando página ${idx + 1} de $total (${exportProfile.label})…")
       val pageBytes =
         scheduler.runCpuTask {
-          resolvePageJpeg(page, needsReencode, adaptiveMaxSide(baseMaxSide), effectiveQuality)
+          resolvePageJpeg(page, needsHigherDetail, needsDownscaleOrCompress, adaptiveMaxSide(baseMaxSide), effectiveQuality)
         }.getOrElse { return Result.failure(it) }
       jpegs.add(pageBytes)
-      if (idx + 1 < total) {
-        scheduler.breatheBetweenHeavySteps()
-      }
+      if (idx + 1 < total) scheduler.breatheBetweenHeavySteps()
     }
 
     onProgress(if (idCardMode) "Armando hoja A4 de cédula…" else "Compilando PDF de $total ${if (total == 1) "página" else "páginas"}…")
     return scheduler.runCpuTask {
-      if (idCardMode) {
-        engine.buildIdCardPdf(jpegs[0], jpegs[1])
-      } else {
-        engine.buildPdfFromJpegs(jpegs)
-      }
+      if (idCardMode) engine.buildIdCardPdf(jpegs[0], jpegs[1]) else engine.buildPdfFromJpegs(jpegs)
     }
   }
 
-  /**
-   * Compila un lote de imágenes capturadas directamente desde archivos locales en disco hacia un
-   * PDF multipágina A4 en streaming (una sola página decodificada en RAM a la vez) y lo guarda
-   * atómicamente en la bóveda local.
-   */
+  /** Compila un lote de imágenes capturadas directamente desde archivos locales en disco hacia un PDF A4. */
   suspend fun compileCapturedImageFilesToLocalPdf(
     imageFiles: List<File>,
     documentName: String,
@@ -180,16 +230,12 @@ internal class ScanBatchOperations(
           scheduler.mapSequentiallyThrottled(
             items = imageFiles,
             onProgress = { cur, tot -> onProgress("Preparando página $cur de $tot…") },
-          ) { _, file ->
-            file.readBytes()
-          }
+          ) { _, file -> file.readBytes() }
         onProgress("Compilando PDF multipágina…")
         scheduler.runCpuTask { engine.buildPdfFromJpegs(jpegs) }
       } else {
         LocalMultiPagePdfCompiler.compileImageFilesToPdf(
-          imageFiles = imageFiles,
-          maxSidePx = maxSide,
-          scheduler = scheduler,
+          imageFiles = imageFiles, maxSidePx = maxSide, scheduler = scheduler,
           onProgress = { cur, tot -> onProgress("Compilando página $cur de $tot en PDF…") },
         )
       }.getOrElse { return Result.failure(it) }
@@ -203,55 +249,115 @@ internal class ScanBatchOperations(
     documentName: String,
     idCardMode: Boolean,
     exportProfile: PdfExportProfile = PdfExportProfile.EQUILIBRADA,
+    targetFolder: String = "",
     onProgress: (String) -> Unit = {},
   ): Result<PdfDocumentEntry> {
     val pdfBytes = buildPdfBytesFromBatch(pages, idCardMode, exportProfile, onProgress)
       .getOrElse { return Result.failure(it) }
     onProgress("Guardando PDF en almacenamiento local…")
-    return repository.savePdfAtomic(documentName, pdfBytes)
+    val saved = repository.savePdfAtomic(documentName, pdfBytes).getOrElse { return Result.failure(it) }
+    if (targetFolder.isNotBlank()) {
+      repository.setDocumentFolder(saved.id, targetFolder)
+      return Result.success(saved.copy(folder = targetFolder))
+    }
+    return Result.success(saved)
   }
 
   private fun resolvePageJpeg(
     page: ScannedPageItem,
-    needsReencode: Boolean,
+    needsHigherDetail: Boolean,
+    needsDownscaleOrCompress: Boolean,
     effectiveMaxSide: Int,
     effectiveQuality: Int,
   ): Result<ByteArray> {
+    val procFile = File(page.processedJpegPath)
+    if (needsDownscaleOrCompress && !needsHigherDetail && procFile.exists()) {
+      downscaleJpegFast(procFile, effectiveMaxSide, effectiveQuality)?.let { return Result.success(it) }
+    }
     val rawFile = File(page.rawImagePath)
-    if (needsReencode && rawFile.exists()) {
+    if ((needsHigherDetail || needsDownscaleOrCompress) && rawFile.exists()) {
       val rawBytes = runCatching { rawFile.readBytes() }.getOrNull()
       if (rawBytes != null && rawBytes.isNotEmpty()) {
-        val reencoded =
-          engine.processDocumentPage(
-            inputBytes = rawBytes,
-            quad = page.quad,
-            filterMode = page.filterMode,
-            maxSidePx = effectiveMaxSide,
-            jpegQuality = effectiveQuality,
-          )
-        reencoded.getOrNull()?.let { return Result.success(it) }
+        engine.processDocumentPage(rawBytes, page.quad, page.filterMode, effectiveMaxSide, effectiveQuality)
+          .getOrNull()?.let { return Result.success(it) }
       }
     }
-    return runCatching { File(page.processedJpegPath).readBytes() }
+    return runCatching { procFile.readBytes() }
       .recoverCatching { throw IllegalStateException("Falta un archivo temporal de página.", it) }
   }
+
+  private fun downscaleJpegFast(file: File, maxSidePx: Int, jpegQuality: Int): ByteArray? =
+    runCatching {
+      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeFile(file.absolutePath, bounds)
+      if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+      val opts = BitmapFactory.Options().apply {
+        inSampleSize = LocalMultiPagePdfCompiler.computeSampleSize(bounds.outWidth, bounds.outHeight, maxSidePx)
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+      }
+      val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return@runCatching null
+      var working = bmp
+      try {
+        val longest = maxOf(working.width, working.height)
+        if (longest > maxSidePx && maxSidePx > 0) {
+          val scale = maxSidePx.toFloat() / longest.toFloat()
+          val dstW = (working.width * scale).toInt().coerceAtLeast(1)
+          val dstH = (working.height * scale).toInt().coerceAtLeast(1)
+          val scaled = Bitmap.createScaledBitmap(working, dstW, dstH, true)
+          if (scaled !== working) { working.recycle(); working = scaled }
+        }
+        ByteArrayOutputStream().also { working.compress(Bitmap.CompressFormat.JPEG, jpegQuality.coerceIn(50, 95), it) }.toByteArray()
+      } finally {
+        if (!working.isRecycled) working.recycle()
+      }
+    }.getOrNull()
+
+  private fun rotateJpegFile90(file: File, jpegQuality: Int): Result<ByteArray> =
+    runCatching {
+      val bmp = BitmapFactory.decodeFile(file.absolutePath)
+        ?: throw IllegalStateException("No se pudo abrir la imagen para rotarla.")
+      try {
+        val matrix = Matrix().apply { postRotate(90f) }
+        val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+        try {
+          ByteArrayOutputStream().also { rotated.compress(Bitmap.CompressFormat.JPEG, jpegQuality.coerceIn(55, 95), it) }.toByteArray()
+        } finally {
+          if (rotated !== bmp) rotated.recycle()
+        }
+      } finally {
+        bmp.recycle()
+      }
+    }
 
   private fun adaptiveMaxSide(requestedSidePx: Int): Int =
     if (MemoryGuard.isHeapPressureHigh()) minOf(requestedSidePx, 1400) else requestedSidePx
 
   companion object {
+    const val MAX_BATCH_PAGES = 50
+
     fun applyCapturedPages(
       state: NextScanUiState,
       added: List<ScannedPageItem>,
       isBook: Boolean,
       filter: ScanFilterMode,
+      replacePageId: String? = null,
     ): NextScanUiState {
+      val idx = if (replacePageId != null) state.scannedPages.indexOfFirst { it.id == replacePageId } else -1
+      val nextPages =
+        if (idx >= 0 && added.isNotEmpty()) state.scannedPages.toMutableList().apply { this[idx] = added.first() }
+        else state.scannedPages + added
       val msg =
-        if (isBook) "Modo Libro: 2 páginas añadidas (${filter.label})."
-        else "Página ${state.scannedPages.size + 1} procesada (${added.first().filterMode.label})."
+        when {
+          replacePageId != null -> "Página retomada y actualizada (${added.first().filterMode.label})."
+          isBook -> "Modo Libro: 2 páginas añadidas (${filter.label})."
+          else -> "Página ${nextPages.size} lista en el lote (${added.first().filterMode.label})."
+        }
       return state.copy(
-        isBusy = false, busyMessage = "", scannedPages = state.scannedPages + added,
-        opticalAdvice = added.last().adviceEs, errorMessage = null, statusMessage = msg,
+        scannedPages = nextPages,
+        retakingPageId = if (replacePageId != null) null else state.retakingPageId,
+        opticalAdvice = added.last().adviceEs,
+        errorMessage = null,
+        statusMessage = msg,
       )
     }
 
@@ -282,6 +388,7 @@ internal class ScanBatchOperations(
     ): NextScanUiState =
       state.copy(
         isBusy = false, busyMessage = "", scannedPages = emptyList(), opticalAdvice = "",
+        pendingBatchCaptures = 0, retakingPageId = null, batchDocumentName = "", batchTargetFolder = "",
         documents = docs, selectedTab = com.nextscan.app.domain.model.NextScanTab.DOCUMENTOS,
         statusMessage = "PDF guardado: ${entry.displayName} (${entry.pageCount} pág.).", errorMessage = null,
       )

@@ -158,7 +158,6 @@ fun DocumentsLibraryScreen(
       onToggleBiometricLock = onToggleBiometricLock,
       onOpenVaultTools = { showVaultToolsSheet = true },
       onOpenSettings = { showAppearanceSheet = true },
-      onImportPdf = onImportPdf,
       onOpenTrash = { showTrashSheet = true },
     )
 

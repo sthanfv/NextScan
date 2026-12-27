@@ -95,17 +95,12 @@ fun EditorToolsBottomSheet(
         }
       }
 
-      item { SheetSectionLabel("Anotar y Texto") }
-      item {
-        SheetActionRow(Icons.AutoMirrored.Rounded.TextSnippet, "Extraer texto (PDF / OCR)", "Copia texto digital o escaneado en español") {
-          onDismiss(); onExtractOcr()
-        }
-      }
+      item { SheetSectionLabel("Diseñar y Anotar") }
       item {
         SheetActionRow(
           Icons.Rounded.TextFields,
-          "Editar texto / Corrector en página",
-          "Toca renglones detectando su fuente o estira el corrector",
+          "Compositor visual (Texto, Imagen, Firma)",
+          "Añade múltiples bloques, toca renglones o usa corrector elástico",
           modifier = Modifier.testTag("accion_editar_texto_directo"),
         ) {
           onDismiss(); onOpenTextAnnotate()
@@ -114,27 +109,32 @@ fun EditorToolsBottomSheet(
       item {
         SheetActionRow(
           Icons.Rounded.AddPhotoAlternate,
-          "Insertar imagen sobre página",
-          "Coloca y redimensiona libremente una foto, logo o sello",
+          "Insertar imagen rápida en página",
+          "Coloca y redimensiona una foto, logo o sello individual",
           modifier = Modifier.testTag("accion_insertar_imagen_pagina"),
         ) {
           onDismiss(); onOpenImageOverlay()
         }
       }
       item {
-        SheetActionRow(Icons.Rounded.Highlight, "Resaltar texto", "Marca líneas importantes en color translúcido") {
+        SheetActionRow(Icons.Rounded.Draw, "Firmar PDF", "Dibuja o reutiliza tu firma manuscrita con fecha") {
+          onDismiss(); onOpenSignature()
+        }
+      }
+      item {
+        SheetActionRow(Icons.Rounded.Highlight, "Resaltar en lote", "Marca varias líneas en color translúcido a la vez") {
           onDismiss(); onOpenHighlight()
         }
       }
       item {
-        SheetActionRow(Icons.Rounded.Draw, "Firmar PDF", "Estampa tu firma manuscrita y fecha") {
-          onDismiss(); onOpenSignature()
+        SheetActionRow(Icons.AutoMirrored.Rounded.TextSnippet, "Extraer texto (PDF / OCR)", "Copia texto digital o escaneado en español") {
+          onDismiss(); onExtractOcr()
         }
       }
 
-      item { SheetSectionLabel("Organizar y Optimizar") }
+      item { SheetSectionLabel("Estructura de páginas") }
       item {
-        SheetActionRow(Icons.AutoMirrored.Rounded.NoteAdd, "Añadir páginas", "Imagen, otro PDF, escáner u hoja en blanco") {
+        SheetActionRow(Icons.AutoMirrored.Rounded.NoteAdd, "Añadir páginas", "Hoja en blanco, imagen, otro PDF o lote del escáner") {
           onDismiss(); onOpenAppend()
         }
       }
@@ -144,22 +144,22 @@ fun EditorToolsBottomSheet(
         }
       }
       item {
-        SheetActionRow(Icons.Rounded.Compress, "Comprimir PDF (< 2 MB)", "Reduce peso manteniendo el texto nítido") {
-          onDismiss(); onCompressPdf()
-        }
-      }
-      item {
-        SheetActionRow(Icons.Rounded.WaterDrop, "Marca de agua", "Texto diagonal en todas las páginas") {
-          onDismiss(); onOpenWatermark()
-        }
-      }
-      item {
-        SheetActionRow(Icons.Rounded.FormatListNumbered, "Numerar páginas", "Agrega numeración 1 / N al pie") {
+        SheetActionRow(Icons.Rounded.FormatListNumbered, "Numerar páginas", "Agrega numeración 1 / N al pie de todas las hojas") {
           onDismiss(); onAddPageNumbers()
         }
       }
+      item {
+        SheetActionRow(Icons.Rounded.WaterDrop, "Marca de agua", "Texto diagonal semitransparente en todo el documento") {
+          onDismiss(); onOpenWatermark()
+        }
+      }
 
-      item { SheetSectionLabel("Exportar, Convertir y Privacidad") }
+      item { SheetSectionLabel("Optimizar, Convertir y Privacidad") }
+      item {
+        SheetActionRow(Icons.Rounded.Compress, "Comprimir PDF (< 2 MB)", "Reduce peso manteniendo la nitidez del documento") {
+          onDismiss(); onCompressPdf()
+        }
+      }
       item {
         SheetActionRow(
           Icons.Rounded.Transform,

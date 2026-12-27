@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Button
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -86,6 +88,7 @@ fun EditorMinimalHeader(
   onExtractOcr: () -> Unit = {},
   onOpenImageOverlay: () -> Unit = {},
   onOpenUniversalConverter: () -> Unit = {},
+  onToggleMultiSelect: () -> Unit = {},
   hazeState: HazeState? = null,
   modifier: Modifier = Modifier,
 ) {
@@ -146,6 +149,16 @@ fun EditorMinimalHeader(
       }
     }
 
+    if (activePageCount > 1) {
+      IconButton(
+        onClick = onToggleMultiSelect,
+        enabled = !isBusy,
+        modifier = Modifier.testTag("btn_editor_seleccion_multiple"),
+      ) {
+        Icon(Icons.Rounded.Checklist, contentDescription = "Seleccionar varias páginas")
+      }
+    }
+
     Box {
       IconButton(
         onClick = { toolsMenuExpanded = true },
@@ -202,14 +215,31 @@ fun CleanEditablePageTile(
   thumbnailLoader: PdfThumbnailLoader,
   onSelect: () -> Unit,
   onOpenInViewer: () -> Unit,
+  isMultiSelectMode: Boolean = false,
+  selectionNumber: Int? = null,
+  isDragging: Boolean = false,
+  dragOffset: Offset = Offset.Zero,
   modifier: Modifier = Modifier,
 ) {
   val thumb by produceState<Bitmap?>(initialValue = null, document.filePath, document.updatedAtMs, page.sourcePage1Based) {
     value = thumbnailLoader.loadPdfPageThumbnail(document.filePath, page.sourcePage1Based - 1, document.updatedAtMs)
   }
+  val highlighted = isDragging || (if (isMultiSelectMode) selectionNumber != null else isSelected)
 
   Column(
-    modifier = modifier.fillMaxWidth().testTag("editor_page_${page.uid}"),
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .zIndex(if (isDragging) 8f else 0f)
+        .graphicsLayer {
+          if (isDragging) {
+            translationX = dragOffset.x
+            translationY = dragOffset.y
+            scaleX = 1.04f
+            scaleY = 1.04f
+          }
+        }
+        .testTag("editor_page_${page.uid}"),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
@@ -217,18 +247,31 @@ fun CleanEditablePageTile(
       shape = RoundedCornerShape(12.dp),
       color = Color.Transparent,
       border =
-        if (isSelected) {
-          BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-        } else {
-          BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
+        when {
+          isDragging -> BorderStroke(2.5.dp, MaterialTheme.colorScheme.primary)
+          highlighted -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+          else -> BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
         },
-      shadowElevation = if (isSelected) 4.dp else 1.dp,
+      shadowElevation =
+        when {
+          isDragging -> 12.dp
+          highlighted -> 4.dp
+          else -> 1.dp
+        },
       modifier =
         Modifier
           .fillMaxWidth()
           .aspectRatio(0.75f)
           .clip(RoundedCornerShape(12.dp))
-          .clickable { if (isSelected) onOpenInViewer() else onSelect() }
+          .clickable {
+            if (isMultiSelectMode) {
+              onSelect()
+            } else if (isSelected) {
+              onOpenInViewer()
+            } else {
+              onSelect()
+            }
+          }
           .testTag("editor_page_thumb_${page.uid}"),
     ) {
       Box(modifier = Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
@@ -249,7 +292,28 @@ fun CleanEditablePageTile(
           )
         }
 
-        if (isSelected) {
+        if (isMultiSelectMode) {
+          val badgeColor =
+            if (selectionNumber != null) MaterialTheme.colorScheme.primary
+            else Color(0x99111114)
+          Surface(
+            shape = CircleShape,
+            color = badgeColor,
+            border = if (selectionNumber == null) BorderStroke(1.5.dp, Color.White) else null,
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              if (selectionNumber != null) {
+                Text(
+                  text = selectionNumber.toString(),
+                  color = MaterialTheme.colorScheme.onPrimary,
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.Bold,
+                )
+              }
+            }
+          }
+        } else if (isSelected) {
           Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.primary,
@@ -287,8 +351,8 @@ fun CleanEditablePageTile(
     Text(
       text = if (page.sourcePage1Based != index + 1) "${index + 1} (orig. ${page.sourcePage1Based})" else "${index + 1}",
       style = MaterialTheme.typography.labelMedium,
-      fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-      color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+      fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
+      color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
       maxLines = 1,
     )
   }

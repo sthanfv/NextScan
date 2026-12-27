@@ -31,7 +31,8 @@ class NextScanAppContainer(application: Application) {
   val documentRepository: DocumentVaultRepository =
     DocumentVaultRepository(application, nativeEngine, processingScheduler)
   val thumbnailLoader: PdfThumbnailLoader = PdfThumbnailLoader(processingScheduler)
-  val offlineOcrEngine: OfflineOcrEngine = OfflineOcrEngine(application, processingScheduler, nativeEngine)
+  val offlineOcrEngine: OfflineOcrEngine =
+    OfflineOcrEngine(application, processingScheduler, nativeEngine, performanceProfile.isLowRamTier)
   val fontCatalogManager: PdfFontCatalogManager = PdfFontCatalogManager(application, nativeEngine)
   val fontGateway: SecureGoogleFontGateway = SecureGoogleFontGateway(fontCatalogManager, application)
   val pageLayoutAnalyzer: PageLayoutAnalyzer =

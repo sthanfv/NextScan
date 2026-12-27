@@ -36,40 +36,29 @@ class PageLayoutAnalyzer(
     val file = File(filePath)
     if (!file.exists()) return emptyList()
 
-    // 1. Intento instantáneo sobre capa digital PDF en Rust
+    // 1. Intento instantáneo sobre capa digital PDF en Rust bajo presupuesto de E/S
     if (file.length() <= MAX_DIGITAL_INSPECT_BYTES) {
-      val digital =
-        withContext(Dispatchers.IO) {
-          runCatching {
-            nativeEngine.inspectPdfPageLayout(file.readBytes(), page1Based).getOrDefault(emptyList())
-          }.getOrDefault(emptyList())
-        }
+      val readDigital: suspend () -> List<DetectedPdfTextLine> = {
+        runCatching {
+          nativeEngine.inspectPdfPageLayout(file.readBytes(), page1Based).getOrDefault(emptyList())
+        }.getOrDefault(emptyList())
+      }
+      val digital = if (scheduler != null) scheduler.runIoTask(readDigital) else withContext(Dispatchers.IO) { readDigital() }
       if (digital.isNotEmpty()) return digital
     }
 
-    // 2. Respaldo para documentos escaneados: detección de cajas por renglón con Tesseract HOCR local
+    // 2. Respaldo para documentos escaneados: detección de cajas por renglón con Tesseract HOCR local (8-bit)
     val bmp = renderedPageBitmap ?: return emptyList()
     val ocr = ocrEngine ?: return emptyList()
     if (ocr.ensureSpanishModelReady().isFailure) return emptyList()
-
-    val runOcrBoxes: suspend () -> List<DetectedPdfTextLine> = {
-      runCatching { extractScannedLinesViaHocr(bmp) }.getOrDefault(emptyList())
-    }
-    return if (scheduler != null) {
-      scheduler.runCpuTask(runOcrBoxes)
-    } else {
-      withContext(Dispatchers.Default) { runOcrBoxes() }
-    }
+    return runCatching { extractScannedLinesViaHocr(bmp) }.getOrDefault(emptyList())
   }
 
   private suspend fun extractScannedLinesViaHocr(bitmap: Bitmap): List<DetectedPdfTextLine> {
     if (bitmap.isRecycled || bitmap.width < 32 || bitmap.height < 32) return emptyList()
     val ocr = ocrEngine ?: return emptyList()
-    return ocr.withWarmTesseract { tess ->
-      tess.setImage(bitmap)
-      val hocr = tess.getHOCRText(0).orEmpty()
-      if (hocr.isBlank()) emptyList() else parseHocrLines(hocr, bitmap)
-    }.getOrDefault(emptyList())
+    val hocr = ocr.extractHocrFromBitmap(bitmap).getOrDefault("")
+    return if (hocr.isBlank()) emptyList() else parseHocrLines(hocr, bitmap)
   }
 
   companion object {

@@ -5,6 +5,8 @@ import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.OpticalDiagnosis
+import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.domain.model.PageCompositionBatch
 import com.nextscan.app.domain.model.PdfHighlightPlacement
 import com.nextscan.app.domain.model.PdfImageOverlaySpec
 import com.nextscan.app.domain.model.PdfRichTextBoxSpec
@@ -57,8 +59,9 @@ interface NativeScanEngine {
   fun detectLiveQuadLuma(lumaBytes: ByteArray, width: Int, height: Int): DocumentQuadModel?
   fun splitBookSpreadJpeg(jpegBytes: ByteArray): Result<Pair<ByteArray, ByteArray>>
   fun extractPdfPageText(pdfBytes: ByteArray, page1Based: Int): Result<String> = Result.success("")
-  fun buildBlankA4Pdf(): Result<ByteArray> =
-    Result.failure(UnsupportedOperationException("Página en blanco no disponible en este motor."))
+  fun buildBlankA4Pdf(): Result<ByteArray> = buildBlankPdf(widthPt = 595f, heightPt = 842f, pageCount = 1)
+  fun buildBlankPdf(widthPt: Float, heightPt: Float, pageCount: Int = 1): Result<ByteArray> =
+    Result.failure(UnsupportedOperationException("Creación de PDF en blanco no disponible en este motor."))
   fun validateSfntFontBytes(fontBytes: ByteArray): Result<String> =
     SfntFontValidator.validateStructure(fontBytes)
   fun inspectPdfPageLayout(pdfBytes: ByteArray, page1Based: Int): Result<List<DetectedPdfTextLine>> =
@@ -67,4 +70,69 @@ interface NativeScanEngine {
     Result.failure(UnsupportedOperationException("Edición tipográfica directa requiere motor nativo."))
   fun stampImageOnPdf(pdfBytes: ByteArray, imageBytes: ByteArray, spec: PdfImageOverlaySpec): Result<ByteArray> =
     Result.failure(UnsupportedOperationException("Estampado libre de imagen requiere motor nativo."))
+  fun stampShapeOnPdf(pdfBytes: ByteArray, page1Based: Int, shape: PageComposerLayer.ShapeBox): Result<ByteArray> =
+    Result.failure(UnsupportedOperationException("Estampado vectorial de formas no disponible en este motor."))
+  fun stampQuickStampOnPdf(pdfBytes: ByteArray, page1Based: Int, stamp: PageComposerLayer.StampBox): Result<ByteArray> =
+    Result.failure(UnsupportedOperationException("Estampado vectorial de sellos no disponible en este motor."))
+
+  /**
+   * Compone un lote ordenado de capas (resaltados, textos, formas, sellos, imágenes y firmas) sobre una página.
+   * Por defecto aplica cada capa de forma secuencial usando los métodos vectoriales del motor activo.
+   */
+  fun composePageLayersOnPdf(pdfBytes: ByteArray, batch: PageCompositionBatch): Result<ByteArray> {
+    if (batch.layers.isEmpty()) {
+      return Result.failure(IllegalArgumentException("Agrega al menos un elemento a la página."))
+    }
+    var current = pdfBytes
+    for (layer in batch.layers) {
+      current =
+        when (layer) {
+          is PageComposerLayer.HighlightBox ->
+            addHighlightOnPdf(
+              current,
+              PdfHighlightPlacement(
+                page1Based = batch.page1Based,
+                xNorm = layer.xNorm,
+                yNorm = layer.yNorm,
+                widthNorm = layer.widthNorm,
+                heightNorm = layer.heightNorm,
+                colorRgb = layer.colorRgb,
+              ),
+            )
+          is PageComposerLayer.TextBox ->
+            applyRichTextBoxOnPdf(current, layer.toRichTextBoxSpec(batch.page1Based))
+          is PageComposerLayer.ShapeBox ->
+            stampShapeOnPdf(current, batch.page1Based, layer)
+          is PageComposerLayer.StampBox ->
+            stampQuickStampOnPdf(current, batch.page1Based, layer)
+          is PageComposerLayer.ImageBox ->
+            stampImageOnPdf(
+              current,
+              layer.imageBytes,
+              PdfImageOverlaySpec(
+                page1Based = batch.page1Based,
+                xNorm = layer.xNorm,
+                yNorm = layer.yNorm,
+                widthNorm = layer.widthNorm,
+                heightNorm = layer.heightNorm,
+                keepAspectRatio = layer.keepAspectRatio,
+              ),
+            )
+          is PageComposerLayer.SignatureBox ->
+            stampSignatureOnPdf(
+              current,
+              layer.signaturePng,
+              PdfSignaturePlacement(
+                page1Based = batch.page1Based,
+                xNorm = layer.xNorm,
+                yNorm = layer.yNorm,
+                widthNorm = layer.widthNorm,
+                heightNorm = layer.heightNorm,
+                dateLabel = layer.dateLabel,
+              ),
+            )
+        }.getOrElse { return Result.failure(it) }
+    }
+    return Result.success(current)
+  }
 }

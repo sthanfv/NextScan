@@ -8,7 +8,9 @@ import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.pdf.LocalMultiPagePdfCompiler
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.data.storage.EditorWorkingDraftManager
+import com.nextscan.app.domain.model.BlankPdfCreationSpec
 import com.nextscan.app.domain.model.EditablePdfPage
+import com.nextscan.app.domain.model.PageCompositionBatch
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfExportProfile
 import com.nextscan.app.domain.model.PdfHighlightPlacement
@@ -53,22 +55,58 @@ internal class PdfDocumentOperations(
     specs.size == doc.pageCount &&
       specs.withIndex().all { (idx, p) -> p.sourcePage1Based == idx + 1 && p.extraRotationDeg == 0 }
 
-  /** Consolida el borrador vivo (y cualquier reordenamiento pendiente) reemplazando el documento original. */
+  /**
+   * Lee el PDF activo y materializa cualquier rotación o reordenamiento estructural pendiente
+   * antes de ejecutar una mutación binaria, evitando pérdida silenciosa de cambios de página.
+   */
+  private suspend fun readPdfMaterialized(
+    doc: PdfDocumentEntry,
+    pendingPages: List<EditablePdfPage>,
+  ): Result<ByteArray> {
+    val raw = readPdf(doc).getOrElse { return Result.failure(it) }
+    if (pendingPages.isEmpty() || isIdentityPageOrder(doc, pendingPages)) return Result.success(raw)
+    return engine.reorderAndTransformPdf(raw, pendingPages)
+  }
+
+  /** Crea un nuevo documento PDF en blanco desde cero e inicia su sesión de borrador vivo. */
+  suspend fun createNewBlankPdfSession(spec: BlankPdfCreationSpec): Result<PdfDocumentEntry> =
+    runCpu {
+      val blankBytes =
+        engine.buildBlankPdf(spec.pageWidthPt, spec.pageHeightPt, spec.initialPages)
+          .getOrElse { return@runCpu Result.failure(it) }
+      val cleanTitle = spec.title.trim().ifBlank { "Documento_Nuevo" }
+      val dm = draftManager
+      if (dm != null) {
+        dm.startNewBlankSession(cleanTitle, spec.folder, blankBytes, spec.initialPages)
+      } else {
+        repository.savePdfAtomic(cleanTitle, blankBytes, initialFolder = spec.folder)
+      }
+    }
+
+  /** Compone múltiples capas (textos, imágenes, firmas y resaltados) sobre una página en un solo paso. */
+  suspend fun composePageLayers(
+    doc: PdfDocumentEntry,
+    batch: PageCompositionBatch,
+    sourceDoc: PdfDocumentEntry? = null,
+    stepCount: Int = 0,
+    pendingPages: List<EditablePdfPage> = emptyList(),
+  ): Result<PdfDocumentEntry> =
+    runCpu {
+      val raw = readPdfMaterialized(doc, pendingPages).getOrElse { return@runCpu Result.failure(it) }
+      val composed = engine.composePageLayersOnPdf(raw, batch).getOrElse { return@runCpu Result.failure(it) }
+      persistEditorMutation(doc, sourceDoc, composed, "compuesto", stepCount)
+    }
+
+  /** Consolida el borrador vivo (y cualquier reordenamiento pendiente) guardando el documento final. */
   suspend fun commitEditorSessionOverwrite(
     activeDoc: PdfDocumentEntry,
     sourceDoc: PdfDocumentEntry,
     specs: List<EditablePdfPage>,
   ): Result<PdfDocumentEntry> =
     runCpu {
-      val raw = readPdf(activeDoc).getOrElse { return@runCpu Result.failure(it) }
-      val finalBytes =
-        if (specs.isNotEmpty() && !isIdentityPageOrder(activeDoc, specs)) {
-          engine.reorderAndTransformPdf(raw, specs).getOrElse { return@runCpu Result.failure(it) }
-        } else {
-          raw
-        }
-      // Respalda el original previo en la Papelera de 30 días antes de guardar con su mismo nombre limpio
-      if (java.io.File(sourceDoc.filePath).exists()) {
+      val finalBytes = readPdfMaterialized(activeDoc, specs).getOrElse { return@runCpu Result.failure(it) }
+      // Solo envía a papelera si existe un documento previo en bóveda (los PDFs nuevos se guardan directo)
+      if (sourceDoc.filePath.isNotBlank() && java.io.File(sourceDoc.filePath).exists()) {
         repository.moveDocumentToTrash(sourceDoc)
       }
       val saved = repository.savePdfAtomic(sourceDoc.displayName, finalBytes, initialFolder = sourceDoc.folder)
@@ -118,16 +156,28 @@ internal class PdfDocumentOperations(
       repository.savePdfAtomic("${doc.displayName}_p${fromPage1Based}_${toPage1Based}", extracted, initialFolder = doc.folder)
     }
 
+  /** Extrae un subconjunto arbitrario (incluso no contiguo) de páginas a un nuevo PDF sin rasterizar. */
+  suspend fun extractSelectedPages(
+    doc: PdfDocumentEntry,
+    selectedSpecs: List<EditablePdfPage>,
+  ): Result<PdfDocumentEntry> =
+    runCpu {
+      if (selectedSpecs.isEmpty()) return@runCpu Result.failure(IllegalArgumentException("Selecciona al menos una página para extraer."))
+      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val extracted = engine.reorderAndTransformPdf(raw, selectedSpecs).getOrElse { return@runCpu Result.failure(it) }
+      repository.savePdfAtomic("${doc.displayName}_sel_${selectedSpecs.size}p", extracted, initialFolder = doc.folder)
+    }
+
   suspend fun appendPdfBytes(
     doc: PdfDocumentEntry,
     extraPdfBytes: ByteArray,
     sourceDoc: PdfDocumentEntry? = null,
     stepCount: Int = 0,
+    pendingPages: List<EditablePdfPage> = emptyList(),
   ): Result<PdfDocumentEntry> =
     runCpu {
-      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
-      val merged = engine.mergePdfs(listOf(raw, extraPdfBytes))
-        .getOrElse { return@runCpu Result.failure(it) }
+      val raw = readPdfMaterialized(doc, pendingPages).getOrElse { return@runCpu Result.failure(it) }
+      val merged = engine.mergePdfs(listOf(raw, extraPdfBytes)).getOrElse { return@runCpu Result.failure(it) }
       persistEditorMutation(doc, sourceDoc, merged, "ampliado", stepCount)
     }
 
@@ -135,10 +185,11 @@ internal class PdfDocumentOperations(
     doc: PdfDocumentEntry,
     sourceDoc: PdfDocumentEntry? = null,
     stepCount: Int = 0,
+    pendingPages: List<EditablePdfPage> = emptyList(),
   ): Result<PdfDocumentEntry> =
     runCpu {
       val blank = engine.buildBlankA4Pdf().getOrElse { return@runCpu Result.failure(it) }
-      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val raw = readPdfMaterialized(doc, pendingPages).getOrElse { return@runCpu Result.failure(it) }
       val merged = engine.mergePdfs(listOf(raw, blank)).getOrElse { return@runCpu Result.failure(it) }
       persistEditorMutation(doc, sourceDoc, merged, "ampliado", stepCount)
     }
@@ -150,6 +201,7 @@ internal class PdfDocumentOperations(
     preserveOriginalResolution: Boolean,
     sourceDoc: PdfDocumentEntry? = null,
     stepCount: Int = 0,
+    pendingPages: List<EditablePdfPage> = emptyList(),
   ): Result<PdfDocumentEntry> =
     runCpu {
       val (name, imgBytes) = repository.readUriBytesBounded(uri).getOrElse { return@runCpu Result.failure(it) }
@@ -163,7 +215,7 @@ internal class PdfDocumentOperations(
           scaleFraction = scaleFraction,
           preserveOriginalResolution = preserveOriginalResolution,
         ).getOrElse { return@runCpu Result.failure(it) }
-      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val raw = readPdfMaterialized(doc, pendingPages).getOrElse { return@runCpu Result.failure(it) }
       val merged = engine.mergePdfs(listOf(raw, imagePagePdf)).getOrElse { return@runCpu Result.failure(it) }
       persistEditorMutation(doc, sourceDoc, merged, "ampliado", stepCount)
     }
@@ -174,11 +226,11 @@ internal class PdfDocumentOperations(
     placement: PdfSignaturePlacement,
     sourceDoc: PdfDocumentEntry? = null,
     stepCount: Int = 0,
+    pendingPages: List<EditablePdfPage> = emptyList(),
   ): Result<PdfDocumentEntry> =
     runCpu {
-      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
-      val stamped = engine.stampSignatureOnPdf(raw, signaturePng, placement)
-        .getOrElse { return@runCpu Result.failure(it) }
+      val raw = readPdfMaterialized(doc, pendingPages).getOrElse { return@runCpu Result.failure(it) }
+      val stamped = engine.stampSignatureOnPdf(raw, signaturePng, placement).getOrElse { return@runCpu Result.failure(it) }
       persistEditorMutation(doc, sourceDoc, stamped, "firmado", stepCount)
     }
 
@@ -186,9 +238,10 @@ internal class PdfDocumentOperations(
     doc: PdfDocumentEntry,
     sourceDoc: PdfDocumentEntry? = null,
     stepCount: Int = 0,
+    pendingPages: List<EditablePdfPage> = emptyList(),
   ): Result<PdfDocumentEntry> =
     runCpu {
-      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val raw = readPdfMaterialized(doc, pendingPages).getOrElse { return@runCpu Result.failure(it) }
       val clean = engine.stripPdfMetadata(raw).getOrElse { return@runCpu Result.failure(it) }
       persistEditorMutation(doc, sourceDoc, clean, "limpio", stepCount)
     }
@@ -198,9 +251,10 @@ internal class PdfDocumentOperations(
     annotation: PdfTextAnnotation,
     sourceDoc: PdfDocumentEntry? = null,
     stepCount: Int = 0,
+    pendingPages: List<EditablePdfPage> = emptyList(),
   ): Result<PdfDocumentEntry> =
     runCpu {
-      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val raw = readPdfMaterialized(doc, pendingPages).getOrElse { return@runCpu Result.failure(it) }
       val out = engine.addTextAnnotationOnPdf(raw, annotation).getOrElse { return@runCpu Result.failure(it) }
       persistEditorMutation(doc, sourceDoc, out, "anotado", stepCount)
     }
@@ -210,9 +264,10 @@ internal class PdfDocumentOperations(
     spec: PdfRichTextBoxSpec,
     sourceDoc: PdfDocumentEntry? = null,
     stepCount: Int = 0,
+    pendingPages: List<EditablePdfPage> = emptyList(),
   ): Result<PdfDocumentEntry> =
     runCpu {
-      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val raw = readPdfMaterialized(doc, pendingPages).getOrElse { return@runCpu Result.failure(it) }
       val out = engine.applyRichTextBoxOnPdf(raw, spec).getOrElse { return@runCpu Result.failure(it) }
       persistEditorMutation(doc, sourceDoc, out, "editado", stepCount)
     }
@@ -223,6 +278,7 @@ internal class PdfDocumentOperations(
     spec: PdfImageOverlaySpec,
     sourceDoc: PdfDocumentEntry? = null,
     stepCount: Int = 0,
+    pendingPages: List<EditablePdfPage> = emptyList(),
   ): Result<PdfDocumentEntry> =
     runCpu {
       val (name, imgBytes) = repository.readUriBytesBounded(uri).getOrElse { return@runCpu Result.failure(it) }
@@ -230,7 +286,7 @@ internal class PdfDocumentOperations(
         return@runCpu Result.failure(IllegalArgumentException("«$name»: ${err.message ?: "Imagen no válida."}", err))
       }
       val normalized = ExifNormalizer.normalizeIfNeeded(imgBytes)
-      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val raw = readPdfMaterialized(doc, pendingPages).getOrElse { return@runCpu Result.failure(it) }
       val out = engine.stampImageOnPdf(raw, normalized, spec).getOrElse { return@runCpu Result.failure(it) }
       persistEditorMutation(doc, sourceDoc, out, "imagen", stepCount)
     }
@@ -243,9 +299,10 @@ internal class PdfDocumentOperations(
     highlights: List<PdfHighlightPlacement>,
     sourceDoc: PdfDocumentEntry? = null,
     stepCount: Int = 0,
+    pendingPages: List<EditablePdfPage> = emptyList(),
   ): Result<PdfDocumentEntry> =
     runCpu {
-      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val raw = readPdfMaterialized(doc, pendingPages).getOrElse { return@runCpu Result.failure(it) }
       val out = engine.addHighlightsBatchOnPdf(raw, highlights).getOrElse { return@runCpu Result.failure(it) }
       persistEditorMutation(doc, sourceDoc, out, "resaltado", stepCount)
     }
@@ -255,9 +312,10 @@ internal class PdfDocumentOperations(
     watermarkText: String,
     sourceDoc: PdfDocumentEntry? = null,
     stepCount: Int = 0,
+    pendingPages: List<EditablePdfPage> = emptyList(),
   ): Result<PdfDocumentEntry> =
     runCpu {
-      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val raw = readPdfMaterialized(doc, pendingPages).getOrElse { return@runCpu Result.failure(it) }
       val out = engine.addWatermarkToPdf(raw, watermarkText).getOrElse { return@runCpu Result.failure(it) }
       persistEditorMutation(doc, sourceDoc, out, "marca", stepCount)
     }
@@ -266,9 +324,10 @@ internal class PdfDocumentOperations(
     doc: PdfDocumentEntry,
     sourceDoc: PdfDocumentEntry? = null,
     stepCount: Int = 0,
+    pendingPages: List<EditablePdfPage> = emptyList(),
   ): Result<PdfDocumentEntry> =
     runCpu {
-      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val raw = readPdfMaterialized(doc, pendingPages).getOrElse { return@runCpu Result.failure(it) }
       val out = engine.addPageNumbersToPdf(raw).getOrElse { return@runCpu Result.failure(it) }
       persistEditorMutation(doc, sourceDoc, out, "numerado", stepCount)
     }
@@ -279,9 +338,10 @@ internal class PdfDocumentOperations(
     profile: PdfExportProfile = PdfExportProfile.LIGERA,
     sourceDoc: PdfDocumentEntry? = null,
     stepCount: Int = 0,
+    pendingPages: List<EditablePdfPage> = emptyList(),
   ): Result<PdfDocumentEntry> =
     runCpu {
-      val raw = readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val raw = readPdfMaterialized(doc, pendingPages).getOrElse { return@runCpu Result.failure(it) }
       val compressed =
         engine.compressExistingPdf(raw, profile.maxSidePx, profile.jpegQuality)
           .getOrElse { return@runCpu Result.failure(it) }

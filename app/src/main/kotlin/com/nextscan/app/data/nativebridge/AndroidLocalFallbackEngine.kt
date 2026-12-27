@@ -11,11 +11,15 @@ import android.graphics.Paint
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import com.nextscan.app.data.pdf.LocalMultiPagePdfCompiler
+import com.nextscan.app.data.pdf.LocalPdfFallbackOperations
 import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.NormalizedCorner
 import com.nextscan.app.domain.model.OpticalDiagnosis
+import com.nextscan.app.domain.model.PageCompositionBatch
 import com.nextscan.app.domain.model.PdfHighlightPlacement
+import com.nextscan.app.domain.model.PdfImageOverlaySpec
+import com.nextscan.app.domain.model.PdfRichTextBoxSpec
 import com.nextscan.app.domain.model.PdfSignaturePlacement
 import com.nextscan.app.domain.model.PdfTextAnnotation
 import com.nextscan.app.domain.model.ScanFilterMode
@@ -26,12 +30,14 @@ import kotlin.math.roundToInt
 
 /**
  * Motor de respaldo 100 % local en Android puro (sin dependencias externas) para garantizar que
- * el escaneo, recorte de perspectiva 4 esquinas, filtros y compilación multipágina PDF funcionen
- * incluso si el paquete nativo Rust (`libnextscan_core.so`) no está presente en el entorno actual.
+ * la creación de PDFs en blanco, composición multi-capa, escaneo, recorte, filtros y edición PDF
+ * completa funcionen siempre, incluso si el paquete nativo Rust (`libnextscan_core.so`) no está presente.
  */
 class AndroidLocalFallbackEngine(
   private val cacheDir: File,
 ) : NativeScanEngine {
+
+  private val pdfOps = LocalPdfFallbackOperations(cacheDir)
 
   override fun inspectImageOptical(inputBytes: ByteArray): Result<OpticalDiagnosis> =
     runCatching {
@@ -138,37 +144,71 @@ class AndroidLocalFallbackEngine(
       structuralCount
     }
 
-  override fun mergePdfs(pdfs: List<ByteArray>): Result<ByteArray> = nativeRequiredError("unir PDFs")
+  override fun buildBlankA4Pdf(): Result<ByteArray> =
+    pdfOps.buildBlankPdf(widthPt = 595f, heightPt = 842f, pageCount = 1)
+
+  override fun buildBlankPdf(widthPt: Float, heightPt: Float, pageCount: Int): Result<ByteArray> =
+    pdfOps.buildBlankPdf(widthPt, heightPt, pageCount)
+
+  override fun composePageLayersOnPdf(pdfBytes: ByteArray, batch: PageCompositionBatch): Result<ByteArray> =
+    pdfOps.composePageLayers(pdfBytes, batch)
+
+  override fun applyRichTextBoxOnPdf(pdfBytes: ByteArray, spec: PdfRichTextBoxSpec): Result<ByteArray> =
+    pdfOps.applyRichTextBox(pdfBytes, spec)
+
+  override fun stampImageOnPdf(
+    pdfBytes: ByteArray,
+    imageBytes: ByteArray,
+    spec: PdfImageOverlaySpec,
+  ): Result<ByteArray> = pdfOps.stampImage(pdfBytes, imageBytes, spec)
+
+  override fun stampShapeOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    shape: com.nextscan.app.domain.model.PageComposerLayer.ShapeBox,
+  ): Result<ByteArray> = pdfOps.composePageLayers(pdfBytes, PageCompositionBatch(page1Based, listOf(shape)))
+
+  override fun stampQuickStampOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    stamp: com.nextscan.app.domain.model.PageComposerLayer.StampBox,
+  ): Result<ByteArray> = pdfOps.composePageLayers(pdfBytes, PageCompositionBatch(page1Based, listOf(stamp)))
+
+  override fun mergePdfs(pdfs: List<ByteArray>): Result<ByteArray> =
+    pdfOps.mergePdfs(pdfs)
 
   override fun reorderAndTransformPdf(pdfBytes: ByteArray, pages: List<EditablePdfPage>): Result<ByteArray> =
-    nativeRequiredError("reordenar o rotar páginas vectoriales")
+    pdfOps.reorderAndTransformPdf(pdfBytes, pages)
 
   override fun splitPdfRange(pdfBytes: ByteArray, fromPage1Based: Int, toPage1Based: Int): Result<ByteArray> =
-    nativeRequiredError("extraer rangos de páginas")
+    pdfOps.splitPdfRange(pdfBytes, fromPage1Based, toPage1Based)
 
   override fun stripPdfMetadata(pdfBytes: ByteArray): Result<ByteArray> =
-    nativeRequiredError("limpiar metadatos PDF")
+    pdfOps.stripPdfMetadata(pdfBytes)
 
   override fun stampSignatureOnPdf(
     pdfBytes: ByteArray,
     signaturePng: ByteArray,
     placement: PdfSignaturePlacement,
-  ): Result<ByteArray> = nativeRequiredError("estampar firma vectorial")
+  ): Result<ByteArray> = pdfOps.stampSignature(pdfBytes, signaturePng, placement)
 
   override fun addTextAnnotationOnPdf(pdfBytes: ByteArray, annotation: PdfTextAnnotation): Result<ByteArray> =
-    nativeRequiredError("insertar anotaciones de texto")
+    pdfOps.addTextAnnotation(pdfBytes, annotation)
 
   override fun addHighlightOnPdf(pdfBytes: ByteArray, highlight: PdfHighlightPlacement): Result<ByteArray> =
-    nativeRequiredError("aplicar resaltado vectorial")
+    pdfOps.addHighlightsBatch(pdfBytes, listOf(highlight))
+
+  override fun addHighlightsBatchOnPdf(pdfBytes: ByteArray, highlights: List<PdfHighlightPlacement>): Result<ByteArray> =
+    pdfOps.addHighlightsBatch(pdfBytes, highlights)
 
   override fun addWatermarkToPdf(pdfBytes: ByteArray, text: String, opacity: Float): Result<ByteArray> =
-    nativeRequiredError("aplicar marca de agua")
+    pdfOps.addWatermark(pdfBytes, text, opacity)
 
   override fun addPageNumbersToPdf(pdfBytes: ByteArray): Result<ByteArray> =
-    nativeRequiredError("numerar páginas PDF")
+    pdfOps.addPageNumbers(pdfBytes)
 
   override fun compressExistingPdf(pdfBytes: ByteArray, maxSidePx: Int, jpegQuality: Int): Result<ByteArray> =
-    nativeRequiredError("comprimir PDFs conservando el texto vectorial")
+    pdfOps.compressExistingPdf(pdfBytes, maxSidePx, jpegQuality)
 
   override fun detectLiveQuadLuma(lumaBytes: ByteArray, width: Int, height: Int): DocumentQuadModel? {
     if (width < 32 || height < 32 || lumaBytes.size < width * height) return null
@@ -251,13 +291,6 @@ class AndroidLocalFallbackEngine(
         src.recycle()
       }
     }
-
-  private fun nativeRequiredError(operation: String): Result<ByteArray> =
-    Result.failure(
-      IllegalStateException(
-        "La función de $operation requiere la versión completa con procesamiento avanzado instalada en este equipo.",
-      ),
-    )
 
   private fun decodeSampled(bytes: ByteArray, maxSidePx: Int): Bitmap? {
     if (bytes.isEmpty()) return null

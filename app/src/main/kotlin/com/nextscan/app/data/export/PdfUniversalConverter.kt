@@ -131,7 +131,9 @@ class PdfUniversalConverter(
     out: OutputStream,
     onProgress: (String) -> Unit,
   ) {
-    val canReadFullPdf = pdfFile.length() <= 28L * 1024 * 1024 && !MemoryGuard.isHeapPressureHigh()
+    val canReadFullPdf =
+      pdfFile.length() <= 4L * 1024 * 1024 ||
+        (pdfFile.length() <= 28L * 1024 * 1024 && !MemoryGuard.isHeapPressureHigh())
     val pdfBytes = if (canReadFullPdf) pdfFile.readBytes() else null
     val total = doc.pageCount.coerceAtLeast(1)
     val pagesParagraphs = ArrayList<List<DocxParagraphSpec>>(total)
@@ -148,7 +150,7 @@ class PdfUniversalConverter(
       if (digitalLines.isNotEmpty()) {
         pagesParagraphs += OoxmlPackageWriters.groupLinesIntoDocxParagraphs(digitalLines)
       } else {
-        val ocrText = ocrEngine?.extractTextFromPdfPage(doc.filePath, page0)?.getOrNull().orEmpty()
+        val ocrText = ocrEngine?.extractTextFromPdfPage(doc.filePath, page0, skipEmbeddedTextCheck = true)?.getOrNull().orEmpty()
         val ocrParas =
           ocrText
             .split(Regex("\\n\\s*\\n|\\n"))
@@ -273,7 +275,7 @@ class PdfUniversalConverter(
       val digital = pdfBytes?.let { nativeEngine.extractPdfPageText(it, page0 + 1).getOrNull() }?.trim().orEmpty()
       val text =
         if (digital.isNotEmpty()) digital
-        else ocrEngine?.extractTextFromPdfPage(doc.filePath, page0)?.getOrNull()?.trim().orEmpty()
+        else ocrEngine?.extractTextFromPdfPage(doc.filePath, page0, skipEmbeddedTextCheck = true)?.getOrNull()?.trim().orEmpty()
       sb.append("## Página ${page0 + 1}\n\n")
       sb.append(text.ifEmpty { "_Sin texto detectable en esta página._" })
       sb.append("\n\n")

@@ -142,10 +142,11 @@ fun PdfImageOverlayDialog(
     val w = fittedRect.width.coerceAtLeast(1f)
     val h = fittedRect.height.coerceAtLeast(1f)
     val nextW = (widthNorm + dx / w).coerceIn(0.06f, (1.0f - posX).coerceAtLeast(0.06f))
+    val currentBmp = overlayBmp
     val nextH =
-      if (keepAspect && overlayBmp != null && overlayBmp!!.width > 0) {
+      if (keepAspect && currentBmp != null && currentBmp.width > 0 && currentBmp.height > 0) {
         val pageAspect = w / h
-        val imgAspect = overlayBmp!!.width.toFloat() / overlayBmp!!.height.toFloat()
+        val imgAspect = currentBmp.width.toFloat() / currentBmp.height.toFloat()
         (nextW * pageAspect / imgAspect).coerceIn(0.04f, (1.0f - posY).coerceAtLeast(0.04f))
       } else {
         (heightNorm + dy / h).coerceIn(0.04f, (1.0f - posY).coerceAtLeast(0.04f))
@@ -252,23 +253,19 @@ fun PdfImageOverlayDialog(
               }
             }
 
-            val resizeDp = 30.dp
-            val resizeHalfPx = with(density) { (resizeDp / 2).toPx() }
-            Surface(
-              shape = CircleShape,
-              color = Color.White,
-              contentColor = primary,
-              shadowElevation = 5.dp,
-              border = BorderStroke(1.8.dp, primary),
+            val hitBoxDp = 48.dp
+            val hitHalfPx = with(density) { (hitBoxDp / 2).toPx() }
+            Box(
+              contentAlignment = Alignment.Center,
               modifier =
                 Modifier
                   .offset {
                     IntOffset(
-                      (leftPx + widthPx - resizeHalfPx).roundToInt(),
-                      (topPx + heightPx - resizeHalfPx).roundToInt(),
+                      (leftPx + widthPx - hitHalfPx).roundToInt(),
+                      (topPx + heightPx - hitHalfPx).roundToInt(),
                     )
                   }
-                  .size(resizeDp)
+                  .size(hitBoxDp)
                   .testTag("manija_estirar_imagen_pdf")
                   .pointerInput(fittedRect) {
                     detectDragGestures(
@@ -282,8 +279,17 @@ fun PdfImageOverlayDialog(
                     )
                   },
             ) {
-              Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.OpenInFull, contentDescription = "Redimensionar imagen", modifier = Modifier.size(15.dp))
+              Surface(
+                shape = CircleShape,
+                color = Color.White,
+                contentColor = primary,
+                shadowElevation = 5.dp,
+                border = BorderStroke(1.8.dp, primary),
+                modifier = Modifier.size(30.dp),
+              ) {
+                Box(contentAlignment = Alignment.Center) {
+                  Icon(Icons.Rounded.OpenInFull, contentDescription = "Redimensionar imagen", modifier = Modifier.size(15.dp))
+                }
               }
             }
 

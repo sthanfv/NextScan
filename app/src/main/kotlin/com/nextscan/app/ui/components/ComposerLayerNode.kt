@@ -1,0 +1,185 @@
+package com.nextscan.app.ui.components
+
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nextscan.app.domain.model.ComposerTextAlignment
+import com.nextscan.app.domain.model.PageComposerLayer
+import kotlin.math.roundToInt
+
+/**
+ * Nodo visual interactivo de una capa dentro del lienzo del **Compositor Visual Multi-Capa**:
+ * renderiza resaltados, cuadros de texto con fuente/alineación real, imágenes de galería y firmas.
+ */
+@Composable
+internal fun ComposerLayerNode(
+  layer: PageComposerLayer,
+  isSelected: Boolean,
+  fittedRect: Rect,
+  primary: Color,
+  resolveTextFont: (PageComposerLayer.TextBox) -> FontFamily,
+  onTap: () -> Unit,
+  onDragStart: () -> Unit,
+  onDragEnd: () -> Unit,
+  onDragDelta: (Float, Float) -> Unit,
+) {
+  val density = LocalDensity.current
+  val leftPx = fittedRect.left + layer.xNorm * fittedRect.width
+  val topPx = fittedRect.top + layer.yNorm * fittedRect.height
+  val widthPx = (fittedRect.width * layer.widthNorm).coerceAtLeast(24f)
+  val heightPx = (fittedRect.height * layer.heightNorm).coerceAtLeast(12f)
+  val boxW = with(density) { widthPx.toDp() }
+  val boxH = with(density) { heightPx.toDp() }
+
+  val borderColor = if (isSelected) primary else primary.copy(alpha = 0.35f)
+  val borderWidth = if (isSelected) 1.8.dp else 0.9.dp
+  val baseModifier =
+    Modifier
+      .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
+      .size(width = boxW, height = boxH)
+      .border(borderWidth, borderColor, RoundedCornerShape(3.dp))
+      .clickable { onTap() }
+      .pointerInput(layer.id, fittedRect) {
+        detectDragGestures(
+          onDragStart = { onDragStart() },
+          onDragEnd = { onDragEnd() },
+          onDragCancel = { onDragEnd() },
+          onDrag = { change, drag ->
+            change.consume()
+            onDragDelta(drag.x, drag.y)
+          },
+        )
+      }
+      .then(if (isSelected) Modifier.testTag("caja_activa_estudio") else Modifier.testTag("capa_${layer.id}"))
+
+  when (layer) {
+    is PageComposerLayer.HighlightBox -> {
+      Box(
+        modifier =
+          baseModifier.background(
+            color = Color(0xFF000000L or layer.colorRgb.toLong()).copy(alpha = layer.alpha),
+            shape = RoundedCornerShape(3.dp),
+          ),
+      )
+    }
+
+    is PageComposerLayer.TextBox -> {
+      val scaledSp = with(density) { ((layer.fontSizePt / 842f) * fittedRect.height).toSp() }
+      val safeFontSp = if (scaledSp.value >= 7f) scaledSp else 8.sp
+      val textAlign =
+        when (layer.alignment) {
+          ComposerTextAlignment.LEFT -> TextAlign.Start
+          ComposerTextAlignment.CENTER -> TextAlign.Center
+          ComposerTextAlignment.RIGHT -> TextAlign.End
+        }
+      Box(
+        modifier =
+          baseModifier
+            .background(
+              color = if (layer.coverBackground) Color(0xFF000000L or layer.coverRgb.toLong()) else Color.Transparent,
+              shape = RoundedCornerShape(3.dp),
+            )
+            .padding(horizontal = 2.dp),
+      ) {
+        if (layer.text.isNotBlank()) {
+          Text(
+            text = layer.text,
+            color = Color(0xFF000000L or layer.textRgb.toLong()),
+            fontFamily = resolveTextFont(layer),
+            fontSize = safeFontSp,
+            lineHeight = safeFontSp * layer.lineSpacingMult,
+            fontWeight = if (layer.isBold) FontWeight.Bold else FontWeight.Normal,
+            fontStyle = if (layer.isItalic) FontStyle.Italic else FontStyle.Normal,
+            textAlign = textAlign,
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+      }
+    }
+
+    is PageComposerLayer.ImageBox -> {
+      val bmp =
+        remember(layer.id, layer.imageBytes) {
+          runCatching { BitmapFactory.decodeByteArray(layer.imageBytes, 0, layer.imageBytes.size) }.getOrNull()
+        }
+      Box(modifier = baseModifier) {
+        if (bmp != null) {
+          Image(
+            bitmap = bmp.asImageBitmap(),
+            contentDescription = "Imagen insertada en la hoja",
+            contentScale = if (layer.keepAspectRatio) ContentScale.Fit else ContentScale.FillBounds,
+            modifier = Modifier.fillMaxSize(),
+          )
+        }
+      }
+    }
+
+    is PageComposerLayer.SignatureBox -> {
+      val sigBmp =
+        remember(layer.id, layer.signaturePng) {
+          runCatching { BitmapFactory.decodeByteArray(layer.signaturePng, 0, layer.signaturePng.size) }.getOrNull()
+        }
+      Column(modifier = baseModifier.padding(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (sigBmp != null) {
+          Image(
+            bitmap = sigBmp.asImageBitmap(),
+            contentDescription = "Firma manuscrita en la hoja",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+          )
+        }
+        if (!layer.dateLabel.isNullOrBlank()) {
+          Text(
+            text = layer.dateLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFF333333),
+            maxLines = 1,
+          )
+        }
+      }
+    }
+
+    is PageComposerLayer.ShapeBox -> {
+      Box(modifier = baseModifier) {
+        ComposerShapeLayerContent(shape = layer, pageHeightPx = fittedRect.height)
+      }
+    }
+
+    is PageComposerLayer.StampBox -> {
+      Box(modifier = baseModifier) {
+        ComposerStampLayerContent(stamp = layer, boxHeightPx = heightPx)
+      }
+    }
+  }
+}

@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -63,7 +63,6 @@ import com.nextscan.app.ui.components.UniversalConverterBottomSheet
 import com.nextscan.app.ui.screens.DocumentsLibraryScreen
 import com.nextscan.app.ui.screens.PdfEditorScreen
 import com.nextscan.app.ui.screens.PdfViewerDialog
-import com.nextscan.app.ui.screens.ScannerScreen
 import com.nextscan.app.ui.theme.NextScanLiquidBackdrop
 import com.nextscan.app.ui.viewmodel.LibraryAction
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
@@ -101,6 +100,7 @@ fun NextScanRootScreen(
   val activeFontGateway = remember(fontGateway, activeFontCatalog) { fontGateway ?: SecureGoogleFontGateway(activeFontCatalog) }
   var fontCountVersion by remember { mutableIntStateOf(0) }
   var showGlobalFontDialog by remember { mutableStateOf(false) }
+  var showCreateMenuSheet by remember { mutableStateOf(false) }
   var converterTargetDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
 
   val fontsSummary = remember(fontCountVersion, activeFontCatalog) {
@@ -109,7 +109,12 @@ fun NextScanRootScreen(
     else "4 familias de fábrica + $customCount ${if (customCount == 1) "fuente instalada" else "fuentes instaladas"}"
   }
 
-  BackHandler(enabled = state.selectedTab != NextScanTab.DOCUMENTOS) {
+  BackHandler(
+    enabled =
+      state.selectedTab != NextScanTab.DOCUMENTOS &&
+        !(state.selectedTab == NextScanTab.EDITOR_PDF && state.hasPendingEditorChanges) &&
+        !(state.selectedTab == NextScanTab.ESCANEAR && state.scannedPages.isNotEmpty()),
+  ) {
     viewModel.selectTab(NextScanTab.DOCUMENTOS)
   }
 
@@ -146,13 +151,13 @@ fun NextScanRootScreen(
         floatingActionButton = {
           if (state.selectedTab == NextScanTab.DOCUMENTOS) {
             ExtendedFloatingActionButton(
-              onClick = { viewModel.selectTab(NextScanTab.ESCANEAR) },
+              onClick = { showCreateMenuSheet = true },
               containerColor = MaterialTheme.colorScheme.primary,
               contentColor = MaterialTheme.colorScheme.onPrimary,
               shape = RoundedCornerShape(50),
-              icon = { Icon(Icons.Rounded.DocumentScanner, contentDescription = null) },
-              text = { Text("Escanear", fontWeight = FontWeight.SemiBold) },
-              modifier = Modifier.testTag("btn_nuevo_escaneo"),
+              icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+              text = { Text("Crear", fontWeight = FontWeight.SemiBold) },
+              modifier = Modifier.testTag("btn_crear_menu"),
             )
           }
         },
@@ -180,11 +185,7 @@ fun NextScanRootScreen(
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 if (state.busyMessage.isNotBlank()) {
                   Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                      text = state.busyMessage,
-                      style = MaterialTheme.typography.labelMedium,
-                      modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
+                    Text(state.busyMessage, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                   }
                 }
               }
@@ -243,28 +244,12 @@ fun NextScanRootScreen(
                       onOpenConverterForDoc = { doc -> converterTargetDoc = doc },
                     )
                   NextScanTab.ESCANEAR ->
-                    ScannerScreen(
-                      scannedPages = state.scannedPages,
-                      activeFilter = state.activeFilter,
-                      exportProfile = state.exportProfile,
-                      opticalAdvice = state.opticalAdvice,
-                      isBusy = state.isBusy,
+                    RootScannerTabContent(
+                      state = state,
+                      viewModel = viewModel,
                       thumbnailLoader = thumbnailLoader,
                       isWideLayout = isWideLayout,
-                      bookModeEnabled = state.bookModeEnabled,
-                      autoCaptureEnabled = state.autoCaptureEnabled,
-                      onBack = { viewModel.selectTab(NextScanTab.DOCUMENTOS) },
-                      onSelectFilter = { mode -> viewModel.updateScanConfig(filter = mode) },
-                      onSelectExportProfile = { prof -> viewModel.updateScanConfig(exportProfile = prof) },
-                      onToggleBookMode = { viewModel.updateScanConfig(bookMode = !state.bookModeEnabled) },
-                      onToggleAutoCapture = { viewModel.updateScanConfig(autoCapture = !state.autoCaptureEnabled) },
-                      onCapturedImageBytes = { bytes -> viewModel.addImageBytesToScanBatch(bytes) },
                       onImportFromGallery = launchers.launchImageImport,
-                      onReprocessPage = viewModel::reprocessScannedPage,
-                      onMovePage = viewModel::moveScannedPage,
-                      onRemovePage = viewModel::removeScannedPage,
-                      onExportPdf = viewModel::exportScanBatchToPdf,
-                      onCameraError = { err -> viewModel.reportNotice(err, isError = true) },
                       liveQuadAnalyzer = liveQuadAnalyzer,
                     )
                   NextScanTab.EDITOR_PDF ->
@@ -316,10 +301,21 @@ fun NextScanRootScreen(
                       layoutAnalyzer = layoutAnalyzer,
                       onReportNotice = { msg, err -> viewModel.reportNotice(msg, isError = err) },
                       useWorkingDraftSheet = state.editorSourceDocument != null,
+                      isNewDocument = state.isNewEditorDocument,
+                      hasPendingChanges = state.hasPendingEditorChanges,
+                      autoOpenPageComposer = state.autoOpenPageComposer,
+                      onConsumeAutoOpenComposer = { viewModel.performEditorTool(PdfEditorToolAction.ConsumeAutoOpenComposer) },
+                      onApplyPageComposition = { batch -> viewModel.performEditorTool(PdfEditorToolAction.ApplyPageComposition(batch)) },
                       onCommitDraftOverwrite = { viewModel.performEditorTool(PdfEditorToolAction.CommitDraftOverwrite) },
                       onCommitDraftAsCopy = { name -> viewModel.performEditorTool(PdfEditorToolAction.CommitDraftAsCopy(name)) },
+                      onDiscardSession = { viewModel.performEditorTool(PdfEditorToolAction.DiscardEditorSession) },
                       onShareCurrentPdf = onSharePdf,
                       onOpenUniversalConverter = { doc -> converterTargetDoc = doc },
+                      onReorderPage = { from, to -> viewModel.performEditorTool(PdfEditorToolAction.ReorderPage(from, to)) },
+                      onRotatePagesBatch = { uids -> viewModel.performEditorTool(PdfEditorToolAction.RotatePagesBatch(uids)) },
+                      onDuplicatePagesBatch = { uids -> viewModel.performEditorTool(PdfEditorToolAction.DuplicatePagesBatch(uids)) },
+                      onRemovePagesBatch = { uids -> viewModel.performEditorTool(PdfEditorToolAction.RemovePagesBatch(uids)) },
+                      onExtractSelectedPages = { uids -> viewModel.performEditorTool(PdfEditorToolAction.ExtractSelectedPages(uids)) },
                     )
                 }
               }
@@ -364,6 +360,17 @@ fun NextScanRootScreen(
       onExportGalleryJpg = { exporter.exportToGallery(target, null, losslessPng300Dpi = false) },
     )
   }
+
+  RootCreateDocumentDialogsHost(
+    showCreateMenu = showCreateMenuSheet,
+    selectedFolder = state.selectedFolder,
+    existingFolders = state.documents.map { it.folder }.filter { it.isNotBlank() }.distinct(),
+    onDismissCreateMenu = { showCreateMenuSheet = false },
+    onStartCameraScan = { viewModel.selectTab(NextScanTab.ESCANEAR) },
+    onImportPdf = launchers.launchPdfImport,
+    onImportPhotos = { viewModel.selectTab(NextScanTab.ESCANEAR); launchers.launchImageImport() },
+    onConfirmBlankPdf = { spec -> viewModel.performLibraryAction(LibraryAction.CreateBlankPdf(spec)) },
+  )
 
   state.ocrResultDialog?.let { ocr ->
     OcrResultDialog(

@@ -2,12 +2,14 @@ package com.nextscan.app
 
 import android.content.Context
 import android.os.Looper
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.nextscan.app.core.DevicePerformanceProfile
 import com.nextscan.app.data.nativebridge.NativeScanEngine
@@ -331,7 +333,9 @@ class NextScanEndToEndFlowTest {
 
     vm.closeViewer()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("btn_nuevo_escaneo").performClick()
+    composeRule.onNodeWithTag("btn_crear_menu").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("btn_nuevo_escaneo").performSemanticsAction(SemanticsActions.OnClick)
     composeRule.waitForIdle()
     assertEquals(NextScanTab.ESCANEAR, vm.uiState.value.selectedTab)
 
@@ -361,7 +365,9 @@ class NextScanEndToEndFlowTest {
 
     composeRule.onNodeWithTag("editor_pages_grid").assertIsDisplayed()
     assertEquals(listOf(1, 2, 3), vm.uiState.value.editorPages.map { it.sourcePage1Based })
-    composeRule.onNodeWithTag("btn_editor_down").performClick()
+    composeRule.onNodeWithTag("btn_editor_pagina_orden").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("btn_editor_down").performSemanticsAction(SemanticsActions.OnClick)
     composeRule.waitForIdle()
     assertEquals(listOf(2, 1, 3), vm.uiState.value.editorPages.map { it.sourcePage1Based })
 

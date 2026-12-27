@@ -5,9 +5,11 @@ import androidx.compose.runtime.Immutable
 import com.nextscan.app.data.storage.IndexedDocumentText
 import com.nextscan.app.data.storage.RecoverableDraftInfo
 import com.nextscan.app.data.storage.VaultOcrIndexStore
+import com.nextscan.app.domain.model.BlankPdfCreationSpec
 import com.nextscan.app.domain.model.DocumentSortOrder
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.NextScanTab
+import com.nextscan.app.domain.model.PageCompositionBatch
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfExportProfile
 import com.nextscan.app.domain.model.PdfHighlightPlacement
@@ -47,6 +49,11 @@ data class NextScanUiState(
   val scannedPages: List<ScannedPageItem> = emptyList(),
   val activeFilter: ScanFilterMode = ScanFilterMode.MODO_LENTE_DIFICIL,
   val exportProfile: PdfExportProfile = PdfExportProfile.EQUILIBRADA,
+  val batchModeEnabled: Boolean = true,
+  val pendingBatchCaptures: Int = 0,
+  val retakingPageId: String? = null,
+  val batchDocumentName: String = "",
+  val batchTargetFolder: String = "",
   val bookModeEnabled: Boolean = false,
   val autoCaptureEnabled: Boolean = false,
   val biometricLockEnabled: Boolean = false,
@@ -64,6 +71,8 @@ data class NextScanUiState(
   val canUndoBinaryDraft: Boolean = false,
   val canRedoBinaryDraft: Boolean = false,
   val draftEditStepCount: Int = 0,
+  val isNewEditorDocument: Boolean = false,
+  val autoOpenPageComposer: Boolean = false,
   val recoverableDraft: RecoverableDraftInfo? = null,
   val selectedMergeIds: Set<String> = emptySet(),
   val savedSignature: SignaturePngAsset? = null,
@@ -80,9 +89,9 @@ data class NextScanUiState(
   val canRedoEditor: Boolean
     get() = editorRedoStack.isNotEmpty() || canRedoBinaryDraft
 
-  /** Indica si la sesión actual del editor tiene cambios estructurales o binarios por confirmar. */
+  /** Indica si la sesión actual del editor tiene cambios estructurales, binarios o documento nuevo por guardar. */
   val hasPendingEditorChanges: Boolean
-    get() = draftEditStepCount > 0 || editorUndoStack.isNotEmpty()
+    get() = draftEditStepCount > 0 || editorUndoStack.isNotEmpty() || isNewEditorDocument
 
   /** Número de documentos activos que ya poseen un índice OCR vigente para búsqueda por contenido. */
   val indexedDocumentCount: Int
@@ -152,6 +161,7 @@ sealed interface LibraryAction {
   data object ResumeRecoverableDraft : LibraryAction
   data object DiscardRecoverableDraft : LibraryAction
   data object DismissOcrDialog : LibraryAction
+  data class CreateBlankPdf(val spec: BlankPdfCreationSpec) : LibraryAction
 }
 
 /** Acciones avanzadas del editor estructural PDF despachadas de forma tipada. */
@@ -160,6 +170,11 @@ sealed interface PdfEditorToolAction {
   data object Redo : PdfEditorToolAction
   data object StripMetadata : PdfEditorToolAction
   data class DuplicatePage(val uid: String) : PdfEditorToolAction
+  data class ReorderPage(val fromIndex: Int, val toIndex: Int) : PdfEditorToolAction
+  data class RotatePagesBatch(val uids: Set<String>) : PdfEditorToolAction
+  data class DuplicatePagesBatch(val uids: Set<String>) : PdfEditorToolAction
+  data class RemovePagesBatch(val uids: Set<String>) : PdfEditorToolAction
+  data class ExtractSelectedPages(val uids: Set<String>) : PdfEditorToolAction
   data class ExtractRange(val fromPage1Based: Int, val toPage1Based: Int) : PdfEditorToolAction
   data class AppendExternalPdf(val uri: Uri) : PdfEditorToolAction
   data object AppendScanBatch : PdfEditorToolAction
@@ -176,6 +191,7 @@ sealed interface PdfEditorToolAction {
   ) : PdfEditorToolAction
   data class AddTextAnnotation(val annotation: PdfTextAnnotation) : PdfEditorToolAction
   data class ApplyRichTextBox(val spec: PdfRichTextBoxSpec) : PdfEditorToolAction
+  data class ApplyPageComposition(val batch: PageCompositionBatch) : PdfEditorToolAction
   data class StampImageOverlay(val uri: Uri, val spec: PdfImageOverlaySpec) : PdfEditorToolAction
   data class AddHighlight(val highlight: PdfHighlightPlacement) : PdfEditorToolAction
   data class AddHighlightsBatch(val highlights: List<PdfHighlightPlacement>) : PdfEditorToolAction
@@ -185,4 +201,15 @@ sealed interface PdfEditorToolAction {
   data class ExtractOcrText(val pageIndex0Based: Int) : PdfEditorToolAction
   data object CommitDraftOverwrite : PdfEditorToolAction
   data class CommitDraftAsCopy(val customDisplayName: String) : PdfEditorToolAction
+  data object DiscardEditorSession : PdfEditorToolAction
+  data object ConsumeAutoOpenComposer : PdfEditorToolAction
+}
+
+/** Acciones tipadas del flujo de escaneo por lotes (rotar, filtro masivo, retoma y limpieza). */
+sealed interface BatchScanAction {
+  data class RotatePage90(val pageId: String) : BatchScanAction
+  data class ApplyFilterToAll(val filter: ScanFilterMode) : BatchScanAction
+  data class StartRetake(val pageId: String) : BatchScanAction
+  data object CancelRetake : BatchScanAction
+  data object ClearBatch : BatchScanAction
 }

@@ -1,8 +1,11 @@
 package com.nextscan.app.ui.components
 
+import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.view.MotionEvent
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageProxy
@@ -28,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material3.Button
@@ -47,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -60,29 +66,31 @@ import com.nextscan.app.core.CameraHardwareProfile
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.ScannedPageItem
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Visor de cámara CameraX con desvinculación segura (`unbindAll`) en `onDispose`
- * para evitar avisos `BufferQueue has been abandoned` al cambiar de pestaña.
+ * Visor de cámara CameraX con enfoque táctil (`FocusMeteringAction`), modo de baja latencia para
+ * ráfagas en Modo Lote y desvinculación segura (`unbindAll`) en `onDispose`.
  */
 @Composable
 fun CameraViewportCard(
   hasCameraPermission: Boolean,
+  batchModeEnabled: Boolean = true,
   onRequestPermission: () -> Unit,
   onCameraReady: (Camera, ImageCapture) -> Unit,
   onCameraError: (String) -> Unit,
+  onFocusTap: (Offset) -> Unit = {},
   onAnalyzeLuma: ((ByteArray, Int, Int, Int) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
-  Box(
-    modifier = modifier
-      .background(Color.Black),
-  ) {
+  Box(modifier = modifier.background(Color.Black)) {
     if (hasCameraPermission) {
       CameraPreviewSurface(
+        batchModeEnabled = batchModeEnabled,
         onReady = onCameraReady,
         onError = onCameraError,
+        onFocusTap = onFocusTap,
         onAnalyzeLuma = onAnalyzeLuma,
       )
     } else {
@@ -103,18 +111,23 @@ fun CameraViewportCard(
   }
 }
 
+@SuppressLint("ClickableViewAccessibility")
 @Composable
 private fun CameraPreviewSurface(
+  batchModeEnabled: Boolean,
   onReady: (Camera, ImageCapture) -> Unit,
   onError: (String) -> Unit,
+  onFocusTap: (Offset) -> Unit,
   onAnalyzeLuma: ((ByteArray, Int, Int, Int) -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
   val latestReady by rememberUpdatedState(onReady)
   val latestError by rememberUpdatedState(onError)
+  val latestFocusTap by rememberUpdatedState(onFocusTap)
   val latestAnalyzeLuma by rememberUpdatedState(onAnalyzeLuma)
   var boundProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+  var boundCamera by remember { mutableStateOf<Camera?>(null) }
   val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
   val lastFrameAtMs = remember { AtomicLong(0L) }
   val lumaBuffers = remember { LumaScratchBuffers() }
@@ -123,6 +136,7 @@ private fun CameraPreviewSurface(
     onDispose {
       runCatching { boundProvider?.unbindAll() }
       boundProvider = null
+      boundCamera = null
       runCatching { analysisExecutor.shutdown() }
     }
   }
@@ -131,6 +145,17 @@ private fun CameraPreviewSurface(
     modifier = Modifier.fillMaxSize(),
     factory = { ctx ->
       val previewView = PreviewView(ctx)
+      previewView.setOnTouchListener { view, event ->
+        if (event.action == MotionEvent.ACTION_UP && view.width > 0 && view.height > 0) {
+          val point = previewView.meteringPointFactory.createPoint(event.x, event.y)
+          val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+            .setAutoCancelDuration(3, TimeUnit.SECONDS)
+            .build()
+          runCatching { boundCamera?.cameraControl?.startFocusAndMetering(action) }
+          latestFocusTap(Offset((event.x / view.width).coerceIn(0f, 1f), (event.y / view.height).coerceIn(0f, 1f)))
+        }
+        true
+      }
       val providerFuture = ProcessCameraProvider.getInstance(ctx)
       providerFuture.addListener(
         {
@@ -138,7 +163,7 @@ private fun CameraPreviewSurface(
             val provider = providerFuture.get()
             val hwProfile = CameraHardwareProfile.inspectBackCamera(ctx)
             val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
-            val capture = ImageCapture.Builder().setCaptureMode(hwProfile.captureMode).build()
+            val capture = ImageCapture.Builder().setCaptureMode(hwProfile.captureModeFor(batchModeEnabled)).build()
             val selector =
               when {
                 provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) -> CameraSelector.DEFAULT_BACK_CAMERA
@@ -165,6 +190,7 @@ private fun CameraPreviewSurface(
                 provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
               }
             boundProvider = provider
+            boundCamera = cam
             latestReady(cam, capture)
           }.onFailure { err ->
             latestError(err.message ?: "No se pudo iniciar la cámara; usa «Galería» como respaldo.")
@@ -203,9 +229,7 @@ private fun analyzeLumaFrameThrottled(
   try {
     val now = System.currentTimeMillis()
     val prev = lastFrameAtMs.get()
-    if (now - prev < LIVE_ANALYSIS_MIN_INTERVAL_MS || !lastFrameAtMs.compareAndSet(prev, now)) {
-      return
-    }
+    if (now - prev < LIVE_ANALYSIS_MIN_INTERVAL_MS || !lastFrameAtMs.compareAndSet(prev, now)) return
     val plane = imageProxy.planes.firstOrNull() ?: return
     val width = imageProxy.width
     val height = imageProxy.height
@@ -238,7 +262,7 @@ private fun analyzeLumaFrameThrottled(
   }
 }
 
-/** Tarjeta de miniatura real para una página capturada dentro del lote del escáner. */
+/** Tarjeta de miniatura con acciones accesibles (`≥ 48 dp`) para cada página del lote escaneado. */
 @Composable
 fun ScannedBatchThumbCard(
   index: Int,
@@ -246,6 +270,8 @@ fun ScannedBatchThumbCard(
   page: ScannedPageItem,
   thumbnailLoader: PdfThumbnailLoader,
   onInspect: () -> Unit,
+  onRotate: () -> Unit = {},
+  onRetake: () -> Unit = {},
   onMove: (Int) -> Unit,
   onRemove: () -> Unit,
   modifier: Modifier = Modifier,
@@ -255,22 +281,22 @@ fun ScannedBatchThumbCard(
   }
 
   Surface(
-    shape = MaterialTheme.shapes.small,
+    shape = RoundedCornerShape(14.dp),
     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-    modifier = modifier.width(156.dp),
+    modifier = modifier.width(172.dp),
   ) {
     Column(
       modifier = Modifier.padding(8.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .height(92.dp)
-          .clip(RoundedCornerShape(8.dp))
+          .height(98.dp)
+          .clip(RoundedCornerShape(10.dp))
           .background(MaterialTheme.colorScheme.surface)
-          .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+          .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
           .clickable(onClick = onInspect)
           .testTag("thumb_scan_${page.id}"),
         contentAlignment = Alignment.Center,
@@ -289,14 +315,27 @@ fun ScannedBatchThumbCard(
       }
       Text("Pág. ${index + 1} • ${page.filterMode.label}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-        IconButton(onClick = { onMove(-1) }, enabled = index > 0) {
+        IconButton(onClick = { onMove(-1) }, enabled = index > 0, modifier = Modifier.testTag("btn_lote_izq_${page.id}")) {
           Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Mover atrás", modifier = Modifier.size(18.dp))
         }
-        IconButton(onClick = { onMove(1) }, enabled = index < total - 1) {
+        IconButton(onClick = onRotate, modifier = Modifier.testTag("btn_lote_rotar_${page.id}")) {
+          Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotar 90°", modifier = Modifier.size(18.dp))
+        }
+        IconButton(onClick = { onMove(1) }, enabled = index < total - 1, modifier = Modifier.testTag("btn_lote_der_${page.id}")) {
           Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Mover adelante", modifier = Modifier.size(18.dp))
         }
-        IconButton(onClick = onRemove) {
-          Icon(Icons.Rounded.DeleteOutline, contentDescription = "Quitar", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+      }
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+        IconButton(onClick = onRetake, modifier = Modifier.testTag("btn_lote_retomar_${page.id}")) {
+          Icon(Icons.Rounded.CameraAlt, contentDescription = "Retomar página ${index + 1}", modifier = Modifier.size(18.dp))
+        }
+        IconButton(onClick = onRemove, modifier = Modifier.testTag("btn_lote_quitar_${page.id}")) {
+          Icon(
+            Icons.Rounded.DeleteOutline,
+            contentDescription = "Quitar página ${index + 1}",
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(18.dp),
+          )
         }
       }
     }

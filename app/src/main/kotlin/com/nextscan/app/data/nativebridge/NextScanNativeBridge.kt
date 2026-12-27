@@ -270,6 +270,7 @@ object NextScanNativeBridge : NativeScanEngine {
   private external fun nativeSplitBookSpreadJpeg(jpegBytes: ByteArray): Array<ByteArray>
   private external fun nativeExtractPdfPageText(pdfBytes: ByteArray, page1Based: Int): String
   private external fun nativeBuildBlankA4Pdf(): ByteArray
+  private external fun nativeBuildBlankPdfWithSize(widthPt: Float, heightPt: Float, pageCount: Int): ByteArray
   private external fun nativeValidateSfntFontBytes(fontBytes: ByteArray): String
   private external fun nativeInspectPdfPageLayoutJson(pdfBytes: ByteArray, page1Based: Int): String
   private external fun nativeApplyRichTextBoxOnPdf(
@@ -292,12 +293,33 @@ object NextScanNativeBridge : NativeScanEngine {
     rect4: FloatArray,
     keepAspectRatio: Boolean,
   ): ByteArray
+  private external fun nativeStampShapeOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    kindCode: Int,
+    rect4: FloatArray,
+    strokeRgb: Int,
+    strokeWidthPt: Float,
+    filled: Boolean,
+  ): ByteArray
+  private external fun nativeStampQuickStampOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    rect4: FloatArray,
+    colorRgb: Int,
+    tilted: Boolean,
+    label: String,
+    dateLabel: String,
+  ): ByteArray
 
   override fun extractPdfPageText(pdfBytes: ByteArray, page1Based: Int): Result<String> =
     ensureLoaded().mapCatching { nativeExtractPdfPageText(pdfBytes, page1Based) }
 
   override fun buildBlankA4Pdf(): Result<ByteArray> =
     ensureLoaded().mapCatching { nativeBuildBlankA4Pdf() }
+
+  override fun buildBlankPdf(widthPt: Float, heightPt: Float, pageCount: Int): Result<ByteArray> =
+    ensureLoaded().mapCatching { nativeBuildBlankPdfWithSize(widthPt, heightPt, pageCount) }
 
   override fun validateSfntFontBytes(fontBytes: ByteArray): Result<String> =
     ensureLoaded().mapCatching { nativeValidateSfntFontBytes(fontBytes) }
@@ -341,5 +363,25 @@ object NextScanNativeBridge : NativeScanEngine {
     ensureLoaded().mapCatching {
       val rect = floatArrayOf(spec.xNorm, spec.yNorm, spec.widthNorm, spec.heightNorm)
       nativeStampImageOnPdf(pdfBytes, imageBytes, spec.page1Based, rect, spec.keepAspectRatio)
+    }
+
+  override fun stampShapeOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    shape: com.nextscan.app.domain.model.PageComposerLayer.ShapeBox,
+  ): Result<ByteArray> =
+    ensureLoaded().mapCatching {
+      val rect = floatArrayOf(shape.xNorm, shape.yNorm, shape.widthNorm, shape.heightNorm)
+      nativeStampShapeOnPdf(pdfBytes, page1Based, shape.kind.nativeCode, rect, shape.strokeRgb, shape.strokeWidthPt, shape.filled)
+    }
+
+  override fun stampQuickStampOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    stamp: com.nextscan.app.domain.model.PageComposerLayer.StampBox,
+  ): Result<ByteArray> =
+    ensureLoaded().mapCatching {
+      val rect = floatArrayOf(stamp.xNorm, stamp.yNorm, stamp.widthNorm, stamp.heightNorm)
+      nativeStampQuickStampOnPdf(pdfBytes, page1Based, rect, stamp.colorRgb, stamp.tilted, stamp.label, stamp.dateLabel.orEmpty())
     }
 }

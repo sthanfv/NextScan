@@ -328,17 +328,41 @@ fn obj_f32(obj: &Object) -> f32 {
 
 /// Genera un documento PDF válido de 1 página A4 en blanco (ideal para anexar hoja de notas o firmas).
 pub fn build_blank_a4_pdf() -> ScanResult<Vec<u8>> {
+    build_blank_pdf_with_size(A4_WIDTH_PT, A4_HEIGHT_PT, 1)
+}
+
+/// Genera un documento PDF vectorial en blanco de `page_count` páginas (`1..=50`) con tamaño configurable.
+pub fn build_blank_pdf_with_size(width_pt: f32, height_pt: f32, page_count: u32) -> ScanResult<Vec<u8>> {
+    if !width_pt.is_finite() || !height_pt.is_finite() || width_pt < 144.0 || height_pt < 144.0 {
+        return Err(ScanError::EsquinasInvalidas(
+            "Las dimensiones de la página deben ser válidas (mínimo 144 pt).".to_string(),
+        ));
+    }
+    let count = page_count.clamp(1, 50);
+    let safe_w = width_pt.clamp(144.0, 2400.0);
+    let safe_h = height_pt.clamp(144.0, 2400.0);
     let mut doc = Document::with_version("1.4");
     let pages_id = doc.new_object_id();
-    let content_id = doc.add_object(Stream::new(dictionary! {}, Vec::new()));
-    let page_id = doc.add_object(dictionary! {
-        "Type" => "Page",
-        "Parent" => pages_id,
-        "MediaBox" => vec![0.into(), 0.into(), A4_WIDTH_PT.into(), A4_HEIGHT_PT.into()],
-        "Contents" => content_id,
-        "Resources" => dictionary! {},
-    });
-    doc.objects.insert(pages_id, Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => vec![page_id.into()], "Count" => 1 }));
+    let mut kids: Vec<Object> = Vec::with_capacity(count as usize);
+    for _ in 0..count {
+        let content_id = doc.add_object(Stream::new(dictionary! {}, Vec::new()));
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), safe_w.into(), safe_h.into()],
+            "Contents" => content_id,
+            "Resources" => dictionary! {},
+        });
+        kids.push(page_id.into());
+    }
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Kids" => kids,
+            "Count" => count as i64,
+        }),
+    );
     let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
     doc.trailer.set("Root", catalog_id);
     doc.compress();

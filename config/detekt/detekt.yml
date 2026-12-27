@@ -143,8 +143,6 @@ style:
     excludeImportStatements: true
     excludeCommentStatements: true
     excludeRawStrings: true
-    excludes:
-      - '**/NextToolsIcons.kt'
   NewLineAtEndOfFile:
     active: true
   ReturnCount:

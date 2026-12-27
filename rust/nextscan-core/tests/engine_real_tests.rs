@@ -513,3 +513,59 @@ fn motor_tipografico_v111_incrusta_ttf_detecta_fuente_y_permite_corrector_puro_e
     .expect("Estampar imagen redimensionada sobre página debe funcionar");
     assert_eq!(1, inspect_pdf_page_count(&with_img).expect("Sigue teniendo 1 página"));
 }
+
+#[test]
+fn estampar_formas_flechas_casillas_y_sello_rapido_en_pdf_sin_rasterizar() {
+    let mut pdf = build_blank_a4_pdf().expect("Página A4 base");
+    for kind_code in 0..=6 {
+        pdf = nextscan_core::stamp_shape_on_pdf(
+            &pdf,
+            nextscan_core::PdfShapeRequest {
+                page_1based: 1,
+                kind_code,
+                x_norm: 0.08 + (kind_code as f32) * 0.11,
+                y_norm: 0.18,
+                width_norm: 0.10,
+                height_norm: 0.08,
+                stroke_rgb: [15, 23, 42],
+                stroke_width_pt: 2.5,
+                filled: kind_code <= 1,
+            },
+        )
+        .expect("Cada forma o casilla vectorial debe estamparse sin errores");
+    }
+
+    let with_stamp = nextscan_core::stamp_quick_stamp_on_pdf(
+        &pdf,
+        nextscan_core::PdfQuickStampRequest {
+            page_1based: 1,
+            x_norm: 0.45,
+            y_norm: 0.55,
+            width_norm: 0.36,
+            height_norm: 0.12,
+            color_rgb: [22, 163, 74],
+            tilted: true,
+            label: "APROBADO".to_string(),
+            date_label: "27/12/2026".to_string(),
+        },
+    )
+    .expect("Sello rápido con fecha e inclinación debe estamparse");
+
+    assert_eq!(1, inspect_pdf_page_count(&with_stamp).expect("Sigue teniendo 1 página"));
+    let doc = Document::load_mem(&with_stamp).expect("PDF con formas y sello debe abrir con lopdf");
+    let p1_id = *doc.get_pages().get(&1).expect("Página 1");
+    let res_ref = doc
+        .get_dictionary(p1_id)
+        .expect("Dict página")
+        .get(b"Resources")
+        .expect("Resources")
+        .as_reference()
+        .expect("Ref resources");
+    let res_dict = doc.get_dictionary(res_ref).expect("Dict resources");
+    let gs = res_dict.get(b"ExtGState").expect("ExtGState").as_dict().expect("Dict ExtGState");
+    assert!(gs.has(b"GSNextScanFill"), "Debe registrar el estado translúcido GSNextScanFill");
+    let fonts = res_dict.get(b"Font").expect("Font").as_dict().expect("Dict Font");
+    assert!(fonts.has(b"FNextScanStB"), "Debe registrar fuente negrita del sello rápido");
+    assert!(fonts.has(b"FNextScanStR"), "Debe registrar fuente de fecha del sello rápido");
+}
+

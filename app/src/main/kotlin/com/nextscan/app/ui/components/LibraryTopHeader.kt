@@ -1,16 +1,11 @@
 package com.nextscan.app.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -22,19 +17,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.nextscan.app.core.GlassTier
-import com.nextscan.app.ui.theme.LocalBackdropHazeState
-import com.nextscan.app.ui.theme.LocalGlassTier
-import com.nextscan.app.ui.theme.nextScanGlass
 
 /**
- * Cabecera superior limpia de la pantalla de Documentos siguiendo el estándar oficial Material 3:
- * título «Documentos», iconos de acción (Candado, Bóveda, Ajustes `⚙️`, Importar `+`) y debajo
- * únicamente el conteo de archivos.
+ * Cabecera superior limpia de la pantalla de Documentos siguiendo el estándar Material 3:
+ * título «Documentos», iconos de utilidad (Candado, Bóveda, Ajustes) sin duplicar el menú
+ * principal «Crear», y debajo únicamente las píldoras de conteo y papelera.
  */
 @Composable
 internal fun DocumentsLibraryTopHeader(
@@ -44,12 +34,8 @@ internal fun DocumentsLibraryTopHeader(
   onToggleBiometricLock: () -> Unit,
   onOpenVaultTools: () -> Unit,
   onOpenSettings: () -> Unit,
-  onImportPdf: () -> Unit,
   onOpenTrash: () -> Unit,
 ) {
-  val glassTier = LocalGlassTier.current
-  val backdropHazeState = LocalBackdropHazeState.current
-
   Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -87,21 +73,6 @@ internal fun DocumentsLibraryTopHeader(
             contentDescription = "Ajustes y acerca de NextScan",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
           )
-        }
-        Box(
-          modifier =
-            if (glassTier == GlassTier.FLAT) {
-              Modifier
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface, CircleShape)
-                .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-            } else {
-              Modifier.nextScanGlass(shape = CircleShape, hazeState = backdropHazeState)
-            },
-        ) {
-          IconButton(onClick = onImportPdf, modifier = Modifier.testTag("btn_importar_pdf")) {
-            Icon(Icons.Rounded.Add, contentDescription = "Importar PDF")
-          }
         }
       }
     }

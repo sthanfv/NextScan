@@ -104,6 +104,7 @@ fun RecoverableDraftBanner(
 @Composable
 fun SaveOrExportDraftBottomSheet(
   documentDisplayName: String,
+  isNewDocument: Boolean = false,
   onDismiss: () -> Unit,
   onOverwriteOriginal: () -> Unit,
   onSaveAsNewCopy: (String) -> Unit,
@@ -130,17 +131,25 @@ fun SaveOrExportDraftBottomSheet(
           .padding(horizontal = 18.dp, vertical = 6.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      Text("Guardar o exportar cambios", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
       Text(
-        text = "«$documentDisplayName» — elige cómo finalizar sin llenar tu biblioteca de copias repetidas:",
+        text = if (isNewDocument) "Guardar nuevo documento" else "Guardar o exportar cambios",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+      )
+      Text(
+        text =
+          if (isNewDocument) "«$documentDisplayName» — guárdalo en tu biblioteca local o expórtalo al instante:"
+          else "«$documentDisplayName» — elige cómo finalizar sin llenar tu biblioteca de copias repetidas:",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
 
       SheetActionRow(
         icon = Icons.Rounded.Save,
-        title = "Guardar sobre «$documentDisplayName»",
-        subtitle = "Actualiza este archivo y conserva el anterior 30 días en Papelera",
+        title = if (isNewDocument) "Guardar «$documentDisplayName» en Documentos" else "Guardar sobre «$documentDisplayName»",
+        subtitle =
+          if (isNewDocument) "Guarda este nuevo PDF directamente en tu bóveda local"
+          else "Actualiza este archivo y conserva el anterior 30 días en Papelera",
         modifier = Modifier.testTag("btn_guardar_reemplazar_original"),
       ) {
         onDismiss()
@@ -149,8 +158,8 @@ fun SaveOrExportDraftBottomSheet(
 
       SheetActionRow(
         icon = Icons.Rounded.CopyAll,
-        title = "Guardar como copia nueva…",
-        subtitle = "Elige el nombre exacto del nuevo PDF en tu biblioteca",
+        title = if (isNewDocument) "Guardar con otro nombre…" else "Guardar como copia nueva…",
+        subtitle = "Elige el nombre exacto del PDF en tu biblioteca",
         modifier = Modifier.testTag("btn_guardar_como_copia"),
       ) {
         showCopyNameDialog = true

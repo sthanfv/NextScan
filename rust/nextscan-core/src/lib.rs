@@ -19,6 +19,7 @@ pub mod pdf_direct_edit;
 pub mod pdf_editor;
 pub mod pdf_font_meta;
 pub mod pdf_layout;
+pub mod pdf_shapes;
 pub mod pdf_stamp;
 pub mod pdf_text;
 pub mod pdf_truetype;
@@ -48,8 +49,11 @@ pub use pdf_editor::{
 pub use pdf_layout::{
     inspect_pdf_page_layout, inspect_pdf_page_layout_json, PdfDetectedTextLine,
 };
+pub use pdf_shapes::{
+    stamp_quick_stamp_on_pdf, stamp_shape_on_pdf, PdfQuickStampRequest, PdfShapeRequest,
+};
 pub use pdf_stamp::{stamp_signature_on_pdf, PdfStampRequest};
-pub use pdf_text::{build_blank_a4_pdf, extract_pdf_page_text};
+pub use pdf_text::{build_blank_a4_pdf, build_blank_pdf_with_size, extract_pdf_page_text};
 pub use pdf_truetype::{encode_winansi_bytes, validate_sfnt_font_bytes};
 
 /// Límite máximo de archivo de imagen de entrada (25 MB) para evitar ataques o OOM.

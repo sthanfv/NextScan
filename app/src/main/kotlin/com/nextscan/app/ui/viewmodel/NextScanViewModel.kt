@@ -17,7 +17,6 @@ import com.nextscan.app.domain.model.PdfExportProfile
 import com.nextscan.app.domain.model.PdfViewerRequest
 import com.nextscan.app.domain.model.ScanFilterMode
 import java.io.File
-import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,6 +47,8 @@ class NextScanViewModel(
   private val _uiState = MutableStateFlow(NextScanUiState(biometricLockEnabled = initialBiometricLock))
   val uiState: StateFlow<NextScanUiState> = _uiState.asStateFlow()
 
+  private val batchQueue = ScanBatchQueueCoordinator(viewModelScope, scanOps, repository, _uiState, ::reportFailure)
+
   init {
     viewModelScope.launch {
       val snap = vaultOps.loadSnapshot()
@@ -61,15 +62,21 @@ class NextScanViewModel(
     }
   }
 
+  override fun onCleared() { batchQueue.close(); super.onCleared() }
+
   fun selectTab(tab: NextScanTab) = _uiState.update { it.copy(selectedTab = tab, errorMessage = null) }
 
   fun updateScanConfig(
     filter: ScanFilterMode? = null, exportProfile: PdfExportProfile? = null,
     bookMode: Boolean? = null, autoCapture: Boolean? = null,
+    batchMode: Boolean? = null, batchDocName: String? = null, batchFolder: String? = null,
   ) = _uiState.update {
     it.copy(
       activeFilter = filter ?: it.activeFilter, exportProfile = exportProfile ?: it.exportProfile,
       bookModeEnabled = bookMode ?: it.bookModeEnabled, autoCaptureEnabled = autoCapture ?: it.autoCaptureEnabled,
+      batchModeEnabled = batchMode ?: it.batchModeEnabled,
+      batchDocumentName = batchDocName ?: it.batchDocumentName,
+      batchTargetFolder = batchFolder ?: it.batchTargetFolder,
     )
   }
 
@@ -82,23 +89,19 @@ class NextScanViewModel(
     else _uiState.update { it.copy(statusMessage = clean, errorMessage = null) }
   }
 
-  /** Procesa una captura normal o en Modo Libro (divide en 2 páginas) bajo presupuesto acotado de CPU/RAM. */
+  /** Encola capturas sin bloquear el obturador (soporta ráfaga en Modo Lote, Modo Libro y retoma en su lugar). */
   fun addImageBytesToScanBatch(rawBytes: ByteArray, filterOverride: ScanFilterMode? = null, bookMode: Boolean? = null) {
-    val chosen = filterOverride ?: _uiState.value.activeFilter
-    val isBook = bookMode ?: _uiState.value.bookModeEnabled
-    val busy = if (isBook) "Dividiendo páginas del libro y mejorando óptica…" else "Mejorando óptica de página…"
-    launchBusyTask(busy, "No se pudo procesar la página escaneada.", {
-      if (isBook) scanOps.processBookSpread(rawBytes, chosen) else scanOps.processIncomingImage(rawBytes, chosen).map { listOf(it) }
-    }) { added -> _uiState.update { ScanBatchOperations.applyCapturedPages(it, added, isBook, chosen) } }
+    batchQueue.enqueueCapture(rawBytes, filterOverride, bookMode)?.let { err -> reportNotice(err, isError = true) }
   }
 
   /** Importa y procesa múltiples imágenes de una en una con cola segura si ya hay otra tarea en curso. */
   fun importImageUris(uris: List<Uri>) {
     if (uris.isEmpty()) return
-    val chosen = _uiState.value.activeFilter
+    val cur = _uiState.value
     launchBusyTask(
       "Verificando fotos seleccionadas…", "No se pudieron importar las fotos seleccionadas.",
-      queueIfBusy = true, block = { scanOps.importImageUrisBatch(uris, chosen, onProgress = ::updateBusyProgress) },
+      queueIfBusy = true,
+      block = { scanOps.importImageUrisBatch(uris, cur.activeFilter, cur.scannedPages.size, onProgress = ::updateBusyProgress) },
     ) { added -> _uiState.update { ScanBatchOperations.applyImportedPages(it, added) } }
   }
 
@@ -111,29 +114,25 @@ class NextScanViewModel(
     }
   }
 
-  fun removeScannedPage(pageId: String) {
-    val removed = _uiState.value.scannedPages.firstOrNull { it.id == pageId }
-    _uiState.update { it.copy(scannedPages = it.scannedPages.filterNot { p -> p.id == pageId }) }
-    if (removed != null) viewModelScope.launch { repository.deleteDraftPaths(listOf(removed.rawImagePath, removed.processedJpegPath)) }
+  /** Ejecuta acciones del Modo Lote: rotar 90°, unificar filtro en todas las hojas, retomar o limpiar. */
+  fun performBatchAction(action: BatchScanAction) {
+    val spec = batchQueue.resolveBatchTask(action) ?: return
+    launchBusyTask(spec.busyLabel, spec.fallbackError, { spec.execute(::updateBusyProgress) }) { reducer -> _uiState.update(reducer) }
   }
 
-  fun moveScannedPage(index: Int, delta: Int) {
-    val list = _uiState.value.scannedPages.toMutableList()
-    val dst = index + delta
-    if (index !in list.indices || dst !in list.indices) return
-    list.add(dst, list.removeAt(index)); _uiState.update { it.copy(scannedPages = list) }
-  }
+  fun removeScannedPage(pageId: String) = batchQueue.removePage(pageId)
+
+  fun moveScannedPage(index: Int, delta: Int) = batchQueue.movePage(index, delta)
 
   /** Compila las páginas capturadas en un PDF multipágina A4 (o Modo Cédula) y lo guarda localmente. */
-  fun exportScanBatchToPdf(documentName: String, idCardMode: Boolean = false) {
-    val pages = _uiState.value.scannedPages.ifEmpty { return }
-    if (idCardMode && pages.size != 2) {
-      reportNotice("Modo Cédula requiere exactamente 2 páginas (frente y reverso).", isError = true); return
-    }
-    val profile = _uiState.value.exportProfile
-    val busy = if (idCardMode) "Armando hoja A4 de cédula…" else "Compilando PDF (${profile.label})…"
+  fun exportScanBatchToPdf(documentName: String, idCardMode: Boolean = false, targetFolder: String = _uiState.value.batchTargetFolder) {
+    val s = _uiState.value
+    if (s.pendingBatchCaptures > 0) { reportNotice("Aguarda un segundo mientras terminan ${s.pendingBatchCaptures} fotos en cola.", true); return }
+    val pages = s.scannedPages.ifEmpty { return }
+    if (idCardMode && pages.size != 2) { reportNotice("Modo Cédula requiere exactamente 2 páginas (frente y reverso).", true); return }
+    val busy = if (idCardMode) "Armando hoja A4 de cédula…" else "Compilando PDF (${s.exportProfile.label})…"
     launchBusyTask(busy, "No se pudo crear el archivo PDF.", {
-      scanOps.exportBatch(pages, documentName, idCardMode, profile, onProgress = ::updateBusyProgress)
+      scanOps.exportBatch(pages, documentName, idCardMode, s.exportProfile, targetFolder, onProgress = ::updateBusyProgress)
     }) { entry ->
       repository.clearDrafts()
       val docs = repository.listSavedDocuments()
@@ -143,12 +142,9 @@ class NextScanViewModel(
 
   /** Compila archivos de imágenes capturadas directamente en un PDF multipágina guardado localmente. */
   fun compileImageFilesToPdf(imageFiles: List<File>, documentName: String) {
-    if (imageFiles.isEmpty()) {
-      reportNotice("Selecciona al menos una imagen capturada para compilar el PDF.", isError = true); return
-    }
-    val profile = _uiState.value.exportProfile
+    if (imageFiles.isEmpty()) { reportNotice("Selecciona al menos una imagen capturada para compilar el PDF.", true); return }
     runDocumentMutation("Compilando PDF multipágina…", "No se pudo compilar el PDF multipágina.") {
-      scanOps.compileCapturedImageFilesToLocalPdf(imageFiles, documentName, profile, onProgress = ::updateBusyProgress)
+      scanOps.compileCapturedImageFilesToLocalPdf(imageFiles, documentName, _uiState.value.exportProfile, onProgress = ::updateBusyProgress)
     }
   }
 
@@ -211,14 +207,28 @@ class NextScanViewModel(
     }
   }
 
-  /** Ejecuta herramientas del Editor PDF: Deshacer/Rehacer (estructural y binario), firmar, anotar o guardar sesión. */
+  /** Ejecuta herramientas del Editor PDF: Deshacer/Rehacer (estructural y binario), componer, firmar o guardar. */
   fun performEditorTool(action: PdfEditorToolAction) {
-    if (action is PdfEditorToolAction.Undo) { stepEditorHistory(isUndo = true); return }
-    if (action is PdfEditorToolAction.Redo) { stepEditorHistory(isUndo = false); return }
+    when (action) {
+      PdfEditorToolAction.Undo -> { stepEditorHistory(isUndo = true); return }
+      PdfEditorToolAction.Redo -> { stepEditorHistory(isUndo = false); return }
+      PdfEditorToolAction.ConsumeAutoOpenComposer -> { _uiState.update { it.copy(autoOpenPageComposer = false) }; return }
+      PdfEditorToolAction.DiscardEditorSession -> {
+        viewModelScope.launch {
+          draftManager?.discardSession()
+          _uiState.update(PdfEditorMutationResolver::applyDiscardedEditorState)
+        }
+        return
+      }
+      else -> Unit
+    }
     val stateNow = _uiState.value
     val doc = stateNow.editorDocument ?: return
+    PdfEditorMutationResolver.applyBatchPageAction(stateNow, action)?.let { (nextState, err) ->
+      if (err != null) reportNotice(err, isError = true) else _uiState.value = nextState
+      return
+    }
     when (action) {
-      is PdfEditorToolAction.DuplicatePage -> duplicateEditorPage(action.uid)
       PdfEditorToolAction.AppendScanBatch -> appendScanBatchToEditor(doc)
       is PdfEditorToolAction.ExtractOcrText -> runOcrOnPage(doc, action.pageIndex0Based)
       else ->
@@ -260,6 +270,13 @@ class NextScanViewModel(
         draftManager?.discardSession(); _uiState.update { it.copy(recoverableDraft = null, statusMessage = "Borrador descartado.") }
       }
       LibraryAction.DismissOcrDialog -> _uiState.update { it.copy(ocrResultDialog = null) }
+      is LibraryAction.CreateBlankPdf ->
+        launchBusyTask("Creando PDF en blanco (${action.spec.format.label})…", "No se pudo crear el nuevo PDF.", {
+          pdfOps.createNewBlankPdfSession(action.spec)
+        }) { activeDoc ->
+          val docs = repository.listSavedDocuments()
+          _uiState.update { PdfEditorMutationResolver.applyNewBlankSessionState(it, docs, activeDoc, action.spec, draftManager != null) }
+        }
       is LibraryAction.ExtractOcrFromDocument -> runOcrOnPage(action.document, action.pageIndex0Based)
       is LibraryAction.MoveToFolder -> viewModelScope.launch {
         repository.setDocumentFolder(action.document.id, action.folder)
@@ -328,13 +345,6 @@ class NextScanViewModel(
         onSuccess = { extraPdf -> pdfOps.appendPdfBytes(doc, extraPdf) }, onFailure = { Result.failure(it) },
       )
     }
-  }
-
-  private fun duplicateEditorPage(uid: String) {
-    val list = _uiState.value.editorPages.toMutableList()
-    val idx = list.indexOfFirst { it.uid == uid }.takeIf { it >= 0 } ?: return
-    list.add(idx + 1, list[idx].copy(uid = UUID.randomUUID().toString()))
-    _uiState.update { it.withEditorPagesChange(list, "Página duplicada en el editor.") }
   }
 
   private fun <T> launchBusyTask(

@@ -5,9 +5,9 @@ use crate::error::ScanError;
 use crate::jni_bridge::handle_result;
 use crate::{
     add_highlight_on_pdf, add_highlights_batch_on_pdf, add_page_numbers_to_pdf,
-    add_text_annotation_on_pdf, add_watermark_to_pdf, build_blank_a4_pdf, compress_existing_pdf,
-    detect_live_quad_luma, extract_pdf_page_text, split_book_spread_jpeg, PdfHighlightRequest,
-    PdfTextAnnotationRequest,
+    add_text_annotation_on_pdf, add_watermark_to_pdf, build_blank_a4_pdf,
+    build_blank_pdf_with_size, compress_existing_pdf, detect_live_quad_luma,
+    extract_pdf_page_text, split_book_spread_jpeg, PdfHighlightRequest, PdfTextAnnotationRequest,
 };
 use jni::objects::{JByteArray, JClass, JFloatArray, JIntArray, JObject, JString};
 use jni::sys::{jboolean, jfloat, jfloatArray, jint, jobjectArray, jstring};
@@ -308,6 +308,24 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
         let arr = env
             .byte_array_from_slice(&pdf)
             .map_err(|_| ScanError::ErrorCodificacion("No se pudo crear la página en blanco.".to_string()))?;
+        Ok(arr.into_raw())
+    })
+}
+
+/// Genera un documento PDF válido con formato y cantidad de páginas en blanco configurables.
+#[no_mangle]
+pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBridge_nativeBuildBlankPdfWithSize<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    width_pt: jfloat,
+    height_pt: jfloat,
+    page_count: jint,
+) -> jni::sys::jbyteArray {
+    handle_result(&mut env, std::ptr::null_mut(), |env| {
+        let pdf = build_blank_pdf_with_size(width_pt, height_pt, page_count.max(1) as u32)?;
+        let arr = env
+            .byte_array_from_slice(&pdf)
+            .map_err(|_| ScanError::ErrorCodificacion("No se pudo crear el PDF en blanco.".to_string()))?;
         Ok(arr.into_raw())
     })
 }

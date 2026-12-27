@@ -621,3 +621,153 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 - `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL` (`0` warnings Kotlin main, `:app:detekt` `0` incidencias, `:app:testDebugUnitTest` `50/50` pruebas reales/forenses/seguridad/WCAG AA/estudio M3 + borrador vivo + convertidor `v1.12.0`/arquitectura `≤ 400` líneas aprobadas, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v1.12.0-R8-instalable.apk`: `22,349,839` bytes (`21.31 MB`) | SHA-256 `B32CD905923C19E49451077F9EA0E94AE13272CF5502762ABA219AD969EF018C`.
+
+---
+
+## Registro de Cierre — Creación de PDFs desde Cero, Compositor Multi-Capa y Auditoría Integral `v1.13.0` (`Compilación 18`)
+
+### Qué cambió y por qué
+1. **Creación real de PDFs desde cero y punto de entrada unificado «Crear» (`CreateDocumentSheets.kt`, `PageComposerModels.kt`, `NextScanRootScreen.kt`, `NextScanRootHelpers.kt`):**
+   - Reemplazado el FAB exclusivo «Escanear» y el botón redundante `+` de cabecera (`LibraryTopHeader.kt`) por un único FAB **«Crear»** (`btn_crear_menu`) con hoja modal Material 3 en dos pasos (`CreateActionBottomSheet`): menú inicial (*Nuevo PDF en blanco*, *Escanear con cámara*, *Importar archivo PDF*, *Importar fotos de galería*) y paso integrado de configuración (*título*, *carpeta*, formato *A4* / *Carta* / *Oficio*, orientación *Vertical* / *Horizontal* y *1..20* páginas iniciales) sin encadenar diálogos superpuestos, iniciando una sesión de borrador vivo nueva (`EditorWorkingDraftManager.startNewBlankSession`) que abre automáticamente el Compositor Visual Multi-Capa listo para escribir e insertar imágenes o firmas.
+2. **Compositor Visual Multi-Capa sobre lienzo (`DirectPageStudioDialog.kt`, `DirectStudioCanvas.kt`, `ComposerLayerNode.kt`, `PageComposerToolbar.kt`, `PageComposerOverlaysHost.kt`):**
+   - Evolucionado el estudio de 1 sola caja a un compositor libre de múltiples capas simultáneas (`TextBox` con alineación izquierda/centro/derecha, `ImageBox` vía `PickVisualMedia`, `SignatureBox` vía `SignaturePadDialog`, `HighlightBox`) con guías magnéticas de centrado, zoom calibrado (`dx / (w * canvasZoom)`), botón `+ Hoja` e historial local Deshacer/Rehacer de capas, conservando total retrocompatibilidad con *Tap-to-Edit* y `onConfirm(PdfRichTextBoxSpec)`.
+3. **Paridad completa del motor local Kotlin + sincronización Rust (`LocalPdfVectorWriter.kt`, `LocalPdfStreamBuilder.kt`, `LocalPdfFallbackOperations.kt`, `AndroidLocalFallbackEngine.kt`, `pdf_text.rs`, `jni_annotate.rs`):**
+   - Implementado escritor vectorial PDF 1.4 puro en Kotlin (`xref` exacto, fuentes Base-14 `WinAnsiEncoding` para español completo, `/DCTDecode`, `/SMask` alfa y `/ExtGState`) que cubre todas las operaciones PDF cuando no está empaquetado `libnextscan_core.so`, eliminando todos los bloqueos «requiere motor nativo».
+   - Sincronizado el núcleo Rust (`build_blank_pdf_with_size` + `nativeBuildBlankPdfWithSize`, `Cargo.toml = 1.13.0`, cero `.unwrap()`/`.expect()`).
+4. **Auditoría funcional, accesibilidad Material 3 (`≥ 48 dp`) y reorganización de herramientas (`EditorFloatingBar.kt`, `EditorToolsBottomSheet.kt`, `PdfDocumentOperations.kt`, `PdfEditorScreen.kt`, `DirectStudioControls.kt`, `PdfImageOverlayDialog.kt`, `PdfViewerOverlays.kt`, `SaveAndConvertSheets.kt`, `PdfUniversalConverter.kt`, `detekt.yml`):**
+   - Corregida la pérdida de giros/reordenamientos pendientes antes de editar contenido mediante `readPdfMaterialized`, y endurecida la lectura de capa digital en `PdfUniversalConverter.kt` para PDFs pequeños (`≤ 4 MB`) ante picos transitorios de heap.
+   - Añadida guardia `BackHandler` + diálogo de confirmación ante salida con cambios sin guardar en el Editor PDF, y omitido el envío innecesario a Papelera al guardar por primera vez un PDF nuevo.
+   - Depurada la barra flotante del Editor a 5 botones accesibles `≥ 48 dp` (*Componer*, *Ver*, *Rotar*, *Página* con hoja de orden/duplicar/OCR y *Borrar*) y agrupada la hoja **«Herramientas»** en 3 bloques claros (*Diseñar y Anotar*, *Estructura de páginas* y *Optimizar, Convertir y Privacidad*).
+   - Corregidos todos los objetivos táctiles `< 48 dp` (steppers de fuente, `CompactViewerOrbButton`, tiradores de redimensión con hit-box `48×48 dp`), eliminados operadores `!!` y código muerto (`encodePagesJson`, exclusión huérfana `NextToolsIcons.kt`).
+
+### Archivos afectados
+- **Versión y configuración:** `version.properties` (`1.13.0` / `VERSION_CODE=18`), `rust/nextscan-core/Cargo.toml`, `config/detekt/detekt.yml`.
+- **Rust modificados:** `rust/nextscan-core/src/pdf_text.rs`, `rust/nextscan-core/src/lib.rs`, `rust/nextscan-core/src/jni_annotate.rs`.
+- **Kotlin nuevos:** `domain/model/PageComposerModels.kt`, `data/pdf/LocalPdfVectorWriter.kt`, `data/pdf/LocalPdfStreamBuilder.kt`, `data/pdf/LocalPdfFallbackOperations.kt`, `ui/components/CreateDocumentSheets.kt`, `ui/components/PageComposerToolbar.kt`, `ui/components/PageComposerOverlaysHost.kt`, `ui/components/ComposerLayerNode.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanCreatorAndAuditV113Test.kt`.
+- **Kotlin modificados:** `data/nativebridge/NativeScanEngine.kt`, `data/nativebridge/ResilientScanEngine.kt`, `data/nativebridge/NextScanNativeBridge.kt`, `data/nativebridge/AndroidLocalFallbackEngine.kt`, `data/export/PdfUniversalConverter.kt`, `data/storage/EditorWorkingDraftManager.kt`, `ui/viewmodel/NextScanUiState.kt`, `ui/viewmodel/PdfDocumentOperations.kt`, `ui/viewmodel/PdfEditorMutationResolver.kt`, `ui/viewmodel/NextScanViewModel.kt`, `ui/components/DirectStudioControls.kt`, `ui/components/DirectStudioCanvas.kt`, `ui/components/DirectPageStudioDialog.kt`, `ui/components/LibraryTopHeader.kt`, `ui/components/EditorFloatingBar.kt`, `ui/components/EditorToolsBottomSheet.kt`, `ui/components/SaveAndConvertSheets.kt`, `ui/components/PdfImageOverlayDialog.kt`, `ui/components/PdfViewerOverlays.kt`, `ui/screens/DocumentsLibraryScreen.kt`, `ui/screens/PdfEditorScreen.kt`, `NextScanRootHelpers.kt`, `NextScanRootScreen.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanEndToEndFlowTest.kt`.
+- **Documentación:** `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Modularización estricta `≤ 400` líneas:** se separaron `LocalPdfStreamBuilder.kt`, `ComposerLayerNode.kt`, `PageComposerToolbar.kt`, `PageComposerOverlaysHost.kt` y `RootCreateDocumentDialogsHost` para cumplir el límite arquitectónico en el 100 % de los archivos `.kt` y `.rs`.
+- **Flujo de creación en una sola `ModalBottomSheet` de dos pasos:** evita encadenar un `ModalBottomSheet` con un `AlertDialog` en el mismo fotograma, mejorando la fluidez visual en pantallas compactas (`360 dp`) y eliminando colisiones de ventana.
+- **Respaldo Kotlin híbrido con detección estructural `/MediaBox`:** permite ejecutar todas las pruebas JVM/Robolectric y garantizar operatividad total en equipos donde no exista librería `.so` compilada, conservando la máxima velocidad nativa en Rust al compilar con `cargo ndk`.
+
+### Estado actual del sistema
+- **Versión:** `1.13.0` (`versionCode = 18`).
+- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` 0 incidencias, `:app:testDebugUnitTest` **55/55 pruebas aprobadas** incluyendo `ArchitectureStandardsTest`, `GlassSkinStandardsTest`, `NextScanEndToEndFlowTest`, `NextScanVaultV110Test`, `NextScanProStudioAndConverterV112Test` y `NextScanCreatorAndAuditV113Test`, y `:app:lintDebug` 0 errores).
+- `compile_applet`: ✅ compilación Android Debug exitosa.
+- **Pendiente en equipo local con Rust/NDK al generar el APK Release final:** ejecutar `cargo clippy --all-targets -- -D warnings && cargo test` en `rust/nextscan-core` y recompilar los binarios `.so` con `cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../app/src/main/jniLibs build --release` (la app ya opera al 100 % mientras tanto gracias al motor de respaldo puro Kotlin).
+
+---
+
+## Registro de Cierre — Auditoría Forense del Escáner y Modo Lote Continuo `v1.14.0` (`Compilación 19`)
+
+### Qué cambió y por qué
+1. **Auditoría forense y remediación de raíz del flujo de escaneo y compilación:**
+   - **Pérdida silenciosa de capturas en ráfaga (`NextScanViewModel.kt`, `ScanBatchQueueCoordinator.kt`):** anteriormente `addImageBytesToScanBatch` usaba `launchBusyTask(..., queueIfBusy = false)` mientras el obturador se bloqueaba con `isBusy`, descartando disparos rápidos. Se implementó una cola FIFO secuencial no bloqueante (`Channel`, `MAX_PENDING_QUEUE = 12`, tope seguro `MAX_BATCH_PAGES = 50`) que procesa en segundo plano sin frenar el obturador y limpia temporales huérfanos secuencialmente al inicio del consumidor (sin condiciones de carrera con la primera captura).
+   - **Bucle infinito de duplicados en autocaptura (`QuadStabilityTracker.kt`, `LiveQuadOverlay.kt`):** tras cumplir `cooldownMs`, la autocaptura volvía a disparar indefinidamente sobre la misma hoja inmóvil. Se incorporó `requireSceneChangeAfterTrigger` (`sceneChangeDelta = 0.09f` o retirada de hoja `null`) y aviso visual *«Cambia a la siguiente hoja…»*.
+   - **Riesgos de estabilidad y fugas (`ScanBatchOperations.kt`, `ScannerScreen.kt`, `NextScanRootScreen.kt`):** añadida guardia explícita para Modo Cédula (`pages.size == 2` evitando `IndexOutOfBoundsException`), reescalado rápido directo en `resolvePageJpeg` para perfiles ligeros (con respaldo automático en el motor si el decodificador no aplica), limpieza determinista de archivos temporales al retomar o descartar hojas, `BackHandler` + diálogo de salida segura al abandonar el escáner con hojas sin guardar, y retorno automático a la revisión del lote tras inspeccionar una hoja individual.
+   - **Accesibilidad Material 3 (`≥ 48 dp`) y pantallas compactas (`360 dp`):** corregidos los chips de filtro (`heightIn(min = 48.dp)` en `ScannerOverlayControls.kt`), añadidos `verticalScroll + imePadding()` en `ScannerBatchSheet.kt` y controles táctiles `≥ 48 dp` en `ScannerCameraComponents.kt` y `ScannerBatchFilmstripBar.kt`.
+2. **Modo Lote Continuo (`v1.14.0`) para capturar y empaquetar múltiples hojas en un solo PDF sin fricción:**
+   - **Captura veloz y enfoque táctil (`CameraHardwareProfile.kt`, `ScannerCameraComponents.kt`, `LiveQuadOverlay.kt`):** `ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY` cuando el Modo Lote está activo, toque para enfocar (`FocusMeteringAction`) con anillo visual en el visor, destello breve del obturador y vibración háptica (`HapticFeedbackType.LongPress`).
+   - **HUD de ráfaga y tira viva (`ScannerOverlayControls.kt`, `ScannerBatchFilmstripBar.kt`, `ScannerScreen.kt`):** selector **«Lote / 1 pág.»** (`chip_modo_lote`), tira horizontal viva auto-desplazable (`tira_lote_vivo`) con miniaturas y espacios animados para fotos en cola, botón directo **«PDF (N)»** (`btn_lote_listo_pdf`) y banner dedicado de retoma en su lugar (`banner_retomar_pagina`).
+   - **Revisión integral y empaquetado 1 toque (`ScannerBatchSheet.kt`, `ScannedPagePreviewDialog.kt`, `ScanBatchOperations.kt`):** botón **«+ Añadir hojas»**, rotación `90°` por hoja (`RotatePage90`), retoma en la posición exacta (`StartRetake`), barra **«Filtro a todas»** (`ApplyFilterToAll`), selector de carpeta destino, **«Vaciar lote»** y exportación multipágina directa **«Crear PDF (N)»**.
+
+### Archivos afectados
+- **Versión y configuración:** `version.properties` (`1.14.0` / `VERSION_CODE=19`), `rust/nextscan-core/Cargo.toml`.
+- **Kotlin nuevos:** `ui/viewmodel/ScanBatchQueueCoordinator.kt`, `ui/components/ScannerBatchFilmstripBar.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanBatchScannerV114Test.kt`.
+- **Kotlin modificados:** `core/CameraHardwareProfile.kt`, `ui/viewmodel/NextScanUiState.kt`, `ui/viewmodel/ScanBatchOperations.kt`, `ui/viewmodel/NextScanViewModel.kt`, `ui/components/QuadStabilityTracker.kt`, `ui/components/LiveQuadOverlay.kt`, `ui/components/ScannerCameraComponents.kt`, `ui/components/ScannerOverlayControls.kt`, `ui/components/ScannerBatchSheet.kt`, `ui/components/ScannedPagePreviewDialog.kt`, `ui/screens/ScannerScreen.kt`, `NextScanRootHelpers.kt`, `NextScanRootScreen.kt`.
+- **Documentación:** `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Cola FIFO en `ScanBatchQueueCoordinator`:** separar el estado del sensor (`isSensorShooting` en `ScannerScreen`) del procesamiento óptico (`pendingBatchCaptures` / `Channel`) permite disparar en ráfaga continua sin perder fotos y, a la vez, mantiene `isBusy = pending > 0` para preservar total retrocompatibilidad con flujos y pruebas existentes.
+- **Limpieza secuencial de borradores al arrancar el consumidor:** ejecutar `repository.clearDrafts()` como primer paso del bucle del canal garantiza cero carreras entre la limpieza de temporales huérfanos y una primera captura inmediata.
+- **Modularización `≤ 400` líneas:** la extracción de `ScanBatchQueueCoordinator.kt`, `ScannerBatchFilmstripBar.kt` y `RootScannerTabContent` mantiene el 100 % de los archivos Kotlin y Rust bajo el límite arquitectónico.
+
+### Estado actual del sistema
+- **Versión:** `1.14.0` (`versionCode = 19`).
+- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` `0` incidencias, `0` warnings Kotlin main, `:app:testDebugUnitTest` **59/59 pruebas aprobadas** incluyendo `ArchitectureStandardsTest`, `GlassSkinStandardsTest`, `NextScanEndToEndFlowTest`, `NextScanSuiteV16Test`, `NextScanCreatorAndAuditV113Test` y `NextScanBatchScannerV114Test`, y `:app:lintDebug` `0` errores).
+- `compile_applet`: ✅ Compilación Android Debug validada en el cierre de la entrega.
+
+---
+
+## Registro de Cierre — Auditoría y Optimización R8 / ProGuard (`v1.14.0`)
+
+### Qué cambió y por qué
+1. **Inspección binaria forense de `tesseract4android-4.9.0.aar` y frontera JNI Rust:**
+   - Se comprobó que `tesseract4android-4.9.0.aar` **no incluye `proguard.txt` propio**, expone `47` símbolos JNI en `libtesseract.so` y `66` en `libleptonica.so`, e invoca el callback C++ `TessBaseAPI.onProgressValues(int, int, int, int, int, int, int, int, int)` desde `nativeClassInit()` vía `GetMethodID`.
+   - Se comprobó que `NextScanNativeBridge` solo requiere preservar su nombre de clase, sus `26` métodos `native` y sus tipos de descriptor (`includedescriptorclasses`), y que `com.nextscan.app.domain.model.**` no usa reflexión (todo JSON usa `org.json.JSONObject`/`JSONArray` explícito).
+2. **Optimización quirúrgica de `app/proguard-rules.pro`:**
+   - Reemplazadas las retenciones amplias (`-keep class ... { *; }` sobre Tesseract, Leptonica, `NextScanNativeBridge` completo y `domain.model.**`) por `-keepclasseswithmembernames,includedescriptorclasses` sobre métodos `native`, regla dedicada `-keep,includedescriptorclasses` para `NextScanNativeBridge`, preservación explícita del callback JNI `TessBaseAPI.onProgressValues(int, int, int, int, int, int, int, int, int)` + tipos `ProgressValues`/`ProgressNotifier`, y `-keepattributes SourceFile,LineNumberTable` + `-renamesourcefileattribute SourceFile` para trazas seguras en producción.
+
+### Archivos afectados
+- **Modificados:** `app/proguard-rules.pro`, `MEMORY.md`.
+
+### Estado actual del sistema
+- `./gradlew verifyAll :app:minifyReleaseWithR8 --console=plain`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` `0` incidencias, `:app:testDebugUnitTest` **59/59 pruebas aprobadas**, `:app:lintDebug` `0` errores, `:app:minifyReleaseWithR8` limpio en 1 solo archivo DEX).
+- **Verificación real sobre DEX Release minificado:** confirmada la preservación intacta de `NextScanNativeBridge` + sus métodos `native*`, `TessBaseAPI` + `nativeClassInit` + `onProgressValues` + `nativeGetHOCRText`, `ReadFile.nativeReadBitmap` y `Pix`, mientras que las clases no usadas (`AdaptiveMap`, `Skew`, `TessPdfRenderer`) y `domain.model.*` fueron podadas/ofuscadas correctamente por R8 Full Mode.
+
+---
+
+## Registro de Cierre — Endurecimiento de Concurrencia y Memoria del Motor OCR Tesseract4Android (`v1.14.0`)
+
+### Qué cambió y por qué
+1. **Protección nativa contra *Use-After-Free* y cancelación cooperativa real (`OfflineOcrEngine.kt`, `OcrNativeSession.kt`):**
+   - `releaseWarmResources()` (invocado desde `MainActivity.onStop()` y `NextScanApplication.onTrimMemory()`) ya nunca invoca `recycle()` fuera de `warmMutex`: activa `releaseRequested`, señaliza `activeSessionRef?.stop()` sin bloquear el hilo principal y difiere `recycle()` dentro de `warmMutex` sobre `ocrDispatcher`.
+   - `runCancellableNative()` lanza un centinela estructurado en `Dispatchers.Default` (`CoroutineStart.UNDISPATCHED` + `awaitCancellation()`) fuera del hilo serial de OCR para invocar `TessBaseAPI.stop()` en milisegundos ante cualquier cancelación de corrutina, propagando correctamente `CancellationException`.
+   - Inicialización de `RealTesseractNativeSession` ajustada con `OEM_LSTM_ONLY` (con respaldo a `init` estándar), `PSM_AUTO`, `user_defined_dpi = 200` y `omp_thread_limit = 1` en baja RAM (`2` en estándar).
+2. **Aislamiento de concurrencia y eliminación de interbloqueo reentrante (`OfflineOcrEngine.kt`, `PdfUniversalConverter.kt`, `PageLayoutAnalyzer.kt`):**
+   - `OfflineOcrEngine` usa su propio dispatcher serial (`Dispatchers.Default.limitedParallelism(1)`) independiente de `ProcessingScheduler.cpuSemaphore`, eliminando el interbloqueo reentrante que ocurría en dispositivos `isLowRamTier` (`1` permiso CPU) cuando `PdfUniversalConverter` invocaba OCR dentro de `runCpuTask` y evitando inanición de cámara/exportación.
+   - `ensureSpanishModelReady()` serializado con `modelInitMutex` para eliminar condiciones de carrera sobre `spa.traineddata.tmp`.
+3. **Reducción 4× de RAM por página y sesión multipágina sin relecturas (`OcrImagePreprocessor.kt`, `VaultOcrIndexer.kt`, `VaultLibraryOperations.kt`, `NextScanApplication.kt`):**
+   - `OcrImagePreprocessor.bitmapToGrayscaleBytes` convierte fila por fila (`IntArray(width)` en vez de `IntArray(w * h)`) a luminancia Rec.601 de `1 byte/píxel` (`TessBaseAPI.setImage(bytes, w, h, 1, w)`), con resolución adaptativa (`1100 px` en `isLowRamTier` o presión de heap `≥ 78 %`, `1400 px` estándar) y reciclaje inmediato del `Bitmap` antes de ejecutar Tesseract.
+   - `OfflineOcrEngine.extractDocumentPages` abre `PdfRenderer` y lee la capa digital una sola vez por documento, reutiliza un único `Bitmap` mutable entre páginas y libera `warmSession` inmediatamente al finalizar el lote en equipos de baja RAM.
+   - `PdfUniversalConverter` pasa `skipEmbeddedTextCheck = true` para evitar relecturas duplicadas de hasta `25 MB` por página.
+
+### Archivos afectados
+- **Kotlin nuevos:** `data/ocr/OcrImagePreprocessor.kt`, `data/ocr/OcrNativeSession.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanOcrConcurrencyAndMemoryTest.kt`.
+- **Kotlin modificados:** `data/ocr/OfflineOcrEngine.kt`, `data/ocr/PageLayoutAnalyzer.kt`, `data/ocr/VaultOcrIndexer.kt`, `data/export/PdfUniversalConverter.kt`, `ui/viewmodel/VaultLibraryOperations.kt`, `NextScanApplication.kt`.
+- **Documentación:** `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Estado actual del sistema
+- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` `0` incidencias, `0` warnings Kotlin main, `:app:testDebugUnitTest` **63/63 pruebas aprobadas** incluyendo las `4` pruebas de concurrencia/cancelación/Use-After-Free/8-bit/baja RAM y `ArchitectureStandardsTest` `≤ 400` líneas, `:app:lintDebug` `0` errores).
+- `./gradlew :app:minifyReleaseWithR8 --console=plain`: ✅ `BUILD SUCCESSFUL` con preservación verificada en DEX Release de `nativeSetImageBytes`, `nativeStop`, `nativeInitOem`, `nativeSetPageSegMode`, `nativeSetVariable`, `onProgressValues` y `nativeClassInit`.
+- `compile_applet`: ✅ Compilación Android Debug validada en el cierre.
+
+---
+
+## Registro de Cierre — Formas Vectoriales, Sellos Rápidos con Orden Z, Arrastre Táctil y Selección Múltiple en Editor PDF `v1.15.0` (`Compilación 20`)
+
+### Qué cambió y por qué
+1. **Compositor Visual Vectorial (`PageComposerModels.kt`, `ComposerVectorLayerRenderers.kt`, `ComposerLayerNode.kt`, `ComposerShapeStampSheets.kt`, `PageComposerToolbar.kt`, `PageComposerOverlaysHost.kt`, `DirectPageStudioDialog.kt`):**
+   - Añadidas dos nuevas capas vectoriales inmutables (`PageComposerLayer.ShapeBox` con 7 variantes `ComposerShapeKind`: rectángulo, círculo/óvalo, línea, flecha, marca `✓`, cruz `✗` y casilla marcada `☑`; y `PageComposerLayer.StampBox` con 5 preajustes en español `QuickStampPreset`: *APROBADO*, *CONFIDENCIAL*, *PAGADO*, *REVISADO*, *BORRADOR* + sello personalizado con fecha `dd/MM/yyyy` e inclinación `-12°` opcionales).
+   - Galería Material 3 de 2 pestañas (*Formas y casillas* / *Sellos rápidos*) usando `Surface(onClick = ...)` accesible y hoja contextual de estilo (paleta calibrada, grosor de trazo `1..8 pt`, relleno suave translúcido, texto/fecha/inclinación).
+   - Controles de profundidad Z-order (**Traer al frente** / **Enviar atrás**) integrados en la barra del compositor con historial local Deshacer/Rehacer y duplicado de formas/sellos.
+2. **Paridad Vectorial 100 % Kotlin + Rust (`LocalPdfShapeOps.kt`, `LocalPdfVectorWriter.kt`, `NativeScanEngine.kt`, `AndroidLocalFallbackEngine.kt`, `NextScanNativeBridge.kt`, `ResilientScanEngine.kt`, `rust/nextscan-core/src/pdf_shapes.rs`, `lib.rs`, `jni_direct_edit.rs`, `engine_real_tests.rs`):**
+   - Estampado puramente vectorial en PDF 1.4 (`re`, curvas Bézier `c` con `κ = 0.55228475`, trazos `m`/`l`/`S`, estado gráfico translúcido `/GSFill` y rotaciones `cm` con texto `WinAnsiEncoding`) sin rasterizar la página original.
+   - `ResilientScanEngine.runWithNativeFallback` captura tanto lanzamientos directos como `Result.failure` de `UnsatisfiedLinkError` / `UnsupportedOperationException`, garantizando respaldo transparente en Kotlin puro si un APK usa un binario `.so` previo a recompilar Rust.
+3. **Editor de Páginas con Reordenamiento por Arrastre y Selección Múltiple (`EditorGridDragSupport.kt`, `EditorMultiSelectBars.kt`, `PdfEditorDialogsHost.kt`, `PdfEditorComponents.kt`, `PdfEditorScreen.kt`, `NextScanUiState.kt`, `PdfDocumentOperations.kt`, `PdfEditorMutationResolver.kt`, `NextScanViewModel.kt`, `NextScanRootScreen.kt`):**
+   - Reordenamiento táctil directo (*drag-and-drop* tras pulsación prolongada) con elevación visual (`scale = 1.04`, sombra `12 dp`), vibración háptica (`LongPress` / `TextHandleMove`), auto-scroll en bordes y confirmación atómica como un solo paso en Deshacer/Rehacer (`PdfEditorToolAction.ReorderPage`).
+   - Modo de selección múltiple con cabecera contextual, contador, insignias numeradas (`1, 2, 3…`), botón *Todas/Ninguna*, `BackHandler` dedicado y barra flotante accesible (`≥ 48 dp`) para **Rotar 90°**, **Duplicar**, **Extraer páginas seleccionadas (incluso no contiguas) a un nuevo PDF** y **Borrar lote** protegiendo siempre al menos una página.
+   - Extraído `PdfEditorDialogsHost.kt` para mantener `PdfEditorScreen.kt` (`≤ 400` líneas) limpio y modular.
+
+### Archivos afectados
+- **Kotlin nuevos:** `data/pdf/LocalPdfShapeOps.kt`, `ui/components/ComposerVectorLayerRenderers.kt`, `ui/components/ComposerShapeStampSheets.kt`, `ui/components/EditorGridDragSupport.kt`, `ui/components/EditorMultiSelectBars.kt`, `ui/components/PdfEditorDialogsHost.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanComposerAndEditorV115Test.kt`.
+- **Kotlin modificados:** `domain/model/PageComposerModels.kt`, `data/pdf/LocalPdfVectorWriter.kt`, `data/nativebridge/NativeScanEngine.kt`, `data/nativebridge/AndroidLocalFallbackEngine.kt`, `data/nativebridge/NextScanNativeBridge.kt`, `data/nativebridge/ResilientScanEngine.kt`, `ui/components/ComposerLayerNode.kt`, `ui/components/PageComposerToolbar.kt`, `ui/components/PageComposerOverlaysHost.kt`, `ui/components/DirectPageStudioDialog.kt`, `ui/components/PdfEditorComponents.kt`, `ui/screens/PdfEditorScreen.kt`, `ui/viewmodel/NextScanUiState.kt`, `ui/viewmodel/PdfDocumentOperations.kt`, `ui/viewmodel/PdfEditorMutationResolver.kt`, `ui/viewmodel/NextScanViewModel.kt`, `NextScanRootScreen.kt`.
+- **Rust:** `rust/nextscan-core/Cargo.toml`, `rust/nextscan-core/src/pdf_shapes.rs` (nuevo), `rust/nextscan-core/src/lib.rs`, `rust/nextscan-core/src/jni_direct_edit.rs`, `rust/nextscan-core/tests/engine_real_tests.rs`.
+- **Versionado y documentación:** `version.properties` (`1.15.0` / `versionCode = 20`), `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Reuso de `reorderAndTransformPdf` para extracción no contigua:** evita duplicar código JNI/Kotlin y conserva las rotaciones pendientes de cada página seleccionada al generar el nuevo PDF `*_sel_Np`.
+- **Separación de diálogos y reductor puro de lotes:** mantener `PdfEditorDialogsHost.kt` y `PdfEditorMutationResolver.applyBatchPageAction` preservó `NextScanViewModel.kt`, `PdfEditorMutationResolver.kt` y `PdfEditorScreen.kt` estrictamente bajo el límite arquitectónico de `400` líneas.
+- **Protección bidireccional ante símbolos JNI nuevos:** envolver `primary()` en `try/catch` en `ResilientScanEngine.runWithNativeFallback` protege contra binarios nativos aún no recompilados con `cargo ndk`.
+
+### Estado actual del sistema
+- **Versión:** `1.15.0` (`versionCode = 20`).
+- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` `0` incidencias, `0` warnings Kotlin main, `:app:testDebugUnitTest` **68/68 pruebas aprobadas** incluyendo las `5` pruebas `v1.15.0` y `ArchitectureStandardsTest` `≤ 400` líneas + sincronía de versión, `:app:lintDebug` `0` errores).
+- `compile_applet`: ✅ Compilación Android verificada en el cierre.
+
+
+
+
+

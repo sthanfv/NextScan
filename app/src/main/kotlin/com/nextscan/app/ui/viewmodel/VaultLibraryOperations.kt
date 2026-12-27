@@ -35,12 +35,21 @@ internal class VaultLibraryOperations(
     val extractor: (suspend (String, Int) -> Result<String>)? =
       customOcrPageExtractor
         ?: ocrEngine?.let { engine -> { path, page -> engine.extractTextFromPdfPage(path, page) } }
+    val batchExtractor: (suspend (String, Int, (Int, Int) -> Unit) -> Result<Map<Int, Result<String>>>)? =
+      if (customOcrPageExtractor == null) {
+        ocrEngine?.let { engine ->
+          { path, maxPages, onPageStarting -> engine.extractDocumentPages(path, maxPages, onPageStarting) }
+        }
+      } else {
+        null
+      }
     return extractor?.let {
       VaultOcrIndexer(
         indexStore = repository.ocrIndexStore,
         pageExtractor = it,
         scheduler = scheduler,
         isLowRamTier = isLowRamTier,
+        documentBatchExtractor = batchExtractor,
       )
     }
   }

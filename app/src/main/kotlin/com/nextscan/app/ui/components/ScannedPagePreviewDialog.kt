@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material3.Button
@@ -49,7 +51,7 @@ import com.nextscan.app.domain.model.ScannedPageItem
 
 /**
  * Diálogo de vista previa ampliada para una página escaneada del lote:
- * permite revisar la nitidez, cambiar el filtro óptico y ajustar manualmente las 4 esquinas.
+ * permite revisar la nitidez, rotar 90°, retomar la foto en su lugar, cambiar filtro y recortar 4 esquinas.
  */
 @Composable
 fun ScannedPagePreviewDialog(
@@ -60,6 +62,8 @@ fun ScannedPagePreviewDialog(
   onDismiss: () -> Unit,
   onChangeFilter: (ScanFilterMode) -> Unit,
   onApplyQuad: (DocumentQuadModel) -> Unit,
+  onRotate90: () -> Unit = {},
+  onRetakePage: () -> Unit = {},
 ) {
   var editingCrop by remember(page.id) { mutableStateOf(false) }
 
@@ -86,7 +90,7 @@ fun ScannedPagePreviewDialog(
 
         Column(modifier = Modifier.fillMaxSize()) {
           Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             IconButton(onClick = onDismiss) {
@@ -97,12 +101,20 @@ fun ScannedPagePreviewDialog(
                 text = "Página $pageNumber1Based • ${page.filterMode.label}",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
               )
               Text(
                 text = page.filterMode.hint,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
               )
+            }
+            IconButton(onClick = onRotate90, enabled = !isBusy, modifier = Modifier.testTag("btn_preview_rotar_90")) {
+              Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotar página 90°")
+            }
+            IconButton(onClick = onRetakePage, enabled = !isBusy, modifier = Modifier.testTag("btn_preview_retomar")) {
+              Icon(Icons.Rounded.CameraAlt, contentDescription = "Retomar foto de esta página")
             }
             Button(
               onClick = { editingCrop = true },
@@ -110,8 +122,8 @@ fun ScannedPagePreviewDialog(
               modifier = Modifier.testTag("btn_abrir_recorte_4_esquinas"),
             ) {
               Icon(Icons.Rounded.Crop, contentDescription = null, modifier = Modifier.size(18.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text("Recortar")
+              Spacer(modifier = Modifier.width(4.dp))
+              Text("Recortar", maxLines = 1)
             }
           }
 

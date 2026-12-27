@@ -1,6 +1,7 @@
 package com.nextscan.app.ui.screens
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -38,33 +41,31 @@ import com.nextscan.app.data.fonts.SecureGoogleFontGateway
 import com.nextscan.app.data.ocr.PageLayoutAnalyzer
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.EditablePdfPage
+import com.nextscan.app.domain.model.PageCompositionBatch
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfHighlightPlacement
 import com.nextscan.app.domain.model.PdfImageOverlaySpec
 import com.nextscan.app.domain.model.PdfRichTextBoxSpec
 import com.nextscan.app.domain.model.PdfSignaturePlacement
 import com.nextscan.app.domain.model.PdfTextAnnotation
-import com.nextscan.app.ui.components.AppendPagesDialog
 import com.nextscan.app.ui.components.CleanEditablePageTile
-import com.nextscan.app.ui.components.DirectPageStudioDialog
+import com.nextscan.app.ui.components.EditorBatchFloatingBar
 import com.nextscan.app.ui.components.EditorFloatingActionBar
 import com.nextscan.app.ui.components.EditorMinimalHeader
-import com.nextscan.app.ui.components.PdfHighlightDialog
-import com.nextscan.app.ui.components.PdfImageOverlayDialog
-import com.nextscan.app.ui.components.PdfRangeDialog
-import com.nextscan.app.ui.components.PdfTextAnnotateDialog
-import com.nextscan.app.ui.components.PdfWatermarkDialog
-import com.nextscan.app.ui.components.SaveOrExportDraftBottomSheet
-import com.nextscan.app.ui.components.SignaturePadDialog
+import com.nextscan.app.ui.components.EditorMultiSelectHeader
+import com.nextscan.app.ui.components.PdfEditorDialogVisibility
+import com.nextscan.app.ui.components.PdfEditorDialogsHost
+import com.nextscan.app.ui.components.editorGridDragReorder
+import com.nextscan.app.ui.components.rememberEditorGridDragState
 import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.NextScanGlassCard
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
 /**
- * Editor estructural y directo de PDFs (*Content-First*, `v1.11.0`): cuadrícula limpia, barra
- * contextual con acceso en 1 toque al **Estudio Directo sobre la Página (*Tap-to-Edit* + Corrector
- * elástico)** y estampado libre de imágenes redimensionables.
+ * Editor estructural y directo de PDFs (*Content-First*, `v1.15.0`): cuadrícula interactiva con
+ * reordenamiento por pulsación larga y arrastre (*drag-and-drop*), selección múltiple con acciones
+ * por lote (Rotar, Duplicar, Extraer no contiguas y Borrar) y Compositor Visual vectorial.
  */
 @Composable
 fun PdfEditorScreen(
@@ -109,10 +110,21 @@ fun PdfEditorScreen(
   layoutAnalyzer: PageLayoutAnalyzer? = null,
   onReportNotice: (String, Boolean) -> Unit = { _, _ -> },
   useWorkingDraftSheet: Boolean = false,
+  isNewDocument: Boolean = false,
+  hasPendingChanges: Boolean = false,
+  autoOpenPageComposer: Boolean = false,
+  onConsumeAutoOpenComposer: () -> Unit = {},
+  onApplyPageComposition: ((PageCompositionBatch) -> Unit)? = null,
   onCommitDraftOverwrite: () -> Unit = onSaveEdited,
   onCommitDraftAsCopy: (String) -> Unit = { onSaveEdited() },
+  onDiscardSession: () -> Unit = onGoToLibrary,
   onShareCurrentPdf: (PdfDocumentEntry) -> Unit = {},
   onOpenUniversalConverter: (PdfDocumentEntry) -> Unit = {},
+  onReorderPage: (Int, Int) -> Unit = { _, _ -> },
+  onRotatePagesBatch: (Set<String>) -> Unit = {},
+  onDuplicatePagesBatch: (Set<String>) -> Unit = {},
+  onRemovePagesBatch: (Set<String>) -> Unit = {},
+  onExtractSelectedPages: (Set<String>) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -120,20 +132,15 @@ fun PdfEditorScreen(
   val effectiveFontGateway = remember(fontGateway, effectiveFontCatalog) { fontGateway ?: SecureGoogleFontGateway(effectiveFontCatalog) }
 
   var selectedUid by remember(document?.id) { mutableStateOf(pages.firstOrNull()?.uid) }
-  var showRangeDialog by remember { mutableStateOf(false) }
-  var showAppendDialog by remember { mutableStateOf(false) }
-  var showSignatureDialog by remember { mutableStateOf(false) }
-  var showDirectStudio by remember { mutableStateOf(false) }
-  var showHighlightDialog by remember { mutableStateOf(false) }
-  var showWatermarkDialog by remember { mutableStateOf(false) }
-  var showSaveOrExportSheet by remember { mutableStateOf(false) }
-  var overlayImageUri by remember { mutableStateOf<Uri?>(null) }
+  var isMultiSelectMode by remember(document?.id) { mutableStateOf(false) }
+  var selectedMultiOrder by remember(document?.id) { mutableStateOf<List<String>>(emptyList()) }
+  var dialogs by remember { mutableStateOf(PdfEditorDialogVisibility()) }
 
   val pickOverlayImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-    if (uri != null) overlayImageUri = uri
+    if (uri != null) dialogs = dialogs.copy(overlayImageUri = uri)
   }
   val pickOverlayImageFallback = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-    if (uri != null) overlayImageUri = uri
+    if (uri != null) dialogs = dialogs.copy(overlayImageUri = uri)
   }
   val launchOverlayImagePicker: () -> Unit = {
     onSystemPickerLaunching()
@@ -142,10 +149,42 @@ fun PdfEditorScreen(
       .onFailure { onReportNotice("No se pudo abrir la galería de imágenes.", true) }
   }
 
+  LaunchedEffect(autoOpenPageComposer, document?.id) {
+    if (autoOpenPageComposer && document != null) {
+      dialogs = dialogs.copy(showDirectStudio = true)
+      onConsumeAutoOpenComposer()
+    }
+  }
+
   LaunchedEffect(pages) {
-    if (selectedUid == null || pages.none { it.uid == selectedUid }) {
+    val validUids = pages.map { it.uid }.toSet()
+    if (selectedUid == null || selectedUid !in validUids) {
       selectedUid = pages.firstOrNull()?.uid
     }
+    val pruned = selectedMultiOrder.filter { it in validUids }
+    if (pruned.size != selectedMultiOrder.size) selectedMultiOrder = pruned
+    if (pages.size <= 1 && isMultiSelectMode) {
+      isMultiSelectMode = false
+      selectedMultiOrder = emptyList()
+    }
+  }
+
+  val exitMultiSelect: () -> Unit = {
+    isMultiSelectMode = false
+    selectedMultiOrder = emptyList()
+  }
+
+  val requestNavigateBack: () -> Unit = {
+    when {
+      isMultiSelectMode -> exitMultiSelect()
+      document != null && hasPendingChanges -> dialogs = dialogs.copy(showExitGuardDialog = true)
+      else -> onGoToLibrary()
+    }
+  }
+
+  BackHandler(enabled = isMultiSelectMode) { exitMultiSelect() }
+  BackHandler(enabled = !isMultiSelectMode && document != null && hasPendingChanges) {
+    dialogs = dialogs.copy(showExitGuardDialog = true)
   }
 
   if (document == null) {
@@ -165,6 +204,10 @@ fun PdfEditorScreen(
     return
   }
 
+  val gridState = rememberLazyGridState()
+  val dragState = rememberEditorGridDragState(gridState = gridState, onCommitReorder = onReorderPage)
+  val displayedPages = dragState.displayedPages(pages)
+
   val selectedIdx = pages.indexOfFirst { it.uid == selectedUid }.takeIf { it >= 0 } ?: 0
   val selectedPage = pages.getOrNull(selectedIdx)
   val glassTier = LocalGlassTier.current
@@ -177,161 +220,169 @@ fun PdfEditorScreen(
 
   Box(modifier = modifier.fillMaxSize()) {
     LazyVerticalGrid(
+      state = gridState,
       columns = if (isWideLayout) GridCells.Adaptive(minSize = 172.dp) else GridCells.Fixed(2),
       modifier =
         Modifier
           .fillMaxSize()
           .then(if (glassTier == GlassTier.REAL) Modifier.hazeSource(state = editorHazeState) else Modifier)
+          .editorGridDragReorder(dragState = dragState, pages = pages, enabled = !isMultiSelectMode && !isBusy && pages.size > 1)
           .padding(horizontal = 16.dp)
           .testTag("editor_pages_grid"),
       horizontalArrangement = Arrangement.spacedBy(14.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
       contentPadding = PaddingValues(top = headerTopPadding, bottom = 96.dp),
     ) {
-      itemsIndexed(pages, key = { _, p -> p.uid }) { idx, page ->
+      itemsIndexed(displayedPages, key = { _, p -> p.uid }) { idx, page ->
+        val isBeingDragged = dragState.draggedUid == page.uid
+        val selOrderIdx = selectedMultiOrder.indexOf(page.uid)
         CleanEditablePageTile(
           document = document,
           index = idx,
           page = page,
           isSelected = page.uid == selectedPage?.uid,
           thumbnailLoader = thumbnailLoader,
-          onSelect = { selectedUid = page.uid },
+          onSelect = {
+            if (isMultiSelectMode) {
+              selectedMultiOrder =
+                if (page.uid in selectedMultiOrder) selectedMultiOrder - page.uid
+                else selectedMultiOrder + page.uid
+            } else {
+              selectedUid = page.uid
+            }
+          },
           onOpenInViewer = { onOpenPageInViewer(page.sourcePage1Based - 1, page.extraRotationDeg) },
-          modifier = Modifier.animateItem(),
+          isMultiSelectMode = isMultiSelectMode,
+          selectionNumber = if (selOrderIdx >= 0) selOrderIdx + 1 else null,
+          isDragging = isBeingDragged,
+          dragOffset = if (isBeingDragged) dragState.dragOffset else Offset.Zero,
+          modifier = if (isBeingDragged) Modifier else Modifier.animateItem(),
         )
       }
     }
 
-    EditorMinimalHeader(
-      document = document,
-      activePageCount = pages.size,
-      isBusy = isBusy,
-      onBack = onGoToLibrary,
-      onSaveEdited = {
-        if (useWorkingDraftSheet) showSaveOrExportSheet = true else onSaveEdited()
-      },
-      onOpenRange = { showRangeDialog = true },
-      onOpenAppend = { showAppendDialog = true },
-      onOpenSignature = { showSignatureDialog = true },
-      onOpenTextAnnotate = { showDirectStudio = true },
-      onOpenHighlight = { showHighlightDialog = true },
-      onOpenWatermark = { showWatermarkDialog = true },
-      onAddPageNumbers = onAddPageNumbers,
-      onExportImages = { onExportImages(document) },
-      onPrintPdf = { onPrintPdf(document) },
-      onStripMetadata = onStripMetadata,
-      canUndo = canUndo,
-      canRedo = canRedo,
-      onUndo = onUndo,
-      onRedo = onRedo,
-      onCompressPdf = onCompressPdf,
-      onExtractOcr = { onExtractOcr((selectedPage?.sourcePage1Based ?: 1) - 1) },
-      onOpenImageOverlay = launchOverlayImagePicker,
-      onOpenUniversalConverter = { onOpenUniversalConverter(document) },
-      hazeState = activeEditorHaze,
-      modifier = Modifier.align(Alignment.TopCenter).onSizeChanged { headerHeightPx = it.height },
-    )
-
-    if (selectedPage != null) {
-      EditorFloatingActionBar(
-        canMoveUp = selectedIdx > 0,
-        canMoveDown = selectedIdx < pages.size - 1,
-        canDelete = pages.size > 1,
-        onOpenDirectStudio = { showDirectStudio = true },
-        onOpenViewer = { onOpenPageInViewer(selectedPage.sourcePage1Based - 1, selectedPage.extraRotationDeg) },
-        onMoveUp = { onMovePage(selectedIdx, -1) },
-        onMoveDown = { onMovePage(selectedIdx, 1) },
-        onRotate = { onRotatePage(selectedPage.uid) },
-        onDuplicate = { onDuplicatePage(selectedPage.uid) },
-        onDelete = { onRemovePage(selectedPage.uid) },
+    if (isMultiSelectMode) {
+      EditorMultiSelectHeader(
+        selectedCount = selectedMultiOrder.size,
+        totalCount = pages.size,
+        isBusy = isBusy,
+        onExitMultiSelect = exitMultiSelect,
+        onToggleSelectAll = {
+          selectedMultiOrder = if (selectedMultiOrder.size >= pages.size) emptyList() else pages.map { it.uid }
+        },
+        hazeState = activeEditorHaze,
+        modifier = Modifier.align(Alignment.TopCenter).onSizeChanged { headerHeightPx = it.height },
+      )
+      EditorBatchFloatingBar(
+        selectedCount = selectedMultiOrder.size,
+        totalCount = pages.size,
+        isBusy = isBusy,
+        onRotateBatch = { onRotatePagesBatch(selectedMultiOrder.toSet()) },
+        onDuplicateBatch = {
+          val target = selectedMultiOrder.toSet()
+          exitMultiSelect()
+          onDuplicatePagesBatch(target)
+        },
+        onExtractSelected = {
+          val target = selectedMultiOrder.toSet()
+          exitMultiSelect()
+          onExtractSelectedPages(target)
+        },
+        onDeleteBatch = {
+          val target = selectedMultiOrder.toSet()
+          exitMultiSelect()
+          onRemovePagesBatch(target)
+        },
         hazeState = activeEditorHaze,
         modifier = Modifier.align(Alignment.BottomCenter),
       )
+    } else {
+      EditorMinimalHeader(
+        document = document,
+        activePageCount = pages.size,
+        isBusy = isBusy,
+        onBack = requestNavigateBack,
+        onSaveEdited = { if (useWorkingDraftSheet) dialogs = dialogs.copy(showSaveOrExportSheet = true) else onSaveEdited() },
+        onOpenRange = { dialogs = dialogs.copy(showRangeDialog = true) },
+        onOpenAppend = { dialogs = dialogs.copy(showAppendDialog = true) },
+        onOpenSignature = { dialogs = dialogs.copy(showSignatureDialog = true) },
+        onOpenTextAnnotate = { dialogs = dialogs.copy(showDirectStudio = true) },
+        onOpenHighlight = { dialogs = dialogs.copy(showHighlightDialog = true) },
+        onOpenWatermark = { dialogs = dialogs.copy(showWatermarkDialog = true) },
+        onAddPageNumbers = onAddPageNumbers,
+        onExportImages = { onExportImages(document) },
+        onPrintPdf = { onPrintPdf(document) },
+        onStripMetadata = onStripMetadata,
+        canUndo = canUndo,
+        canRedo = canRedo,
+        onUndo = onUndo,
+        onRedo = onRedo,
+        onCompressPdf = onCompressPdf,
+        onExtractOcr = { onExtractOcr((selectedPage?.sourcePage1Based ?: 1) - 1) },
+        onOpenImageOverlay = launchOverlayImagePicker,
+        onOpenUniversalConverter = { onOpenUniversalConverter(document) },
+        onToggleMultiSelect = {
+          isMultiSelectMode = true
+          selectedMultiOrder = listOfNotNull(selectedPage?.uid)
+        },
+        hazeState = activeEditorHaze,
+        modifier = Modifier.align(Alignment.TopCenter).onSizeChanged { headerHeightPx = it.height },
+      )
+
+      if (selectedPage != null) {
+        EditorFloatingActionBar(
+          canMoveUp = selectedIdx > 0,
+          canMoveDown = selectedIdx < pages.size - 1,
+          canDelete = pages.size > 1,
+          onOpenDirectStudio = { dialogs = dialogs.copy(showDirectStudio = true) },
+          onOpenViewer = { onOpenPageInViewer(selectedPage.sourcePage1Based - 1, selectedPage.extraRotationDeg) },
+          onMoveUp = { onMovePage(selectedIdx, -1) },
+          onMoveDown = { onMovePage(selectedIdx, 1) },
+          onRotate = { onRotatePage(selectedPage.uid) },
+          onDuplicate = { onDuplicatePage(selectedPage.uid) },
+          onDelete = { onRemovePage(selectedPage.uid) },
+          onExtractOcr = { onExtractOcr(selectedPage.sourcePage1Based - 1) },
+          hazeState = activeEditorHaze,
+          modifier = Modifier.align(Alignment.BottomCenter),
+        )
+      }
     }
   }
 
-  if (showRangeDialog) {
-    PdfRangeDialog(document.pageCount, onDismiss = { showRangeDialog = false }) { from, to ->
-      showRangeDialog = false; onExtractRange(from, to)
-    }
-  }
-  if (showAppendDialog) {
-    AppendPagesDialog(
-      hasScannedBatch = hasScannedBatch,
-      onDismiss = { showAppendDialog = false },
-      onAppendImageWithConfig = { scale, keepOrig -> showAppendDialog = false; onAppendImageWithConfig(scale, keepOrig) },
-      onAppendExternalPdf = { showAppendDialog = false; onAppendExternalPdf() },
-      onAppendBlankPage = { showAppendDialog = false; onAppendBlankPage() },
-      onAppendScanBatch = { showAppendDialog = false; onAppendScanBatch() },
-    )
-  }
-  if (showSignatureDialog) {
-    SignaturePadDialog(
-      document = document,
-      savedSignaturePng = savedSignaturePng,
-      thumbnailLoader = thumbnailLoader,
-      onDismiss = { showSignatureDialog = false },
-      onSystemPickerLaunching = onSystemPickerLaunching,
-      onConfirmStamp = { pngBytes, placement -> showSignatureDialog = false; onStampSignature(pngBytes, placement) },
-    )
-  }
-  if (showDirectStudio) {
-    if (onApplyRichTextBox != null) {
-      DirectPageStudioDialog(
-        document = document,
-        initialPage1Based = selectedPage?.sourcePage1Based ?: 1,
-        thumbnailLoader = thumbnailLoader,
-        fontCatalog = effectiveFontCatalog,
-        fontGateway = effectiveFontGateway,
-        layoutAnalyzer = layoutAnalyzer,
-        onSystemPickerLaunching = onSystemPickerLaunching,
-        onNotice = onReportNotice,
-        onDismiss = { showDirectStudio = false },
-        onConfirm = { spec -> showDirectStudio = false; onApplyRichTextBox(spec) },
-      )
-    } else {
-      PdfTextAnnotateDialog(
-        document = document,
-        initialPage1Based = selectedPage?.sourcePage1Based ?: 1,
-        thumbnailLoader = thumbnailLoader,
-        onDismiss = { showDirectStudio = false },
-        onConfirm = { ann -> showDirectStudio = false; onAddTextAnnotation(ann) },
-      )
-    }
-  }
-  overlayImageUri?.let { activeUri ->
-    PdfImageOverlayDialog(
-      document = document,
-      imageUri = activeUri,
-      initialPage1Based = selectedPage?.sourcePage1Based ?: 1,
-      thumbnailLoader = thumbnailLoader,
-      onPickAnotherImage = launchOverlayImagePicker,
-      onDismiss = { overlayImageUri = null },
-      onConfirm = { uri, spec -> overlayImageUri = null; onStampImageOverlay(uri, spec) },
-    )
-  }
-  if (showHighlightDialog) {
-    PdfHighlightDialog(
-      document = document,
-      initialPage1Based = selectedPage?.sourcePage1Based ?: 1,
-      thumbnailLoader = thumbnailLoader,
-      onDismiss = { showHighlightDialog = false },
-      onConfirmBatch = { list -> showHighlightDialog = false; onAddHighlightsBatch(list) },
-    )
-  }
-  if (showWatermarkDialog) {
-    PdfWatermarkDialog(onDismiss = { showWatermarkDialog = false }) { label ->
-      showWatermarkDialog = false; onAddWatermark(label)
-    }
-  }
-  if (showSaveOrExportSheet) {
-    SaveOrExportDraftBottomSheet(
-      documentDisplayName = document.displayName,
-      onDismiss = { showSaveOrExportSheet = false },
-      onOverwriteOriginal = onCommitDraftOverwrite,
-      onSaveAsNewCopy = onCommitDraftAsCopy,
-      onShareCurrentPdf = { onShareCurrentPdf(document) },
-      onOpenConverter = { onOpenUniversalConverter(document) },
-    )
-  }
+  PdfEditorDialogsHost(
+    document = document,
+    initialPage1Based = selectedPage?.sourcePage1Based ?: 1,
+    hasScannedBatch = hasScannedBatch,
+    savedSignaturePng = savedSignaturePng,
+    thumbnailLoader = thumbnailLoader,
+    fontCatalog = effectiveFontCatalog,
+    fontGateway = effectiveFontGateway,
+    layoutAnalyzer = layoutAnalyzer,
+    useWorkingDraftSheet = useWorkingDraftSheet,
+    isNewDocument = isNewDocument,
+    visibility = dialogs,
+    onVisibilityChange = { dialogs = it },
+    onSystemPickerLaunching = onSystemPickerLaunching,
+    onLaunchOverlayImagePicker = launchOverlayImagePicker,
+    onReportNotice = onReportNotice,
+    onExtractRange = onExtractRange,
+    onAppendImageWithConfig = onAppendImageWithConfig,
+    onAppendExternalPdf = onAppendExternalPdf,
+    onAppendBlankPage = onAppendBlankPage,
+    onAppendScanBatch = onAppendScanBatch,
+    onStampSignature = onStampSignature,
+    onAddTextAnnotation = onAddTextAnnotation,
+    onApplyRichTextBox = onApplyRichTextBox,
+    onApplyPageComposition = onApplyPageComposition,
+    onStampImageOverlay = onStampImageOverlay,
+    onAddHighlightsBatch = onAddHighlightsBatch,
+    onAddWatermark = onAddWatermark,
+    onSaveEdited = onSaveEdited,
+    onCommitDraftOverwrite = onCommitDraftOverwrite,
+    onCommitDraftAsCopy = onCommitDraftAsCopy,
+    onDiscardSession = onDiscardSession,
+    onGoToLibrary = onGoToLibrary,
+    onShareCurrentPdf = onShareCurrentPdf,
+    onOpenUniversalConverter = onOpenUniversalConverter,
+  )
 }

@@ -1,12 +1,37 @@
-# Reglas R8 estrictas para NextScan (protección JNI del motor nativo Rust + Tesseract4Android + CameraX)
--keep class com.nextscan.app.data.nativebridge.NextScanNativeBridge {
+# Reglas R8 (Full Mode) optimizadas para NextScan
+# Protegen la frontera JNI (Rust libnextscan_core.so + Tesseract4Android + Leptonica) sin impedir el tree-shaking.
+
+# 1. Salvaguarda JNI global: preserva nombre de clase, firma y tipos de descriptor en todo método native alcanzable
+-keepclasseswithmembernames,includedescriptorclasses class * {
     native <methods>;
 }
--keepclassmembers class com.nextscan.app.data.nativebridge.NextScanNativeBridge {
-    *;
+
+# 2. Motor nativo Rust (libnextscan_core.so): conserva siempre la clase puente y los 26 métodos external JNI
+-keep,includedescriptorclasses class com.nextscan.app.data.nativebridge.NextScanNativeBridge {
+    native <methods>;
 }
-# Protección JNI obligatoria para OCR local Tesseract / Leptonica en builds release minificados
--keep class com.googlecode.tesseract.android.** { *; }
--keep class com.googlecode.leptonica.android.** { *; }
--keep class com.nextscan.app.domain.model.** { *; }
+
+# 3. OCR local Tesseract4Android (libtesseract.so) y Leptonica (libleptonica.so)
+# El AAR de tesseract4android 4.9.0 no incluye proguard.txt propio; se blindan solo clases alcanzables y callbacks C++.
+-keepclasseswithmembernames,includedescriptorclasses class com.googlecode.tesseract.android.** {
+    native <methods>;
+}
+-keepclasseswithmembernames,includedescriptorclasses class com.googlecode.leptonica.android.** {
+    native <methods>;
+}
+
+# Callback invocado desde C++ en TessBaseAPI.nativeClassInit() vía GetMethodID("onProgressValues", "(IIIIIIIII)V")
+-keepclassmembers class com.googlecode.tesseract.android.TessBaseAPI {
+    protected void onProgressValues(int, int, int, int, int, int, int, int, int);
+}
+
+# Tipos de progreso usados por el callback JNI si se registra un ProgressNotifier
+-keep class com.googlecode.tesseract.android.TessBaseAPI$ProgressValues { *; }
+-keep interface com.googlecode.tesseract.android.TessBaseAPI$ProgressNotifier { *; }
+
+# 4. Diagnóstico seguro en producción: conserva números de línea sin exponer nombres de archivos fuente internos
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+# 5. Compatibilidad de bytecode JDK 17 con R8
 -dontwarn java.lang.invoke.StringConcatFactory

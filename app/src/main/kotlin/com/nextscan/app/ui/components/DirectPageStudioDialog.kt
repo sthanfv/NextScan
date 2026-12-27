@@ -1,60 +1,52 @@
 package com.nextscan.app.ui.components
 
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.nextscan.app.core.DocumentSecurityValidator
+import com.nextscan.app.core.ExifNormalizer
 import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.fonts.SecureGoogleFontGateway
 import com.nextscan.app.data.ocr.DocumentSmartDiagnosis
 import com.nextscan.app.data.ocr.PageLayoutAnalyzer
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.DetectedPdfTextLine
+import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.domain.model.PageCompositionBatch
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfRichTextBoxSpec
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * Estudio Directo sobre la Página (`v1.12.0` — estándar oficial Material 3 Document Editor):
- * - **85 % del espacio dedicado a la hoja** con pellizco de zoom (`1×..3.5×`) y doble toque.
- * - **Diagnóstico automático al abrir:** detecta y preselecciona la fuente y tamaño dominantes del
- *   PDF desde el primer segundo, avisando si la fuente original puede descargarse.
- * - **Cero barras horizontales cortadas y cero formulario gigante fijo:** el texto se edita en una
- *   burbuja bajo demanda y todas las opciones tipográficas viven en el panel ordenado **`Aa Estilo`**.
+ * Compositor Visual Multi-Capa y Estudio Directo de Página (`v1.13.0`):
+ * permite diseñar una hoja PDF desde cero o editar cualquier página existente combinando múltiples
+ * textos, imágenes, firmas y resaltados, con diagnóstico automático de fuentes y Deshacer/Rehacer.
  */
 @Composable
 fun DirectPageStudioDialog(
@@ -64,10 +56,14 @@ fun DirectPageStudioDialog(
   fontCatalog: PdfFontCatalogManager,
   fontGateway: SecureGoogleFontGateway,
   layoutAnalyzer: PageLayoutAnalyzer? = null,
+  savedSignaturePng: ByteArray? = null,
+  isNewBlankDocument: Boolean = false,
+  onAddBlankPage: (() -> Unit)? = null,
   onSystemPickerLaunching: () -> Unit = {},
   onNotice: (String, Boolean) -> Unit = { _, _ -> },
   onDismiss: () -> Unit,
   onConfirm: (PdfRichTextBoxSpec) -> Unit,
+  onApplyComposedLayers: ((PageCompositionBatch) -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -78,60 +74,93 @@ fun DirectPageStudioDialog(
   var isDownloadingFont by remember { mutableStateOf(false) }
   var userManuallyPickedStyle by remember(page) { mutableStateOf(false) }
 
-  var text by remember { mutableStateOf("") }
-  var coverBg by remember { mutableStateOf(true) }
-  var useSampledPaper by remember { mutableStateOf(true) }
+  var useSampledPaper by remember { mutableStateOf(!isNewBlankDocument) }
   var sampledPaperRgb by remember { mutableIntStateOf(0xFFFFFF) }
   var detectedInkRgb by remember { mutableIntStateOf(0x111114) }
-  var textRgb by remember { mutableIntStateOf(0x111114) }
 
-  var fontSizePt by remember { mutableFloatStateOf(11.5f) }
-  var lineSpacingMult by remember { mutableFloatStateOf(1.22f) }
-  var charSpacingPt by remember { mutableFloatStateOf(0f) }
-  var wordSpacingPt by remember { mutableFloatStateOf(0f) }
-  var isBold by remember { mutableStateOf(false) }
-  var isItalic by remember { mutableStateOf(false) }
+  val initialLayer = remember(page, isNewBlankDocument) {
+    createInitialComposerTextBox(availableFonts.first(), isNewBlankDocument)
+  }
+  var layers by remember(page) { mutableStateOf<List<PageComposerLayer>>(listOf(initialLayer)) }
+  var selectedLayerId by remember(page) { mutableStateOf<String?>(initialLayer.id) }
+  var undoStack by remember(page) { mutableStateOf<List<List<PageComposerLayer>>>(emptyList()) }
+  var redoStack by remember(page) { mutableStateOf<List<List<PageComposerLayer>>>(emptyList()) }
 
-  var posX by remember { mutableFloatStateOf(0.12f) }
-  var posY by remember { mutableFloatStateOf(0.26f) }
-  var widthNorm by remember { mutableFloatStateOf(0.64f) }
-  var heightNorm by remember { mutableFloatStateOf(0.030f) }
   var showLineGuides by remember { mutableStateOf(true) }
   var showTextBubble by remember { mutableStateOf(false) }
   var showStyleSheet by remember { mutableStateOf(false) }
   var showAddFontDialog by remember { mutableStateOf(false) }
+  var showSignaturePad by remember { mutableStateOf(false) }
+  var showShapesSheet by remember { mutableStateOf(false) }
+  var showVectorStyleSheet by remember { mutableStateOf(false) }
+
+  fun commitLayers(updated: List<PageComposerLayer>, selectId: String? = selectedLayerId, recordHistory: Boolean = true) {
+    if (recordHistory) {
+      undoStack = (undoStack + listOf(layers)).takeLast(20)
+      redoStack = emptyList()
+    }
+    layers = updated
+    selectedLayerId = selectId
+  }
+
+  fun updateSelectedLayer(recordHistory: Boolean = false, transform: (PageComposerLayer) -> PageComposerLayer) {
+    val id = selectedLayerId ?: return
+    commitLayers(layers.map { if (it.id == id) transform(it) else it }, selectId = id, recordHistory = recordHistory)
+  }
+
+  val selectedLayerIdx = remember(layers, selectedLayerId) { layers.indexOfFirst { it.id == selectedLayerId } }
+  val selectedLayer = layers.getOrNull(selectedLayerIdx)
+  val activeTextLayer = remember(selectedLayer, layers) {
+    (selectedLayer as? PageComposerLayer.TextBox) ?: layers.filterIsInstance<PageComposerLayer.TextBox>().lastOrNull()
+  }
 
   val pageBmp by produceState<Bitmap?>(initialValue = null, document.filePath, page, document.updatedAtMs) {
     value = thumbnailLoader.loadPdfPageThumbnail(document.filePath, page - 1, document.updatedAtMs, targetWidthPx = 1360)
   }
-
-  val detectedLines by produceState<List<DetectedPdfTextLine>>(
-    initialValue = emptyList(),
-    document.filePath,
-    page,
-    pageBmp,
-  ) {
+  val detectedLines by produceState<List<DetectedPdfTextLine>>(emptyList(), document.filePath, page, pageBmp) {
     value = layoutAnalyzer?.detectEditableLines(document.filePath, page, pageBmp).orEmpty()
   }
+  val smartProfile = remember(document, detectedLines, availableFonts) {
+    if (detectedLines.isEmpty()) null
+    else DocumentSmartDiagnosis.analyzePage(document, detectedLines, isDigitalLayer = true, fontCatalog = fontCatalog)
+  }
 
-  val smartProfile =
-    remember(document, detectedLines, availableFonts) {
-      if (detectedLines.isEmpty()) null
-      else DocumentSmartDiagnosis.analyzePage(document, detectedLines, isDigitalLayer = true, fontCatalog = fontCatalog)
-    }
-
-  // Preconfiguración inteligente apenas carga la hoja (antes siquiera de tocar un renglón)
   LaunchedEffect(smartProfile) {
     val prof = smartProfile ?: return@LaunchedEffect
     if (!userManuallyPickedStyle) {
-      selectedFont = prof.matchedFont
-      fontSizePt = prof.dominantFontSizePt
-      missingExternalFont = prof.missingExternalFont
+      selectedFont = prof.matchedFont; missingExternalFont = prof.missingExternalFont
+      val firstTxt = activeTextLayer ?: return@LaunchedEffect
+      layers = layers.map {
+        if (it.id == firstTxt.id && it is PageComposerLayer.TextBox) {
+          it.copy(fontId = prof.matchedFont.id, familyClass = prof.matchedFont.familyClass, fontSizePt = prof.dominantFontSizePt)
+        } else it
+      }
     }
   }
 
-  LaunchedEffect(pageBmp, posX, posY, widthNorm, heightNorm) {
-    sampledPaperRgb = PageLayoutAnalyzer.samplePaperBackgroundRgb(pageBmp, posX, posY, widthNorm, heightNorm)
+  LaunchedEffect(pageBmp, activeTextLayer?.xNorm, activeTextLayer?.yNorm, activeTextLayer?.widthNorm, activeTextLayer?.heightNorm) {
+    val box = activeTextLayer ?: return@LaunchedEffect
+    sampledPaperRgb = PageLayoutAnalyzer.samplePaperBackgroundRgb(pageBmp, box.xNorm, box.yNorm, box.widthNorm, box.heightNorm)
+  }
+
+  val imagePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+    if (uri != null) {
+      scope.launch {
+        val raw = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() }
+        if (raw == null) { onNotice("No se pudo leer la imagen elegida.", true); return@launch }
+        DocumentSecurityValidator.validateImageBytes(raw).onFailure { onNotice(it.message ?: "Imagen no válida.", true); return@launch }
+        val normalized = withContext(Dispatchers.Default) { ExifNormalizer.normalizeIfNeeded(raw) }
+        val newImg =
+          PageComposerLayer.ImageBox(
+            xNorm = 0.18f,
+            yNorm = (0.16f + (layers.size * 0.05f) % 0.45f).coerceAtMost(0.62f),
+            widthNorm = 0.48f,
+            heightNorm = 0.28f,
+            imageBytes = normalized,
+          )
+        commitLayers(layers + newImg, selectId = newImg.id, recordHistory = true)
+      }
+    }
   }
 
   val importFontLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -141,10 +170,8 @@ fun DirectPageStudioDialog(
         if (bytes == null) { onNotice("No se pudo leer el archivo de fuente.", true); return@launch }
         fontCatalog.registerVerifiedFont(bytes).fold(
           onSuccess = { desc ->
-            availableFonts = fontCatalog.listAvailableFonts()
-            selectedFont = desc
-            missingExternalFont = null
-            userManuallyPickedStyle = true
+            availableFonts = fontCatalog.listAvailableFonts(); selectedFont = desc; missingExternalFont = null; userManuallyPickedStyle = true
+            updateSelectedLayer(true) { l -> if (l is PageComposerLayer.TextBox) l.copy(fontId = desc.id, familyClass = desc.familyClass) else l }
             onNotice("Fuente «${desc.displayName}» verificada y activada.", false)
           },
           onFailure = { e -> onNotice(e.message ?: "Archivo de fuente inválido.", true) },
@@ -158,10 +185,8 @@ fun DirectPageStudioDialog(
     scope.launch {
       fontGateway.downloadAndVerifyFontFamily(fam, selectedFont.familyClass).fold(
         onSuccess = { desc ->
-          availableFonts = fontCatalog.listAvailableFonts()
-          selectedFont = desc
-          missingExternalFont = null
-          userManuallyPickedStyle = true
+          availableFonts = fontCatalog.listAvailableFonts(); selectedFont = desc; missingExternalFont = null; userManuallyPickedStyle = true
+          updateSelectedLayer(true) { l -> if (l is PageComposerLayer.TextBox) l.copy(fontId = desc.id, familyClass = desc.familyClass) else l }
           onNotice("Fuente «${desc.displayName}» descargada y verificada.", false)
         },
         onFailure = { e -> onNotice(e.message ?: "No se pudo descargar la fuente.", true) },
@@ -170,121 +195,127 @@ fun DirectPageStudioDialog(
     }
   }
 
-  val composeFontFamily = remember(selectedFont, isBold) { fontCatalog.loadComposeFontFamily(selectedFont, isBold) }
   val effectiveCoverRgb = if (useSampledPaper) sampledPaperRgb else 0xFFFFFF
+  val applicableLayers = remember(layers, effectiveCoverRgb) {
+    layers.mapNotNull { layer ->
+      when (layer) {
+        is PageComposerLayer.TextBox ->
+          if (layer.text.isNotBlank() || layer.coverBackground) layer.copy(coverRgb = effectiveCoverRgb) else null
+        else -> layer
+      }
+    }
+  }
 
   Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-    Surface(
-      modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding(),
-      color = MaterialTheme.colorScheme.background,
-    ) {
+    Surface(modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = MaterialTheme.colorScheme.background) {
       Column(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // Cabecera compacta de 1 sola línea (cero saltos feos de título)
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Cerrar estudio") }
-          Text(
-            text = document.displayName,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-          )
-          if (detectedLines.isNotEmpty()) {
-            FilterChip(
-              selected = showLineGuides,
-              onClick = { showLineGuides = !showLineGuides },
-              label = { Text("Guías (${detectedLines.size})") },
-              modifier = Modifier.testTag("chip_guias_renglones"),
-            )
-          }
-          PageStepper(page = page, total = document.pageCount, onChange = { page = it })
-        }
-
-        SmartFontDiagnosisBanner(
-          smartProfile = smartProfile,
-          activeFont = selectedFont,
-          activeFontSizePt = fontSizePt,
-          missingExternalFont = missingExternalFont,
-          isDownloadingFont = isDownloadingFont,
-          onDownloadMissingFont = triggerFontDownload,
+        PageComposerHeaderBar(
+          documentName = document.displayName, detectedLineCount = detectedLines.size, showLineGuides = showLineGuides,
+          page = page, totalPages = document.pageCount, onDismiss = onDismiss,
+          onToggleGuides = { showLineGuides = !showLineGuides }, onChangePage = { page = it },
         )
-
-        // Hoja protagonista (~85 % de la altura) con pellizco de zoom y Tap-to-Edit exacto
+        SmartFontDiagnosisBanner(
+          smartProfile = smartProfile, activeFont = selectedFont, activeFontSizePt = activeTextLayer?.fontSizePt ?: 11.5f,
+          missingExternalFont = missingExternalFont, isDownloadingFont = isDownloadingFont, onDownloadMissingFont = triggerFontDownload,
+        )
+        PageComposerLayerActionStrip(
+          layerCount = layers.size, selectedLayer = selectedLayer, canUndoLayer = undoStack.isNotEmpty(),
+          canRedoLayer = redoStack.isNotEmpty(), canAddBlankPage = onAddBlankPage != null,
+          canBringForward = selectedLayerIdx in 0 until layers.lastIndex, canSendBackward = selectedLayerIdx > 0,
+          onAddText = {
+            val newBox = createAddedTextBox(layers.size, selectedFont, activeTextLayer?.fontSizePt ?: 12f, isNewBlankDocument)
+            commitLayers(layers + newBox, selectId = newBox.id, recordHistory = true); showTextBubble = true
+          },
+          onAddImage = {
+            onSystemPickerLaunching()
+            runCatching { imagePickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+              .onFailure { onNotice("No se pudo abrir la galería de imágenes.", true) }
+          },
+          onAddSignature = { showSignaturePad = true },
+          onAddShapeOrStamp = { showShapesSheet = true },
+          onAddHighlight = {
+            val offsetY = (0.20f + (layers.size * 0.06f) % 0.58f).coerceAtMost(0.84f)
+            val hi = PageComposerLayer.HighlightBox(xNorm = 0.12f, yNorm = offsetY, widthNorm = 0.56f, heightNorm = 0.036f)
+            commitLayers(layers + hi, selectId = hi.id, recordHistory = true)
+          },
+          onAddBlankPage = { onAddBlankPage?.invoke() },
+          onBringForward = { selectedLayerId?.let { id -> commitLayers(bringComposerLayerForward(layers, id), id, true) } },
+          onSendBackward = { selectedLayerId?.let { id -> commitLayers(sendComposerLayerBackward(layers, id), id, true) } },
+          onDuplicateSelected = {
+            val sel = selectedLayer ?: return@PageComposerLayerActionStrip
+            val copy = duplicateComposerLayer(sel)
+            commitLayers(layers + copy, selectId = copy.id, recordHistory = true)
+          },
+          onDeleteSelected = {
+            val id = selectedLayerId ?: return@PageComposerLayerActionStrip
+            val remaining = layers.filterNot { it.id == id }
+            commitLayers(remaining, selectId = remaining.lastOrNull()?.id, recordHistory = true)
+          },
+          onUndoLayer = {
+            val prev = undoStack.lastOrNull() ?: return@PageComposerLayerActionStrip
+            redoStack = (redoStack + listOf(layers)).takeLast(20); undoStack = undoStack.dropLast(1)
+            layers = prev; selectedLayerId = prev.lastOrNull()?.id
+          },
+          onRedoLayer = {
+            val next = redoStack.lastOrNull() ?: return@PageComposerLayerActionStrip
+            undoStack = (undoStack + listOf(layers)).takeLast(20); redoStack = redoStack.dropLast(1)
+            layers = next; selectedLayerId = next.lastOrNull()?.id
+          },
+        )
         DirectPageInteractiveCanvas(
-          pageNumber = page,
-          pageBmp = pageBmp,
-          detectedLines = detectedLines,
-          showLineGuides = showLineGuides,
-          posX = posX,
-          posY = posY,
-          widthNorm = widthNorm,
-          heightNorm = heightNorm,
-          text = text,
-          coverBg = coverBg,
-          effectiveCoverRgb = effectiveCoverRgb,
-          textRgb = textRgb,
-          composeFontFamily = composeFontFamily,
-          fontSizePt = fontSizePt,
-          lineSpacingMult = lineSpacingMult,
-          isBold = isBold,
-          isItalic = isItalic,
+          pageNumber = page, pageBmp = pageBmp, detectedLines = detectedLines, showLineGuides = showLineGuides,
+          layers = layers.map { if (it is PageComposerLayer.TextBox) it.copy(coverRgb = effectiveCoverRgb) else it },
+          selectedLayerId = selectedLayerId,
+          resolveTextFont = { tb -> fontCatalog.loadComposeFontFamily(availableFonts.firstOrNull { it.id == tb.fontId } ?: selectedFont, tb.isBold) },
           onSelectDetectedLine = { ln ->
             userManuallyPickedStyle = true
-            posX = (ln.xNorm - 0.002f).coerceAtLeast(0.003f)
-            posY = (ln.yNorm - 0.002f).coerceAtLeast(0.003f)
-            widthNorm = (ln.widthNorm + 0.006f).coerceIn(0.04f, (0.995f - posX).coerceAtLeast(0.04f))
-            heightNorm = (ln.heightNorm + 0.004f).coerceIn(0.014f, (0.94f - posY).coerceAtLeast(0.014f))
-            text = ln.text
-            fontSizePt = ln.fontSizePt
-            lineSpacingMult = ln.lineSpacingMultiplier
-            charSpacingPt = ln.charSpacingPt
-            wordSpacingPt = ln.wordSpacingPt
-            isBold = ln.isBold
-            isItalic = ln.isItalic
-            detectedInkRgb = ln.colorRgb
-            textRgb = ln.colorRgb
-            coverBg = true
             val (matched, missing) = fontCatalog.matchDetectedPdfFont(ln.fontFamily, ln.familyClass)
-            selectedFont = matched
-            missingExternalFont = missing
+            selectedFont = matched; missingExternalFont = missing; detectedInkRgb = ln.colorRgb
+            val targetId = (selectedLayer as? PageComposerLayer.TextBox)?.id ?: activeTextLayer?.id
+            val updatedBox = buildDetectedLineTextBox(targetId, ln, matched, effectiveCoverRgb)
+            val nextList =
+              if (targetId != null && layers.any { it.id == targetId }) {
+                layers.map { if (it.id == targetId) updatedBox else it }
+              } else {
+                layers + updatedBox
+              }
+            commitLayers(nextList, selectId = updatedBox.id, recordHistory = true)
           },
-          onTapActiveBox = { showTextBubble = true },
-          onMoveNorm = { dxN, dyN ->
-            posX = (posX + dxN).coerceIn(0.003f, (0.995f - widthNorm).coerceAtLeast(0.003f))
-            posY = (posY + dyN).coerceIn(0.003f, (0.995f - heightNorm).coerceAtLeast(0.003f))
+          onSelectLayer = { id ->
+            selectedLayerId = id
+            val tb = layers.firstOrNull { it.id == id } as? PageComposerLayer.TextBox
+            if (tb != null) availableFonts.firstOrNull { it.id == tb.fontId }?.let { selectedFont = it }
           },
-          onResizeNorm = { dwN, dhN ->
-            widthNorm = (widthNorm + dwN).coerceIn(0.03f, (0.995f - posX).coerceAtLeast(0.03f))
-            heightNorm = (heightNorm + dhN).coerceIn(0.012f, (0.94f - posY).coerceAtLeast(0.012f))
+          onTapSelectedLayer = { layer ->
+            when (layer) {
+              is PageComposerLayer.TextBox -> showTextBubble = true
+              is PageComposerLayer.ShapeBox, is PageComposerLayer.StampBox -> showVectorStyleSheet = true
+              else -> Unit
+            }
           },
+          onMoveSelectedNorm = { dxN, dyN -> updateSelectedLayer(false) { moveComposerLayerNorm(it, dxN, dyN) } },
+          onResizeSelectedNorm = { dwN, dhN -> updateSelectedLayer(false) { resizeComposerLayerNorm(it, dwN, dhN) } },
           modifier = Modifier.weight(1f),
         )
-
-        DirectStudioBottomBar(
-          hasText = text.isNotBlank(),
-          coverBackground = coverBg,
-          fontSizePt = fontSizePt,
-          isDownloadingFont = isDownloadingFont,
-          onOpenTextBubble = { showTextBubble = true },
+        PageComposerBottomBar(
+          selectedTextLayer = activeTextLayer, selectedLayer = selectedLayer, applicableLayerCount = applicableLayers.size,
+          fontSizePt = activeTextLayer?.fontSizePt ?: 11.5f, isDownloadingFont = isDownloadingFont,
+          onOpenTextBubble = {
+            if (selectedLayer !is PageComposerLayer.TextBox && activeTextLayer != null) selectedLayerId = activeTextLayer.id
+            showTextBubble = true
+          },
           onOpenStyleSheet = { showStyleSheet = true },
+          onOpenVectorStyleSheet = { showVectorStyleSheet = true },
           onConfirmApply = {
             scope.launch {
-              val ttfBytes = if (text.isNotBlank()) fontCatalog.loadFontBytesForPdf(selectedFont, isBold) else null
-              onConfirm(
-                PdfRichTextBoxSpec(
-                  page1Based = page, xNorm = posX, yNorm = posY, widthNorm = widthNorm, heightNorm = heightNorm,
-                  fontSizePt = fontSizePt, lineSpacingMult = lineSpacingMult,
-                  charSpacingPt = charSpacingPt, wordSpacingPt = wordSpacingPt,
-                  textRgb = textRgb, coverBackground = coverBg, coverRgb = effectiveCoverRgb,
-                  familyClass = selectedFont.familyClass, isBold = isBold, isItalic = isItalic,
-                  customTtfBytes = ttfBytes, text = text,
-                ),
-              )
+              val enriched = applicableLayers.map { layer ->
+                if (layer is PageComposerLayer.TextBox && layer.text.isNotBlank()) {
+                  val desc = availableFonts.firstOrNull { it.id == layer.fontId } ?: selectedFont
+                  layer.copy(customTtfBytes = fontCatalog.loadFontBytesForPdf(desc, layer.isBold), familyClass = desc.familyClass)
+                } else layer
+              }
+              if (onApplyComposedLayers != null) onApplyComposedLayers(PageCompositionBatch(page1Based = page, layers = enriched))
+              else enriched.filterIsInstance<PageComposerLayer.TextBox>().firstOrNull()?.let { onConfirm(it.toRichTextBoxSpec(page)) }
             }
           },
         )
@@ -292,76 +323,47 @@ fun DirectPageStudioDialog(
     }
   }
 
-  if (showTextBubble) {
-    FloatingInlineTextEditorDialog(
-      initialText = text,
-      coverBackground = coverBg,
-      onDismiss = { showTextBubble = false },
-      onApplyText = { updated ->
-        text = updated
-        showTextBubble = false
-      },
-    )
-  }
-
-  if (showStyleSheet) {
-    DirectStudioStyleBottomSheet(
-      availableFonts = availableFonts,
-      selectedFont = selectedFont,
-      fontSizePt = fontSizePt,
-      isBold = isBold,
-      isItalic = isItalic,
-      lineSpacingMult = lineSpacingMult,
-      textRgb = textRgb,
-      detectedInkRgb = detectedInkRgb,
-      coverBackground = coverBg,
-      useSampledPaperColor = useSampledPaper,
-      onSelectFont = {
-        userManuallyPickedStyle = true
-        selectedFont = it
-      },
-      onOpenAddFontDialog = {
-        showStyleSheet = false
-        showAddFontDialog = true
-      },
-      onChangeFontSizePt = {
-        userManuallyPickedStyle = true
-        fontSizePt = it
-      },
-      onToggleBold = {
-        userManuallyPickedStyle = true
-        isBold = !isBold
-      },
-      onToggleItalic = {
-        userManuallyPickedStyle = true
-        isItalic = !isItalic
-      },
-      onSelectLineSpacing = { lineSpacingMult = it },
-      onSelectTextRgb = { textRgb = it },
-      onToggleCoverBackground = { coverBg = it },
-      onToggleUseSampledPaper = { useSampledPaper = it },
-      onApplyBoxPreset = { pw, ph ->
-        widthNorm = pw.coerceAtMost((0.995f - posX).coerceAtLeast(0.05f))
-        heightNorm = ph.coerceAtMost((0.94f - posY).coerceAtLeast(0.015f))
-      },
-      onDismiss = { showStyleSheet = false },
-    )
-  }
-
-  if (showAddFontDialog) {
-    AddFontChoiceDialog(
-      initialQuery = missingExternalFont.orEmpty(),
-      onDismiss = { showAddFontDialog = false },
-      onImportLocalFile = {
-        showAddFontDialog = false
-        onSystemPickerLaunching()
-        runCatching { importFontLauncher.launch(arrayOf("font/*", "application/x-font-ttf", "*/*")) }
-          .onFailure { onNotice("No se pudo abrir el selector de archivos.", true) }
-      },
-      onDownloadFromGoogleFonts = { fam ->
-        showAddFontDialog = false
-        triggerFontDownload(fam)
-      },
-    )
-  }
+  PageComposerOverlaysHost(
+    document = document, thumbnailLoader = thumbnailLoader, savedSignaturePng = savedSignaturePng,
+    availableFonts = availableFonts, selectedFont = selectedFont, missingExternalFont = missingExternalFont,
+    activeTextLayer = activeTextLayer, selectedLayer = selectedLayer, detectedInkRgb = detectedInkRgb,
+    useSampledPaper = useSampledPaper, showTextBubble = showTextBubble, showStyleSheet = showStyleSheet,
+    showAddFontDialog = showAddFontDialog, showSignaturePad = showSignaturePad,
+    showShapesSheet = showShapesSheet, showVectorStyleSheet = showVectorStyleSheet,
+    onDismissTextBubble = { showTextBubble = false }, onDismissStyleSheet = { showStyleSheet = false },
+    onDismissAddFontDialog = { showAddFontDialog = false }, onDismissSignaturePad = { showSignaturePad = false },
+    onDismissShapesSheet = { showShapesSheet = false }, onDismissVectorStyleSheet = { showVectorStyleSheet = false },
+    onOpenAddFontFromStyle = { showStyleSheet = false; showAddFontDialog = true },
+    onUpdateActiveTextLayer = { rec, fn ->
+      val target = activeTextLayer ?: return@PageComposerOverlaysHost
+      userManuallyPickedStyle = true
+      commitLayers(layers.map { if (it.id == target.id && it is PageComposerLayer.TextBox) fn(it) else it }, target.id, rec)
+    },
+    onUpdateSelectedVectorLayer = { rec, updated ->
+      commitLayers(layers.map { if (it.id == updated.id) updated else it }, updated.id, rec)
+    },
+    onSelectFontDescriptor = { desc -> userManuallyPickedStyle = true; selectedFont = desc },
+    onToggleUseSampledPaper = { useSampledPaper = it },
+    onApplyActiveBoxPreset = { pw, ph ->
+      val target = activeTextLayer ?: return@PageComposerOverlaysHost
+      val w = pw.coerceAtMost((0.995f - target.xNorm).coerceAtLeast(0.05f))
+      val h = ph.coerceAtMost((0.94f - target.yNorm).coerceAtLeast(0.015f))
+      commitLayers(layers.map { if (it.id == target.id) it.withBounds(it.xNorm, it.yNorm, w, h) else it }, target.id)
+    },
+    onImportLocalFontFile = {
+      onSystemPickerLaunching()
+      runCatching { importFontLauncher.launch(arrayOf("font/*", "application/x-font-ttf", "*/*")) }
+        .onFailure { onNotice("No se pudo abrir el selector de archivos.", true) }
+    },
+    onDownloadFontFamily = triggerFontDownload, onSystemPickerLaunching = onSystemPickerLaunching,
+    onSignatureCreated = { sig -> commitLayers(layers + sig, selectId = sig.id, recordHistory = true) },
+    onShapeInserted = { kind, rgb, filled ->
+      val shape = createAddedShapeLayer(layers.size, kind, rgb, filled)
+      commitLayers(layers + shape, selectId = shape.id, recordHistory = true)
+    },
+    onStampInserted = { lbl, rgb, incDate, tilted ->
+      val stamp = createAddedStampLayer(layers.size, lbl, rgb, incDate, tilted)
+      commitLayers(layers + stamp, selectId = stamp.id, recordHistory = true)
+    },
+  )
 }
