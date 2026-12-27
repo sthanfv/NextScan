@@ -805,8 +805,10 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 
 ### Estado actual del sistema
 - **Versión:** `1.16.0` (`versionCode = 21`).
-- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` `0` incidencias, `0` warnings Kotlin main, `:app:testDebugUnitTest` **74/74 pruebas aprobadas** incluyendo las `6` nuevas de `NextScanUxPolishV116Test` y `ArchitectureStandardsTest`, `:app:lintDebug` `0` errores).
-- `compile_applet`: ✅ Validado en el cierre.
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `12/12` pruebas reales aprobadas, `0` warnings.
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 10m 42s` (`:app:detekt` `0` incidencias, `0` warnings Kotlin main, `:app:testDebugUnitTest` **74/74 pruebas aprobadas** incluyendo las `6` nuevas de `NextScanUxPolishV116Test` y `ArchitectureStandardsTest`, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.16.0-R8-instalable.apk`: `22,518,303` bytes (`21.48 MB`) | SHA-256 `216C2D7B786D7B6E44C8FD69B53717FA2A0A8B96DA3B8D1607CCE5A501C4694A`.
 
 
 
