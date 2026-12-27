@@ -1,36 +1,24 @@
 package com.nextscan.app.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.FolderZip
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,17 +27,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.core.GlassDecision
 import com.nextscan.app.core.GlassPreference
 import com.nextscan.app.core.GlassTier
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.data.storage.IndexedDocumentText
+import com.nextscan.app.data.storage.RecoverableDraftInfo
 import com.nextscan.app.data.storage.VaultOcrIndexStore
 import com.nextscan.app.domain.model.DEFAULT_DOCUMENT_FOLDERS
 import com.nextscan.app.domain.model.DocumentSortOrder
@@ -58,17 +44,15 @@ import com.nextscan.app.domain.model.TrashedDocumentEntry
 import com.nextscan.app.ui.components.ChangelogHistoryDialog
 import com.nextscan.app.ui.components.DocumentRowCard
 import com.nextscan.app.ui.components.DocumentsEmptyStateCard
+import com.nextscan.app.ui.components.DocumentsLibraryTopHeader
 import com.nextscan.app.ui.components.LibraryFilterAndSortBar
-import com.nextscan.app.ui.components.LibraryHeaderStatusPills
 import com.nextscan.app.ui.components.LibrarySearchBar
 import com.nextscan.app.ui.components.MoveToFolderDialog
+import com.nextscan.app.ui.components.RecoverableDraftBanner
 import com.nextscan.app.ui.components.RenameDocumentDialog
 import com.nextscan.app.ui.components.TrashBottomSheet
 import com.nextscan.app.ui.components.VaultToolsBottomSheet
 import com.nextscan.app.ui.components.VisualEffectsBottomSheet
-import com.nextscan.app.ui.theme.LocalBackdropHazeState
-import com.nextscan.app.ui.theme.LocalGlassTier
-import com.nextscan.app.ui.theme.nextScanGlass
 
 /**
  * Pantalla principal de Documentos (*Content-First*): búsqueda por título y contenido OCR local,
@@ -112,6 +96,10 @@ fun DocumentsLibraryScreen(
   onSelectGlassPreference: (GlassPreference) -> Unit = {},
   installedFontsSummary: String = "4 familias métricas de oficina incluidas de fábrica",
   onOpenAddFontFromSettings: (() -> Unit)? = null,
+  recoverableDraft: RecoverableDraftInfo? = null,
+  onResumeRecoverableDraft: () -> Unit = {},
+  onDiscardRecoverableDraft: () -> Unit = {},
+  onOpenConverterForDoc: (PdfDocumentEntry) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var searchQuery by remember { mutableStateOf("") }
@@ -122,8 +110,6 @@ fun DocumentsLibraryScreen(
   var pendingDelete by remember { mutableStateOf<PdfDocumentEntry?>(null) }
   var pendingRename by remember { mutableStateOf<PdfDocumentEntry?>(null) }
   var pendingFolder by remember { mutableStateOf<PdfDocumentEntry?>(null) }
-  val glassTier = LocalGlassTier.current
-  val backdropHazeState = LocalBackdropHazeState.current
 
   val availableFolders =
     remember(documents) {
@@ -165,66 +151,22 @@ fun DocumentsLibraryScreen(
     modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Text(
-          text = "Documentos",
-          style = MaterialTheme.typography.headlineSmall,
-          fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.onBackground,
-          modifier = Modifier.weight(1f),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-          IconButton(onClick = onToggleBiometricLock, modifier = Modifier.testTag("btn_candado_biometrico")) {
-            Icon(
-              imageVector = if (biometricLockEnabled) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-              contentDescription = if (biometricLockEnabled) "Desactivar bloqueo biométrico" else "Activar bloqueo biométrico",
-              tint = if (biometricLockEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          IconButton(onClick = { showVaultToolsSheet = true }, modifier = Modifier.testTag("btn_respaldo_zip")) {
-            Icon(
-              Icons.Rounded.FolderZip,
-              contentDescription = "Bóveda, respaldo ZIP, índice OCR y papelera",
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          IconButton(
-            onClick = { showAppearanceSheet = true },
-            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_ajustes_app"),
-          ) {
-            Icon(
-              Icons.Rounded.Settings,
-              contentDescription = "Ajustes y acerca de NextScan",
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          Box(
-            modifier =
-              if (glassTier == GlassTier.FLAT) {
-                Modifier
-                  .clip(CircleShape)
-                  .background(MaterialTheme.colorScheme.surface, CircleShape)
-                  .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-              } else {
-                Modifier.nextScanGlass(shape = CircleShape, hazeState = backdropHazeState)
-              },
-          ) {
-            IconButton(onClick = onImportPdf, modifier = Modifier.testTag("btn_importar_pdf")) {
-              Icon(Icons.Rounded.Add, contentDescription = "Importar PDF")
-            }
-          }
-        }
-      }
+    DocumentsLibraryTopHeader(
+      documentCount = documents.size,
+      trashedCount = trashedDocuments.size,
+      biometricLockEnabled = biometricLockEnabled,
+      onToggleBiometricLock = onToggleBiometricLock,
+      onOpenVaultTools = { showVaultToolsSheet = true },
+      onOpenSettings = { showAppearanceSheet = true },
+      onImportPdf = onImportPdf,
+      onOpenTrash = { showTrashSheet = true },
+    )
 
-      LibraryHeaderStatusPills(
-        documentCount = documents.size,
-        trashedCount = trashedDocuments.size,
-        onOpenTrash = { showTrashSheet = true },
+    if (recoverableDraft != null) {
+      RecoverableDraftBanner(
+        draftInfo = recoverableDraft,
+        onResumeDraft = onResumeRecoverableDraft,
+        onDiscardDraft = onDiscardRecoverableDraft,
       )
     }
 
@@ -281,6 +223,7 @@ fun DocumentsLibraryScreen(
             onRequestMoveFolder = { pendingFolder = entry },
             onCompressPdf = { onCompressDocument(entry) },
             onIndexOcr = { onIndexDocumentOcr(entry) },
+            onOpenConverter = { onOpenConverterForDoc(entry) },
             isOcrIndexed = entry.id in indexedDocIds,
             ocrMatch = match,
             modifier = Modifier.animateItem(),
@@ -310,6 +253,7 @@ fun DocumentsLibraryScreen(
             onRequestMoveFolder = { pendingFolder = entry },
             onCompressPdf = { onCompressDocument(entry) },
             onIndexOcr = { onIndexDocumentOcr(entry) },
+            onOpenConverter = { onOpenConverterForDoc(entry) },
             isOcrIndexed = entry.id in indexedDocIds,
             ocrMatch = match,
             modifier = Modifier.animateItem(),

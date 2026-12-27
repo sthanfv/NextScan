@@ -5,6 +5,7 @@ import android.content.ComponentCallbacks2
 import com.nextscan.app.core.DevicePerformanceProfile
 import com.nextscan.app.core.MemoryGuard
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.data.export.PdfUniversalConverter
 import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.fonts.SecureGoogleFontGateway
 import com.nextscan.app.data.nativebridge.AndroidLocalFallbackEngine
@@ -15,6 +16,7 @@ import com.nextscan.app.data.ocr.OfflineOcrEngine
 import com.nextscan.app.data.ocr.PageLayoutAnalyzer
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.data.storage.DocumentVaultRepository
+import com.nextscan.app.data.storage.EditorWorkingDraftManager
 
 /** Contenedor único de dependencias locales de NextScan (cero instanciación manual en vistas). */
 class NextScanAppContainer(application: Application) {
@@ -31,9 +33,19 @@ class NextScanAppContainer(application: Application) {
   val thumbnailLoader: PdfThumbnailLoader = PdfThumbnailLoader(processingScheduler)
   val offlineOcrEngine: OfflineOcrEngine = OfflineOcrEngine(application, processingScheduler, nativeEngine)
   val fontCatalogManager: PdfFontCatalogManager = PdfFontCatalogManager(application, nativeEngine)
-  val fontGateway: SecureGoogleFontGateway = SecureGoogleFontGateway(fontCatalogManager)
+  val fontGateway: SecureGoogleFontGateway = SecureGoogleFontGateway(fontCatalogManager, application)
   val pageLayoutAnalyzer: PageLayoutAnalyzer =
     PageLayoutAnalyzer(application, nativeEngine, offlineOcrEngine, processingScheduler)
+  val draftManager: EditorWorkingDraftManager =
+    EditorWorkingDraftManager(application) { bytes -> nativeEngine.inspectPdfPageCount(bytes).getOrDefault(1) }
+  val universalConverter: PdfUniversalConverter =
+    PdfUniversalConverter(
+      context = application,
+      nativeEngine = nativeEngine,
+      ocrEngine = offlineOcrEngine,
+      scheduler = processingScheduler,
+      isLowRamTier = performanceProfile.isLowRamTier,
+    )
 }
 
 class NextScanApplication : Application() {
@@ -47,6 +59,10 @@ class NextScanApplication : Application() {
 
   override fun onTrimMemory(level: Int) {
     super.onTrimMemory(level)
+    if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && ::container.isInitialized) {
+      container.offlineOcrEngine.releaseWarmResources()
+      container.fontCatalogManager.clearTypefaceCache()
+    }
     if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && ::container.isInitialized) {
       container.thumbnailLoader.clearCache()
     }

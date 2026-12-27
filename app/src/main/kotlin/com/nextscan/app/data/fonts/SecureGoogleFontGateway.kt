@@ -1,18 +1,23 @@
 package com.nextscan.app.data.fonts
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import java.io.ByteArrayOutputStream
+import java.io.FileNotFoundException
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/**
- * Transporte HTTPS inyectable para pruebas unitarias deterministas de seguridad de red (bloqueo
- * de redirecciones, dominios no autorizados, exceso de tamaño y binarios adulterados).
- */
+/** Transporte HTTPS inyectable para pruebas deterministas de seguridad y resiliencia de red. */
 fun interface SecureHttpsTransport {
   fun fetchHttpsBytes(url: String, maxBytes: Int, userAgent: String): ByteArray
 }
@@ -20,24 +25,27 @@ fun interface SecureHttpsTransport {
 /**
  * ÚNICA pasarela de red autorizada en todo NextScan (auditada automáticamente por `ArchitectureStandardsTest`).
  *
- * Garantías de seguridad de ida y de vuelta:
- * 1. **Solo bajo acción explícita del usuario:** jamás se invoca en segundo plano ni al abrir PDFs.
- * 2. **Ida blindada:** valida nombre de familia (`^[A-Za-z0-9 ]{2,48}$`), permite únicamente HTTPS
- *    hacia `fonts.googleapis.com` y `fonts.gstatic.com`, desactiva redirecciones (`instanceFollowRedirects = false`),
- *    no envía cookies ni ningún dato del documento o del dispositivo.
- * 3. **Vuelta blindada:** limita CSS a `32 KB` y binarios `.ttf` a `2 MB`, exige URLs estáticas
- *    `https://fonts.gstatic.com/.../<fuente>.ttf` y valida todas las tablas binarias SFNT en Kotlin y Rust
- *    antes de guardar atómicamente en `filesDir/fonts_cache/`.
+ * Garantías de seguridad y resiliencia (`v1.12.0`):
+ * 1. **Solo bajo acción explícita del usuario** y tras verificar conectividad real del sistema.
+ * 2. **Reintentos acotados con *backoff* exponencial (`2` reintentos: `350 ms` → `800 ms`)** solo
+ *    ante microcortes transitorios, sin bloquear la interfaz.
+ * 3. **100 % español cotidiano:** jamás filtra mensajes crudos en inglés de excepciones Java/DNS
+ *    y detecta explícitamente cuando el cortafuegos del teléfono bloquea el Wi-Fi de NextScan.
+ * 4. **Ida y vuelta blindadas:** HTTPS estricto a `fonts.googleapis.com` / `fonts.gstatic.com`,
+ *    cero redirecciones, tope `2 MB` y doble validación binaria de tablas SFNT (Kotlin + Rust).
  */
 class SecureGoogleFontGateway(
   private val catalogManager: PdfFontCatalogManager,
+  private val context: Context? = null,
   private val transport: SecureHttpsTransport = DefaultHttpsTransport,
 ) {
 
-  /**
-   * Consulta y descarga de forma segura una familia tipográfica desde Google Fonts (pesos 400 y 700),
-   * valida su integridad binaria SFNT y la registra en el catálogo local.
-   */
+  /** Constructor secundario compatible con inyección directa en pruebas unitarias sin Context. */
+  constructor(
+    catalogManager: PdfFontCatalogManager,
+    transport: SecureHttpsTransport,
+  ) : this(catalogManager = catalogManager, context = null, transport = transport)
+
   suspend fun downloadAndVerifyFontFamily(
     requestedFamilyName: String,
     familyClassHint: String = "sans",
@@ -45,41 +53,36 @@ class SecureGoogleFontGateway(
     withContext(Dispatchers.IO) {
       val cleanFamily =
         sanitizeQueryableFamilyName(requestedFamilyName).getOrElse { return@withContext Result.failure(it) }
+
+      checkSystemNetworkAvailable(context).onFailure { return@withContext Result.failure(it) }
+
       val encodedFamily = URLEncoder.encode(cleanFamily, "UTF-8")
       val cssUrl = "https://$HOST_GOOGLE_APIS/css2?family=$encodedFamily:wght@400;700"
-
       enforcePinnedHttpsUrl(cssUrl).onFailure { return@withContext Result.failure(it) }
 
       val cssText =
-        runCatching {
-          val bytes = transport.fetchHttpsBytes(cssUrl, MAX_CSS_RESPONSE_BYTES, TTF_CSS_USER_AGENT)
-          String(bytes, Charsets.UTF_8)
-        }.getOrElse { err ->
-          return@withContext Result.failure(
-            IOException("No se encontró la fuente «$cleanFamily» en Google Fonts o no hay conexión segura (${err.message}).", err),
-          )
-        }
+        fetchWithBoundedRetry(cssUrl, MAX_CSS_RESPONSE_BYTES, cleanFamily).fold(
+          onSuccess = { String(it, Charsets.UTF_8) },
+          onFailure = { return@withContext Result.failure(it) },
+        )
 
       val parsedUrls = extractPinnedTtfUrlsFromCss(cssText).getOrElse { return@withContext Result.failure(it) }
       val regularUrl = parsedUrls[400] ?: parsedUrls.values.first()
       val boldUrl = parsedUrls[700]?.takeIf { it != regularUrl }
 
+      enforcePinnedHttpsUrl(regularUrl, expectedHost = HOST_GSTATIC).onFailure { return@withContext Result.failure(it) }
       val regularBytes =
-        runCatching {
-          enforcePinnedHttpsUrl(regularUrl, expectedHost = HOST_GSTATIC).getOrThrow()
-          transport.fetchHttpsBytes(regularUrl, SfntFontValidator.MAX_FONT_BYTES, TTF_CSS_USER_AGENT)
-        }.getOrElse { err ->
-          return@withContext Result.failure(
-            IOException("No se pudo descargar el archivo tipográfico verificado de «$cleanFamily».", err),
-          )
+        fetchWithBoundedRetry(regularUrl, SfntFontValidator.MAX_FONT_BYTES, cleanFamily).getOrElse {
+          return@withContext Result.failure(it)
         }
 
       val boldBytes =
         boldUrl?.let { bUrl ->
-          runCatching {
-            enforcePinnedHttpsUrl(bUrl, expectedHost = HOST_GSTATIC).getOrThrow()
-            transport.fetchHttpsBytes(bUrl, SfntFontValidator.MAX_FONT_BYTES, TTF_CSS_USER_AGENT)
-          }.getOrNull()
+          if (enforcePinnedHttpsUrl(bUrl, expectedHost = HOST_GSTATIC).isSuccess) {
+            fetchWithBoundedRetry(bUrl, SfntFontValidator.MAX_FONT_BYTES, cleanFamily).getOrNull()
+          } else {
+            null
+          }
         }
 
       catalogManager.registerVerifiedFont(
@@ -90,6 +93,39 @@ class SecureGoogleFontGateway(
       )
     }
 
+  private suspend fun fetchWithBoundedRetry(
+    url: String,
+    maxBytes: Int,
+    familyLabel: String,
+  ): Result<ByteArray> {
+    val backoffDelaysMs = longArrayOf(350L, 800L)
+    var lastError: Throwable? = null
+    for (attempt in 0..backoffDelaysMs.size) {
+      try {
+        return Result.success(transport.fetchHttpsBytes(url, maxBytes, TTF_CSS_USER_AGENT))
+      } catch (sec: SecurityException) {
+        return Result.failure(sec)
+      } catch (notFound: FileNotFoundException) {
+        return Result.failure(
+          IllegalArgumentException(
+            "La fuente «$familyLabel» no existe en Google Fonts. Revisa el nombre o importa un archivo .TTF local.",
+            notFound,
+          ),
+        )
+      } catch (dns: UnknownHostException) {
+        // Sin resolución DNS (modo avión o cortafuegos MIUI/Android bloqueando Wi-Fi a NextScan)
+        return Result.failure(IOException(translateNetworkErrorToSpanish(dns, familyLabel), dns))
+      } catch (transient: Throwable) {
+        lastError = transient
+        val canRetry = (transient is SocketTimeoutException || transient is SSLException || transient is IOException)
+        if (!canRetry || attempt >= backoffDelaysMs.size) break
+        delay(backoffDelaysMs[attempt])
+      }
+    }
+    val friendly = translateNetworkErrorToSpanish(lastError, familyLabel)
+    return Result.failure(IOException(friendly, lastError))
+  }
+
   object DefaultHttpsTransport : SecureHttpsTransport {
     override fun fetchHttpsBytes(url: String, maxBytes: Int, userAgent: String): ByteArray {
       enforcePinnedHttpsUrl(url).getOrThrow()
@@ -98,21 +134,23 @@ class SecureGoogleFontGateway(
       return try {
         conn.requestMethod = "GET"
         conn.instanceFollowRedirects = false
-        conn.connectTimeout = 8_000
-        conn.readTimeout = 10_000
+        conn.connectTimeout = 7_500
+        conn.readTimeout = 9_500
         conn.useCaches = false
         conn.setRequestProperty("User-Agent", userAgent)
         conn.setRequestProperty("Accept", "*/*")
 
         val status = conn.responseCode
         if (status in 300..399) {
-          throw SecurityException("Se bloqueó una redirección externa no autorizada (HTTP $status).")
+          throw SecurityException("Se bloqueó una redirección externa no autorizada.")
+        }
+        if (status == HttpsURLConnection.HTTP_BAD_REQUEST || status == HttpsURLConnection.HTTP_NOT_FOUND) {
+          throw FileNotFoundException("HTTP $status")
         }
         if (status != HttpsURLConnection.HTTP_OK) {
-          throw IOException("Respuesta HTTP $status del servidor de fuentes.")
+          throw IOException("HTTP_$status")
         }
-        val declaredLen = conn.contentLengthLong
-        if (declaredLen > maxBytes) {
+        if (conn.contentLengthLong > maxBytes) {
           throw SecurityException("La respuesta supera el tamaño máximo seguro permitido.")
         }
 
@@ -125,7 +163,7 @@ class SecureGoogleFontGateway(
             if (read < 0) break
             total += read
             if (total > maxBytes) {
-              throw SecurityException("Descarga abortada: el archivo excede el límite seguro de tamaño.")
+              throw SecurityException("Descarga abortada: el archivo excede el límite seguro de 2 MB.")
             }
             out.write(buf, 0, read)
           }
@@ -141,30 +179,59 @@ class SecureGoogleFontGateway(
     const val HOST_GOOGLE_APIS = "fonts.googleapis.com"
     const val HOST_GSTATIC = "fonts.gstatic.com"
     private const val MAX_CSS_RESPONSE_BYTES = 32 * 1024
-    // User-Agent clásico mínimo sin huella del teléfono para que Google Fonts CSS2 entregue enlaces .ttf
     private const val TTF_CSS_USER_AGENT = "Mozilla/4.0"
 
     private val SAFE_FAMILY_REGEX = Regex("^[A-Za-z0-9 ]{2,48}$")
     private val PINNED_GSTATIC_TTF_REGEX = Regex("^https://fonts\\.gstatic\\.com/[A-Za-z0-9/_.-]+\\.ttf$")
-    private val CSS_BLOCK_REGEX =
-      Regex("@font-face\\s*\\{([^}]*)\\}", RegexOption.MULTILINE)
+    private val CSS_BLOCK_REGEX = Regex("@font-face\\s*\\{([^}]*)\\}", RegexOption.MULTILINE)
     private val WEIGHT_REGEX = Regex("font-weight:\\s*(\\d{3})")
     private val SRC_URL_REGEX = Regex("url\\(([^)\\s'\"]+)\\)")
 
-    /** Valida que el nombre de familia sea estrictamente alfanumérico ASCII sin inyección de parámetros. */
+    internal fun checkSystemNetworkAvailable(context: Context?): Result<Unit> {
+      val ctx = context ?: return Result.success(Unit)
+      val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return Result.success(Unit)
+      val active = cm.activeNetwork
+      val caps = active?.let { runCatching { cm.getNetworkCapabilities(it) }.getOrNull() }
+      if (active == null || caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+        return Result.failure(
+          IOException(
+            "Sin conexión a internet activa. Enciende el Wi-Fi o revisa en Ajustes de Android si NextScan tiene restringido el uso de datos Wi-Fi.",
+          ),
+        )
+      }
+      return Result.success(Unit)
+    }
+
+    /** Traduce cualquier excepción técnica de red/DNS/TLS a español 100 % claro (cero inglés). */
+    fun translateNetworkErrorToSpanish(err: Throwable?, familyLabel: String): String {
+      val raw = err?.message.orEmpty().lowercase()
+      return when {
+        err is SecurityException -> err.message ?: "Descarga bloqueada por política de seguridad."
+        err is UnknownHostException || raw.contains("unable to resolve host") || raw.contains("no address associated") ->
+          "NextScan no pudo salir a internet. Verifica tu Wi-Fi o habilita el permiso de red Wi-Fi para NextScan en «Información de la app → Restringir uso de datos»."
+        err is SocketTimeoutException || raw.contains("timed out") ->
+          "La conexión tardó demasiado tras 3 intentos. Comprueba tu señal Wi-Fi e inténtalo de nuevo."
+        err is FileNotFoundException || raw.contains("http_400") || raw.contains("http_404") ->
+          "La fuente «$familyLabel» no figura en Google Fonts. Revisa el nombre o importa su archivo .TTF desde tu teléfono."
+        err is SSLException ->
+          "No se pudo verificar el certificado cifrado HTTPS. Revisa la fecha/hora o tu red Wi-Fi."
+        else ->
+          "No se pudo completar la descarga segura de «$familyLabel». Verifica tu conexión Wi-Fi o importa un archivo .TTF local."
+      }
+    }
+
     fun sanitizeQueryableFamilyName(raw: String): Result<String> {
       val collapsed = raw.trim().replace(Regex("\\s+"), " ")
       if (!SAFE_FAMILY_REGEX.matches(collapsed)) {
         return Result.failure(
           IllegalArgumentException(
-            "Nombre de fuente no válido para consulta segura (usa solo letras y números, ej. «Montserrat» o «Lora»).",
+            "Nombre de fuente inválido (usa solo letras y números, ej. «Montserrat» o «Lora»).",
           ),
         )
       }
       return Result.success(collapsed)
     }
 
-    /** Verifica esquema `https`, ausencia de credenciales en URI y pertenencia estricta a la lista blanca. */
     fun enforcePinnedHttpsUrl(url: String, expectedHost: String? = null): Result<URI> =
       runCatching {
         val uri = URI(url)
@@ -182,7 +249,6 @@ class SecureGoogleFontGateway(
         uri
       }
 
-    /** Extrae y verifica que todas las URLs del CSS apunten exclusivamente a `.ttf` en `fonts.gstatic.com`. */
     fun extractPinnedTtfUrlsFromCss(css: String): Result<Map<Int, String>> {
       val result = LinkedHashMap<Int, String>()
       for (blockMatch in CSS_BLOCK_REGEX.findAll(css)) {
@@ -191,14 +257,16 @@ class SecureGoogleFontGateway(
         val url = SRC_URL_REGEX.find(body)?.groupValues?.get(1)?.trim() ?: continue
         if (!PINNED_GSTATIC_TTF_REGEX.matches(url)) {
           return Result.failure(
-            SecurityException("Se rechazó un enlace tipográfico externo que no proviene de fonts.gstatic.com (.ttf)."),
+            SecurityException("Se rechazó un enlace tipográfico que no proviene de fonts.gstatic.com (.ttf)."),
           )
         }
         enforcePinnedHttpsUrl(url, expectedHost = HOST_GSTATIC).onFailure { return Result.failure(it) }
         result.putIfAbsent(weight, url)
       }
       if (result.isEmpty()) {
-        return Result.failure(IllegalArgumentException("El catálogo no devolvió archivos TrueType (.ttf) para esa fuente."))
+        return Result.failure(
+          IllegalArgumentException("La fuente solicitada no está disponible en formato TrueType (.ttf) público."),
+        )
       }
       return Result.success(result)
     }

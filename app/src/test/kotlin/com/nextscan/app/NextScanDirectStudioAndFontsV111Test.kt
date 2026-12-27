@@ -255,7 +255,7 @@ class NextScanDirectStudioAndFontsV111Test {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("btn_descargar_fuente_detectada").assertIsDisplayed()
     composeRule.onNodeWithTag("btn_aplicar_texto_pdf").performClick()
-    composeRule.waitForIdle()
+    composeRule.waitUntil(timeoutMillis = 5_000L) { confirmedSpecs.size >= 2 }
 
     assertEquals(2, confirmedSpecs.size)
     val tappedSpec = confirmedSpecs[1]

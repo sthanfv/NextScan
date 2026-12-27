@@ -49,6 +49,7 @@ import com.nextscan.app.core.GlassDecision
 import com.nextscan.app.core.GlassPreference
 import com.nextscan.app.core.GlassTier
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.data.export.PdfUniversalConverter
 import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.fonts.SecureGoogleFontGateway
 import com.nextscan.app.data.ocr.PageLayoutAnalyzer
@@ -58,6 +59,7 @@ import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfExportProfile
 import com.nextscan.app.ui.components.OcrResultDialog
+import com.nextscan.app.ui.components.UniversalConverterBottomSheet
 import com.nextscan.app.ui.screens.DocumentsLibraryScreen
 import com.nextscan.app.ui.screens.PdfEditorScreen
 import com.nextscan.app.ui.screens.PdfViewerDialog
@@ -89,6 +91,7 @@ fun NextScanRootScreen(
   fontCatalog: PdfFontCatalogManager? = null,
   fontGateway: SecureGoogleFontGateway? = null,
   layoutAnalyzer: PageLayoutAnalyzer? = null,
+  universalConverter: PdfUniversalConverter? = null,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -98,6 +101,7 @@ fun NextScanRootScreen(
   val activeFontGateway = remember(fontGateway, activeFontCatalog) { fontGateway ?: SecureGoogleFontGateway(activeFontCatalog) }
   var fontCountVersion by remember { mutableIntStateOf(0) }
   var showGlobalFontDialog by remember { mutableStateOf(false) }
+  var converterTargetDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
 
   val fontsSummary = remember(fontCountVersion, activeFontCatalog) {
     val customCount = activeFontCatalog.listAvailableFonts().count { !it.isBundled }
@@ -118,6 +122,7 @@ fun NextScanRootScreen(
     viewModel = viewModel,
     exporter = exporter,
     fontCatalog = activeFontCatalog,
+    universalConverter = universalConverter,
     onSystemPickerLaunching = onSystemPickerLaunching,
     onFontInstalled = { fontCountVersion++ },
   )
@@ -232,6 +237,10 @@ fun NextScanRootScreen(
                       onSelectGlassPreference = onSelectGlassPreference,
                       installedFontsSummary = fontsSummary,
                       onOpenAddFontFromSettings = { showGlobalFontDialog = true },
+                      recoverableDraft = state.recoverableDraft,
+                      onResumeRecoverableDraft = { viewModel.performLibraryAction(LibraryAction.ResumeRecoverableDraft) },
+                      onDiscardRecoverableDraft = { viewModel.performLibraryAction(LibraryAction.DiscardRecoverableDraft) },
+                      onOpenConverterForDoc = { doc -> converterTargetDoc = doc },
                     )
                   NextScanTab.ESCANEAR ->
                     ScannerScreen(
@@ -306,6 +315,11 @@ fun NextScanRootScreen(
                       fontGateway = activeFontGateway,
                       layoutAnalyzer = layoutAnalyzer,
                       onReportNotice = { msg, err -> viewModel.reportNotice(msg, isError = err) },
+                      useWorkingDraftSheet = state.editorSourceDocument != null,
+                      onCommitDraftOverwrite = { viewModel.performEditorTool(PdfEditorToolAction.CommitDraftOverwrite) },
+                      onCommitDraftAsCopy = { name -> viewModel.performEditorTool(PdfEditorToolAction.CommitDraftAsCopy(name)) },
+                      onShareCurrentPdf = onSharePdf,
+                      onOpenUniversalConverter = { doc -> converterTargetDoc = doc },
                     )
                 }
               }
@@ -340,6 +354,16 @@ fun NextScanRootScreen(
     onNotice = { msg, err -> viewModel.reportNotice(msg, isError = err) },
     onDismiss = { showGlobalFontDialog = false },
   )
+
+  converterTargetDoc?.let { target ->
+    UniversalConverterBottomSheet(
+      documentDisplayName = target.displayName,
+      onDismiss = { converterTargetDoc = null },
+      onSelectSafFormat = { fmt -> launchers.launchUniversalConversionSaf(target, fmt) },
+      onExportGalleryPng300Dpi = { exporter.exportToGallery(target, null, losslessPng300Dpi = true) },
+      onExportGalleryJpg = { exporter.exportToGallery(target, null, losslessPng300Dpi = false) },
+    )
+  }
 
   state.ocrResultDialog?.let { ocr ->
     OcrResultDialog(

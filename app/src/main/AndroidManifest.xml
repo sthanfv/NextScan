@@ -4,6 +4,7 @@
     <!-- Cámara local para escanear documentos e INTERNET usado únicamente cuando el usuario
          autoriza explícitamente descargar una fuente tipográfica verificada (HTTPS TLS, cero telemetría) -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />

@@ -581,3 +581,43 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 - `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL` (`0` warnings Kotlin main, `:app:detekt` `0` incidencias, `:app:testDebugUnitTest` `46/46` pruebas reales/forenses/seguridad/WCAG AA/estudio directo `v1.11.0`/arquitectura `≤ 400` líneas aprobadas, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v1.11.0-R8-instalable.apk`: `22,299,067` bytes (`21.27 MB`) | SHA-256 `A5748D91E402F9722E99E2579EC4802812514EBDD9FF5BF8374D8E750C3801CA`.
+
+
+---
+
+## Registro de Cierre — Estudio Material 3, Borrador Vivo y Convertidor Universal `v1.12.0` (`Compilación 17`)
+
+### Qué cambió y por qué
+1. **Rediseño Material 3 Document Editor y diagnóstico automático al abrir la hoja (`DirectPageStudioDialog`, `DocumentSmartDiagnosis`):**
+   - Eliminadas las dos barras horizontales recortadas de fuentes/tamaños y el formulario superior gigante de `v1.11.0`; ahora la hoja ocupa ~`85 %` del viewport con pellizco de zoom (`1×..3.5×`) y doble toque (`DirectStudioCanvas.kt`).
+   - Al abrir una página, `DocumentSmartDiagnosis` analiza automáticamente los renglones, identifica la familia tipográfica dominante y su tamaño mediano en `pt`, preconfigura las herramientas de inmediato y muestra `SmartFontDiagnosisBanner` ofreciendo descargar la fuente original en 1 toque si es externa.
+   - El texto se edita bajo demanda en `FloatingInlineTextEditorDialog` y todas las familias, tamaños `pt`, estilos, interlineados y opciones del corrector se organizan sin recortes con `FlowRow` dentro de `DirectStudioStyleBottomSheet` (`ModalBottomSheet` de `28 dp`).
+2. **Anchos exactos de glifos en Rust (`pdf_font_meta.rs` + `pdf_layout.rs`):**
+   - Los diccionarios `/Font` ahora extraen `/FirstChar` y `/Widths` reales (resolviendo referencias indirectas en `lopdf`), calculando el ancho exacto hasta la última letra de cada renglón para que el recuadro de selección no corte ~8 % antes en palabras anchas o mayúsculas.
+3. **Sesión de Borrador Vivo, recuperación ante fallos y Deshacer/Rehacer binario real (`EditorWorkingDraftManager.kt`, `SaveAndConvertSheets.kt`):**
+   - Resuelto el spam de copias intermedias (`_editado_resaltado_firmado.pdf`) en `Documentos`: al abrir el Editor PDF se inicia una sesión atómica en `filesDir/documents/.draft_session/active_working_draft.pdf` (confinada para Visor/OCR pero oculta en la lista principal) con pila binaria de hasta `8` instantáneas completas para Deshacer/Rehacer firmas, textos, correctores, imágenes y páginas.
+   - Si el teléfono se apaga con cambios sin guardar, `RecoverableDraftBanner` permite reanudar o descartar la sesión al volver a abrir NextScan.
+   - Al pulsar **«Guardar»**, `SaveOrExportDraftBottomSheet` ofrece: *Guardar sobre el original* (enviando la versión previa 30 días a Papelera), *Guardar como copia nueva…*, *Compartir PDF ahora* o *Convertir…*.
+4. **Convertidor Universal 100 % Local (`PdfUniversalConverter.kt`, `OoxmlPackageWriters.kt`, `PdfExportAndPrintHelper.kt`):**
+   - Conversión nativa sin internet y sin dependencias pesadas hacia **Word editable (`.docx`)** (párrafos agrupados con fuente, tamaño `w:sz`, negrita, cursiva, centrado y respaldo OCR en español), **Presentación panorámica HD (`.pptx` 16:9)** (árbol completo `presentation.xml` + `slideMaster1.xml` + `slideLayout1.xml` + `theme1.xml`), **Imágenes PNG `300 DPI` (`2480 px`) sin pérdida** (en Galería `Pictures/NextScan` o paquete `.zip`), **JPG** y **Markdown (`.md`)**.
+5. **Resiliencia de red 100 % en español y ciclo de vida de memoria (`SecureGoogleFontGateway.kt`, `OfflineOcrEngine.kt`, `PdfFontCatalogManager.kt`):**
+   - Añadido `ACCESS_NETWORK_STATE`, verificación previa de `ConnectivityManager`, `2` reintentos con *backoff* exponencial (`350 ms → 800 ms`) ante microcortes y `translateNetworkErrorToSpanish` para explicar en español claro bloqueos de Wi-Fi/cortafuegos MIUI sin filtrar jamás inglés técnico (`Unable to resolve host`).
+   - `OfflineOcrEngine` mantiene `TessBaseAPI` caliente bajo `Mutex` con desalojo automático a los `30 s` de inactividad; `PdfFontCatalogManager` cachea `Typeface` en `LruCache(12)`; y tanto `MainActivity.onStop()` como `NextScanApplication.onTrimMemory()` liberan de inmediato motores nativos y cachés cuando el usuario sale de la app.
+
+### Archivos afectados
+- **Versión y manifiesto:** `version.properties` (`1.12.0` / `VERSION_CODE=17`), `rust/nextscan-core/Cargo.toml`, `app/src/main/AndroidManifest.xml`.
+- **Rust modificados:** `rust/nextscan-core/src/pdf_font_meta.rs`, `rust/nextscan-core/src/pdf_layout.rs`, binarios `.so` en `app/src/main/jniLibs/`.
+- **Kotlin nuevos:** `data/ocr/DocumentSmartDiagnosis.kt`, `data/storage/EditorWorkingDraftManager.kt`, `data/export/OoxmlPackageWriters.kt`, `data/export/PdfUniversalConverter.kt`, `ui/components/DirectStudioDialogs.kt`, `ui/components/SaveAndConvertSheets.kt`, `ui/components/LibraryTopHeader.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanProStudioAndConverterV112Test.kt`.
+- **Kotlin modificados:** `data/fonts/SecureGoogleFontGateway.kt`, `data/fonts/PdfFontCatalogManager.kt`, `data/ocr/OfflineOcrEngine.kt`, `data/ocr/PageLayoutAnalyzer.kt`, `data/pdf/PdfExportAndPrintHelper.kt`, `ui/components/DirectStudioControls.kt`, `ui/components/DirectStudioCanvas.kt`, `ui/components/DirectPageStudioDialog.kt`, `ui/components/DocumentLibraryComponents.kt`, `ui/components/EditorToolsBottomSheet.kt`, `ui/components/PdfEditorComponents.kt`, `ui/screens/DocumentsLibraryScreen.kt`, `ui/screens/PdfEditorScreen.kt`, `ui/screens/PdfViewerDialog.kt`, `ui/viewmodel/NextScanUiState.kt`, `ui/viewmodel/PdfDocumentOperations.kt`, `ui/viewmodel/PdfEditorMutationResolver.kt`, `ui/viewmodel/NextScanViewModel.kt`, `NextScanApplication.kt`, `MainActivity.kt`, `NextScanRootHelpers.kt`, `NextScanRootScreen.kt`.
+- **Documentación:** `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Confinamiento canónico del borrador vivo (`filesDir/documents/.draft_session/`):** ubicar el borrador dentro de una subcarpeta oculta de `documents/` cumple `isPathConfinedToVault` para Visor HD, OCR y Convertidor sin aparecer en `listSavedDocuments()` (que filtra solo `f.isFile` en primer nivel).
+- **OOXML nativo sobre `ZipOutputStream`:** evita añadir decenas de megabytes de Apache POI (incompatible y propenso a OOM en Android gama baja), produciendo paquetes `.docx` y `.pptx` ISO/IEC 29500 limpios en *streaming*.
+
+### Estado actual del sistema
+- **Versión:** `1.12.0` (`versionCode = 17`) — `C:\workspace\NextScan` · Repositorio `sthanfv/NextScan`.
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `11/11` pruebas reales aprobadas, `0` warnings.
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL` (`0` warnings Kotlin main, `:app:detekt` `0` incidencias, `:app:testDebugUnitTest` `50/50` pruebas reales/forenses/seguridad/WCAG AA/estudio M3 + borrador vivo + convertidor `v1.12.0`/arquitectura `≤ 400` líneas aprobadas, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.12.0-R8-instalable.apk`: `22,349,839` bytes (`21.31 MB`) | SHA-256 `B32CD905923C19E49451077F9EA0E94AE13272CF5502762ABA219AD969EF018C`.

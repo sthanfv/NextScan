@@ -1,0 +1,284 @@
+package com.nextscan.app.data.export
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import com.nextscan.app.core.MemoryGuard
+import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.data.nativebridge.NativeScanEngine
+import com.nextscan.app.data.ocr.OfflineOcrEngine
+import com.nextscan.app.data.pdf.PdfViewerSession
+import com.nextscan.app.data.storage.DocumentVaultRepository
+import com.nextscan.app.domain.model.PdfDocumentEntry
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.OutputStream
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+
+/** Formatos profesionales de conversión local 100 % offline disponibles en NextScan (`v1.12.0`). */
+enum class ExportConversionFormat(
+  val titleEs: String,
+  val subtitleEs: String,
+  val extension: String,
+  val mimeType: String,
+) {
+  WORD_DOCX(
+    titleEs = "Word editable (.DOCX)",
+    subtitleEs = "Conserva párrafos, fuentes, negritas y OCR en español para Word o Google Docs",
+    extension = "docx",
+    mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ),
+  PRESENTACION_PPTX(
+    titleEs = "Presentación (.PPTX)",
+    subtitleEs = "Convierte cada página en una diapositiva panorámica HD para PowerPoint o Canva",
+    extension = "pptx",
+    mimeType = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ),
+  PNG_300DPI_ZIP(
+    titleEs = "Imágenes PNG 300 DPI (.ZIP)",
+    subtitleEs = "Máxima nitidez sin pérdida (2480 px por hoja) empaquetadas en un archivo ZIP",
+    extension = "zip",
+    mimeType = "application/zip",
+  ),
+  MARKDOWN_MD(
+    titleEs = "Texto estructurado (.MD)",
+    subtitleEs = "Extrae todo el contenido del documento limpio por páginas en Markdown / texto",
+    extension = "md",
+    mimeType = "text/markdown",
+  ),
+}
+
+/**
+ * Convertidor universal 100 % local (cero nube, cero librerías pesadas) de documentos PDF hacia
+ * Word (`.docx`), Presentaciones (`.pptx`), paquete de imágenes PNG `300 DPI` sin pérdida y Markdown.
+ */
+class PdfUniversalConverter(
+  private val context: Context,
+  private val nativeEngine: NativeScanEngine,
+  private val ocrEngine: OfflineOcrEngine? = null,
+  private val scheduler: ProcessingScheduler? = null,
+  private val isLowRamTier: Boolean = false,
+) {
+
+  /** Convierte un documento confinado hacia el `Uri` elegido por el usuario en el selector SAF. */
+  suspend fun convertToSafUri(
+    doc: PdfDocumentEntry,
+    format: ExportConversionFormat,
+    destUri: Uri,
+    onProgress: (String) -> Unit = {},
+  ): Result<Unit> =
+    withContext(Dispatchers.IO) {
+      val tmpOut = File(context.cacheDir, "conv_${System.nanoTime()}.${format.extension}")
+      try {
+        convertToFile(doc, format, tmpOut, onProgress).getOrElse { return@withContext Result.failure(it) }
+        val written =
+          runCatching {
+            context.contentResolver.openOutputStream(destUri)?.use { out ->
+              tmpOut.inputStream().use { input -> input.copyTo(out) }
+            } ?: throw IllegalStateException("No se pudo abrir el archivo de destino elegido.")
+          }
+        written.map { Unit }
+      } finally {
+        runCatching { tmpOut.delete() }
+      }
+    }
+
+  /** Convierte un documento confinado hacia un archivo local verificando que no quede vacío. */
+  suspend fun convertToFile(
+    doc: PdfDocumentEntry,
+    format: ExportConversionFormat,
+    targetFile: File,
+    onProgress: (String) -> Unit = {},
+  ): Result<File> {
+    val task: suspend () -> Result<File> = {
+      runCatching {
+        if (!DocumentVaultRepository.isPathConfinedToVault(context, doc.filePath)) {
+          throw SecurityException("Ruta fuera de la biblioteca privada de NextScan.")
+        }
+        val pdfFile = File(doc.filePath)
+        require(pdfFile.exists() && pdfFile.length() > 0L) { "No se encontró el archivo PDF a convertir." }
+
+        targetFile.outputStream().buffered().use { out ->
+          when (format) {
+            ExportConversionFormat.WORD_DOCX -> buildWordDocx(doc, pdfFile, out, onProgress)
+            ExportConversionFormat.PRESENTACION_PPTX -> buildPresentationPptx(doc, pdfFile, out, onProgress)
+            ExportConversionFormat.PNG_300DPI_ZIP -> buildLosslessPngZip(doc, pdfFile, out, onProgress)
+            ExportConversionFormat.MARKDOWN_MD -> buildMarkdownText(doc, pdfFile, out, onProgress)
+          }
+        }
+        require(targetFile.exists() && targetFile.length() > 32L) {
+          "El archivo convertido resultó vacío."
+        }
+        targetFile
+      }
+    }
+    return if (scheduler != null) scheduler.runCpuTask(task) else withContext(Dispatchers.Default) { task() }
+  }
+
+  private suspend fun buildWordDocx(
+    doc: PdfDocumentEntry,
+    pdfFile: File,
+    out: OutputStream,
+    onProgress: (String) -> Unit,
+  ) {
+    val canReadFullPdf = pdfFile.length() <= 28L * 1024 * 1024 && !MemoryGuard.isHeapPressureHigh()
+    val pdfBytes = if (canReadFullPdf) pdfFile.readBytes() else null
+    val total = doc.pageCount.coerceAtLeast(1)
+    val pagesParagraphs = ArrayList<List<DocxParagraphSpec>>(total)
+
+    for (page0 in 0 until total) {
+      currentCoroutineContext().ensureActive()
+      onProgress("Convirtiendo a Word página ${page0 + 1} de $total…")
+      val digitalLines =
+        if (pdfBytes != null) {
+          nativeEngine.inspectPdfPageLayout(pdfBytes, page0 + 1).getOrDefault(emptyList())
+        } else {
+          emptyList()
+        }
+      if (digitalLines.isNotEmpty()) {
+        pagesParagraphs += OoxmlPackageWriters.groupLinesIntoDocxParagraphs(digitalLines)
+      } else {
+        val ocrText = ocrEngine?.extractTextFromPdfPage(doc.filePath, page0)?.getOrNull().orEmpty()
+        val ocrParas =
+          ocrText
+            .split(Regex("\\n\\s*\\n|\\n"))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { line ->
+              DocxParagraphSpec(
+                text = line,
+                fontName = "Calibri",
+                halfPoints = 22,
+                isBold = false,
+                isItalic = false,
+                hexColor = "111114",
+                alignCenter = false,
+              )
+            }
+        pagesParagraphs += ocrParas
+      }
+      if (page0 + 1 < total) scheduler?.breatheBetweenHeavySteps()
+    }
+    OoxmlPackageWriters.writeDocxPackage(out, pagesParagraphs)
+  }
+
+  private suspend fun buildPresentationPptx(
+    doc: PdfDocumentEntry,
+    pdfFile: File,
+    out: OutputStream,
+    onProgress: (String) -> Unit,
+  ) {
+    val maxSlideSide = if (isLowRamTier || MemoryGuard.isHeapPressureHigh()) 1360 else 1920
+    val slides = ArrayList<PptxSlideAsset>()
+    ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+      val renderer =
+        try {
+          PdfRenderer(pfd)
+        } catch (sec: SecurityException) {
+          throw SecurityException(PdfViewerSession.ENCRYPTED_PDF_MESSAGE, sec)
+        }
+      renderer.use { pdf ->
+        val total = pdf.pageCount.coerceAtLeast(1)
+        for (idx in 0 until total) {
+          currentCoroutineContext().ensureActive()
+          onProgress("Generando diapositiva HD ${idx + 1} de $total…")
+          pdf.openPage(idx).use { page ->
+            val scale = maxSlideSide.toFloat() / maxOf(page.width, page.height).coerceAtLeast(1).toFloat()
+            val w = (page.width * scale).toInt().coerceIn(320, maxSlideSide)
+            val h = (page.height * scale).toInt().coerceIn(320, maxSlideSide)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val jpgBytes =
+              try {
+                Canvas(bmp).drawColor(Color.WHITE)
+                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+              } finally {
+                bmp.recycle()
+              }
+            slides += PptxSlideAsset(jpgBytes, w, h, "${doc.displayName} - Pág. ${idx + 1}")
+          }
+          if (idx + 1 < total) scheduler?.breatheBetweenHeavySteps()
+        }
+      }
+    }
+    OoxmlPackageWriters.writePptxPackage(out, slides)
+  }
+
+  private suspend fun buildLosslessPngZip(
+    doc: PdfDocumentEntry,
+    pdfFile: File,
+    out: OutputStream,
+    onProgress: (String) -> Unit,
+  ) {
+    // 2480 px equivale a 300 DPI reales en ancho A4 (8.27 pulgadas × 300 = 2481 px)
+    val targetWidth = if (isLowRamTier || MemoryGuard.isHeapPressureHigh()) 1754 else 2480
+    val safeBase = doc.displayName.replace(Regex("[^A-Za-z0-9ÁÉÍÓÚáéíóúÑñ_-]"), "_").ifBlank { "Documento" }
+    ZipOutputStream(out).use { zos ->
+      ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+        val renderer =
+          try {
+            PdfRenderer(pfd)
+          } catch (sec: SecurityException) {
+            throw SecurityException(PdfViewerSession.ENCRYPTED_PDF_MESSAGE, sec)
+          }
+        renderer.use { pdf ->
+          val total = pdf.pageCount.coerceAtLeast(1)
+          for (idx in 0 until total) {
+            currentCoroutineContext().ensureActive()
+            onProgress("Renderizando PNG 300 DPI sin pérdida (${idx + 1}/$total)…")
+            pdf.openPage(idx).use { page ->
+              val ratio = page.height.toFloat() / page.width.coerceAtLeast(1).toFloat()
+              val w = targetWidth
+              val h = (w * ratio).toInt().coerceIn(400, 3600)
+              val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+              try {
+                Canvas(bmp).drawColor(Color.WHITE)
+                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                zos.putNextEntry(ZipEntry("${safeBase}_p${String.format(Locale.US, "%02d", idx + 1)}_300dpi.png"))
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, zos)
+                zos.closeEntry()
+              } finally {
+                bmp.recycle()
+              }
+            }
+            if (idx + 1 < total) scheduler?.breatheBetweenHeavySteps()
+          }
+        }
+      }
+    }
+  }
+
+  private suspend fun buildMarkdownText(
+    doc: PdfDocumentEntry,
+    pdfFile: File,
+    out: OutputStream,
+    onProgress: (String) -> Unit,
+  ) {
+    val pdfBytes = if (pdfFile.length() <= 25L * 1024 * 1024) pdfFile.readBytes() else null
+    val total = doc.pageCount.coerceAtLeast(1)
+    val sb = StringBuilder("# ${doc.displayName}\n\n")
+    for (page0 in 0 until total) {
+      currentCoroutineContext().ensureActive()
+      onProgress("Extrayendo texto de página ${page0 + 1} de $total…")
+      val digital = pdfBytes?.let { nativeEngine.extractPdfPageText(it, page0 + 1).getOrNull() }?.trim().orEmpty()
+      val text =
+        if (digital.isNotEmpty()) digital
+        else ocrEngine?.extractTextFromPdfPage(doc.filePath, page0)?.getOrNull()?.trim().orEmpty()
+      sb.append("## Página ${page0 + 1}\n\n")
+      sb.append(text.ifEmpty { "_Sin texto detectable en esta página._" })
+      sb.append("\n\n")
+      if (page0 + 1 < total) scheduler?.breatheBetweenHeavySteps()
+    }
+    out.write(sb.toString().toByteArray(Charsets.UTF_8))
+  }
+}

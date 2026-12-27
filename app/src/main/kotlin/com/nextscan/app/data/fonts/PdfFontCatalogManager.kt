@@ -2,6 +2,7 @@ package com.nextscan.app.data.fonts
 
 import android.content.Context
 import android.graphics.Typeface
+import android.util.LruCache
 import androidx.compose.ui.text.font.FontFamily
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.domain.model.EditorFontDescriptor
@@ -28,6 +29,13 @@ class PdfFontCatalogManager(
 
   private val registryFile: File
     get() = File(cacheDir, REGISTRY_FILE_NAME)
+
+  private val typefaceLru = LruCache<String, Typeface>(12)
+
+  /** Libera de inmediato los `Typeface` cacheados cuando Android solicita memoria o al salir. */
+  fun clearTypefaceCache() {
+    typefaceLru.evictAll()
+  }
 
   /** Devuelve todas las familias disponibles (las 4 de fábrica + las instaladas por el usuario). */
   fun listAvailableFonts(): List<EditorFontDescriptor> =
@@ -99,9 +107,12 @@ class PdfFontCatalogManager(
       }.getOrNull()
     }
 
-  /** Construye el `FontFamily` real de Android/Compose para vista previa WYSIWYG sobre la hoja. */
+  /** Construye el `FontFamily` real de Android/Compose con caché LRU (`12` entradas) liberable. */
   fun loadComposeFontFamily(descriptor: EditorFontDescriptor, bold: Boolean): FontFamily =
     runCatching {
+      val cacheKey = "${descriptor.id}:$bold"
+      val cached = typefaceLru.get(cacheKey)
+      if (cached != null) return FontFamily(cached)
       val tf: Typeface? =
         if (descriptor.isBundled) {
           val asset =
@@ -117,7 +128,12 @@ class PdfFontCatalogManager(
             }
           path?.let { File(it).takeIf { f -> f.exists() }?.let(Typeface::createFromFile) }
         }
-      if (tf != null) FontFamily(tf) else fallbackComposeFamily(descriptor.familyClass)
+      if (tf != null) {
+        typefaceLru.put(cacheKey, tf)
+        FontFamily(tf)
+      } else {
+        fallbackComposeFamily(descriptor.familyClass)
+      }
     }.getOrElse { fallbackComposeFamily(descriptor.familyClass) }
 
   private fun fallbackComposeFamily(familyClass: String): FontFamily =

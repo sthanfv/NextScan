@@ -246,9 +246,18 @@ fn push_rich_span(
     let scale_y = world0.0[3].hypot(world0.0[2]).max(0.5);
     let eff_fs = (fs * scale_y).clamp(6.0, 72.0);
     let mut adv = 0.0_f32;
-    for ch in decoded.chars() {
-        let em = if ch == ' ' { 0.28 } else if ch.is_uppercase() { 0.58 } else { 0.48 };
-        adv += (em * fs + if ch == ' ' { cs + ws } else { cs }) * hs;
+    let is_multibyte_cid = bytes.len() >= 2 && bytes.len() > decoded.chars().count() + 1 && !meta.has_explicit_widths;
+    if !is_multibyte_cid && meta.has_explicit_widths {
+        for &b in bytes {
+            let em = meta.byte_widths[b as usize] as f32 / 1000.0;
+            adv += (em * fs + if b == b' ' { cs + ws } else { cs }) * hs;
+        }
+    } else {
+        for ch in decoded.chars() {
+            let idx = (ch as u32).min(255) as usize;
+            let em = meta.byte_widths[idx] as f32 / 1000.0;
+            adv += (em * fs + if ch == ' ' { cs + ws } else { cs }) * hs;
+        }
     }
     *tm = Mat2D::tr(adv, 0.0).mul(*tm);
     let x1 = tm.mul(ctm).0[4].max(x0 + 1.0);
@@ -331,7 +340,7 @@ fn group_spans_to_detected_lines(
             let box_h_pt = (max_fs * 1.24).max(8.0);
             let x_norm = ((min_x - mb_x0) / page_w).clamp(0.0, 0.98);
             let y_norm = ((mb_y1 - top_pdf_y) / page_h).clamp(0.0, 0.98);
-            let w_norm = ((max_x - min_x + 3.0) / page_w).clamp(0.02, (1.0 - x_norm).max(0.02));
+            let w_norm = ((max_x - min_x + max_fs * 0.35) / page_w).clamp(0.02, (1.0 - x_norm).max(0.02));
             let h_norm = (box_h_pt / page_h).clamp(0.009, (1.0 - y_norm).max(0.009));
 
             raw_lines.push((

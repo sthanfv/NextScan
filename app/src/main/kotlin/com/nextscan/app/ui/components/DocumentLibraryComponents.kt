@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -167,6 +168,7 @@ fun DocumentRowCard(
   onRequestMoveFolder: () -> Unit = {},
   onCompressPdf: () -> Unit = {},
   onIndexOcr: () -> Unit = {},
+  onOpenConverter: () -> Unit = {},
   isOcrIndexed: Boolean = false,
   ocrMatch: OcrSearchMatch? = null,
   modifier: Modifier = Modifier,
@@ -272,6 +274,7 @@ fun DocumentRowCard(
       onRequestMoveFolder = onRequestMoveFolder,
       onCompressPdf = onCompressPdf,
       onIndexOcr = onIndexOcr,
+      onOpenConverter = onOpenConverter,
       onExportSaf = onExportSaf,
       onShare = onShare,
       onRequestDelete = onRequestDelete,
@@ -292,6 +295,7 @@ private fun DocumentActionsBottomSheet(
   onRequestMoveFolder: () -> Unit,
   onCompressPdf: () -> Unit,
   onIndexOcr: () -> Unit,
+  onOpenConverter: () -> Unit,
   onExportSaf: () -> Unit,
   onShare: () -> Unit,
   onRequestDelete: () -> Unit,
@@ -322,6 +326,9 @@ private fun DocumentActionsBottomSheet(
         modifier = Modifier.padding(bottom = 8.dp),
       )
       SheetActionRow(Icons.Rounded.EditNote, "Editar PDF") { onDismiss(); onOpenEditor() }
+      SheetActionRow(Icons.Rounded.Transform, "Convertir (Word, PPTX, PNG 300 DPI…)") {
+        onDismiss(); onOpenConverter()
+      }
       SheetActionRow(Icons.Rounded.FindInPage, if (isOcrIndexed) "Re-indexar texto OCR" else "Indexar texto OCR") {
         onDismiss(); onIndexOcr()
       }

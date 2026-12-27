@@ -56,13 +56,16 @@ pub(crate) fn read_mat(ops: &[Object]) -> Mat2D {
     ])
 }
 
-/// Huella tipográfica normalizada de un recurso `/Font` dentro de una página PDF.
+/// Huella tipográfica normalizada de un recurso `/Font` dentro de una página PDF,
+/// incluyendo su tabla real `/Widths` en milésimas de `em` para encuadrar renglones sin recortes.
 #[derive(Clone, Debug)]
 pub(crate) struct FontMeta {
     pub clean_family: String,
     pub family_class: String,
     pub is_bold: bool,
     pub is_italic: bool,
+    pub byte_widths: [u16; 256],
+    pub has_explicit_widths: bool,
 }
 
 impl Default for FontMeta {
@@ -72,8 +75,33 @@ impl Default for FontMeta {
             family_class: "sans".to_string(),
             is_bold: false,
             is_italic: false,
+            byte_widths: build_fallback_widths(false, false),
+            has_explicit_widths: false,
         }
     }
+}
+
+fn build_fallback_widths(is_mono: bool, is_bold: bool) -> [u16; 256] {
+    let mut table = [if is_bold { 565_u16 } else { 525_u16 }; 256];
+    for (code, slot) in table.iter_mut().enumerate() {
+        *slot = if is_mono {
+            600
+        } else {
+            match code as u8 {
+                b' ' => 285,
+                b'i' | b'l' | b'I' | b'.' | b',' | b':' | b';' | b'!' | b'|' | b'\'' => {
+                    if is_bold { 315 } else { 280 }
+                }
+                b'f' | b'j' | b'r' | b't' | b'(' | b')' | b'[' | b']' => {
+                    if is_bold { 375 } else { 340 }
+                }
+                b'm' | b'w' | b'M' | b'W' => if is_bold { 875 } else { 835 },
+                b'A'..=b'Z' | 0xC0..=0xDD => if is_bold { 695 } else { 650 },
+                _ => if is_bold { 565 } else { 525 },
+            }
+        };
+    }
+    table
 }
 
 pub(crate) fn parse_font_meta(doc: &Document, dict: &Dictionary) -> FontMeta {
@@ -145,11 +173,48 @@ pub(crate) fn parse_font_meta(doc: &Document, dict: &Dictionary) -> FontMeta {
         "sans"
     };
 
+    let is_mono_cls = family_class == "mono";
+    let mut byte_widths = build_fallback_widths(is_mono_cls, is_bold);
+    let mut has_explicit_widths = false;
+
+    let first_char = dict
+        .get(b"FirstChar")
+        .ok()
+        .and_then(|o| match o {
+            Object::Reference(r) => doc.get_object(*r).ok(),
+            other => Some(other),
+        })
+        .and_then(|o| o.as_i64().ok())
+        .unwrap_or(0)
+        .clamp(0, 255) as usize;
+
+    if let Ok(w_obj) = dict.get(b"Widths") {
+        let resolved = match w_obj {
+            Object::Reference(r) => doc.get_object(*r).ok(),
+            other => Some(other),
+        };
+        if let Some(Object::Array(arr)) = resolved {
+            for (offset, val) in arr.iter().enumerate() {
+                let code = first_char + offset;
+                if code >= 256 {
+                    break;
+                }
+                let w = obj_num_f32(val);
+                if w > 40.0 && w <= 2400.0 {
+                    byte_widths[code] = w.round() as u16;
+                    has_explicit_widths = true;
+                }
+            }
+        }
+    }
+
     FontMeta {
         clean_family,
         family_class: family_class.to_string(),
         is_bold,
         is_italic,
+        byte_widths,
+        has_explicit_widths,
     }
 }
 

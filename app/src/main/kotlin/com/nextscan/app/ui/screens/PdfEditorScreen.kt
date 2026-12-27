@@ -54,6 +54,7 @@ import com.nextscan.app.ui.components.PdfImageOverlayDialog
 import com.nextscan.app.ui.components.PdfRangeDialog
 import com.nextscan.app.ui.components.PdfTextAnnotateDialog
 import com.nextscan.app.ui.components.PdfWatermarkDialog
+import com.nextscan.app.ui.components.SaveOrExportDraftBottomSheet
 import com.nextscan.app.ui.components.SignaturePadDialog
 import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.NextScanGlassCard
@@ -107,6 +108,11 @@ fun PdfEditorScreen(
   fontGateway: SecureGoogleFontGateway? = null,
   layoutAnalyzer: PageLayoutAnalyzer? = null,
   onReportNotice: (String, Boolean) -> Unit = { _, _ -> },
+  useWorkingDraftSheet: Boolean = false,
+  onCommitDraftOverwrite: () -> Unit = onSaveEdited,
+  onCommitDraftAsCopy: (String) -> Unit = { onSaveEdited() },
+  onShareCurrentPdf: (PdfDocumentEntry) -> Unit = {},
+  onOpenUniversalConverter: (PdfDocumentEntry) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -120,6 +126,7 @@ fun PdfEditorScreen(
   var showDirectStudio by remember { mutableStateOf(false) }
   var showHighlightDialog by remember { mutableStateOf(false) }
   var showWatermarkDialog by remember { mutableStateOf(false) }
+  var showSaveOrExportSheet by remember { mutableStateOf(false) }
   var overlayImageUri by remember { mutableStateOf<Uri?>(null) }
 
   val pickOverlayImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -200,7 +207,9 @@ fun PdfEditorScreen(
       activePageCount = pages.size,
       isBusy = isBusy,
       onBack = onGoToLibrary,
-      onSaveEdited = onSaveEdited,
+      onSaveEdited = {
+        if (useWorkingDraftSheet) showSaveOrExportSheet = true else onSaveEdited()
+      },
       onOpenRange = { showRangeDialog = true },
       onOpenAppend = { showAppendDialog = true },
       onOpenSignature = { showSignatureDialog = true },
@@ -218,6 +227,7 @@ fun PdfEditorScreen(
       onCompressPdf = onCompressPdf,
       onExtractOcr = { onExtractOcr((selectedPage?.sourcePage1Based ?: 1) - 1) },
       onOpenImageOverlay = launchOverlayImagePicker,
+      onOpenUniversalConverter = { onOpenUniversalConverter(document) },
       hazeState = activeEditorHaze,
       modifier = Modifier.align(Alignment.TopCenter).onSizeChanged { headerHeightPx = it.height },
     )
@@ -313,5 +323,15 @@ fun PdfEditorScreen(
     PdfWatermarkDialog(onDismiss = { showWatermarkDialog = false }) { label ->
       showWatermarkDialog = false; onAddWatermark(label)
     }
+  }
+  if (showSaveOrExportSheet) {
+    SaveOrExportDraftBottomSheet(
+      documentDisplayName = document.displayName,
+      onDismiss = { showSaveOrExportSheet = false },
+      onOverwriteOriginal = onCommitDraftOverwrite,
+      onSaveAsNewCopy = onCommitDraftAsCopy,
+      onShareCurrentPdf = { onShareCurrentPdf(document) },
+      onOpenConverter = { onOpenUniversalConverter(document) },
+    )
   }
 }

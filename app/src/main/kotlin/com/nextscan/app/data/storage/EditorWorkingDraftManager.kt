@@ -1,0 +1,312 @@
+package com.nextscan.app.data.storage
+
+import android.content.Context
+import androidx.compose.runtime.Immutable
+import com.nextscan.app.core.DocumentSecurityValidator
+import com.nextscan.app.domain.model.EditablePdfPage
+import com.nextscan.app.domain.model.PdfDocumentEntry
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Metadatos de una sesión de edición autoguardada recuperable tras un cierre inesperado. */
+@Immutable
+data class RecoverableDraftInfo(
+  val sourceDocId: String,
+  val sourceDisplayName: String,
+  val sourceFilePath: String,
+  val sourceFolder: String,
+  val draftFilePath: String,
+  val pageCount: Int,
+  val sizeBytes: Long,
+  val updatedAtMs: Long,
+  val editStepCount: Int,
+) {
+  fun toDraftDocumentEntry(): PdfDocumentEntry =
+    PdfDocumentEntry(
+      id = DRAFT_ACTIVE_FILE,
+      displayName = sourceDisplayName,
+      filePath = draftFilePath,
+      pageCount = pageCount,
+      sizeBytes = sizeBytes,
+      updatedAtMs = updatedAtMs,
+      folder = sourceFolder,
+    )
+
+  companion object {
+    const val DRAFT_ACTIVE_FILE = "active_working_draft.pdf"
+  }
+}
+
+/**
+ * Gestor transaccional de **Sesión de Borrador Vivo** (`filesDir/documents/.draft_session/`):
+ * - Evita contaminar la biblioteca con múltiples copias (`_editado`, `_resaltado`, `_firmado`) en
+ *   cada toque: todas las herramientas mutan un único borrador atómico con **autoguardado en disco**.
+ * - Mantiene una pila binaria **Deshacer / Rehacer real** (hasta `8` estados completos del PDF,
+ *   permitiendo deshacer firmas, correctores, textos, imágenes y páginas).
+ * - Si la batería se agota o el sistema cierra la app con cambios pendientes, ofrece recuperar el
+ *   trabajo exacto al volver a abrir NextScan.
+ */
+class EditorWorkingDraftManager(
+  private val context: Context,
+  private val pageCounter: (ByteArray) -> Int,
+) {
+  private val mutex = Mutex()
+
+  // Ubicado dentro de filesDir/documents/.draft_session para cumplir confinamiento canónico del visor/OCR
+  private val draftDir: File
+    get() = File(File(context.filesDir, "documents"), DRAFT_SUBDIR).apply { mkdirs() }
+
+  private val activePdfFile: File
+    get() = File(draftDir, RecoverableDraftInfo.DRAFT_ACTIVE_FILE)
+
+  private val metaFile: File
+    get() = File(draftDir, META_FILE_NAME)
+
+  private val undoHistory = ArrayDeque<File>()
+  private val redoHistory = ArrayDeque<File>()
+
+  val canUndoBinary: Boolean
+    get() = undoHistory.isNotEmpty()
+
+  val canRedoBinary: Boolean
+    get() = redoHistory.isNotEmpty()
+
+  /** Inicia una sesión limpia sobre un documento existente de la bóveda sin crear copias visibles. */
+  suspend fun startSession(source: PdfDocumentEntry): Result<PdfDocumentEntry> =
+    mutex.withLock {
+      withContext(Dispatchers.IO) {
+        runCatching {
+          clearSnapshotsInternal()
+          val srcFile = File(source.filePath)
+          require(srcFile.exists() && srcFile.length() > 0L) { "No se encontró el documento original." }
+          copyAtomic(srcFile, activePdfFile)
+          writeSessionMeta(
+            sourceDocId = source.id,
+            sourceDisplayName = source.displayName,
+            sourceFilePath = source.filePath,
+            sourceFolder = source.folder,
+            pageCount = source.pageCount,
+            dirty = false,
+            editSteps = 0,
+          )
+          buildActiveEntry(source.displayName, source.folder, source.pageCount)
+        }
+      }
+    }
+
+  /** Registra un nuevo estado binario del PDF en el borrador vivo con autoguardado y pila Undo. */
+  suspend fun recordBinaryEdit(
+    source: PdfDocumentEntry,
+    newPdfBytes: ByteArray,
+    currentStepCount: Int,
+  ): Result<PdfDocumentEntry> =
+    mutex.withLock {
+      withContext(Dispatchers.IO) {
+        runCatching {
+          val pages = pageCounter(newPdfBytes).coerceAtLeast(1)
+          // Guardar instantánea previa para Deshacer binario real
+          if (activePdfFile.exists() && activePdfFile.length() > 0L) {
+            val snap = File(draftDir, "undo_${System.nanoTime()}_${UUID.randomUUID()}.pdf")
+            copyAtomic(activePdfFile, snap)
+            undoHistory.addLast(snap)
+            while (undoHistory.size > MAX_BINARY_SNAPSHOTS) {
+              runCatching { undoHistory.removeFirst().delete() }
+            }
+          }
+          clearQueueFiles(redoHistory)
+
+          writeBytesAtomic(activePdfFile, newPdfBytes)
+          DocumentSecurityValidator.validateOutputPdfFile(
+            activePdfFile,
+            expectedSizeBytes = newPdfBytes.size.toLong(),
+          ).getOrThrow()
+
+          val nextSteps = currentStepCount + 1
+          writeSessionMeta(
+            sourceDocId = source.id,
+            sourceDisplayName = source.displayName,
+            sourceFilePath = source.filePath,
+            sourceFolder = source.folder,
+            pageCount = pages,
+            dirty = true,
+            editSteps = nextSteps,
+          )
+          buildActiveEntry(source.displayName, source.folder, pages)
+        }
+      }
+    }
+
+  /** Deshace la última edición binaria aplicada al PDF (firma, texto, corrector, resaltado, imagen). */
+  suspend fun undoBinaryEdit(source: PdfDocumentEntry, currentStepCount: Int): Result<PdfDocumentEntry>? =
+    mutex.withLock {
+      if (undoHistory.isEmpty()) return null
+      withContext(Dispatchers.IO) {
+        runCatching {
+          val prevSnap = undoHistory.removeLast()
+          if (activePdfFile.exists()) {
+            val redoSnap = File(draftDir, "redo_${System.nanoTime()}.pdf")
+            copyAtomic(activePdfFile, redoSnap)
+            redoHistory.addLast(redoSnap)
+          }
+          copyAtomic(prevSnap, activePdfFile)
+          runCatching { prevSnap.delete() }
+          val bytes = activePdfFile.readBytes()
+          val pages = pageCounter(bytes).coerceAtLeast(1)
+          val steps = (currentStepCount - 1).coerceAtLeast(0)
+          writeSessionMeta(source.id, source.displayName, source.filePath, source.folder, pages, steps > 0, steps)
+          buildActiveEntry(source.displayName, source.folder, pages)
+        }
+      }
+    }
+
+  /** Rehace la última edición binaria deshecha en el borrador activo. */
+  suspend fun redoBinaryEdit(source: PdfDocumentEntry, currentStepCount: Int): Result<PdfDocumentEntry>? =
+    mutex.withLock {
+      if (redoHistory.isEmpty()) return null
+      withContext(Dispatchers.IO) {
+        runCatching {
+          val nextSnap = redoHistory.removeLast()
+          if (activePdfFile.exists()) {
+            val undoSnap = File(draftDir, "undo_${System.nanoTime()}.pdf")
+            copyAtomic(activePdfFile, undoSnap)
+            undoHistory.addLast(undoSnap)
+          }
+          copyAtomic(nextSnap, activePdfFile)
+          runCatching { nextSnap.delete() }
+          val bytes = activePdfFile.readBytes()
+          val pages = pageCounter(bytes).coerceAtLeast(1)
+          val steps = currentStepCount + 1
+          writeSessionMeta(source.id, source.displayName, source.filePath, source.folder, pages, true, steps)
+          buildActiveEntry(source.displayName, source.folder, pages)
+        }
+      }
+    }
+
+  /** Verifica si quedó un borrador con cambios sin guardar tras un cierre inesperado de la app. */
+  suspend fun peekRecoverableSession(): RecoverableDraftInfo? =
+    mutex.withLock {
+      withContext(Dispatchers.IO) {
+        runCatching {
+          if (!metaFile.exists() || !activePdfFile.exists()) return@runCatching null
+          val validOut =
+            DocumentSecurityValidator.validateOutputPdfFile(activePdfFile, expectedSizeBytes = activePdfFile.length())
+          if (validOut.isFailure) return@runCatching null
+          val obj = JSONObject(metaFile.readText())
+          if (!obj.optBoolean("dirty", false)) return@runCatching null
+          RecoverableDraftInfo(
+            sourceDocId = obj.getString("sourceId"),
+            sourceDisplayName = obj.getString("displayName"),
+            sourceFilePath = obj.getString("sourcePath"),
+            sourceFolder = obj.optString("folder", ""),
+            draftFilePath = activePdfFile.absolutePath,
+            pageCount = obj.optInt("pages", 1).coerceAtLeast(1),
+            sizeBytes = activePdfFile.length(),
+            updatedAtMs = activePdfFile.lastModified(),
+            editStepCount = obj.optInt("steps", 1).coerceAtLeast(1),
+          )
+        }.getOrNull()
+      }
+    }
+
+  /** Limpia por completo el borrador temporal al guardar definitivamente o descartar cambios. */
+  suspend fun discardSession() =
+    mutex.withLock {
+      withContext(Dispatchers.IO) {
+        clearSnapshotsInternal()
+        runCatching { activePdfFile.delete() }
+        runCatching { metaFile.delete() }
+      }
+    }
+
+  private fun buildActiveEntry(displayName: String, folder: String, pageCount: Int): PdfDocumentEntry =
+    PdfDocumentEntry(
+      id = RecoverableDraftInfo.DRAFT_ACTIVE_FILE,
+      displayName = displayName,
+      filePath = activePdfFile.absolutePath,
+      pageCount = pageCount,
+      sizeBytes = activePdfFile.length(),
+      updatedAtMs = System.currentTimeMillis(),
+      folder = folder,
+    )
+
+  private fun writeSessionMeta(
+    sourceDocId: String,
+    sourceDisplayName: String,
+    sourceFilePath: String,
+    sourceFolder: String,
+    pageCount: Int,
+    dirty: Boolean,
+    editSteps: Int,
+  ) {
+    val json =
+      JSONObject()
+        .put("sourceId", sourceDocId)
+        .put("displayName", sourceDisplayName)
+        .put("sourcePath", sourceFilePath)
+        .put("folder", sourceFolder)
+        .put("pages", pageCount)
+        .put("dirty", dirty)
+        .put("steps", editSteps)
+        .put("savedAt", System.currentTimeMillis())
+    val tmp = File(draftDir, "$META_FILE_NAME.tmp")
+    tmp.writeText(json.toString())
+    if (!tmp.renameTo(metaFile)) {
+      tmp.copyTo(metaFile, overwrite = true)
+      tmp.delete()
+    }
+  }
+
+  private fun clearSnapshotsInternal() {
+    clearQueueFiles(undoHistory)
+    clearQueueFiles(redoHistory)
+    draftDir.listFiles()?.forEach { f ->
+      if (f.name.startsWith("undo_") || f.name.startsWith("redo_") || f.name.endsWith(".tmp")) {
+        runCatching { f.delete() }
+      }
+    }
+  }
+
+  private fun clearQueueFiles(queue: ArrayDeque<File>) {
+    while (queue.isNotEmpty()) {
+      runCatching { queue.removeFirst().delete() }
+    }
+  }
+
+  private fun copyAtomic(src: File, dst: File) {
+    val tmp = File(dst.parentFile, "${dst.name}.tmp")
+    src.inputStream().use { input -> tmp.outputStream().use { out -> input.copyTo(out) } }
+    if (!tmp.renameTo(dst)) {
+      tmp.copyTo(dst, overwrite = true)
+      tmp.delete()
+    }
+  }
+
+  private fun writeBytesAtomic(dst: File, bytes: ByteArray) {
+    val tmp = File(dst.parentFile, "${dst.name}.tmp")
+    tmp.writeBytes(bytes)
+    if (!tmp.renameTo(dst)) {
+      tmp.copyTo(dst, overwrite = true)
+      tmp.delete()
+    }
+  }
+
+  companion object {
+    const val DRAFT_SUBDIR = ".draft_session"
+    private const val META_FILE_NAME = "session_meta.json"
+    private const val MAX_BINARY_SNAPSHOTS = 8
+
+    /** Serializa las páginas estructurales actuales por si se requieren en restauración. */
+    fun encodePagesJson(pages: List<EditablePdfPage>): String =
+      JSONArray().apply {
+        pages.forEach { p ->
+          put(JSONObject().put("src", p.sourcePage1Based).put("rot", p.extraRotationDeg))
+        }
+      }.toString()
+  }
+}

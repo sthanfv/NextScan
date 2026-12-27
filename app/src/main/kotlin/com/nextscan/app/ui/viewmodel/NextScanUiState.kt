@@ -3,6 +3,7 @@ package com.nextscan.app.ui.viewmodel
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import com.nextscan.app.data.storage.IndexedDocumentText
+import com.nextscan.app.data.storage.RecoverableDraftInfo
 import com.nextscan.app.data.storage.VaultOcrIndexStore
 import com.nextscan.app.domain.model.DocumentSortOrder
 import com.nextscan.app.domain.model.EditablePdfPage
@@ -56,9 +57,14 @@ data class NextScanUiState(
   val errorMessage: String? = null,
   val viewerRequest: PdfViewerRequest? = null,
   val editorDocument: PdfDocumentEntry? = null,
+  val editorSourceDocument: PdfDocumentEntry? = null,
   val editorPages: List<EditablePdfPage> = emptyList(),
   val editorUndoStack: List<List<EditablePdfPage>> = emptyList(),
   val editorRedoStack: List<List<EditablePdfPage>> = emptyList(),
+  val canUndoBinaryDraft: Boolean = false,
+  val canRedoBinaryDraft: Boolean = false,
+  val draftEditStepCount: Int = 0,
+  val recoverableDraft: RecoverableDraftInfo? = null,
   val selectedMergeIds: Set<String> = emptySet(),
   val savedSignature: SignaturePngAsset? = null,
   val ocrResultDialog: OcrResultState? = null,
@@ -69,10 +75,14 @@ data class NextScanUiState(
     get() = viewerRequest?.document
 
   val canUndoEditor: Boolean
-    get() = editorUndoStack.isNotEmpty()
+    get() = editorUndoStack.isNotEmpty() || canUndoBinaryDraft
 
   val canRedoEditor: Boolean
-    get() = editorRedoStack.isNotEmpty()
+    get() = editorRedoStack.isNotEmpty() || canRedoBinaryDraft
+
+  /** Indica si la sesión actual del editor tiene cambios estructurales o binarios por confirmar. */
+  val hasPendingEditorChanges: Boolean
+    get() = draftEditStepCount > 0 || editorUndoStack.isNotEmpty()
 
   /** Número de documentos activos que ya poseen un índice OCR vigente para búsqueda por contenido. */
   val indexedDocumentCount: Int
@@ -139,6 +149,8 @@ sealed interface LibraryAction {
   data class RestoreFromTrash(val trashId: String) : LibraryAction
   data class DeleteTrashedPermanently(val trashId: String) : LibraryAction
   data object EmptyTrash : LibraryAction
+  data object ResumeRecoverableDraft : LibraryAction
+  data object DiscardRecoverableDraft : LibraryAction
   data object DismissOcrDialog : LibraryAction
 }
 
@@ -171,4 +183,6 @@ sealed interface PdfEditorToolAction {
   data object AddPageNumbers : PdfEditorToolAction
   data class CompressPdf(val profile: PdfExportProfile = PdfExportProfile.LIGERA) : PdfEditorToolAction
   data class ExtractOcrText(val pageIndex0Based: Int) : PdfEditorToolAction
+  data object CommitDraftOverwrite : PdfEditorToolAction
+  data class CommitDraftAsCopy(val customDisplayName: String) : PdfEditorToolAction
 }

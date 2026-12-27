@@ -13,7 +13,14 @@ import com.nextscan.app.data.pdf.PdfViewerSession
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -32,6 +39,63 @@ class OfflineOcrEngine(
 
   private val tessDataDir: File
     get() = File(tessDataRoot, TESSDATA_DIR_NAME).apply { mkdirs() }
+
+  private val warmMutex = Mutex()
+  private val evictionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+  private var warmTess: TessBaseAPI? = null
+  private var idleEvictJob: Job? = null
+
+  /**
+   * Libera inmediatamente la instancia caliente de Tesseract (`0 MB` nativos en segundo plano).
+   * Se invoca automáticamente tras `30 s` sin uso, al pasar la app a `onStop` o en `onTrimMemory`.
+   */
+  fun releaseWarmResources() {
+    idleEvictJob?.cancel()
+    idleEvictJob = null
+    val instance = warmTess
+    warmTess = null
+    runCatching { instance?.recycle() }
+  }
+
+  /** Ejecuta una operación sobre la sesión caliente de Tesseract con autoliberación a los 30 s. */
+  suspend fun <T> withWarmTesseract(block: (TessBaseAPI) -> T): Result<T> {
+    val modelReady = ensureSpanishModelReady()
+    if (modelReady.isFailure) {
+      return Result.failure(modelReady.exceptionOrNull() ?: IOException(MISSING_MODEL_MESSAGE))
+    }
+    return warmMutex.withLock {
+      idleEvictJob?.cancel()
+      runCatching {
+        val api =
+          warmTess ?: TessBaseAPI().also { fresh ->
+            if (!fresh.init(tessDataRoot.absolutePath, DEFAULT_LANGUAGE)) {
+              runCatching { fresh.recycle() }
+              throw IllegalStateException("No se pudo iniciar el reconocimiento de texto en español.")
+            }
+            warmTess = fresh
+          }
+        try {
+          block(api)
+        } finally {
+          api.clear()
+          scheduleIdleEviction()
+        }
+      }
+    }
+  }
+
+  private fun scheduleIdleEviction() {
+    idleEvictJob?.cancel()
+    idleEvictJob =
+      evictionScope.launch {
+        delay(WARM_IDLE_TTL_MS)
+        warmMutex.withLock {
+          val stale = warmTess
+          warmTess = null
+          runCatching { stale?.recycle() }
+        }
+      }
+  }
 
   /** Extrae el texto de una página específica (índice 0-based) de un PDF confinado en la bóveda. */
   suspend fun extractTextFromPdfPage(
@@ -139,23 +203,15 @@ class OfflineOcrEngine(
     }
   }
 
-  private fun runTesseractOnBitmap(bitmap: Bitmap): String {
-    val tess = TessBaseAPI()
-    try {
-      val initialized = tess.init(tessDataRoot.absolutePath, DEFAULT_LANGUAGE)
-      if (!initialized) {
-        throw IllegalStateException("No se pudo iniciar el reconocimiento de texto en español.")
-      }
+  private suspend fun runTesseractOnBitmap(bitmap: Bitmap): String =
+    withWarmTesseract { tess ->
       tess.setImage(bitmap)
       val extracted = tess.utF8Text?.trim().orEmpty()
       if (extracted.isBlank()) {
         throw IllegalStateException("No se detectó texto legible en esta página.")
       }
-      return extracted
-    } finally {
-      runCatching { tess.recycle() }
-    }
-  }
+      extracted
+    }.getOrThrow()
 
   companion object {
     private const val TESSDATA_DIR_NAME = "tessdata"
@@ -164,6 +220,7 @@ class OfflineOcrEngine(
     private const val DEFAULT_OCR_SIDE_PX = 1400
     private const val MAX_EMBEDDED_EXTRACT_BYTES = 25L * 1024 * 1024
     private const val MIN_MODEL_BYTES = 1024L
+    private const val WARM_IDLE_TTL_MS = 30_000L
 
     const val MISSING_MODEL_MESSAGE =
       "El reconocimiento de texto sin conexión aún no tiene el diccionario de español incluido en esta versión."

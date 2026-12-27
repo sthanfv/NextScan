@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -70,6 +71,7 @@ fun EditorToolsBottomSheet(
   onPrintPdf: () -> Unit,
   onStripMetadata: () -> Unit,
   onOpenImageOverlay: () -> Unit = {},
+  onOpenUniversalConverter: () -> Unit = {},
 ) {
   @Suppress("DEPRECATION")
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -157,7 +159,17 @@ fun EditorToolsBottomSheet(
         }
       }
 
-      item { SheetSectionLabel("Exportar y Privacidad") }
+      item { SheetSectionLabel("Exportar, Convertir y Privacidad") }
+      item {
+        SheetActionRow(
+          Icons.Rounded.Transform,
+          "Convertir a Word, PPTX o PNG 300 DPI",
+          "Exporta a .DOCX editable, presentación HD o imágenes sin pérdida",
+          modifier = Modifier.testTag("accion_convertir_universal"),
+        ) {
+          onDismiss(); onOpenUniversalConverter()
+        }
+      }
       item {
         SheetActionRow(Icons.Rounded.Image, "Exportar hojas JPG", "Guarda todas las páginas en la Galería") {
           onDismiss(); onExportImages()

@@ -25,14 +25,14 @@ NextScan/
 │       ├── pdf_stamp.rs                 # Estampado vectorial de firma PNG transparente (SMask) y sello de fecha
 │       ├── pdf_annotate.rs              # Anotaciones vectoriales: texto + corrector, multi-resaltador atómico, marca de agua y numeración
 │       ├── pdf_text.rs                  # Extracción posicional (X, Y) de texto digital embebido sin partir palabras y página A4 en blanco
-│       ├── pdf_font_meta.rs             # Clasificación de /BaseFont y /FontDescriptor (familia, serif/sans/mono, bold, italic) y JSON
-│       ├── pdf_layout.rs                # Mapa tipográfico y geométrico por renglón para edición directa Tap-to-Edit
+│       ├── pdf_font_meta.rs             # Clasificación de /BaseFont, /FontDescriptor y anchos reales (/FirstChar + /Widths)
+│       ├── pdf_layout.rs                # Mapa tipográfico y geométrico exacto por glifo para edición directa Tap-to-Edit
 │       ├── pdf_truetype.rs              # Validación SFNT, WinAnsi español completo, incrustación TrueType (/FontFile2) y ajuste multilínea
 │       ├── pdf_direct_edit.rs           # Corrector elástico con tono real del papel, texto multilínea y estampado libre de imágenes
 │       ├── jni_direct_edit.rs           # Frontera JNI segura para SFNT, layout de página, caja tipográfica e imágenes superpuestas
 │       ├── jni_annotate.rs              # Frontera JNI segura para anotaciones, multi-resaltado, texto/página en blanco, compresión PDF y visión
 │       └── jni_bridge.rs                # Frontera JNI segura (panic=unwind, catch_unwind, JSON escapado)
-├── version.properties                   # Fuente única aislada de versión SemVer 2.0.0 (v1.11.0 / versionCode = 16)
+├── version.properties                   # Fuente única aislada de versión SemVer 2.0.0 (v1.12.0 / versionCode = 17)
 ├── app/
 │   ├── build.gradle.kts                 # AGP 9.1.1, Kotlin 2.3.20, Compose BOM 2026.12.00, Haze 1.7.3, minSdk 26, targetSdk 37 (lee version.properties)
 │   ├── proguard-rules.pro               # Reglas R8 protegiendo JNI de NextScanNativeBridge, Tesseract4Android/Leptonica y modelos de dominio
@@ -45,11 +45,12 @@ NextScan/
 │       ├── core/                        # DocumentSecurityValidator, MemoryGuard, ProcessingScheduler, ExifNormalizer, BiometricLockHelper, CameraHardwareProfile, DocumentTimeFormatter, GlassTier, GlassCapabilityDetector y VisualEffectsPreferences
 │       ├── domain/                      # Modelos @Immutable (ScanModels: carpetas, ordenación, filtros, compresión, visor, firma y anotaciones)
 │       └── data/
-│           ├── fonts/                   # SfntFontValidator, PdfFontCatalogManager (4 familias de fábrica + caché) y SecureGoogleFontGateway (única pasarela HTTPS)
+│           ├── export/                  # PdfUniversalConverter y OoxmlPackageWriters (.DOCX, .PPTX 16:9, PNG 300 DPI ZIP y .MD 100 % locales)
+│           ├── fonts/                   # SfntFontValidator, PdfFontCatalogManager (4 familias + LruCache Typeface) y SecureGoogleFontGateway (reintentos + 100 % español)
 │           ├── nativebridge/            # NativeScanEngine, NextScanNativeBridge, PageLayoutJsonParser, AndroidLocalFallbackEngine y ResilientScanEngine
-│           ├── ocr/                     # OfflineOcrEngine, PageLayoutAnalyzer (digital + HOCR + muestreo de color de papel) y VaultOcrIndexer
-│       │   ├── pdf/                     # LocalMultiPagePdfCompiler (streaming), PdfViewerSession, PdfThumbnailLoader y PdfExportAndPrintHelper
-│       │   └── storage/                 # DocumentVaultRepository, VaultMetadataStore (.vault_meta.json), VaultOcrIndexStore (.vault_ocr_index.json), VaultTrashManager (papelera 30 días), VaultBackupManager (ZIP bidireccional seguro) y PublicDownloadsExporter
+│           ├── ocr/                     # OfflineOcrEngine (sesión caliente 30 s + liberación onStop), DocumentSmartDiagnosis, PageLayoutAnalyzer y VaultOcrIndexer
+│           ├── pdf/                     # LocalMultiPagePdfCompiler (streaming), PdfViewerSession, PdfThumbnailLoader y PdfExportAndPrintHelper (JPG y PNG 300 DPI)
+│           └── storage/                 # DocumentVaultRepository, EditorWorkingDraftManager (borrador vivo + Undo binario + recuperación), VaultMetadataStore, VaultOcrIndexStore, VaultTrashManager, VaultBackupManager y PublicDownloadsExporter
 │       └── ui/
 │           ├── theme/                   # NextScanTheme, NextScanGlassTokens (paleta Mica calibrada WCAG AA) y NextScanGlass (Modifier.nextScanGlass + LocalGlassTier + LocalBackdropHazeState)
 │           ├── components/              # VaultManagementSheets (Bóveda y Respaldo, Papelera 30 días, OcrMatchSnippetBadge), VisualEffectsDialog (selector Skin), PageBoundsMath, PrecisionPlacementHandle, AppendPagesDialog, ChangelogHistoryDialog, SignatureInkProcessor, SignaturePadDialog, SignaturePlacementStep, PdfAnnotateDialogs, PdfHighlightDialog, EditorToolsBottomSheet, DocumentLibraryComponents, DocumentLibraryDialogs, EditorFloatingBar, PdfEditorComponents, PdfViewerOverlays, OcrResultDialog, QuadStabilityTracker, LiveQuadOverlay, ScannerBatchSheet, ScannerOverlayControls, CropQuadOverlay, ScannedPagePreviewDialog, PdfRangeDialog, BiometricLockGate, ScannerCameraComponents
@@ -96,4 +97,5 @@ NextScan/
   - `GlassSkinStandardsTest`: verificación de la matriz completa de decisiones de `GlassCapabilityDetector`, contraste matemático WCAG 2.1 AA (`≥ 4.5:1`) en el peor escenario para ambos temas y niveles, persistencia con recuperación ante valores corruptos y objetivos táctiles `≥ 48 dp` del selector «Apariencia / Efectos visuales».
   - `NextScanVaultV110Test`: verificación integral de índice OCR atómico y búsqueda sin tildes con salto a página exacta, papelera de 30 días con restauración de carpeta/OCR y purga por expiración, ciclo completo exportar → restaurar ZIP con deduplicación SHA-256 y bloqueo *Zip Slip*, y flujo UI Compose en `360 dp`.
   - `NextScanDirectStudioAndFontsV111Test`: validación SFNT de las 4 familias métricas de fábrica, defensa de ida y vuelta en `SecureGoogleFontGateway` (hosts no permitidos, CSS infiltrado y binarios corruptos), muestreo real de papel crema, HOCR y flujo UI Compose *Tap-to-Edit* + corrector puro sin texto.
+  - `NextScanProStudioAndConverterV112Test`: verificación real de reintentos exponenciales y traducción 100 % en español ante bloqueos DNS/Wi-Fi, sesión de borrador vivo sin copias duplicadas con Deshacer binario y recuperación ante fallos, conversión local a `.docx`/`.pptx`/`.png 300 DPI`/`.md` y estudio Material 3 en `360 dp`.
   - `ArchitectureStandardsTest`: guardia automática del límite `≤ 400` líneas por `.kt`/`.rs`, cero `.unwrap()`/`.expect()` en Rust, versionado aislado `version.properties` sincronizado con `Cargo.toml` y `CHANGELOG.md`, `network_security_config.xml` sin HTTP plano y prohibición de conexiones de red fuera de `SecureGoogleFontGateway.kt`.

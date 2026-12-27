@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.core.DocumentSecurityValidator
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.data.export.ExportConversionFormat
+import com.nextscan.app.data.export.PdfUniversalConverter
 import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.fonts.SecureGoogleFontGateway
 import com.nextscan.app.data.pdf.PdfExportAndPrintHelper
@@ -75,11 +77,12 @@ internal class RootExportCoordinator(
   private val viewModel: NextScanViewModel,
   private val processingScheduler: ProcessingScheduler?,
 ) {
-  fun exportToGallery(doc: PdfDocumentEntry, page0: Int?) {
+  fun exportToGallery(doc: PdfDocumentEntry, page0: Int?, losslessPng300Dpi: Boolean = false) {
     scope.launch {
-      PdfExportAndPrintHelper.exportPdfPagesToGallery(context, doc, page0, processingScheduler).fold(
+      PdfExportAndPrintHelper.exportPdfPagesToGallery(context, doc, page0, processingScheduler, losslessPng300Dpi).fold(
         onSuccess = { n ->
-          val msg = if (n == 1) "Imagen guardada en Galería (NextScan)." else "$n imágenes guardadas en Galería."
+          val fmt = if (losslessPng300Dpi) "PNG 300 DPI" else "JPG"
+          val msg = if (n == 1) "Imagen $fmt guardada en Galería (NextScan)." else "$n imágenes $fmt guardadas en Galería."
           viewModel.reportNotice(msg, isError = false)
         },
         onFailure = { e -> viewModel.reportNotice(e.message ?: "No se pudieron guardar las imágenes.", isError = true) },
@@ -157,6 +160,7 @@ internal class RootSystemLaunchers(
   val launchExportZipSaf: (String) -> Unit,
   val launchRestoreZipSaf: () -> Unit,
   val launchFontFilePicker: () -> Unit,
+  val launchUniversalConversionSaf: (PdfDocumentEntry, ExportConversionFormat) -> Unit,
 )
 
 @Composable
@@ -166,10 +170,12 @@ internal fun rememberRootSystemLaunchers(
   viewModel: NextScanViewModel,
   exporter: RootExportCoordinator,
   fontCatalog: PdfFontCatalogManager,
+  universalConverter: PdfUniversalConverter?,
   onSystemPickerLaunching: () -> Unit,
   onFontInstalled: () -> Unit,
 ): RootSystemLaunchers {
   var pendingExportDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
+  var pendingConversion by remember { mutableStateOf<Pair<PdfDocumentEntry, ExportConversionFormat>?>(null) }
   var pendingEditorImageSpec by remember { mutableStateOf(0.94f to true) }
 
   val importPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -212,6 +218,19 @@ internal fun rememberRootSystemLaunchers(
   }
   val restoreZip = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { zipUri ->
     if (zipUri != null) viewModel.performLibraryAction(LibraryAction.RestoreZipBackup(zipUri))
+  }
+  val convertSaf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { destUri ->
+    val spec = pendingConversion; pendingConversion = null
+    val conv = universalConverter
+    if (destUri != null && spec != null && conv != null) {
+      viewModel.reportNotice("Convirtiendo a ${spec.second.titleEs}…", isError = false)
+      scope.launch {
+        conv.convertToSafUri(spec.first, spec.second, destUri).fold(
+          onSuccess = { viewModel.reportNotice("Exportado correctamente: ${spec.second.titleEs}.", isError = false) },
+          onFailure = { e -> viewModel.reportNotice(e.message ?: "No se pudo convertir el documento.", isError = true) },
+        )
+      }
+    }
   }
   val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { fontUri ->
     if (fontUri != null) {
@@ -275,6 +294,13 @@ internal fun rememberRootSystemLaunchers(
       onSystemPickerLaunching()
       runCatching { fontPicker.launch(arrayOf("font/*", "application/x-font-ttf", "*/*")) }
         .onFailure { viewModel.reportNotice("Sin selector de archivos disponible.", true) }
+    },
+    launchUniversalConversionSaf = { doc, format ->
+      pendingConversion = doc to format
+      onSystemPickerLaunching()
+      val suggestedName = "${doc.displayName}.${format.extension}"
+      runCatching { convertSaf.launch(suggestedName) }
+        .onFailure { pendingConversion = null; viewModel.reportNotice("Sin selector de archivos para guardar la conversión.", true) }
     },
   )
 }

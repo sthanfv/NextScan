@@ -3,7 +3,6 @@ package com.nextscan.app.data.ocr
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
-import com.googlecode.tesseract.android.TessBaseAPI
 import com.nextscan.app.core.ProcessingScheduler
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.storage.DocumentVaultRepository
@@ -63,17 +62,14 @@ class PageLayoutAnalyzer(
     }
   }
 
-  private fun extractScannedLinesViaHocr(bitmap: Bitmap): List<DetectedPdfTextLine> {
+  private suspend fun extractScannedLinesViaHocr(bitmap: Bitmap): List<DetectedPdfTextLine> {
     if (bitmap.isRecycled || bitmap.width < 32 || bitmap.height < 32) return emptyList()
-    val tess = TessBaseAPI()
-    return try {
-      if (!tess.init(context.filesDir.absolutePath, "spa")) return emptyList()
+    val ocr = ocrEngine ?: return emptyList()
+    return ocr.withWarmTesseract { tess ->
       tess.setImage(bitmap)
-      val hocr = tess.getHOCRText(0) ?: return emptyList()
-      parseHocrLines(hocr, bitmap)
-    } finally {
-      runCatching { tess.recycle() }
-    }
+      val hocr = tess.getHOCRText(0).orEmpty()
+      if (hocr.isBlank()) emptyList() else parseHocrLines(hocr, bitmap)
+    }.getOrDefault(emptyList())
   }
 
   companion object {

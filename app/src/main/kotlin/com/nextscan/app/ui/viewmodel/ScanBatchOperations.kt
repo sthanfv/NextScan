@@ -238,4 +238,52 @@ internal class ScanBatchOperations(
 
   private fun adaptiveMaxSide(requestedSidePx: Int): Int =
     if (MemoryGuard.isHeapPressureHigh()) minOf(requestedSidePx, 1400) else requestedSidePx
+
+  companion object {
+    fun applyCapturedPages(
+      state: NextScanUiState,
+      added: List<ScannedPageItem>,
+      isBook: Boolean,
+      filter: ScanFilterMode,
+    ): NextScanUiState {
+      val msg =
+        if (isBook) "Modo Libro: 2 páginas añadidas (${filter.label})."
+        else "Página ${state.scannedPages.size + 1} procesada (${added.first().filterMode.label})."
+      return state.copy(
+        isBusy = false, busyMessage = "", scannedPages = state.scannedPages + added,
+        opticalAdvice = added.last().adviceEs, errorMessage = null, statusMessage = msg,
+      )
+    }
+
+    fun applyImportedPages(state: NextScanUiState, added: List<ScannedPageItem>): NextScanUiState {
+      val unit = if (added.size == 1) "página añadida" else "páginas añadidas"
+      return state.copy(
+        isBusy = false, busyMessage = "", scannedPages = state.scannedPages + added,
+        opticalAdvice = added.last().adviceEs, errorMessage = null, statusMessage = "${added.size} $unit al lote.",
+      )
+    }
+
+    fun applyReprocessedPage(
+      state: NextScanUiState,
+      pageId: String,
+      updated: ScannedPageItem,
+      hasCustomQuad: Boolean,
+    ): NextScanUiState =
+      state.copy(
+        isBusy = false, busyMessage = "", errorMessage = null,
+        scannedPages = state.scannedPages.map { p -> if (p.id == pageId) updated else p },
+        statusMessage = if (hasCustomQuad) "Recorte y filtro actualizados." else "Filtro: ${updated.filterMode.label}.",
+      )
+
+    fun applyExportedPdf(
+      state: NextScanUiState,
+      docs: List<PdfDocumentEntry>,
+      entry: PdfDocumentEntry,
+    ): NextScanUiState =
+      state.copy(
+        isBusy = false, busyMessage = "", scannedPages = emptyList(), opticalAdvice = "",
+        documents = docs, selectedTab = com.nextscan.app.domain.model.NextScanTab.DOCUMENTOS,
+        statusMessage = "PDF guardado: ${entry.displayName} (${entry.pageCount} pág.).", errorMessage = null,
+      )
+  }
 }

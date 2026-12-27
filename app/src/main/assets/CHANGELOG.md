@@ -8,7 +8,8 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 
 | Versión | Compilación | Fecha | Tipo | Enlaces en GitHub |
 | :--- | :---: | :---: | :--- | :--- |
-| **[1.11.0](#1110---2026-12-26)** | `16` | `2026-12-26` | Menor (Actual) | [Release v1.11.0](https://github.com/sthanfv/NextScan/releases/tag/v1.11.0) · [Cambios vs v1.10.0][1.11.0] |
+| **[1.12.0](#1120---2026-12-27)** | `17` | `2026-12-27` | Menor (Actual) | [Release v1.12.0](https://github.com/sthanfv/NextScan/releases/tag/v1.12.0) · [Cambios vs v1.11.0][1.12.0] |
+| **[1.11.0](#1110---2026-12-26)** | `16` | `2026-12-26` | Menor | [Release v1.11.0](https://github.com/sthanfv/NextScan/releases/tag/v1.11.0) · [Cambios vs v1.10.0][1.11.0] |
 | **[1.10.0](#1100---2026-12-26)** | `15` | `2026-12-26` | Menor | [Release v1.10.0](https://github.com/sthanfv/NextScan/releases/tag/v1.10.0) · [Cambios vs v1.8.0][1.10.0] |
 | **[1.9.0](#190---2026-12-26)** | `14` | `2026-12-26` | Menor (Integrada en v1.10.0) | [Árbol v1.10.0][1.9.0] |
 | **[1.8.0](#180---2026-12-26)** | `13` | `2026-12-26` | Menor | [Release v1.8.0](https://github.com/sthanfv/NextScan/releases/tag/v1.8.0) · [Cambios vs v1.7.0][1.8.0] |
@@ -24,6 +25,26 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 | **[1.2.0](#120---2026-12-26)** | `3` | `2026-12-26` | Menor | [Release v1.2.0](https://github.com/sthanfv/NextScan/releases/tag/v1.2.0) · [Cambios vs v1.1.0][1.2.0] |
 | **[1.1.0](#110---2026-12-26)** | `2` | `2026-12-26` | Menor | [Release v1.1.0](https://github.com/sthanfv/NextScan/releases/tag/v1.1.0) · [Cambios vs v1.0.0][1.1.0] |
 | **[1.0.0](#100---2026-12-26)** | `1` | `2026-12-26` | Inicial | [Release v1.0.0][1.0.0] |
+
+---
+
+## [1.12.0] - 2026-12-27
+
+Compilación `17` — Estudio Material 3 con Diagnóstico Automático de Fuentes, Sesión de Borrador Vivo con Autoguardado y Deshacer Binario, Convertidor Universal Local (`.DOCX` / `.PPTX` / `.PNG 300 DPI` / `.MD`), Anchos Reales de Glifos y Red/Memoria Resilientes.
+
+### Añadido
+- **Diagnóstico inteligente automático al abrir cualquier página (`DocumentSmartDiagnosis.kt`, `SmartFontDiagnosisBanner`):** sin esperar a que el usuario toque un renglón, identifica la familia tipográfica dominante del documento, su tamaño mediano en `pt`, si es texto digital o escaneado, preconfigura automáticamente el estilo activo y avisa en una cápsula limpia si la fuente original puede descargarse.
+- **Sesión de Borrador Vivo con autoguardado, recuperación ante fallos y Deshacer/Rehacer binario real (`EditorWorkingDraftManager.kt`, `SaveAndConvertSheets.kt`):** elimina la proliferación de copias repetidas (`_editado`, `_resaltado`, `_firmado`) en `Documentos`; todas las herramientas trabajan sobre un único borrador atómico con pila binaria de `8` instantáneas completas del PDF, recuperación automática si el teléfono se apaga a mitad de edición y hoja oficial **«Guardar o exportar cambios»** (*Guardar sobre el original [protegiendo el previo 30 días en Papelera]*, *Guardar como copia nueva…*, *Compartir PDF ahora* y *Convertir…*).
+- **Convertidor Universal 100 % Local sin nube (`PdfUniversalConverter.kt`, `OoxmlPackageWriters.kt`, `UniversalConverterBottomSheet`):** convierte cualquier PDF de la biblioteca, del Visor HD o del Editor hacia **Word editable (`.docx` ISO/IEC 29500)** conservando párrafos, fuentes, tamaños, negritas, cursivas y respaldo OCR en español; **Presentación panorámica HD (`.pptx` 16:9)** con maestro, diseño y tema completos compatibles con PowerPoint, Google Slides y Canva; **Imágenes PNG `300 DPI` (`2480 px`) sin pérdida** (en Galería `Pictures/NextScan` o paquete `.zip`); **JPG ligeras** y **Markdown estructurado (`.md`)**.
+- **Suite integral de pruebas reales v1.12.0 (`NextScanProStudioAndConverterV112Test.kt`):** valida reintentos exponenciales y mensajes 100 % en español en red, ciclo completo de borrador vivo + recuperación + Deshacer binario, paquetes OOXML `.docx`/`.pptx`/`.zip`/`.md` reales y ergonomía Material 3 en `360 dp`.
+
+### Cambiado
+- **Rediseño oficial Material 3 Document Editor del Estudio Directo (`DirectPageStudioDialog.kt`, `DirectStudioControls.kt`, `DirectStudioDialogs.kt`, `DirectStudioCanvas.kt`):** la hoja ocupa ahora ~`85 %` de la pantalla con pellizco de zoom (`1×..3.5×`) y doble toque; se eliminan las dos filas horizontales recortadas y el formulario superior gigante, reemplazados por una barra inferior limpia de 3 acciones (*Escribir / Editar texto* en burbuja bajo demanda, *Estilo (`pt`)* en `ModalBottomSheet` de `28 dp` con `FlowRow` sin recortes, y *Aplicar*).
+- **Gestión determinista de memoria y motores calientes (`OfflineOcrEngine.kt`, `PdfFontCatalogManager.kt`, `MainActivity.kt`, `NextScanApplication.kt`):** `TessBaseAPI` reutiliza una sesión caliente protegida por `Mutex` con desalojo automático tras `30 s` de inactividad, `Typeface` emplea `LruCache(12)` y ambos liberan RAM de inmediato en `MainActivity.onStop()` y `onTrimMemory()`.
+
+### Corregido
+- **Cajas de renglón exactas hasta la última letra en PDFs digitales (`pdf_font_meta.rs`, `pdf_layout.rs`):** lectura real de `/FirstChar` y `/Widths` en los diccionarios `/Font` del PDF en lugar de anchos promedio fijos, evitando que el recuadro de selección corte las últimas letras de renglones anchos.
+- **Resiliencia de red y cero inglés en descargas de Google Fonts (`SecureGoogleFontGateway.kt`, `AndroidManifest.xml`):** comprobación previa de `ConnectivityManager` (`ACCESS_NETWORK_STATE`), `2` reintentos con *backoff* exponencial (`350 ms → 800 ms`) ante microcortes y traducción 100 % al español cuando el modo avión o el cortafuegos Wi-Fi del sistema bloquean la salida DNS (eliminando cadenas técnicas en inglés como `Unable to resolve host`).
 
 ---
 
@@ -241,6 +262,7 @@ Compilación `1` — Lanzamiento Inicial Open-Source (`GPL-3.0`).
 - **Motor óptico y estructural PDF 100 % local en Rust (`nextscan-core`, `lopdf`)**: homografía de 4 puntos, filtro *Realce Pro*, binarización *Sauvola*, Modo Cédula A4, unión, rotación, reordenamiento y limpieza de metadatos.
 - **Aplicación Android nativa en Kotlin + Jetpack Compose Material 3** sin permisos de red ni rastreadores.
 
+[1.12.0]: https://github.com/sthanfv/NextScan/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/sthanfv/NextScan/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/sthanfv/NextScan/compare/v1.8.0...v1.10.0
 [1.9.0]: https://github.com/sthanfv/NextScan/commit/c9640c3

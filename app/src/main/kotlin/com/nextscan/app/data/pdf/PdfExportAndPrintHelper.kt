@@ -34,18 +34,20 @@ import kotlinx.coroutines.withContext
  */
 object PdfExportAndPrintHelper {
 
-  private const val EXPORT_TARGET_WIDTH_PX = 1600
+  private const val EXPORT_TARGET_WIDTH_JPG_PX = 1800
+  private const val EXPORT_TARGET_WIDTH_PNG_300DPI_PX = 2480
   private const val EXPORT_JPEG_QUALITY = 92
 
   /**
-   * Exporta una página (`singlePage0Based != null`) o todas las páginas del PDF como imágenes JPG
-   * de alta nitidez en `Pictures/NextScan/`, dosificando el trabajo página a página para no saturar CPU.
+   * Exporta una página (`singlePage0Based != null`) o todas las páginas del PDF como imágenes
+   * **JPG de alta nitidez** o **PNG sin pérdida a 300 DPI** en `Pictures/NextScan/`.
    */
   suspend fun exportPdfPagesToGallery(
     context: Context,
     doc: PdfDocumentEntry,
     singlePage0Based: Int? = null,
     scheduler: ProcessingScheduler? = null,
+    losslessPng300Dpi: Boolean = false,
   ): Result<Int> {
     val work: suspend () -> Result<Int> = {
       runCatching {
@@ -70,13 +72,14 @@ object PdfExportAndPrintHelper {
               currentCoroutineContext().ensureActive()
               pdfRenderer.openPage(idx).use { page ->
                 val ratio = page.height.toFloat() / page.width.coerceAtLeast(1).toFloat()
-                val targetW = EXPORT_TARGET_WIDTH_PX
-                val targetH = (targetW * ratio).toInt().coerceIn(400, 3200)
+                val targetW = if (losslessPng300Dpi) EXPORT_TARGET_WIDTH_PNG_300DPI_PX else EXPORT_TARGET_WIDTH_JPG_PX
+                val targetH = (targetW * ratio).toInt().coerceIn(400, 3600)
+                val ext = if (losslessPng300Dpi) "png" else "jpg"
                 val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
                 try {
                   Canvas(bmp).drawColor(Color.WHITE)
                   page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                  saveBitmapToGallery(context, bmp, "${doc.displayName}_p${idx + 1}.jpg")
+                  saveBitmapToGallery(context, bmp, "${doc.displayName}_p${idx + 1}.$ext", losslessPng300Dpi)
                   exportedCount++
                 } finally {
                   bmp.recycle()
@@ -94,12 +97,15 @@ object PdfExportAndPrintHelper {
     return if (scheduler != null) scheduler.runIoTask(work) else withContext(Dispatchers.IO) { work() }
   }
 
-  private fun saveBitmapToGallery(context: Context, bitmap: Bitmap, fileName: String) {
+  private fun saveBitmapToGallery(context: Context, bitmap: Bitmap, fileName: String, losslessPng: Boolean) {
+    val mime = if (losslessPng) "image/png" else "image/jpeg"
+    val fmt = if (losslessPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+    val qual = if (losslessPng) 100 else EXPORT_JPEG_QUALITY
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       val values =
         ContentValues().apply {
           put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-          put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+          put(MediaStore.Images.Media.MIME_TYPE, mime)
           put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/NextScan")
           put(MediaStore.Images.Media.IS_PENDING, 1)
         }
@@ -109,7 +115,7 @@ object PdfExportAndPrintHelper {
       try {
         val written =
           context.contentResolver.openOutputStream(uri)?.use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, EXPORT_JPEG_QUALITY, out)
+            bitmap.compress(fmt, qual, out)
           } ?: error("No se pudo escribir la imagen exportada.")
         if (!written) error("No se pudo comprimir la imagen exportada.")
         val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
@@ -121,7 +127,7 @@ object PdfExportAndPrintHelper {
     } else {
       val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "NextScan").apply { mkdirs() }
       FileOutputStream(File(dir, fileName)).use { out ->
-        bitmap.compress(Bitmap.CompressFormat.JPEG, EXPORT_JPEG_QUALITY, out)
+        bitmap.compress(fmt, qual, out)
       }
     }
   }

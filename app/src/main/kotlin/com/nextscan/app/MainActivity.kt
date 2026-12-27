@@ -66,6 +66,7 @@ class MainActivity : FragmentActivity() {
               scheduler = container.processingScheduler,
               ocrEngine = container.offlineOcrEngine,
               initialBiometricLock = lockEnabled,
+              draftManager = container.draftManager,
             ) as T
         },
       )[NextScanViewModel::class.java]
@@ -89,6 +90,7 @@ class MainActivity : FragmentActivity() {
             fontCatalog = container.fontCatalogManager,
             fontGateway = container.fontGateway,
             layoutAnalyzer = container.pageLayoutAnalyzer,
+            universalConverter = container.universalConverter,
             onSharePdf = { entry ->
               container.documentRepository.createSharePdfIntent(entry).fold(
                 onSuccess = { shareIntent ->
@@ -132,6 +134,10 @@ class MainActivity : FragmentActivity() {
 
   override fun onStop() {
     super.onStop()
+    if (!isChangingConfigurations) {
+      // Libera memoria nativa caliente de OCR al pasar la app a segundo plano (cero consumo en reposo)
+      (application as? NextScanApplication)?.container?.offlineOcrEngine?.releaseWarmResources()
+    }
     if (!isChangingConfigurations && !suppressNextRelock && BiometricLockHelper.isLockEnabled(this)) {
       isVaultUnlocked = false
       autoPromptDispatchedForLock = false
