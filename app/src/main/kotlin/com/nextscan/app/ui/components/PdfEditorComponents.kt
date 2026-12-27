@@ -48,9 +48,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.nextscan.app.core.GlassTier
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PdfDocumentEntry
+import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.nextScanGlass
+import dev.chrisbanes.haze.HazeState
 
 /**
  * Cabecera minimalista del Editor PDF: Volver, título, botones discretos Deshacer/Rehacer,
@@ -79,14 +84,31 @@ fun EditorMinimalHeader(
   onRedo: () -> Unit = {},
   onCompressPdf: () -> Unit = {},
   onExtractOcr: () -> Unit = {},
+  hazeState: HazeState? = null,
+  modifier: Modifier = Modifier,
 ) {
   var toolsMenuExpanded by remember { mutableStateOf(false) }
+  val headerShape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
+  val glassTier = LocalGlassTier.current
 
-  Row(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(2.dp),
+  Box(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .zIndex(1f)
+        .then(
+          if (glassTier == GlassTier.FLAT) {
+            Modifier.background(MaterialTheme.colorScheme.background, headerShape)
+          } else {
+            Modifier.nextScanGlass(shape = headerShape, hazeState = hazeState)
+          },
+        ),
   ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
     IconButton(onClick = onBack, modifier = Modifier.testTag("btn_volver_editor")) {
       Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver a Documentos")
     }
@@ -158,6 +180,7 @@ fun EditorMinimalHeader(
       modifier = Modifier.padding(end = 6.dp).testTag("btn_guardar_edicion"),
     ) {
       Text("Guardar", fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
     }
   }
 }

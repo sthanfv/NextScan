@@ -10,8 +10,6 @@ import com.nextscan.app.domain.model.PdfDocumentEntry
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -38,7 +36,7 @@ object PublicDownloadsExporter {
       }
     }
 
-  /** Exporta todos los PDFs de la biblioteca en un archivo ZIP dentro de `Descargas/NextScan/`. */
+  /** Exporta todos los PDFs, carpetas e índice OCR en un archivo ZIP dentro de `Descargas/NextScan/`. */
   suspend fun exportVaultZipToDownloads(
     context: Context,
     fileName: String,
@@ -46,29 +44,14 @@ object PublicDownloadsExporter {
     withContext(Dispatchers.IO) {
       runCatching {
         val docsDir = File(context.filesDir, "documents")
-        val pdfs =
-          docsDir.listFiles { f -> f.isFile && f.name.endsWith(".pdf", ignoreCase = true) }
-            ?.sortedBy { it.name.lowercase() }
-            .orEmpty()
-        if (pdfs.isEmpty()) throw IllegalStateException("No hay documentos PDF para respaldar todavía.")
+        val metadataStore = VaultMetadataStore { docsDir }
+        val ocrIndexStore = VaultOcrIndexStore { docsDir }
+        val backupManager = VaultBackupManager(context, { docsDir }, metadataStore, ocrIndexStore)
+        var exportedCount = 0
         writeBytesToDownloads(context, fileName, "application/zip") { out ->
-          val buffer = ByteArray(32 * 1024)
-          ZipOutputStream(out).use { zip ->
-            for (file in pdfs) {
-              zip.putNextEntry(ZipEntry(file.name))
-              file.inputStream().use { input ->
-                while (true) {
-                  val n = input.read(buffer)
-                  if (n <= 0) break
-                  zip.write(buffer, 0, n)
-                }
-              }
-              zip.closeEntry()
-            }
-            zip.finish()
-          }
+          exportedCount = kotlinx.coroutines.runBlocking { backupManager.writeVaultBackupToStream(out) }
         }
-        pdfs.size to "Descargas/$SUBDIR/$fileName"
+        exportedCount to "Descargas/$SUBDIR/$fileName"
       }
     }
 

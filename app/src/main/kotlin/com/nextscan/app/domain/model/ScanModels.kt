@@ -169,3 +169,47 @@ enum class NextScanTab(val label: String) {
   ESCANEAR("Escanear"),
   EDITOR_PDF("Editor PDF"),
 }
+
+/** Documento movido a la papelera temporal local con retención de 30 días antes de la purga automática. */
+@Immutable
+data class TrashedDocumentEntry(
+  val trashId: String,
+  val originalFileName: String,
+  val displayName: String,
+  val originalFolder: String,
+  val pageCount: Int,
+  val sizeBytes: Long,
+  val deletedAtMs: Long,
+  val expiresAtMs: Long,
+) {
+  /** Calcula los días completos restantes antes de la eliminación definitiva (0 si ya venció). */
+  fun remainingDays(nowMs: Long = System.currentTimeMillis()): Int {
+    val diff = expiresAtMs - nowMs
+    if (diff <= 0L) return 0
+    return ((diff + MILLIS_PER_DAY - 1L) / MILLIS_PER_DAY).toInt().coerceAtLeast(1)
+  }
+
+  companion object {
+    const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
+    const val RETENTION_DAYS = 30
+  }
+}
+
+/** Coincidencia de texto hallada dentro del índice OCR local de un PDF de la biblioteca. */
+@Immutable
+data class OcrSearchMatch(
+  val docId: String,
+  val pageIndex0Based: Int,
+  val snippet: String,
+)
+
+/** Resumen estructurado del resultado de restaurar un respaldo ZIP en la bóveda local. */
+@Immutable
+data class ZipRestoreSummary(
+  val restoredCount: Int,
+  val skippedDuplicates: Int,
+  val rejectedEntries: Int,
+  val restoredFoldersCount: Int,
+  val restoredOcrCount: Int,
+)
+

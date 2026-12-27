@@ -13,13 +13,13 @@ import com.nextscan.app.core.MemoryGuard
 import com.nextscan.app.core.ProcessingScheduler
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.domain.model.PdfDocumentEntry
+import com.nextscan.app.domain.model.TrashedDocumentEntry
+import com.nextscan.app.domain.model.ZipRestoreSummary
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -41,9 +41,15 @@ class DocumentVaultRepository(
 
   private val pageCountCache = ConcurrentHashMap<String, Int>()
   private val metadataStore = VaultMetadataStore { docsDir }
+  val ocrIndexStore: VaultOcrIndexStore = VaultOcrIndexStore { docsDir }
+  private val trashManager = VaultTrashManager({ docsDir }, { trashDir }, metadataStore, ocrIndexStore)
+  private val backupManager = VaultBackupManager(context, { docsDir }, metadataStore, ocrIndexStore)
 
   private val docsDir: File
     get() = File(context.filesDir, "documents").apply { mkdirs() }
+
+  private val trashDir: File
+    get() = File(context.filesDir, "trash").apply { mkdirs() }
 
   private val signaturesDir: File
     get() = File(context.filesDir, "signatures").apply { mkdirs() }
@@ -128,35 +134,17 @@ class DocumentVaultRepository(
 
   /** Guarda una imagen temporal del lote de escaneo en `cacheDir/scan_drafts/`. */
   suspend fun saveDraftBytes(prefix: String, ext: String, bytes: ByteArray): Result<File> =
-    withContext(Dispatchers.IO) {
-      runCatching {
-        val file = File(draftDir, "${prefix}_${UUID.randomUUID()}.$ext")
-        file.writeBytes(bytes)
-        file
-      }
-    }
+    withContext(Dispatchers.IO) { runCatching { File(draftDir, "${prefix}_${UUID.randomUUID()}.$ext").apply { writeBytes(bytes) } } }
 
   /** Elimina archivos temporales específicos confinados a `cacheDir/scan_drafts/`. */
   suspend fun deleteDraftPaths(paths: List<String>) =
     withContext(Dispatchers.IO) {
       val canonicalRoot = draftDir.canonicalPath + File.separator
-      paths.forEach { path ->
-        runCatching {
-          val f = File(path)
-          if (f.canonicalPath.startsWith(canonicalRoot) && f.exists()) {
-            f.delete()
-          }
-        }
-      }
+      paths.forEach { path -> runCatching { File(path).takeIf { it.canonicalPath.startsWith(canonicalRoot) && it.exists() }?.delete() } }
     }
 
   /** Limpia todos los borradores temporales de escaneo al finalizar o cancelar. */
-  suspend fun clearDrafts() =
-    withContext(Dispatchers.IO) {
-      runCatching {
-        draftDir.listFiles()?.forEach { it.delete() }
-      }
-    }
+  suspend fun clearDrafts() = withContext(Dispatchers.IO) { runCatching { draftDir.listFiles()?.forEach { it.delete() } } }
 
   /** Guarda la firma manuscrita transparente en PNG dentro de `filesDir/signatures/` de forma atómica. */
   suspend fun saveDefaultSignaturePng(pngBytes: ByteArray): Result<File> =
@@ -166,10 +154,7 @@ class DocumentVaultRepository(
         val target = File(signaturesDir, DEFAULT_SIGNATURE_FILE)
         val tmp = File(signaturesDir, "$DEFAULT_SIGNATURE_FILE.tmp")
         tmp.writeBytes(pngBytes)
-        if (!tmp.renameTo(target)) {
-          target.writeBytes(pngBytes)
-          tmp.delete()
-        }
+        if (!tmp.renameTo(target)) { target.writeBytes(pngBytes); tmp.delete() }
         target
       }
     }
@@ -213,6 +198,7 @@ class DocumentVaultRepository(
         val target = uniquePdfFile(safeBase)
         if (!src.renameTo(target)) throw IOException("No se pudo renombrar el archivo en almacenamiento local.")
         metadataStore.renameDocId(entry.id, target.name)
+        ocrIndexStore.renameDocId(entry.id, target.name, VaultOcrIndexStore.fingerprintFor(target.length(), entry.pageCount))
         val metaKey = "${target.absolutePath}#${target.lastModified()}#${target.length()}"
         pageCountCache[metaKey] = entry.pageCount
         entry.copy(
@@ -224,38 +210,45 @@ class DocumentVaultRepository(
       }
     }
 
-  /** Exporta todos los PDFs de la biblioteca en streaming a un archivo ZIP local elegido vía SAF. */
+  /** Exporta todos los PDFs, carpetas e índice OCR en streaming a un ZIP elegido vía SAF. */
   suspend fun exportVaultToZipUri(destUri: Uri): Result<Int> =
     runIo {
       runCatching {
-        val pdfs = docsDir.listFiles { f -> f.isFile && f.name.endsWith(".pdf", ignoreCase = true) }
-          ?.sortedBy { it.name.lowercase() }
-          .orEmpty()
-        if (pdfs.isEmpty()) throw IllegalStateException("No hay documentos PDF para respaldar todavía.")
         val rawOut = context.contentResolver.openOutputStream(destUri)
           ?: throw IOException("No se pudo abrir el destino para guardar el respaldo ZIP.")
-        val buffer = ByteArray(32 * 1024)
-        ZipOutputStream(rawOut).use { zip ->
-          for (file in pdfs) {
-            currentCoroutineContext().ensureActive()
-            zip.putNextEntry(ZipEntry(file.name))
-            file.inputStream().use { input ->
-              while (true) {
-                val n = input.read(buffer)
-                if (n <= 0) break
-                zip.write(buffer, 0, n)
-              }
-            }
-            zip.closeEntry()
-            yield()
-          }
-          zip.finish()
-        }
-        pdfs.size
+        backupManager.writeVaultBackupToStream(rawOut)
       }
     }
 
-  /** Elimina un PDF guardado de la biblioteca local validando confinamiento estricto. */
+  /** Restaura PDFs, carpetas e índice OCR desde un respaldo ZIP sin sobrescribir archivos existentes. */
+  suspend fun restoreVaultFromZipUri(
+    zipUri: Uri,
+    onProgress: (String) -> Unit = {},
+  ): Result<ZipRestoreSummary> =
+    runIo {
+      backupManager.restoreVaultFromZipUri(zipUri, ::savePdfAtomic, onProgress)
+    }
+
+  /** Mueve un documento a la papelera local por 30 días preservando carpeta y texto OCR. */
+  suspend fun moveDocumentToTrash(entry: PdfDocumentEntry): Result<TrashedDocumentEntry> = runIo { trashManager.moveToTrash(entry) }
+
+  /** Lista documentos recuperables en la papelera y purga automáticamente los vencidos (> 30 días). */
+  suspend fun listTrashedDocuments(): List<TrashedDocumentEntry> = runIo { trashManager.listAndPurgeExpired() }
+
+  /** Restaura un documento de la papelera recuperando su archivo, carpeta y texto OCR. */
+  suspend fun restoreDocumentFromTrash(trashId: String): Result<PdfDocumentEntry> =
+    runIo {
+      trashManager.restoreFromTrash(trashId) { baseName ->
+        uniquePdfFile(sanitizeFileName(baseName).ifBlank { "Documento_${System.currentTimeMillis() / 1000}" })
+      }
+    }
+
+  /** Elimina definitivamente un elemento de la papelera o la vacía por completo. */
+  suspend fun deleteTrashedPermanently(trashId: String): Result<Unit> = runIo { trashManager.deletePermanently(trashId) }
+
+  suspend fun emptyTrash(): Result<Int> = runIo { trashManager.emptyTrash() }
+
+  /** Elimina definitivamente un PDF guardado de la biblioteca local validando confinamiento estricto. */
   suspend fun deleteDocument(entry: PdfDocumentEntry): Result<Unit> =
     withContext(Dispatchers.IO) {
       runCatching {
@@ -264,6 +257,8 @@ class DocumentVaultRepository(
           throw IOException("No se pudo eliminar el documento del almacenamiento.")
         }
         metadataStore.removeDocId(entry.id)
+        ocrIndexStore.removeDocId(entry.id)
+        Unit
       }
     }
 

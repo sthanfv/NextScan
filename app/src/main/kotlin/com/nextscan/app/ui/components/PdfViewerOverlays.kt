@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,7 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextscan.app.domain.model.PdfReaderTheme
-import com.nextscan.app.ui.theme.liquidGlassBorder
+import com.nextscan.app.ui.theme.nextScanGlass
+import dev.chrisbanes.haze.HazeState
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -62,17 +64,17 @@ fun ViewerTopGlassCapsule(
   onShare: () -> Unit,
   onPrint: () -> Unit,
   onDismiss: () -> Unit,
+  hazeState: HazeState? = null,
 ) {
-  Surface(
-    shape = RoundedCornerShape(50),
-    color = Color(0xE01A1A1F),
-    border = liquidGlassBorder(selected = false),
-    shadowElevation = 6.dp,
+  val capsuleShape = RoundedCornerShape(50)
+  val viewerAccent = Color(0xFF0A84FF)
+  Box(
     modifier =
       Modifier
         .fillMaxWidth()
         .statusBarsPadding()
-        .padding(horizontal = 10.dp, vertical = 6.dp),
+        .padding(horizontal = 10.dp, vertical = 6.dp)
+        .nextScanGlass(shape = capsuleShape, hazeState = hazeState, forceDark = true),
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -100,7 +102,7 @@ fun ViewerTopGlassCapsule(
       )
       Surface(
         shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+        color = viewerAccent.copy(alpha = 0.28f),
         modifier =
           Modifier
             .clip(RoundedCornerShape(50))
@@ -109,7 +111,7 @@ fun ViewerTopGlassCapsule(
       ) {
         Text(
           text = "${String.format(Locale.US, "%.1f", zoom)}×",
-          color = Color(0xFFA8D1FF),
+          color = Color(0xFFD6EAFF),
           fontSize = 11.sp,
           fontWeight = FontWeight.Bold,
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -143,20 +145,20 @@ fun ViewerBottomGlassCapsule(
   onPrevPage: () -> Unit,
   onNextPage: () -> Unit,
   onExtractPageOcr: () -> Unit = {},
+  hazeState: HazeState? = null,
 ) {
   val canGoPrev = currentPage0Based > 0
   val canGoNext = currentPage0Based < totalPages - 1
+  val bottomShape = RoundedCornerShape(24.dp)
+  val viewerAccent = Color(0xFF0A84FF)
 
-  Surface(
-    shape = RoundedCornerShape(24.dp),
-    color = Color(0xE01A1A1F),
-    border = liquidGlassBorder(selected = false),
-    shadowElevation = 6.dp,
+  Box(
     modifier =
       Modifier
         .fillMaxWidth()
         .navigationBarsPadding()
-        .padding(horizontal = 10.dp, vertical = 8.dp),
+        .padding(horizontal = 10.dp, vertical = 8.dp)
+        .nextScanGlass(shape = bottomShape, hazeState = hazeState, forceDark = true),
   ) {
     Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
       if (totalPages > 2) {
@@ -165,6 +167,12 @@ fun ViewerBottomGlassCapsule(
           value = currentPage0Based.toFloat(),
           onValueChange = { onJumpToPage(it.roundToInt().coerceIn(0, totalPages - 1)) },
           valueRange = 0f..(totalPages - 1).toFloat(),
+          colors =
+            SliderDefaults.colors(
+              thumbColor = viewerAccent,
+              activeTrackColor = viewerAccent,
+              inactiveTrackColor = Color.White.copy(alpha = 0.24f),
+            ),
           modifier = Modifier.fillMaxWidth().height(28.dp),
         )
       }
@@ -179,7 +187,7 @@ fun ViewerBottomGlassCapsule(
             val shortLabel = if (mode == PdfReaderTheme.NOCTURNO) "Noche" else mode.label
             Surface(
               shape = RoundedCornerShape(50),
-              color = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.10f),
+              color = if (active) viewerAccent else Color.White.copy(alpha = 0.12f),
               modifier =
                 Modifier
                   .clip(RoundedCornerShape(50))

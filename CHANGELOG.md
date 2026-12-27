@@ -8,7 +8,9 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 
 | Versión | Compilación | Fecha | Tipo | Enlaces en GitHub |
 | :--- | :---: | :---: | :--- | :--- |
-| **[1.8.0](#180---2026-12-26)** | `13` | `2026-12-26` | Menor (Actual) | [Release v1.8.0](https://github.com/sthanfv/NextScan/releases/tag/v1.8.0) · [Cambios vs v1.7.0][1.8.0] |
+| **[1.10.0](#1100---2026-12-26)** | `15` | `2026-12-26` | Menor (Actual) | [Release v1.10.0](https://github.com/sthanfv/NextScan/releases/tag/v1.10.0) · [Cambios vs v1.9.0][1.10.0] |
+| **[1.9.0](#190---2026-12-26)** | `14` | `2026-12-26` | Menor | [Release v1.9.0](https://github.com/sthanfv/NextScan/releases/tag/v1.9.0) · [Cambios vs v1.8.0][1.9.0] |
+| **[1.8.0](#180---2026-12-26)** | `13` | `2026-12-26` | Menor | [Release v1.8.0](https://github.com/sthanfv/NextScan/releases/tag/v1.8.0) · [Cambios vs v1.7.0][1.8.0] |
 | **[1.7.0](#170---2026-12-26)** | `12` | `2026-12-26` | Menor | [Release v1.7.0](https://github.com/sthanfv/NextScan/releases/tag/v1.7.0) · [Cambios vs v1.6.4][1.7.0] |
 | **[1.6.4](#164---2026-12-26)** | `11` | `2026-12-26` | Parche | [Release v1.6.4](https://github.com/sthanfv/NextScan/releases/tag/v1.6.4) · [Cambios vs v1.6.3][1.6.4] |
 | **[1.6.3](#163---2026-12-26)** | `10` | `2026-12-26` | Parche | [Release v1.6.3](https://github.com/sthanfv/NextScan/releases/tag/v1.6.3) · [Cambios vs v1.6.2][1.6.3] |
@@ -21,6 +23,39 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 | **[1.2.0](#120---2026-12-26)** | `3` | `2026-12-26` | Menor | [Release v1.2.0](https://github.com/sthanfv/NextScan/releases/tag/v1.2.0) · [Cambios vs v1.1.0][1.2.0] |
 | **[1.1.0](#110---2026-12-26)** | `2` | `2026-12-26` | Menor | [Release v1.1.0](https://github.com/sthanfv/NextScan/releases/tag/v1.1.0) · [Cambios vs v1.0.0][1.1.0] |
 | **[1.0.0](#100---2026-12-26)** | `1` | `2026-12-26` | Inicial | [Release v1.0.0][1.0.0] |
+
+---
+
+## [1.10.0] - 2026-12-26
+
+Compilación `15` — Bóveda Inteligente y Resiliente: Índice OCR Local Buscable, Papelera Temporal de 30 Días y Respaldo ZIP Bidireccional Seguro.
+
+### Añadido
+- **Índice local de texto OCR y búsqueda dentro de PDFs (`VaultOcrIndexStore.kt`, `VaultOcrIndexer.kt`):** almacena texto normalizado por página en `.vault_ocr_index.json` (escritura atómica `.tmp → rename`, huella inmune a lecturas en el visor y migración automática al renombrar), permitiendo buscar en la biblioteca por título o contenido interno sin tildes ni mayúsculas.
+- **Coincidencias contextuales con salto directo de página (`OcrMatchSnippetBadge`):** cuando una búsqueda coincide con texto OCR dentro de un PDF, la tarjeta muestra el fragmento hallado y el número de página, abriendo el Visor HD directamente en esa página al tocarla.
+- **Papelera temporal de 30 días (`VaultTrashManager.kt`, `TrashBottomSheet`):** mover a papelera reemplaza el borrado irreversible, conservando el PDF, su carpeta y su índice OCR durante 30 días con restauración íntegra, purga automática de entradas vencidas, borrado definitivo individual y vaciado total confirmado.
+- **Respaldo ZIP bidireccional seguro (`VaultBackupManager.kt`, `VaultToolsBottomSheet`):** el respaldo ZIP incluye ahora `nextscan_manifest.json` (carpetas e índice OCR, 100 % retrocompatible con ZIPs estándar) y se suma restauración vía SAF con blindaje *Zip Slip* / *Zip Bomb*, validación binaria por PDF y deduplicación por huella SHA-256 sin sobrescribir archivos existentes.
+- **Suite de pruebas v1.10.0 (`NextScanVaultV110Test.kt`):** cubre índice OCR sin tildes y migración al renombrar, papelera con reloj simulado de purga a 31 días, ciclo completo exportar → restaurar ZIP con bloqueo de *Zip Slip* y flujo UI Compose en `360 dp`.
+
+### Cambiado
+- **Hoja unificada «Bóveda y respaldo local» (`VaultToolsBottomSheet`):** concentra exportación ZIP, restauración ZIP, indexación OCR de pendientes y acceso a la papelera bajo un solo icono de cabecera para mantener limpia la ergonomía en `360 dp`, además de mostrar una píldora rápida `Papelera (N)` cuando existen elementos recuperables.
+- **Modularización del coordinador de biblioteca (`VaultLibraryOperations.kt`):** extrae las tareas asíncronas de bóveda fuera de `NextScanViewModel.kt` para mantener todos los archivos fuente holgadamente debajo del límite arquitectónico de `400` líneas.
+
+---
+
+## [1.9.0] - 2026-12-26
+
+Compilación `14` — Skin Adaptativo «Mica / Cristal» con Haze `1.7.3`, Detección Inteligente por Hardware/Batería y Selector de Apariencia.
+
+### Añadido
+- **Motor determinista de capacidades visuales (`GlassTier.kt`, `GlassCapabilityDetector.kt`, `VisualEffectsPreferences.kt`):** evalúa en arranque y `onResume` la versión de Android, RAM, batería/cargador, ahorro de energía y escala de animaciones del sistema sin procesos en segundo plano ni temporizadores, explicando el motivo en español claro.
+- **Tokens Mica / Cristal calibrados a WCAG 2.1 AA (`NextScanGlassTokens.kt`, `NextScanGlass.kt`):** paleta ambiental estilo Windows 11 Mica en modo oscuro y claro con contraste `≥ 4.5:1` verificado incluso cuando una hoja PDF blanca pasa detrás de un panel translúcido.
+- **Selector «Apariencia / Efectos visuales» (`VisualEffectsDialog.kt`):** accesible desde la píldora compacta junto a `v1.9.0 • Cambios` en Documentos con las opciones *Automático*, *Cristal (Mica GPU)*, *Ligero (sin desenfoque)* y *Plano clásico*.
+- **Suite de pruebas exigentes (`GlassSkinStandardsTest.kt`):** verifica la tabla completa de decisiones de hardware/batería, contraste matemático WCAG 2.1 AA en el peor escenario, persistencia con recuperación ante datos corruptos y objetivos táctiles `≥ 48 dp`.
+
+### Cambiado
+- **Desenfoque GPU real (`dev.chrisbanes.haze:haze:1.7.3`, Apache-2.0):** aplicado en las cápsulas flotantes del Visor HD (polaridad oscura fija para legibilidad en tema claro), cabecera y barra flotante del Editor PDF y tarjetas/buscador de Documentos sobre el fondo ambiental Mica.
+- **Regla estricta de zonas:** los `ModalBottomSheet` y controles del Escáner (`SurfaceView`) usan acabado Mica ligero sin desenfoque costoso, mientras las hojas PDF, miniaturas, recorte de 4 esquinas, área de firma y lupa permanecen 100 % planos y nítidos.
 
 ---
 
@@ -184,6 +219,8 @@ Compilación `1` — Lanzamiento Inicial Open-Source (`GPL-3.0`).
 - **Motor óptico y estructural PDF 100 % local en Rust (`nextscan-core`, `lopdf`)**: homografía de 4 puntos, filtro *Realce Pro*, binarización *Sauvola*, Modo Cédula A4, unión, rotación, reordenamiento y limpieza de metadatos.
 - **Aplicación Android nativa en Kotlin + Jetpack Compose Material 3** sin permisos de red ni rastreadores.
 
+[1.10.0]: https://github.com/sthanfv/NextScan/compare/v1.9.0...v1.10.0
+[1.9.0]: https://github.com/sthanfv/NextScan/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sthanfv/NextScan/compare/v1.6.4...v1.7.0
 [1.6.4]: https://github.com/sthanfv/NextScan/compare/v1.6.3...v1.6.4

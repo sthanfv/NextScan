@@ -34,16 +34,21 @@ class NextScanViewModel(
   private val scheduler: ProcessingScheduler = ProcessingScheduler(perfProfile),
   private val ocrEngine: OfflineOcrEngine? = null,
   initialBiometricLock: Boolean = false,
+  ocrPageExtractor: (suspend (String, Int) -> Result<String>)? = null,
 ) : ViewModel() {
 
   private val pdfOps = PdfDocumentOperations(engine, repository, scheduler, perfProfile.isLowRamTier)
   private val scanOps = ScanBatchOperations(engine, repository, perfProfile, scheduler)
+  private val vaultOps = VaultLibraryOperations(repository, ocrEngine, scheduler, perfProfile.isLowRamTier, ocrPageExtractor)
   private val pendingExternalQueue = ArrayDeque<() -> Unit>()
   private val _uiState = MutableStateFlow(NextScanUiState(biometricLockEnabled = initialBiometricLock))
   val uiState: StateFlow<NextScanUiState> = _uiState.asStateFlow()
 
   init {
-    viewModelScope.launch { _uiState.update { it.copy(documents = repository.listSavedDocuments()) } }
+    viewModelScope.launch {
+      val snap = vaultOps.loadSnapshot()
+      _uiState.update { it.copy(documents = snap.documents, trashedDocuments = snap.trashedDocuments, ocrIndex = snap.ocrIndex) }
+    }
     viewModelScope.launch {
       repository.loadDefaultSignaturePng()?.let { sig -> _uiState.update { it.copy(savedSignature = SignaturePngAsset(sig)) } }
     }
@@ -185,8 +190,7 @@ class NextScanViewModel(
     _uiState.update { s ->
       s.copy(
         documents = s.documents.map { if (it.id == entry.id) touched else it },
-        viewerRequest = PdfViewerRequest(touched, safePage, previewExtraRotationDeg),
-        errorMessage = null,
+        viewerRequest = PdfViewerRequest(touched, safePage, previewExtraRotationDeg), errorMessage = null,
       )
     }
     viewModelScope.launch { runCatching { File(entry.filePath).setLastModified(now) } }
@@ -199,11 +203,9 @@ class NextScanViewModel(
     val touched = entry.copy(updatedAtMs = now)
     _uiState.update { s ->
       s.copy(
-        documents = s.documents.map { if (it.id == entry.id) touched else it },
-        editorDocument = touched,
+        documents = s.documents.map { if (it.id == entry.id) touched else it }, editorDocument = touched,
         editorPages = PdfEditorMutationResolver.buildInitialEditorPages(entry.pageCount),
-        editorUndoStack = emptyList(), editorRedoStack = emptyList(),
-        selectedTab = NextScanTab.EDITOR_PDF, errorMessage = null,
+        editorUndoStack = emptyList(), editorRedoStack = emptyList(), selectedTab = NextScanTab.EDITOR_PDF, errorMessage = null,
       )
     }
     viewModelScope.launch { runCatching { File(entry.filePath).setLastModified(now) } }
@@ -256,31 +258,31 @@ class NextScanViewModel(
     }
   }
 
-  /** Ejecuta acciones de biblioteca: carpetas, orden, renombrado, compresión, respaldo ZIP, biometría y OCR. */
+  /** Ejecuta acciones de biblioteca: carpetas, orden, respaldo ZIP, papelera, biometría e índice OCR. */
   fun performLibraryAction(action: LibraryAction) {
     when (action) {
       is LibraryAction.SelectFolder -> _uiState.update { it.copy(selectedFolder = action.folder) }
       is LibraryAction.SelectSortOrder -> _uiState.update { it.copy(sortOrder = action.sortOrder) }
       is LibraryAction.SetBiometricLockEnabled -> _uiState.update { it.copy(biometricLockEnabled = action.enabled) }
       LibraryAction.DismissOcrDialog -> _uiState.update { it.copy(ocrResultDialog = null) }
-      is LibraryAction.MoveToFolder ->
-        viewModelScope.launch {
-          repository.setDocumentFolder(action.document.id, action.folder)
-          val docs = repository.listSavedDocuments()
-          _uiState.update { it.copy(documents = docs, statusMessage = "Movido a: ${action.folder.ifBlank { "Sin carpeta" }}.") }
-        }
-      is LibraryAction.ExportZipBackup ->
-        launchBusyTask("Creando respaldo local ZIP…", "No se pudo exportar el respaldo ZIP.", {
-          repository.exportVaultToZipUri(action.destUri)
-        }) { count ->
-          _uiState.update { it.copy(isBusy = false, busyMessage = "", statusMessage = "Respaldo ZIP guardado ($count PDFs).", errorMessage = null) }
-        }
       is LibraryAction.ExtractOcrFromDocument -> runOcrOnPage(action.document, action.pageIndex0Based)
-      else ->
+      is LibraryAction.MoveToFolder -> viewModelScope.launch {
+        repository.setDocumentFolder(action.document.id, action.folder)
+        val docs = repository.listSavedDocuments()
+        _uiState.update { it.copy(documents = docs, statusMessage = "Movido a: ${action.folder.ifBlank { "Sin carpeta" }}.") }
+      }
+      else -> {
+        vaultOps.resolveVaultTask(action, _uiState.value)?.let { spec ->
+          launchBusyTask(spec.busyLabel, spec.fallbackError, { spec.execute(::updateBusyProgress) }, queueIfBusy = spec.queueIfBusy) { reducer ->
+            _uiState.update(reducer)
+          }
+          return
+        }
         PdfEditorMutationResolver.resolveLibrary(action, pdfOps, repository)?.let { spec ->
           val renamedFromId = (action as? LibraryAction.RenameDocument)?.document?.id
           runDocumentMutation(spec.busyLabel, spec.fallbackError, renamedFromId = renamedFromId, block = spec.execute)
         }
+      }
     }
   }
 
@@ -297,20 +299,21 @@ class NextScanViewModel(
     }
   }
 
+  /** Mueve el documento seleccionado a la papelera temporal de 30 días. */
   fun deleteDocument(entry: PdfDocumentEntry) {
     viewModelScope.launch {
-      repository.deleteDocument(entry).fold(
-        onSuccess = {
-          val docs = repository.listSavedDocuments()
+      vaultOps.moveToTrash(entry).fold(
+        onSuccess = { snap ->
           _uiState.update { s ->
             s.copy(
-              documents = docs, selectedMergeIds = s.selectedMergeIds - entry.id,
+              documents = snap.documents, trashedDocuments = snap.trashedDocuments, ocrIndex = snap.ocrIndex,
+              selectedMergeIds = s.selectedMergeIds - entry.id,
               editorDocument = if (s.editorDocument?.id == entry.id) null else s.editorDocument,
-              statusMessage = "Documento eliminado: ${entry.displayName}.",
+              statusMessage = "Movido a la papelera (30 días): ${entry.displayName}.",
             )
           }
         },
-        onFailure = { err -> reportFailure(err, "No se pudo eliminar el documento.") },
+        onFailure = { err -> reportFailure(err, "No se pudo mover el documento a la papelera.") },
       )
     }
   }
@@ -325,17 +328,18 @@ class NextScanViewModel(
     val dialog = { text: String -> OcrResultState(doc.displayName, pageIndex0Based + 1, text) }
     launchBusyTask("Extrayendo texto sin conexión (pág. ${pageIndex0Based + 1})…", "No se pudo extraer texto de esta página.", {
       ocr.extractTextFromPdfPage(doc.filePath, pageIndex0Based)
-    }) { text -> _uiState.update { it.copy(isBusy = false, busyMessage = "", errorMessage = null, ocrResultDialog = dialog(text)) } }
+    }) { text ->
+      val updatedIdx = vaultOps.recordExtractedOcrPage(doc, pageIndex0Based, text, _uiState.value.documents)
+      _uiState.update { it.copy(isBusy = false, busyMessage = "", errorMessage = null, ocrIndex = updatedIdx, ocrResultDialog = dialog(text)) }
+    }
   }
 
   private fun appendScanBatchToEditor(doc: PdfDocumentEntry) {
     val batch = _uiState.value.scannedPages
     if (batch.isEmpty()) { reportNotice("No hay páginas escaneadas en el lote actual.", isError = true); return }
-    val profile = _uiState.value.exportProfile
     runDocumentMutation("Insertando ${batch.size} pág. del escáner…", "No se pudieron añadir las páginas.", reloadEditor = true) {
-      scanOps.buildPdfBytesFromBatch(batch, idCardMode = false, exportProfile = profile, onProgress = ::updateBusyProgress).fold(
-        onSuccess = { extraPdf -> pdfOps.appendPdfBytes(doc, extraPdf) },
-        onFailure = { Result.failure(it) },
+      scanOps.buildPdfBytesFromBatch(batch, false, _uiState.value.exportProfile, ::updateBusyProgress).fold(
+        onSuccess = { extraPdf -> pdfOps.appendPdfBytes(doc, extraPdf) }, onFailure = { Result.failure(it) },
       )
     }
   }
@@ -348,45 +352,34 @@ class NextScanViewModel(
   }
 
   private fun <T> launchBusyTask(
-    busyLabel: String,
-    fallbackError: String,
-    block: suspend () -> Result<T>,
-    queueIfBusy: Boolean = false,
-    onSuccess: suspend (T) -> Unit,
+    busyLabel: String, fallbackError: String, block: suspend () -> Result<T>,
+    queueIfBusy: Boolean = false, onSuccess: suspend (T) -> Unit,
   ) {
     if (_uiState.value.isBusy) {
       if (queueIfBusy && pendingExternalQueue.size < MAX_QUEUED_TASKS) {
-        pendingExternalQueue.addLast { launchBusyTask(busyLabel, fallbackError, block, queueIfBusy = true, onSuccess = onSuccess) }
+        pendingExternalQueue.addLast { launchBusyTask(busyLabel, fallbackError, block, true, onSuccess) }
         _uiState.update { it.copy(statusMessage = "En cola: se procesará al terminar la tarea actual.") }
       }
       return
     }
     viewModelScope.launch {
       setBusy(busyLabel)
-      try {
-        block().fold(onSuccess = { onSuccess(it) }, onFailure = { err -> reportFailure(err, fallbackError) })
-      } finally {
-        drainNextQueuedTask()
+      try { block().fold(onSuccess = { onSuccess(it) }, onFailure = { err -> reportFailure(err, fallbackError) }) } finally {
+        if (!_uiState.value.isBusy && pendingExternalQueue.isNotEmpty()) pendingExternalQueue.removeFirst().invoke()
       }
     }
   }
 
-  private fun drainNextQueuedTask() {
-    if (!_uiState.value.isBusy && pendingExternalQueue.isNotEmpty()) pendingExternalQueue.removeFirst().invoke()
-  }
-
   private fun runDocumentMutation(
-    busyLabel: String,
-    fallbackError: String,
-    reloadEditor: Boolean = false,
-    clearMerge: Boolean = false,
-    openViewerOnSuccess: Boolean = false,
-    renamedFromId: String? = null,
-    queueIfBusy: Boolean = false,
+    busyLabel: String, fallbackError: String, reloadEditor: Boolean = false, clearMerge: Boolean = false,
+    openViewerOnSuccess: Boolean = false, renamedFromId: String? = null, queueIfBusy: Boolean = false,
     block: suspend () -> Result<PdfDocumentEntry>,
   ) = launchBusyTask(busyLabel, fallbackError, block, queueIfBusy = queueIfBusy) { entry ->
     val docs = repository.listSavedDocuments()
-    _uiState.update { PdfEditorMutationResolver.applyMutationResult(it, docs, entry, reloadEditor, clearMerge, openViewerOnSuccess, renamedFromId) }
+    val validOcr = repository.ocrIndexStore.retainValidEntries(docs)
+    _uiState.update {
+      PdfEditorMutationResolver.applyMutationResult(it, docs, entry, reloadEditor, clearMerge, openViewerOnSuccess, renamedFromId).copy(ocrIndex = validOcr)
+    }
   }
 
   private fun setBusy(msg: String) = _uiState.update { it.copy(isBusy = true, busyMessage = msg, errorMessage = null) }

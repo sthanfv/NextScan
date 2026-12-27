@@ -1,7 +1,6 @@
 package com.nextscan.app.ui.components
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,14 +27,12 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +47,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nextscan.app.core.GlassTier
 import com.nextscan.app.domain.model.ScanFilterMode
+import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.nextScanGlass
 
 /** Barra superior flotante sobre la cámara: volver, modos Auto/Libro, consejo óptico y linterna. */
 @Composable
@@ -64,6 +65,7 @@ fun ScannerTopFloatingBar(
   onToggleAutoCapture: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
+  val scannerGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
   Column(
     modifier =
       modifier
@@ -79,7 +81,9 @@ fun ScannerTopFloatingBar(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Surface(shape = CircleShape, color = Color(0x88141418)) {
+      Box(
+        modifier = Modifier.nextScanGlass(shape = CircleShape, overrideTier = scannerGlassTier, forceDark = true),
+      ) {
         IconButton(onClick = onBack, modifier = Modifier.testTag("btn_volver_documentos")) {
           Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver a Documentos", tint = Color.White)
         }
@@ -96,13 +100,15 @@ fun ScannerTopFloatingBar(
         ScannerModePill(
           label = "Libro (2 págs)",
           active = bookModeEnabled,
-          activeColor = MaterialTheme.colorScheme.primary,
+          activeColor = Color(0xFF0A84FF),
           icon = Icons.AutoMirrored.Rounded.MenuBook,
           testTag = "chip_modo_libro",
           onClick = onToggleBookMode,
         )
       }
-      Surface(shape = CircleShape, color = Color(0x88141418)) {
+      Box(
+        modifier = Modifier.nextScanGlass(shape = CircleShape, overrideTier = scannerGlassTier, forceDark = true),
+      ) {
         IconButton(onClick = onToggleTorch) {
           Icon(
             imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
@@ -114,10 +120,12 @@ fun ScannerTopFloatingBar(
     }
 
     if (opticalAdvice.isNotBlank()) {
-      Surface(
-        shape = RoundedCornerShape(50),
-        color = Color(0xB81C1C21),
-        modifier = Modifier.padding(horizontal = 8.dp),
+      val adviceShape = RoundedCornerShape(50)
+      Box(
+        modifier =
+          Modifier
+            .padding(horizontal = 8.dp)
+            .nextScanGlass(shape = adviceShape, overrideTier = scannerGlassTier, forceDark = true),
       ) {
         Text(
           text = opticalAdvice,
@@ -141,19 +149,28 @@ private fun ScannerModePill(
   testTag: String,
   onClick: () -> Unit,
 ) {
-  Surface(
-    shape = RoundedCornerShape(50),
-    color = if (active) activeColor else Color(0x88141418),
-    border = if (active) null else BorderStroke(0.7.dp, Color.White.copy(alpha = 0.25f)),
+  val pillShape = RoundedCornerShape(50)
+  val scannerGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
+  Box(
+    contentAlignment = Alignment.Center,
     modifier =
       Modifier
-        .minimumInteractiveComponentSize()
-        .clip(RoundedCornerShape(50))
+        .heightIn(min = 48.dp)
+        .clip(pillShape)
         .clickable(role = Role.Checkbox, onClick = onClick)
         .testTag(testTag),
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+      modifier =
+        Modifier
+          .then(
+            if (active) {
+              Modifier.clip(pillShape).background(activeColor, pillShape)
+            } else {
+              Modifier.nextScanGlass(shape = pillShape, overrideTier = scannerGlassTier, forceDark = true)
+            },
+          )
+          .padding(horizontal = 11.dp, vertical = 7.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -184,6 +201,8 @@ fun ScannerBottomControlBar(
   onOpenBatchReview: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val scannerGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
+  val chipShape = RoundedCornerShape(50)
   Column(
     modifier =
       modifier
@@ -200,13 +219,16 @@ fun ScannerBottomControlBar(
       items(ScanFilterMode.entries.size) { i ->
         val mode = ScanFilterMode.entries[i]
         val selected = activeFilter == mode
-        Surface(
-          shape = RoundedCornerShape(50),
-          color = if (selected) MaterialTheme.colorScheme.primary else Color(0x881C1C21),
-          border = if (selected) null else BorderStroke(0.7.dp, Color.White.copy(alpha = 0.20f)),
+        Box(
           modifier =
             Modifier
-              .clip(RoundedCornerShape(50))
+              .then(
+                if (selected) {
+                  Modifier.clip(chipShape).background(Color(0xFF0A84FF), chipShape)
+                } else {
+                  Modifier.nextScanGlass(shape = chipShape, overrideTier = scannerGlassTier, forceDark = true)
+                },
+              )
               .clickable(role = Role.RadioButton) { onSelectFilter(mode) },
         ) {
           Text(
@@ -225,11 +247,12 @@ fun ScannerBottomControlBar(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Surface(
-        shape = CircleShape,
-        color = Color(0x991C1C21),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-        modifier = Modifier.size(52.dp),
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+          Modifier
+            .size(52.dp)
+            .nextScanGlass(shape = CircleShape, overrideTier = scannerGlassTier, forceDark = true),
       ) {
         IconButton(onClick = onImportFromGallery, enabled = !isBusy, modifier = Modifier.testTag("btn_galeria_escaner")) {
           Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Importar de galería", tint = Color.White)

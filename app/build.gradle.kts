@@ -137,6 +137,7 @@ dependencies {
   implementation(libs.androidx.biometric)
   implementation(libs.androidx.fragment.ktx)
   implementation(libs.tesseract4android)
+  implementation(libs.haze)
 
   implementation(libs.kotlinx.coroutines.android)
 

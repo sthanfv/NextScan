@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -17,13 +18,18 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.core.GlassTier
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 private val NextScanDocDarkScheme =
   darkColorScheme(
@@ -40,9 +46,9 @@ private val NextScanDocDarkScheme =
     background = Color(0xFF0B0B0D),
     surface = Color(0xFF16161A),
     surfaceVariant = Color(0xFF222228),
-    onBackground = Color(0xFFF5F5F7),
-    onSurface = Color(0xFFF5F5F7),
-    onSurfaceVariant = Color(0xFF98989F),
+    onBackground = NextScanGlassPalette.DARK_TEXT_PRIMARY,
+    onSurface = NextScanGlassPalette.DARK_TEXT_PRIMARY,
+    onSurfaceVariant = NextScanGlassPalette.DARK_TEXT_SECONDARY,
     outline = Color(0xFF38383F),
     outlineVariant = Color(0xFF27272D),
   )
@@ -62,9 +68,9 @@ private val NextScanDocLightScheme =
     background = Color(0xFFF4F4F6),
     surface = Color(0xFFFFFFFF),
     surfaceVariant = Color(0xFFE9E9EE),
-    onBackground = Color(0xFF111114),
-    onSurface = Color(0xFF111114),
-    onSurfaceVariant = Color(0xFF63636A),
+    onBackground = NextScanGlassPalette.LIGHT_TEXT_PRIMARY,
+    onSurface = NextScanGlassPalette.LIGHT_TEXT_PRIMARY,
+    onSurfaceVariant = NextScanGlassPalette.LIGHT_TEXT_SECONDARY,
     outline = Color(0xFFC7C7CF),
     outlineVariant = Color(0xFFDDDDE3),
   )
@@ -76,22 +82,24 @@ private val NextScanShapes =
     large = RoundedCornerShape(20.dp),
   )
 
-/** Indica si el dispositivo habilita transparencias sutiles en barras flotantes. */
-val LocalGlassEffectsEnabled = staticCompositionLocalOf { false }
-
 /** Expone si la interfaz está actualmente en tema oscuro. */
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
+/**
+ * Tema raíz de NextScan: provee la paleta Material 3 calibrada a WCAG AA, polaridad oscuro/claro
+ * y el nivel efectivo [GlassTier] (`REAL`, `LITE` o `FLAT`) a toda la jerarquía Compose.
+ */
 @Composable
 fun NextScanTheme(
   darkTheme: Boolean = isSystemInDarkTheme(),
   glassEnabled: Boolean = false,
+  glassTier: GlassTier = if (glassEnabled) GlassTier.REAL else GlassTier.FLAT,
   content: @Composable () -> Unit,
 ) {
   val colors = if (darkTheme) NextScanDocDarkScheme else NextScanDocLightScheme
 
   CompositionLocalProvider(
-    LocalGlassEffectsEnabled provides glassEnabled,
+    LocalGlassTier provides glassTier,
     LocalIsDarkTheme provides darkTheme,
   ) {
     MaterialTheme(
@@ -103,72 +111,81 @@ fun NextScanTheme(
 }
 
 /**
- * Fondo neutro puro (*Content-First*): grafito OLED `#0B0B0D` en oscuro y blanco humo `#F4F4F6`
- * en claro para que el papel blanco de los documentos sea siempre el protagonista absoluto.
+ * Fondo adaptativo de NextScan:
+ * - En `FLAT`: fondo sólido neutro (*Content-First* `#0B0B0D` / `#F4F4F6`), cero capas Haze.
+ * - En `LITE`: degradado ambiental estilo Windows 11 Mica sin `hazeSource` (cero `GraphicsLayer` extra).
+ * - En `REAL`: degradado Mica hermano con `hazeSource` que alimenta `LocalBackdropHazeState`.
  */
 @Composable
 fun NextScanLiquidBackdrop(
   modifier: Modifier = Modifier,
   content: @Composable BoxScope.() -> Unit,
 ) {
-  CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-    Box(
-      modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-      content = content,
-    )
-  }
-}
-
-/** Borde sutil para barras flotantes de cristal (cristal reservado solo a capas flotantes). */
-@Composable
-fun liquidGlassBorder(selected: Boolean = false): BorderStroke {
+  val tier = LocalGlassTier.current
   val isDark = LocalIsDarkTheme.current
-  if (selected) {
-    return BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+  val backdropHazeState = rememberHazeState(blurEnabled = tier == GlassTier.REAL)
+
+  LaunchedEffect(tier) {
+    backdropHazeState.blurEnabled = (tier == GlassTier.REAL)
   }
-  val brush =
-    if (isDark) {
-      Brush.verticalGradient(
-        colors = listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.06f)),
-      )
-    } else {
-      Brush.verticalGradient(
-        colors = listOf(Color.Black.copy(alpha = 0.09f), Color.Black.copy(alpha = 0.05f)),
-      )
+
+  Box(modifier = modifier.fillMaxSize()) {
+    val bgModifier =
+      when (tier) {
+        GlassTier.FLAT -> Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        GlassTier.LITE -> Modifier.fillMaxSize().background(micaBackdropBrush(isDark))
+        GlassTier.REAL ->
+          Modifier
+            .fillMaxSize()
+            .background(micaBackdropBrush(isDark))
+            .hazeSource(state = backdropHazeState)
+      }
+    Box(modifier = bgModifier)
+
+    CompositionLocalProvider(
+      LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+      LocalBackdropHazeState provides if (tier == GlassTier.REAL) backdropHazeState else null,
+    ) {
+      content()
     }
-  return BorderStroke(0.8.dp, brush)
-}
-
-/** Color de fondo translúcido neutro para barras flotantes contextuales (Editor y Visor). */
-@Composable
-fun floatingGlassSurfaceColor(): Color {
-  val isDark = LocalIsDarkTheme.current
-  val glass = LocalGlassEffectsEnabled.current
-  return when {
-    isDark && glass -> Color(0xDF1C1C21)
-    isDark -> Color(0xF51C1C21)
-    glass -> Color(0xE8FFFFFF)
-    else -> Color(0xFAFFFFFF)
   }
 }
 
 /**
- * Tarjeta documental limpia y sobria: superficie plana neutra con borde casi imperceptible,
- * reservando el acento azul únicamente para el estado seleccionado.
+ * Tarjeta documental limpia y adaptativa: aplica skin Mica/Cristal antes de `.clickable` para que
+ * el ripple Material se dibuje nítido sobre el cristal sin sombras grises fantasma.
  */
 @Composable
 fun NextScanGlassCard(
   modifier: Modifier = Modifier,
   selected: Boolean = false,
   shape: Shape = MaterialTheme.shapes.medium,
+  hazeState: HazeState? = LocalBackdropHazeState.current,
+  onClick: (() -> Unit)? = null,
   content: @Composable () -> Unit,
 ) {
+  val tier = LocalGlassTier.current
   val isDark = LocalIsDarkTheme.current
   val elevation by animateDpAsState(
     targetValue = if (selected) 3.dp else 0.dp,
     animationSpec = spring(),
     label = "elevacion_tarjeta_doc",
   )
+
+  if (tier != GlassTier.FLAT && !selected) {
+    Box(
+      modifier =
+        modifier
+          .nextScanGlass(shape = shape, hazeState = hazeState)
+          .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+      CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        content()
+      }
+    }
+    return
+  }
+
   val containerColor =
     if (selected) {
       MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.72f)
@@ -186,7 +203,10 @@ fun NextScanGlassCard(
     }
 
   Surface(
-    modifier = modifier,
+    modifier =
+      modifier
+        .clip(shape)
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     shape = shape,
     color = containerColor,
     border = border,

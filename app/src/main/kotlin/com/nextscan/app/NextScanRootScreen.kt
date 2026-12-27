@@ -48,6 +48,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nextscan.app.core.DocumentSecurityValidator
+import com.nextscan.app.core.GlassDecision
+import com.nextscan.app.core.GlassPreference
+import com.nextscan.app.core.GlassTier
 import com.nextscan.app.core.ProcessingScheduler
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.DocumentQuadModel
@@ -78,6 +81,9 @@ fun NextScanRootScreen(
   thumbnailLoader: PdfThumbnailLoader = remember { PdfThumbnailLoader() },
   processingScheduler: ProcessingScheduler? = null,
   liveQuadAnalyzer: ((ByteArray, Int, Int) -> DocumentQuadModel?)? = null,
+  glassPreference: GlassPreference = GlassPreference.AUTO,
+  glassDecision: GlassDecision = GlassDecision(GlassTier.FLAT, "Modo plano por defecto."),
+  onSelectGlassPreference: (GlassPreference) -> Unit = {},
   onToggleBiometricLock: () -> Unit = {},
   onSystemPickerLaunching: () -> Unit = {},
 ) {
@@ -128,6 +134,9 @@ fun NextScanRootScreen(
   }
   val exportZipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { destUri ->
     if (destUri != null) viewModel.performLibraryAction(LibraryAction.ExportZipBackup(destUri))
+  }
+  val restoreZipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { zipUri ->
+    if (zipUri != null) viewModel.performLibraryAction(LibraryAction.RestoreZipBackup(zipUri))
   }
   val safeLaunchPdfImport: () -> Unit = {
     onSystemPickerLaunching()
@@ -254,7 +263,24 @@ fun NextScanRootScreen(
                         onSystemPickerLaunching()
                         runCatching { exportZipLauncher.launch(zipName) }.onFailure { exporter.saveZipToDownloadsFallback(zipName) }
                       },
+                      onRestoreZipBackup = {
+                        onSystemPickerLaunching()
+                        runCatching { restoreZipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed")) }
+                          .recoverCatching { restoreZipLauncher.launch(arrayOf("*/*")) }
+                          .onFailure { viewModel.reportNotice("No se pudo abrir el selector para restaurar el respaldo ZIP.", isError = true) }
+                      },
+                      onIndexDocumentOcr = { doc -> viewModel.performLibraryAction(LibraryAction.IndexDocumentOcr(doc)) },
+                      onIndexPendingOcr = { viewModel.performLibraryAction(LibraryAction.IndexPendingOcr) },
+                      trashedDocuments = state.trashedDocuments,
+                      ocrIndex = state.ocrIndex,
+                      onOpenViewerAtPage = { entry, page0 -> viewModel.openViewer(entry, initialPageIndex = page0) },
+                      onRestoreFromTrash = { id -> viewModel.performLibraryAction(LibraryAction.RestoreFromTrash(id)) },
+                      onDeleteTrashedPermanently = { id -> viewModel.performLibraryAction(LibraryAction.DeleteTrashedPermanently(id)) },
+                      onEmptyTrash = { viewModel.performLibraryAction(LibraryAction.EmptyTrash) },
                       onToggleBiometricLock = onToggleBiometricLock,
+                      glassPreference = glassPreference,
+                      glassDecision = glassDecision,
+                      onSelectGlassPreference = onSelectGlassPreference,
                     )
                   NextScanTab.ESCANEAR ->
                     ScannerScreen(

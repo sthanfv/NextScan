@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.nextscan.app.core.GlassTier
 import com.nextscan.app.data.pdf.PdfViewerSession
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.domain.model.PdfDocumentEntry
@@ -52,6 +53,9 @@ import com.nextscan.app.domain.model.PdfViewerRequest
 import com.nextscan.app.ui.components.ViewerBottomGlassCapsule
 import com.nextscan.app.ui.components.ViewerTopGlassCapsule
 import com.nextscan.app.ui.components.buildReaderColorFilter
+import com.nextscan.app.ui.theme.LocalGlassTier
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.NonCancellable
@@ -126,6 +130,12 @@ fun PdfViewerDialog(
   }
 
   val colorFilter = remember(readerTheme) { buildReaderColorFilter(readerTheme) }
+  val glassTier = LocalGlassTier.current
+  val viewerHazeState = rememberHazeState(blurEnabled = glassTier == GlassTier.REAL)
+
+  LaunchedEffect(glassTier) {
+    viewerHazeState.blurEnabled = (glassTier == GlassTier.REAL)
+  }
 
   Dialog(
     onDismissRequest = onDismiss,
@@ -145,6 +155,7 @@ fun PdfViewerDialog(
         modifier =
           Modifier
             .fillMaxSize()
+            .then(if (glassTier == GlassTier.REAL) Modifier.hazeSource(state = viewerHazeState) else Modifier)
             .clipToBounds()
             .onSizeChanged { viewportSize = it }
             .pointerInput(pagerState.currentPage) {
@@ -254,6 +265,7 @@ fun PdfViewerDialog(
           onShare = onShare,
           onPrint = onPrint,
           onDismiss = onDismiss,
+          hazeState = if (glassTier == GlassTier.REAL) viewerHazeState else null,
         )
       }
 
@@ -281,6 +293,7 @@ fun PdfViewerDialog(
             }
           },
           onExtractPageOcr = { onExtractPageOcr(pagerState.currentPage) },
+          hazeState = if (glassTier == GlassTier.REAL) viewerHazeState else null,
         )
       }
     }

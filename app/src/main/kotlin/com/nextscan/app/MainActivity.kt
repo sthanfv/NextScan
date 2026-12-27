@@ -14,6 +14,11 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.nextscan.app.core.BiometricLockHelper
+import com.nextscan.app.core.GlassCapabilityDetector
+import com.nextscan.app.core.GlassDecision
+import com.nextscan.app.core.GlassPreference
+import com.nextscan.app.core.GlassTier
+import com.nextscan.app.core.VisualEffectsPreferences
 import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.ui.components.BiometricLockGate
 import com.nextscan.app.ui.theme.NextScanTheme
@@ -33,12 +38,16 @@ class MainActivity : FragmentActivity() {
   private var suppressNextRelock = false
   private var promptInFlight = false
   private var autoPromptDispatchedForLock = false
+  private var glassPreference by mutableStateOf(GlassPreference.AUTO)
+  private var glassDecision by mutableStateOf(GlassDecision(GlassTier.FLAT, "Evaluando dispositivo…"))
   private val pendingShareQueue = ArrayDeque<IncomingSharePayload>()
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     val container = (application as NextScanApplication).container
+    glassPreference = VisualEffectsPreferences.getPreference(this)
+    refreshGlassDecision()
     val lockEnabled = BiometricLockHelper.isLockEnabled(this)
     BiometricLockHelper.applyWindowSecurityFlag(this, lockEnabled)
     isVaultUnlocked = !lockEnabled
@@ -64,7 +73,7 @@ class MainActivity : FragmentActivity() {
     handleIncomingIntent(intent)
 
     setContent {
-      NextScanTheme(glassEnabled = container.performanceProfile.enableGpuGlassEffect) {
+      NextScanTheme(glassTier = glassDecision.effectiveTier) {
         Box(modifier = Modifier.fillMaxSize()) {
           // Mantener NextScanRootScreen montado evita destruir los ActivityResultLauncher al abrir pickers
           NextScanRootScreen(
@@ -72,6 +81,9 @@ class MainActivity : FragmentActivity() {
             thumbnailLoader = container.thumbnailLoader,
             processingScheduler = container.processingScheduler,
             liveQuadAnalyzer = { luma, w, h -> container.nativeEngine.detectLiveQuadLuma(luma, w, h) },
+            glassPreference = glassPreference,
+            glassDecision = glassDecision,
+            onSelectGlassPreference = ::handleSelectGlassPreference,
             onToggleBiometricLock = ::handleToggleBiometricLock,
             onSystemPickerLaunching = { suppressNextRelock = true },
             onSharePdf = { entry ->
@@ -104,6 +116,7 @@ class MainActivity : FragmentActivity() {
   override fun onResume() {
     super.onResume()
     suppressNextRelock = false
+    refreshGlassDecision()
     if (!isVaultUnlocked && !promptInFlight && !autoPromptDispatchedForLock) {
       autoPromptDispatchedForLock = true
       window.decorView.post {
@@ -125,6 +138,18 @@ class MainActivity : FragmentActivity() {
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     handleIncomingIntent(intent)
+  }
+
+  private fun refreshGlassDecision() {
+    val container = (application as NextScanApplication).container
+    val snap = GlassCapabilityDetector.captureSnapshot(this, container.performanceProfile, glassPreference)
+    glassDecision = GlassCapabilityDetector.decide(snap)
+  }
+
+  private fun handleSelectGlassPreference(pref: GlassPreference) {
+    glassPreference = pref
+    VisualEffectsPreferences.setPreference(this, pref)
+    refreshGlassDecision()
   }
 
   private fun triggerUnlockPrompt() {

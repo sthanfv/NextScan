@@ -153,8 +153,9 @@ class NextScanPrecisionAndChangelogV18Test {
   fun barraInferiorDelVisorCabeCompletaEn360DpYChangelogLocalCargaTodasLasVersiones() {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     val entries = loadChangelogEntries(ctx)
-    assertTrue("Debe cargar al menos las versiones desde 1.0.0 hasta 1.8.0", entries.size >= 12)
-    assertEquals("1.8.0", entries.first().version)
+    assertTrue("Debe cargar al menos las versiones desde 1.0.0 hasta 1.9.0", entries.size >= 13)
+    assertEquals(BuildConfig.VERSION_NAME, entries.first().version)
+    assertTrue("Debe incluir el historial de 1.8.0", entries.any { it.version == "1.8.0" })
     assertEquals("1.0.0", entries.last().version)
     assertTrue(entries.first().sections.isNotEmpty())
 

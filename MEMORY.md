@@ -454,3 +454,90 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 - **Auditoría en vivo en Redmi Note 10 Pro (`583dcc77` / `M2101K6R`):** instalación limpia, arranque en frío en `339 ms`, `0` crashes, `Native Heap` `6.8 MB`, `Dalvik Heap` `4.1 MB`, `TOTAL PSS` `32.4 MB`.
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v1.8.0-R8-instalable.apk`: `20,126,525` bytes (`19.19 MB`) | SHA-256 `48269C91E1688DC513D305B1D3DEDED3B3AE5A0323F7FBC28E7E627A94203B39`.
+
+---
+
+## Registro de Cierre — Skin Adaptativo «Mica / Cristal» con Contraste WCAG AA `v1.9.0` (`Compilación 14`)
+
+### Qué cambió y por qué
+1. **Motor adaptativo de 3 niveles de hardware (`GlassTier`, `GlassCapabilityDetector`, `VisualEffectsPreferences`):**
+   - Evaluado al arrancar y al retomar (`onCreate`/`onResume` en `MainActivity.kt`) combinando API Android (`≥ 31` para `RenderEffect` GPU), perfil RAM (`MemoryGuard`), modo Ahorro de Batería, nivel de batería (`< 15 %` sin cargador), accesibilidad (`ANIMATOR_DURATION_SCALE == 0f`) y preferencia manual persistida (`nextscan_appearance` en `SharedPreferences`).
+   - Niveles efectivos: **`REAL`** (desenfoque GPU nativo vía **Haze `1.7.3`**), **`LITE`** (degradado Mica suave de cero blur para Android 8–11, baja RAM o batería `< 15 %`) y **`FLAT`** (modo plano clásico 100 % opaco).
+2. **Tokens Mica y modificador unificado con contraste WCAG 2.1 AA (`NextScanGlassTokens.kt`, `NextScanGlass.kt`, `NextScanTheme.kt`):**
+   - Paleta ambiental Windows 11 Mica azul/violeta en modo oscuro (`#0A1128 → #10193F → #18113E`) y claro (`#EAF1FC → #F0ECFB → #E6F4FA`) calibrada matemáticamente a contraste `≥ 4.5:1` incluso sobre el peor fondo PDF posible (hoja blanca detrás de panel oscuro y fondo negro detrás de panel claro).
+   - `Modifier.nextScanGlass(shape, hazeState, overrideTier, forceDark)` centraliza la lógica para `REAL`, `LITE` y `FLAT`, con soporte `forceDark = true` para lienzos oscuros fijos (Visor HD y Escáner).
+   - `NextScanLiquidBackdrop` renderiza el degradado Mica en una capa hermana dedicada con `hazeSource` (evitando desenfocar los ítems en movimiento del `LazyColumn`/`LazyVerticalGrid` para máxima fluidez).
+3. **Selector de apariencia y aplicación estricta por zonas aprobadas:**
+   - Nuevo `VisualEffectsBottomSheet` accesible desde la píldora compacta `btn_apariencia_skin` junto a `v1.9.0 • Cambios` en `DocumentsLibraryScreen` (cabecera limpia en `360 dp`), mostrando el nivel efectivo activo, el motivo en español y 4 opciones con objetivos táctiles `≥ 48 dp` (*Automático*, *Cristal*, *Ligero*, *Plano*).
+   - **Blur real GPU (`Haze`):** cápsulas superior/inferior del Visor HD (`PdfViewerDialog` + `PdfViewerOverlays`), cabecera y barra flotante del Editor PDF (`PdfEditorScreen` + `PdfEditorComponents` + `EditorFloatingBar`), y tarjetas/buscador de Documentos sobre el fondo Mica (`DocumentsLibraryScreen` + `DocumentLibraryComponents`).
+   - **Cristal ligero sin blur:** hojas modales (`EditorToolsBottomSheet`, `DocumentActionsBottomSheet`, `VisualEffectsBottomSheet`) y controles flotantes sobre la cámara `SurfaceView` (`ScannerOverlayControls`).
+   - **100 % planos (nunca desenfocados):** hojas PDF, miniaturas `ARGB_8888`, recorte de 4 esquinas, lienzo/ubicación de firma, resaltador y lupa HD.
+4. **Suite de pruebas de estándares (`GlassSkinStandardsTest.kt`, `38/38` pruebas reales):**
+   - 5 pruebas nuevas cubriendo la matriz completa de hardware/batería/overrides, contraste matemático WCAG 2.1 AA `≥ 4.5:1`, persistencia y recuperación ante valores corruptos, objetivos táctiles `≥ 48 dp` en `VisualEffectsBottomSheet` y flujo real de la píldora en `DocumentsLibraryScreen`.
+   - Extraída `DocumentsEmptyStateCard` a `DocumentLibraryDialogs.kt` para mantener todos los archivos Kotlin estrictamente `≤ 400` líneas.
+
+### Archivos afectados
+- **Versión y dependencias:** `version.properties` (`1.9.0` / `VERSION_CODE=14`), `rust/nextscan-core/Cargo.toml`, `gradle/libs.versions.toml` (`haze = "1.7.3"`), `app/build.gradle.kts`, `NOTICE.md`.
+- **Kotlin nuevos:** `core/GlassTier.kt`, `core/GlassCapabilityDetector.kt`, `core/VisualEffectsPreferences.kt`, `ui/theme/NextScanGlassTokens.kt`, `ui/theme/NextScanGlass.kt`, `ui/components/VisualEffectsDialog.kt`, `app/src/test/kotlin/com/nextscan/app/GlassSkinStandardsTest.kt`.
+- **Kotlin modificados:** `MainActivity.kt`, `NextScanRootScreen.kt`, `ui/theme/NextScanTheme.kt`, `ui/screens/DocumentsLibraryScreen.kt`, `ui/components/DocumentLibraryComponents.kt`, `ui/components/DocumentLibraryDialogs.kt`, `ui/screens/PdfViewerDialog.kt`, `ui/components/PdfViewerOverlays.kt`, `ui/screens/PdfEditorScreen.kt`, `ui/components/PdfEditorComponents.kt`, `ui/components/EditorFloatingBar.kt`, `ui/components/EditorToolsBottomSheet.kt`, `ui/components/ScannerOverlayControls.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanPrecisionAndChangelogV18Test.kt`.
+- **Documentación:** `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` (idéntico byte a byte), `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Haze `1.7.3` frente a `2.3.0`:** se seleccionó la rama estable `1.7.3` de `dev.chrisbanes.haze` por compatibilidad probada con Kotlin `2.3.x` + Compose BOM `2026.12.00` + Android Gradle Plugin del proyecto (sin dependencias experimentales ni errores de resolución).
+- **Regla de hermanos (`hazeSource` vs `hazeEffect`):** todas las zonas con desenfoque real colocan el origen (`NextScanLiquidBackdrop`, `HorizontalPager`, `LazyVerticalGrid`) como hermano de las superficies con `hazeEffect`, condicionando el `hazeSource` del editor a `GlassTier.REAL` y usando `Box` + `zIndex(1f)` en `EditorMinimalHeader` para preservar el flujo táctil limpio.
+- **Sin cambios en código fuente Rust:** las librerías nativas `libnextscan_core.so` (`arm64-v8a` 16 KB + `armeabi-v7a`) no requieren cambios algorítmicos; solo se sincronizó `version = "1.9.0"` en `Cargo.toml`.
+
+### Remediación forense posterior al cierre (`v1.9.0` — 9 hallazgos corregidos)
+- **C1 (Sombras fantasma sobre cristal):** eliminados `shadowElevation` sobre `Surface(color = Color.Transparent)` en `PdfViewerOverlays.kt`, `EditorFloatingBar.kt` y `NextScanGlassCard` (`NextScanTheme.kt`), sustituidos por `Box` limpio sin sangrado de sombra gris detrás del fondo translúcido.
+- **C2 (Ripple tapado en tarjetas de Documentos):** añadido parámetro `onClick` en `NextScanGlassCard` aplicando `.nextScanGlass(...)` **antes** de `.clickable(...)` para dibujar el ripple Material encima del cristal.
+- **C3 (Capas `GraphicsLayer` Haze en `FLAT`/`LITE`):** condicionado `.hazeSource(...)` exclusivamente a `GlassTier.REAL` en `NextScanLiquidBackdrop` y `PdfViewerDialog` con sincronización en vivo de `blurEnabled` vía `LaunchedEffect(tier)`.
+- **C4 (Contraste WCAG AA en subtítulos y `Slider` del Visor HD):** calibrados `DARK_TINT_REAL` (`0.82f`), `LIGHT_TINT_REAL` (`0.84f`) y `onSurfaceVariant` (`#B0B5C3` / `#4D505C`) para `≥ 4.5:1` tanto en texto primario como secundario sobre `tintColor` y ambos extremos de `liteBrush`; fijados colores de alto contraste en `Slider` y píldoras del Visor HD incluso en tema claro.
+- **A1–A2 (Cabecera `360 dp` y píldoras 48 dp sin inflado):** movido el `FlowRow` de Documentos a ancho completo bajo el título y separado el contenedor táctil transparente `heightIn(min = 48.dp)` de la cápsula visual compacta en `DocumentsLibraryScreen.kt` y `ScannerModePill`; unificada la barra inferior del Escáner al skin Mica ligero.
+- **A3–A4 (Altura dinámica del Editor y cero alocaciones):** `PdfEditorScreen` mide la altura real de `EditorMinimalHeader` vía `onSizeChanged` para respetar `fontScale` grandes; `NextScanGlassPalette` pre-instancia los 6 `NextScanGlassTokens`, los 2 `HazeStyle` y los `Brush` Mica (cero alocaciones por frame).
+- **M1 (Limpieza y usabilidad):** eliminadas funciones muertas `liquidGlassBorder`/`floatingGlassSurfaceColor`, retirada la dependencia no utilizada `haze-materials` (`app/build.gradle.kts`, `gradle/libs.versions.toml`, `NOTICE.md`, `CHANGELOG.md`), añadido botón de cierre accesible `btn_cerrar_skin` en `VisualEffectsBottomSheet` y `coerceIn(0, 100)` en porcentaje de batería.
+
+### Estado actual del sistema
+- **Versión:** `1.9.0` (`versionCode = 14`, gestionada en `version.properties`).
+- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` `0` incidencias, `:app:testDebugUnitTest` `38/38` pruebas reales/forenses/WCAG AA/arquitectura `≤ 400` líneas aprobadas, `:app:lintDebug` `0` errores).
+- `:app:minifyReleaseWithR8` + `:app:lintVitalRelease`: ✅ Verificados sin errores con Haze `1.7.3`.
+- `compile_applet`: ✅ Compilación Android verificada sin errores.
+- **Pendiente únicamente en equipo local con dispositivo físico:** generar APK Release firmado (`./gradlew :app:assembleRelease`) y ejecutar benchmark opcional de fluidez (`dumpsys gfxinfo`) en Redmi Note 10 Pro antes de publicar el tag `v1.9.0` en GitHub Releases.
+
+---
+
+## Registro de Cierre — Bóveda Inteligente y Resiliente `v1.10.0` (`Compilación 15`)
+
+### Qué cambió y por qué
+1. **Índice local de texto OCR y búsqueda dentro de PDFs (`VaultOcrIndexStore`, `VaultOcrIndexer`):**
+   - Persistencia atómica 100 % offline en `filesDir/documents/.vault_ocr_index.json` (`.tmp` → `renameTo`) con huella `sizeBytes:pageCount` inmune a `File.setLastModified(...)` del Visor HD y portable al restaurar desde Papelera o ZIP.
+   - Búsqueda híbrida en `DocumentsLibraryScreen` (título + carpeta + contenido OCR) insensible a tildes y mayúsculas (`Normalizer.Form.NFD`), con fragmento contextual `OcrMatchSnippetBadge` (`Pág. N: «…»`) que abre el Visor HD directamente en la página coincidente (`onOpenViewerAtPage`).
+   - Indexación cooperativa por documento o por lote de pendientes con `ProcessingScheduler.breatheBetweenHeavySteps()`, tope por perfil RAM (`10` págs. en gama baja / `25` estándar) y registro automático al extraer texto OCR manual en el visor.
+2. **Papelera temporal de 30 días (`VaultTrashManager`, `TrashedDocumentEntry`, `TrashBottomSheet`):**
+   - Eliminar un documento en la biblioteca ahora lo mueve atómicamente a `filesDir/trash/` con metadatos en `.trash_meta.json` (preservando carpeta original e índice OCR), en lugar de borrado irreversible.
+   - Restauración íntegra (PDF + carpeta + OCR), eliminación definitiva individual, vaciado total con doble confirmación y purga automática de entradas vencidas (`> 30 días`) con limpieza de huérfanos al cargar la bóveda.
+3. **Respaldo ZIP bidireccional seguro (`VaultBackupManager`, `PublicDownloadsExporter`):**
+   - Exportación ZIP enriquecida escribiendo primero los PDFs (100 % retrocompatible con lectores ZIP previos y pruebas existentes) y al final `nextscan_manifest.json` con carpetas e índice OCR.
+   - Restauración desde SAF (`OpenDocument`) con blindaje OWASP completo: rechazo de *Zip Slip* (`..`, rutas absolutas, subdirectorios), límites anti-*Zip Bomb* (`500` entradas, `5 MB` manifiesto, `350 MB` descomprimidos totales), validación binaria real con `DocumentSecurityValidator.validatePdfBytes` y deduplicación por `SHA-256` sin sobrescribir PDFs locales.
+4. **Interfaz modular, ergonomía `360 dp` y suite `v1.10.0` (`NextScanVaultV110Test`, `42/42` pruebas):**
+   - Hoja unificada `VaultToolsBottomSheet` («Bóveda y respaldo local») accesible siempre desde el icono de bóveda (`btn_respaldo_zip`), más píldora rápida `Papelera (N)` (`btn_papelera_pildora`, `≥ 48 dp`) en `LibraryHeaderStatusPills` cuando hay elementos recuperables.
+   - 4 pruebas reales nuevas validando búsqueda OCR sin tildes + migración al renombrar, ciclo completo de papelera 30 días + purga al día 31, round-trip ZIP + deduplicación SHA-256 + rechazo de ZIP hostil, y flujo UI Compose en `360 dp`.
+
+### Archivos afectados
+- **Versión:** `version.properties` (`1.10.0` / `VERSION_CODE=15`), `rust/nextscan-core/Cargo.toml`.
+- **Kotlin nuevos:** `data/storage/VaultOcrIndexStore.kt`, `data/ocr/VaultOcrIndexer.kt`, `data/storage/VaultTrashManager.kt`, `data/storage/VaultBackupManager.kt`, `ui/viewmodel/VaultLibraryOperations.kt`, `ui/components/VaultManagementSheets.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanVaultV110Test.kt`.
+- **Kotlin modificados:** `domain/model/ScanModels.kt`, `data/storage/DocumentVaultRepository.kt`, `data/storage/PublicDownloadsExporter.kt`, `ui/viewmodel/NextScanUiState.kt`, `ui/viewmodel/NextScanViewModel.kt`, `ui/components/DocumentLibraryComponents.kt`, `ui/components/DocumentLibraryDialogs.kt`, `ui/screens/DocumentsLibraryScreen.kt`, `NextScanRootScreen.kt`.
+- **Documentación:** `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` (idéntico byte a byte), `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Huella `sizeBytes:pageCount`:** evita falsas invalidaciones del índice OCR cuando el Visor HD o el Editor tocan `lastModified` para ordenar por actividad reciente.
+- **Manifiesto ZIP al final del archivo:** preserva 100 % la compatibilidad con utilidades externas y pruebas de exportación existentes que leen los PDFs desde la raíz del ZIP.
+- **0 dependencias nuevas y 0 permisos nuevos:** toda la funcionalidad se implementó sobre JDK/Android SDK (`java.util.zip`, `org.json`, `MessageDigest`, SAF `OpenDocument`) manteniendo el límite estricto de `≤ 400` líneas en cada `.kt` y modo 100 % offline.
+
+### Estado actual del sistema
+- **Versión:** `1.10.0` (`versionCode = 15`, gestionada en `version.properties`).
+- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` `0` incidencias, `:app:testDebugUnitTest` `42/42` pruebas reales/forenses/WCAG AA/bóveda `v1.10.0`/arquitectura `≤ 400` líneas aprobadas, `:app:lintDebug` `0` errores).
+- `./gradlew :app:minifyReleaseWithR8 :app:lintVitalRelease --console=plain`: ✅ `BUILD SUCCESSFUL` sin errores ni warnings de minificación R8.
+- `compile_applet`: ✅ Compilación Android verificada en verde.
+- **Pendiente únicamente en equipo local con dispositivo físico:** generar APK Release firmado (`./gradlew :app:assembleRelease`) antes de publicar el tag `v1.10.0`.
+
+

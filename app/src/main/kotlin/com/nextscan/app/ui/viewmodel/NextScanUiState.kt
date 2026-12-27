@@ -2,6 +2,8 @@ package com.nextscan.app.ui.viewmodel
 
 import android.net.Uri
 import androidx.compose.runtime.Immutable
+import com.nextscan.app.data.storage.IndexedDocumentText
+import com.nextscan.app.data.storage.VaultOcrIndexStore
 import com.nextscan.app.domain.model.DocumentSortOrder
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.NextScanTab
@@ -13,6 +15,7 @@ import com.nextscan.app.domain.model.PdfTextAnnotation
 import com.nextscan.app.domain.model.PdfViewerRequest
 import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.domain.model.ScannedPageItem
+import com.nextscan.app.domain.model.TrashedDocumentEntry
 
 /** Contenedor inmutable de firma PNG con igualdad por contenido segura para Compose y data classes. */
 @Immutable
@@ -57,6 +60,8 @@ data class NextScanUiState(
   val selectedMergeIds: Set<String> = emptySet(),
   val savedSignature: SignaturePngAsset? = null,
   val ocrResultDialog: OcrResultState? = null,
+  val trashedDocuments: List<TrashedDocumentEntry> = emptyList(),
+  val ocrIndex: Map<String, IndexedDocumentText> = emptyMap(),
 ) {
   val viewerDocument: PdfDocumentEntry?
     get() = viewerRequest?.document
@@ -66,6 +71,10 @@ data class NextScanUiState(
 
   val canRedoEditor: Boolean
     get() = editorRedoStack.isNotEmpty()
+
+  /** Número de documentos activos que ya poseen un índice OCR vigente para búsqueda por contenido. */
+  val indexedDocumentCount: Int
+    get() = documents.count { doc -> ocrIndex[doc.id]?.fingerprint == VaultOcrIndexStore.fingerprintFor(doc) }
 
   /** Registra una mutación de páginas del editor guardando hasta 20 pasos en la pila Undo. */
   fun withEditorPagesChange(
@@ -120,8 +129,14 @@ sealed interface LibraryAction {
     val profile: PdfExportProfile = PdfExportProfile.LIGERA,
   ) : LibraryAction
   data class ExportZipBackup(val destUri: Uri) : LibraryAction
+  data class RestoreZipBackup(val zipUri: Uri) : LibraryAction
   data class SetBiometricLockEnabled(val enabled: Boolean) : LibraryAction
   data class ExtractOcrFromDocument(val document: PdfDocumentEntry, val pageIndex0Based: Int) : LibraryAction
+  data class IndexDocumentOcr(val document: PdfDocumentEntry) : LibraryAction
+  data object IndexPendingOcr : LibraryAction
+  data class RestoreFromTrash(val trashId: String) : LibraryAction
+  data class DeleteTrashedPermanently(val trashId: String) : LibraryAction
+  data object EmptyTrash : LibraryAction
   data object DismissOcrDialog : LibraryAction
 }
 

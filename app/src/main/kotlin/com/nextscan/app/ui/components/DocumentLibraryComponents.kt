@@ -1,11 +1,9 @@
 package com.nextscan.app.ui.components
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +37,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
@@ -47,7 +46,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -69,10 +67,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.core.DocumentTimeFormatter
+import com.nextscan.app.core.GlassTier
 import com.nextscan.app.core.MemoryGuard
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
+import com.nextscan.app.domain.model.OcrSearchMatch
 import com.nextscan.app.domain.model.PdfDocumentEntry
+import com.nextscan.app.ui.theme.LocalBackdropHazeState
+import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.NextScanGlassCard
+import com.nextscan.app.ui.theme.nextScanGlass
+import com.nextscan.app.ui.theme.nextScanSheetContainerColor
 
 /** Buscador local minimalista basado en `TextFieldState` (API moderna Compose sin advertencias). */
 @Composable
@@ -87,12 +91,26 @@ fun LibrarySearchBar(
     onQueryChange(currentText)
   }
 
-  Surface(
-    shape = RoundedCornerShape(12.dp),
-    color = MaterialTheme.colorScheme.surface,
-    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
-    modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
-  ) {
+  val searchShape = RoundedCornerShape(12.dp)
+  val glassTier = LocalGlassTier.current
+  val backdropHazeState = LocalBackdropHazeState.current
+
+  val searchModifier =
+    modifier
+      .fillMaxWidth()
+      .heightIn(min = 48.dp)
+      .then(
+        if (glassTier == GlassTier.FLAT) {
+          Modifier
+            .clip(searchShape)
+            .background(MaterialTheme.colorScheme.surface, searchShape)
+            .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, searchShape)
+        } else {
+          Modifier.nextScanGlass(shape = searchShape, hazeState = backdropHazeState)
+        },
+      )
+
+  Box(modifier = searchModifier, contentAlignment = Alignment.Center) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -107,7 +125,7 @@ fun LibrarySearchBar(
       Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
         if (currentText.isEmpty()) {
           Text(
-            text = "Buscar documento...",
+            text = "Buscar por título o texto interno…",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -117,7 +135,7 @@ fun LibrarySearchBar(
           lineLimits = TextFieldLineLimits.SingleLine,
           textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
           cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().testTag("input_buscar_biblioteca"),
         )
       }
       if (currentText.isNotEmpty()) {
@@ -148,6 +166,9 @@ fun DocumentRowCard(
   onRequestRename: () -> Unit = {},
   onRequestMoveFolder: () -> Unit = {},
   onCompressPdf: () -> Unit = {},
+  onIndexOcr: () -> Unit = {},
+  isOcrIndexed: Boolean = false,
+  ocrMatch: OcrSearchMatch? = null,
   modifier: Modifier = Modifier,
 ) {
   var menuExpanded by remember { mutableStateOf(false) }
@@ -157,12 +178,8 @@ fun DocumentRowCard(
 
   NextScanGlassCard(
     selected = isSelectedForMerge,
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .clip(MaterialTheme.shapes.medium)
-        .clickable { if (mergeModeActive) onToggleMerge() else onOpenViewer() }
-        .testTag("doc_card_${entry.id}"),
+    onClick = { if (mergeModeActive) onToggleMerge() else onOpenViewer() },
+    modifier = modifier.fillMaxWidth().testTag("doc_card_${entry.id}"),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -205,7 +222,7 @@ fun DocumentRowCard(
 
       Spacer(modifier = Modifier.width(12.dp))
 
-      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
           text = entry.displayName,
           style = MaterialTheme.typography.titleSmall,
@@ -215,15 +232,19 @@ fun DocumentRowCard(
         )
         val timeLabel = DocumentTimeFormatter.formatActivityTimestamp(entry.updatedAtMs)
         val folderSuffix = if (entry.folder.isNotBlank()) " • ${entry.folder}" else ""
+        val ocrSuffix = if (isOcrIndexed && ocrMatch == null) " • OCR" else ""
         Text(
           text =
             "$timeLabel • ${entry.pageCount} ${if (entry.pageCount == 1) "pág." else "págs."} • " +
-              "${MemoryGuard.formatSizeHuman(entry.sizeBytes)}$folderSuffix",
+              "${MemoryGuard.formatSizeHuman(entry.sizeBytes)}$folderSuffix$ocrSuffix",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
+        if (ocrMatch != null) {
+          OcrMatchSnippetBadge(match = ocrMatch)
+        }
       }
 
       IconButton(
@@ -243,12 +264,14 @@ fun DocumentRowCard(
     DocumentActionsBottomSheet(
       entry = entry,
       isSelectedForMerge = isSelectedForMerge,
+      isOcrIndexed = isOcrIndexed,
       onDismiss = { menuExpanded = false },
       onOpenEditor = onOpenEditor,
       onToggleMerge = onToggleMerge,
       onRequestRename = onRequestRename,
       onRequestMoveFolder = onRequestMoveFolder,
       onCompressPdf = onCompressPdf,
+      onIndexOcr = onIndexOcr,
       onExportSaf = onExportSaf,
       onShare = onShare,
       onRequestDelete = onRequestDelete,
@@ -261,12 +284,14 @@ fun DocumentRowCard(
 private fun DocumentActionsBottomSheet(
   entry: PdfDocumentEntry,
   isSelectedForMerge: Boolean,
+  isOcrIndexed: Boolean,
   onDismiss: () -> Unit,
   onOpenEditor: () -> Unit,
   onToggleMerge: () -> Unit,
   onRequestRename: () -> Unit,
   onRequestMoveFolder: () -> Unit,
   onCompressPdf: () -> Unit,
+  onIndexOcr: () -> Unit,
   onExportSaf: () -> Unit,
   onShare: () -> Unit,
   onRequestDelete: () -> Unit,
@@ -276,7 +301,7 @@ private fun DocumentActionsBottomSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = MaterialTheme.colorScheme.surface,
+    containerColor = nextScanSheetContainerColor(),
     contentColor = MaterialTheme.colorScheme.onSurface,
     shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
   ) {
@@ -297,6 +322,9 @@ private fun DocumentActionsBottomSheet(
         modifier = Modifier.padding(bottom = 8.dp),
       )
       SheetActionRow(Icons.Rounded.EditNote, "Editar PDF") { onDismiss(); onOpenEditor() }
+      SheetActionRow(Icons.Rounded.FindInPage, if (isOcrIndexed) "Re-indexar texto OCR" else "Indexar texto OCR") {
+        onDismiss(); onIndexOcr()
+      }
       SheetActionRow(Icons.AutoMirrored.Rounded.CallMerge, if (isSelectedForMerge) "Quitar de unión" else "Seleccionar para unir") {
         onDismiss(); onToggleMerge()
       }
@@ -305,7 +333,7 @@ private fun DocumentActionsBottomSheet(
       SheetActionRow(Icons.Rounded.Compress, "Comprimir (< 2 MB)") { onDismiss(); onCompressPdf() }
       SheetActionRow(Icons.Rounded.FileDownload, "Guardar copia") { onDismiss(); onExportSaf() }
       SheetActionRow(Icons.Rounded.Share, "Compartir") { onDismiss(); onShare() }
-      SheetActionRow(Icons.Rounded.DeleteOutline, "Eliminar", tint = MaterialTheme.colorScheme.error) {
+      SheetActionRow(Icons.Rounded.DeleteOutline, "Mover a papelera", tint = MaterialTheme.colorScheme.error) {
         onDismiss(); onRequestDelete()
       }
       Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
