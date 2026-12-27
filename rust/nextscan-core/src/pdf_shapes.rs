@@ -9,7 +9,7 @@ use crate::pdf_truetype::pdf_winansi_literal;
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Document, Object, ObjectId, Stream};
 
-const BEZIER_KAPPA: f32 = 0.552_284_75;
+const BEZIER_KAPPA: f32 = 0.552_284_8;
 
 /// Solicitud para estampar una forma vectorial o casilla en una página PDF.
 #[derive(Debug, Clone, PartialEq)]

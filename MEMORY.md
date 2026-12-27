@@ -764,8 +764,11 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 
 ### Estado actual del sistema
 - **Versión:** `1.15.0` (`versionCode = 20`).
-- `./gradlew verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` `0` incidencias, `0` warnings Kotlin main, `:app:testDebugUnitTest` **68/68 pruebas aprobadas** incluyendo las `5` pruebas `v1.15.0` y `ArchitectureStandardsTest` `≤ 400` líneas + sincronía de versión, `:app:lintDebug` `0` errores).
-- `compile_applet`: ✅ Compilación Android verificada en el cierre.
+- `cargo clippy --all-targets -- -D warnings && cargo test` (en `rust/nextscan-core`, tras ajustar `BEZIER_KAPPA = 0.552_284_8` en `pdf_shapes.rs`): ✅ `12/12` pruebas reales aprobadas, `0` warnings.
+- `cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../app/src/main/jniLibs build --release`: ✅ binarios `libnextscan_core.so` recompilados con soporte completo para `v1.13.0`–`v1.15.0`.
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 12m 57s` (`:app:detekt` `0` incidencias, `0` warnings Kotlin main, `:app:testDebugUnitTest` **68/68 pruebas aprobadas** incluyendo `v1.15.0` y `ArchitectureStandardsTest` `≤ 400` líneas + sincronía de versión, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.15.0-R8-instalable.apk`: `22,500,703` bytes (`21.46 MB`) | SHA-256 `973E5A1AEF0D44D3FF6A40A7ADD429A341F315147B598379980AFC3E14F8800F`.
 
 
 
