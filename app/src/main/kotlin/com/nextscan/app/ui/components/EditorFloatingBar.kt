@@ -98,7 +98,7 @@ fun EditorFloatingActionBar(
         if (onOpenDirectStudio != null) {
           FloatingBarAction(
             icon = Icons.Rounded.EditNote,
-            label = "Componer",
+            label = "Editar hoja",
             enabled = true,
             tint = MaterialTheme.colorScheme.primary,
             testTag = "btn_editor_direct_studio",

@@ -1,6 +1,12 @@
 package com.nextscan.app.ui.components
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.ComposerShapeKind
 import com.nextscan.app.domain.model.EditorFontDescriptor
@@ -55,9 +61,16 @@ internal fun PageComposerOverlaysHost(
     FloatingInlineTextEditorDialog(
       initialText = activeTextLayer.text,
       coverBackground = activeTextLayer.coverBackground,
+      initialAlignment = activeTextLayer.alignment,
+      initialBold = activeTextLayer.isBold,
+      initialItalic = activeTextLayer.isItalic,
       onDismiss = onDismissTextBubble,
       onApplyText = { updated ->
         onUpdateActiveTextLayer(true) { it.copy(text = updated) }
+        onDismissTextBubble()
+      },
+      onApplyFormatted = { updated, align, bold, italic ->
+        onUpdateActiveTextLayer(true) { it.copy(text = updated, alignment = align, isBold = bold, isItalic = italic) }
         onDismissTextBubble()
       },
     )
@@ -295,4 +308,33 @@ internal fun resizeComposerLayerNorm(layer: PageComposerLayer, dwN: Float, dhN: 
   val nh = (layer.heightNorm + dhN).coerceIn(0.012f, (0.94f - layer.yNorm).coerceAtLeast(0.012f))
   return layer.withBounds(layer.xNorm, layer.yNorm, nw, nh)
 }
+
+/** Diálogo de protección que impide perder capas sin aplicar al cambiar de página en el Compositor. */
+@Composable
+internal fun UnsavedComposerPageSwitchDialog(
+  currentPage: Int,
+  targetPage: Int,
+  onApplyAndSwitch: () -> Unit,
+  onDiscardAndSwitch: () -> Unit,
+  onCancel: () -> Unit,
+) {
+  AlertDialog(
+    onDismissRequest = onCancel,
+    title = { Text("Cambios sin aplicar en pág. $currentPage", fontWeight = FontWeight.Bold) },
+    text = {
+      Text("Tienes textos, firmas o elementos sin aplicar en esta hoja. ¿Quieres aplicarlos antes de pasar a la página $targetPage?")
+    },
+    confirmButton = {
+      TextButton(onClick = onApplyAndSwitch, modifier = Modifier.testTag("btn_aplicar_y_cambiar_hoja")) {
+        Text("Aplicar y cambiar")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDiscardAndSwitch, modifier = Modifier.testTag("btn_descartar_y_cambiar_hoja")) {
+        Text("Descartar")
+      }
+    },
+  )
+}
+
 

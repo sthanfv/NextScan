@@ -54,16 +54,19 @@ class SecureGoogleFontGateway(
       val cleanFamily =
         sanitizeQueryableFamilyName(requestedFamilyName).getOrElse { return@withContext Result.failure(it) }
 
-      checkSystemNetworkAvailable(context).onFailure { return@withContext Result.failure(it) }
-
       val encodedFamily = URLEncoder.encode(cleanFamily, "UTF-8")
       val cssUrl = "https://$HOST_GOOGLE_APIS/css2?family=$encodedFamily:wght@400;700"
       enforcePinnedHttpsUrl(cssUrl).onFailure { return@withContext Result.failure(it) }
 
+      // Intentar siempre la conexión HTTPS real primero (en Modo Avión + Wi-Fi o VoWiFi,
+      // ConnectivityManager puede reportar falsos negativos aun con internet activo).
       val cssText =
         fetchWithBoundedRetry(cssUrl, MAX_CSS_RESPONSE_BYTES, cleanFamily).fold(
           onSuccess = { String(it, Charsets.UTF_8) },
-          onFailure = { return@withContext Result.failure(it) },
+          onFailure = { err ->
+            val offlineHint = if (err is IOException && err !is FileNotFoundException) checkSystemNetworkAvailable(context).exceptionOrNull() else null
+            return@withContext Result.failure(offlineHint ?: err)
+          },
         )
 
       val parsedUrls = extractPinnedTtfUrlsFromCss(cssText).getOrElse { return@withContext Result.failure(it) }

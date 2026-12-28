@@ -31,11 +31,12 @@ data class BlankPdfCreationSpec(
     get() = if (landscape) format.widthPt else format.heightPt
 }
 
-/** Alineación horizontal de los bloques de texto en el Compositor Visual de Página. */
+/** Alineación horizontal de los bloques de texto en el Compositor Visual y Redactor de Documentos. */
 enum class ComposerTextAlignment(val labelEs: String) {
   LEFT("Izquierda"),
   CENTER("Centro"),
   RIGHT("Derecha"),
+  JUSTIFY("Justificado"),
 }
 
 /**
@@ -97,6 +98,7 @@ sealed interface PageComposerLayer {
         familyClass = familyClass,
         isBold = isBold,
         isItalic = isItalic,
+        alignment = alignment,
         customTtfBytes = customTtfBytes,
         text = text,
       )

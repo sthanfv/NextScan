@@ -103,7 +103,11 @@ class ResilientScanEngine(
     activeEngine().inspectPdfPageLayout(pdfBytes, page1Based)
 
   override fun applyRichTextBoxOnPdf(pdfBytes: ByteArray, spec: PdfRichTextBoxSpec): Result<ByteArray> =
-    activeEngine().applyRichTextBoxOnPdf(pdfBytes, spec)
+    if (spec.alignment != com.nextscan.app.domain.model.ComposerTextAlignment.LEFT) {
+      fallbackAndroid.applyRichTextBoxOnPdf(pdfBytes, spec)
+    } else {
+      activeEngine().applyRichTextBoxOnPdf(pdfBytes, spec)
+    }
 
   override fun stampImageOnPdf(pdfBytes: ByteArray, imageBytes: ByteArray, spec: PdfImageOverlaySpec): Result<ByteArray> =
     activeEngine().stampImageOnPdf(pdfBytes, imageBytes, spec)
@@ -128,11 +132,18 @@ class ResilientScanEngine(
       fallback = { fallbackAndroid.stampQuickStampOnPdf(pdfBytes, page1Based, stamp) },
     )
 
-  override fun composePageLayersOnPdf(pdfBytes: ByteArray, batch: PageCompositionBatch): Result<ByteArray> =
-    runWithNativeFallback(
+  override fun composePageLayersOnPdf(pdfBytes: ByteArray, batch: PageCompositionBatch): Result<ByteArray> {
+    val requiresAlignedVectorText =
+      batch.layers.any {
+        it is com.nextscan.app.domain.model.PageComposerLayer.TextBox &&
+          it.alignment != com.nextscan.app.domain.model.ComposerTextAlignment.LEFT
+      }
+    if (requiresAlignedVectorText) return fallbackAndroid.composePageLayersOnPdf(pdfBytes, batch)
+    return runWithNativeFallback(
       primary = { primaryRust.composePageLayersOnPdf(pdfBytes, batch) },
       fallback = { fallbackAndroid.composePageLayersOnPdf(pdfBytes, batch) },
     )
+  }
 
   private inline fun runWithNativeFallback(
     primary: () -> Result<ByteArray>,

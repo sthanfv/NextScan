@@ -49,6 +49,7 @@ data class PdfRichTextBoxSpec(
   val familyClass: String = "sans",
   val isBold: Boolean = false,
   val isItalic: Boolean = false,
+  val alignment: ComposerTextAlignment = ComposerTextAlignment.LEFT,
   val customTtfBytes: ByteArray? = null,
   val text: String = "",
 ) {
@@ -70,6 +71,7 @@ data class PdfRichTextBoxSpec(
       familyClass == other.familyClass &&
       isBold == other.isBold &&
       isItalic == other.isItalic &&
+      alignment == other.alignment &&
       text == other.text &&
       ((customTtfBytes == null && other.customTtfBytes == null) ||
         (customTtfBytes != null && other.customTtfBytes != null && customTtfBytes.contentEquals(other.customTtfBytes)))
@@ -82,6 +84,7 @@ data class PdfRichTextBoxSpec(
     result = 31 * result + widthNorm.hashCode()
     result = 31 * result + heightNorm.hashCode()
     result = 31 * result + fontSizePt.hashCode()
+    result = 31 * result + alignment.hashCode()
     result = 31 * result + text.hashCode()
     result = 31 * result + (customTtfBytes?.contentHashCode() ?: 0)
     return result

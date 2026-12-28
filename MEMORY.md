@@ -815,3 +815,64 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 
 
 
+
+---
+
+## Registro de Cierre — Evolución `v1.17.0` (`Compilación 22`) — Redactor Multipágina tipo Word → PDF, Justificado Real y Corrección Crítica Wi-Fi/Fuentes
+
+### Qué cambió y por qué
+1. **Corrección crítica de descarga de fuentes en Modo Avión + Wi-Fi y equivalentes propietarios:**
+   - `SecureGoogleFontGateway.kt`: se eliminó el bloqueo preventivo por `ConnectivityManager` antes de abrir el socket HTTPS, porque en Android con **Modo Avión + Wi-Fi 5 / VoWiFi** el estado del sistema puede arrojar falsos negativos aun con internet activo. Ahora intenta siempre HTTPS directo y consulta el estado de red solo como diagnóstico tras un `IOException` real.
+   - `DirectPageStudioDialog.kt`: se eliminó el Snackbar duplicado cuando falla la descarga de fuente, dejando únicamente el aviso rojo limpio dentro del banner de diagnóstico.
+   - `PdfFontCatalogManager.kt`: agregado mapeo de tipografías propietarias comerciales hacia sus equivalentes abiertos descargables en Google Fonts (`Verdana` → `Open Sans`, `Tahoma` → `PT Sans`, `Trebuchet` → `Fira Sans`, `Segoe UI` → `Open Sans`, `Palatino / Book Antiqua` → `EB Garamond`, `Century Gothic` → `Poppins`).
+2. **Alineación completa (Izquierda, Centro, Derecha, Justificado `Tw`) y estilo en «Editar hoja»:**
+   - `PageComposerModels.kt`, `LocalPdfVectorWriter.kt` y `ComposerLayerNode.kt`: incorporado `ComposerTextAlignment.JUSTIFY` con renderizado `TextAlign.Justify` en el lienzo Compose y operador vectorial `Tw` de espaciado entre palabras (restableciendo `0 Tw`) en PDF 1.4.
+   - `DirectStudioDialogs.kt` y `PageComposerOverlaysHost.kt`: incorporados los 4 botones de alineación + Negrita y Cursiva directamente dentro de la burbuja `FloatingInlineTextEditorDialog`.
+3. **Blindaje de estabilidad en oficina:**
+   - `DirectPageStudioDialog.kt` y `DirectStudioDialogs.kt`: añadida la guardia `UnsavedComposerPageSwitchDialog` que evita perder cambios pendientes al cambiar de hoja dentro de «Editar hoja» (*Aplicar y cambiar* / *Descartar*).
+   - `NextScanViewModel.kt`: agregado `draftInitJob` en `openInEditor` y esperado en `launchBusyTask` para evitar condiciones de carrera al editar inmediatamente PDFs pesados (`20..40 MB`).
+4. **Menús y lenguaje simplificados para oficina:**
+   - `EditorFloatingBar.kt` y `EditorToolsBottomSheet.kt`: renombrado *«Componer»* → **«Editar hoja»** y reorganizada la primera sección en acciones claras (*Editar hoja*, *Firmar rápido*, *Extraer texto*, *atajos rápidos*).
+5. **Redactor Profesional de Documentos Multipágina tipo Word → PDF (`100 % offline`):**
+   - `RichDocumentModels.kt`, `RichDocumentPdfCompiler.kt`, `RichDocumentPdfPrimitives.kt`, `RichDocumentDraftStore.kt`: motor completo de paginación vectorial PDF 1.4 (`1..N` páginas) con títulos H1–H3 anti-huérfanos, párrafos con las 4 alineaciones (incluido justificado `Tw`), negrita/cursiva/subrayado vectorial, sangría e interlineado, listas con viñetas/numeradas, tablas vectoriales con cabeceras sombreadas repetidas entre hojas, recuadros destacados, saltos manuales, bloque de firma manuscrita (`/SMask`), márgenes profesionales (*Normal*, *Estrecho*, *Amplio*, *Jurídico*), encabezados/pies con `Página X de Y`, 4 plantillas (*En blanco*, *Carta / Oficio*, *Informe con tabla*, *Escrito jurídico*) y autoguardado atómico local.
+   - `RichDocumentWriterDialog.kt`, `RichDocumentBlockEditors.kt`, `RichDocumentBlockEditorSheet.kt`, `RichDocPageSetupSheet.kt`, `CreateDocumentSheets.kt`, `VaultLibraryOperations.kt`, `NextScanUiState.kt`, `NextScanRootScreen.kt`, `NextScanRootHelpers.kt`: acceso destacado desde **«Crear → Redactar documento (tipo Word → PDF)»**, vista previa en vivo, reordenamiento/duplicación de bloques, 20 pasos de Deshacer/Rehacer y guardado atómico en bóveda abriendo el resultado en el Visor HD.
+
+### Decisiones técnicas tomadas
+- **Compilador vectorial modular `≤ 400` líneas:** se separaron las primitivas vectoriales (`RichDocumentPdfPrimitives.kt`, `239` líneas) del orquestador de paginación (`RichDocumentPdfCompiler.kt`, `276` líneas), y las hojas de edición (`RichDocumentBlockEditors.kt`, `RichDocumentBlockEditorSheet.kt`, `RichDocPageSetupSheet.kt`), cumpliendo al 100 % la regla arquitectónica `≤ 400` líneas en todo el repositorio.
+- **Sin dependencias de terceros adicionales ni permisos nuevos:** todo el compilador multipágina reutiliza `LocalPdfStreamBuilder` y `DocumentSecurityValidator`, manteniendo el tamaño del APK y la privacidad 100 % local intactos.
+
+### Estado actual del sistema
+- **Versión:** `1.17.0` (`versionCode = 22`) sincronizada en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md`, `README.md` y `ARCHITECTURE.md`.
+- `./gradlew verifyAll --console=plain`: ✅ **BUILD SUCCESSFUL** (`80/80` pruebas aprobadas incluyendo `NextScanRichWriterAndOfficeV117Test` y `ArchitectureStandardsTest`, `0` incidencias Detekt, `0` advertencias Kotlin `main`, `0` errores Android Lint).
+
+---
+
+## Registro de Cierre — Auditoría Forense y Pulido Profundo de Herramientas `v1.17.1` (`Compilación 23`)
+
+### Qué cambió y por qué
+1. **Auditoría forense integral y remediación sobre el código `v1.17.0`:**
+   - **Paridad real de alineación entre Kotlin y motor nativo (`DirectEditModels.kt`, `PageComposerModels.kt`, `LocalPdfFallbackOperations.kt`, `ResilientScanEngine.kt`):** al guardar texto con alineación `CENTER`, `RIGHT` o `JUSTIFY`, el puente nativo Rust anterior solo soportaba izquierda; ahora `PdfRichTextBoxSpec` transporta `alignment` y `ResilientScanEngine` enruta automáticamente hacia el compilador vectorial Android cuando existe alineación no-izquierda, evitando pérdida silenciosa de formato.
+   - **Endurecimiento del almacén de borradores (`RichDocumentDraftStore.kt`):** tope de lectura `1.5 MB`, confinamiento canónico dentro de `filesDir/documents/`, límites defensivos (`120` bloques, `80` ítems por lista, `8` columnas y `200` filas por tabla), rechazo de `NaN`/infinitos, enmascarado RGB (`0xFFFFFF`), limpieza de caracteres de control y saneamiento de carpetas con `VaultMetadataStore.sanitizeFolderName`.
+   - **Protección contra desbordamiento, bucles infinitos y pérdida de firma (`LocalPdfStreamBuilder.kt`, `RichDocumentPdfPrimitives.kt`, `RichDocumentPdfCompiler.kt`, `RichDocumentWriterDialog.kt`):** partición segura de tokens indivisibles largos (radicados/URLs/correos) dentro de celdas/márgenes, tabla WinAnsi española completada (`…`, `‰`, `‹`, `›`, `™`), guarda anti-bucle infinito en tablas (`topStartY` + `isAtTopOfPage` + tope de `24` líneas por celda), paginación limpia de recuadros destacados largos, tope de `120` páginas compiladas, rechazo claro de borradores sin contenido visible y restauración fiel de la firma manuscrita guardada al reabrir borradores.
+2. **Pulido profundo de herramientas de oficina (Redactor y «Editar hoja»):**
+   - **Redactor multipágina (`RichDocumentModels.kt`, `RichDocumentBlockEditors.kt`, `RichDocumentBlockEditorSheet.kt`, `RichDocumentWriterDialog.kt`):** paleta de 6 tintas corporativas accesible (`≥ 48 dp`) para títulos, párrafos, tablas y recuadros; estimación en vivo de páginas (`~N pág.`); franjas interactivas de encabezado y pie de página directamente en el lienzo; chip rápido `+ Fecha` en párrafos; selector de filas alternas (cebra) y etiquetas `Fila N` en tablas; acción *«Limpiar»* con diálogo de confirmación y soporte de botón físico atrás (`BackHandler`).
+   - **«Editar hoja» y menú de herramientas (`DirectStudioControls.kt`, `EditorToolsBottomSheet.kt`):** banner de diagnóstico tipográfico aclarado cuando la fuente detectada es propietaria y su equivalente descargable difiere (p. ej. `Verdana` → `Open Sans`); agregados *Azul marino* y *Verde* en los estilos de texto rápido; reorganizado el panel inferior de herramientas PDF en tarjetas Material 3 agrupadas por flujo de trabajo (*Editar esta hoja*, *Estructura de páginas*, *Optimizar y convertir*, *Privacidad*).
+3. **Pruebas forenses PoC y trazabilidad:**
+   - Añadida la suite `NextScanForensicV1171Test.kt` con `5` pruebas reales que reproducen y validan todas las correcciones de seguridad, estabilidad, paridad de alineación y pulido UI en `360 dp`.
+   - Generado el informe de auditoría y verificación `walkthrough.md`.
+
+### Archivos afectados
+- **Kotlin modificados:** `domain/model/DirectEditModels.kt`, `domain/model/PageComposerModels.kt`, `domain/model/RichDocumentModels.kt`, `data/pdf/LocalPdfFallbackOperations.kt`, `data/pdf/LocalPdfStreamBuilder.kt`, `data/pdf/RichDocumentPdfPrimitives.kt`, `data/pdf/RichDocumentPdfCompiler.kt`, `data/nativebridge/ResilientScanEngine.kt`, `data/storage/RichDocumentDraftStore.kt`, `ui/components/RichDocumentBlockEditors.kt`, `ui/components/RichDocumentBlockEditorSheet.kt`, `ui/components/DirectStudioControls.kt`, `ui/components/EditorToolsBottomSheet.kt`, `ui/screens/RichDocumentWriterDialog.kt`.
+- **Pruebas nuevas:** `app/src/test/kotlin/com/nextscan/app/NextScanForensicV1171Test.kt`.
+- **Versionado y documentación:** `version.properties` (`1.17.1` / `versionCode = 23`), `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Enrutamiento de alineación en `ResilientScanEngine`:** preserva compatibilidad binaria inmediata con las bibliotecas `.so` existentes sin degradar la alineación en dispositivos reales mientras el flujo vectorial Kotlin escribe `Tw` y alineaciones completas.
+- **Tarjeta dedicada de *Privacidad* en `EditorToolsBottomSheet`:** mejora la claridad visual del panel inferior y asegura un margen inferior libre consistente por encima de la barra de navegación del sistema.
+- **Disciplina modular mantenida:** todos los archivos fuente Kotlin y Rust permanecen estrictamente `≤ 400` líneas (`RichDocumentBlockEditors.kt` compactado a `387` líneas, `RichDocumentWriterDialog.kt` en `399` líneas).
+
+### Estado actual del sistema
+- **Versión:** `1.17.1` (`versionCode = 23`).
+- `./gradlew verifyAll --console=plain`: ✅ **BUILD SUCCESSFUL** (`85/85` pruebas aprobadas incluyendo `NextScanForensicV1171Test` y `ArchitectureStandardsTest`, `0` incidencias Detekt, `0` advertencias Kotlin `main`, `0` errores Android Lint).
+- `compile_applet`: ✅ Validado en el cierre.
+

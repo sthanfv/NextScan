@@ -72,14 +72,22 @@ class PdfFontCatalogManager(
       return bundledDirect to null
     }
 
-    // 3. Fuente específica externa no instalada: usar respaldo métrico por clase y ofrecer descarga segura
+    // 3. Si es fuente comercial propietaria (ej. Verdana), sugerir su equivalente libre real en Google Fonts
+    val suggestedOpenName = resolveProprietaryOpenEquivalent(low)
+    if (suggestedOpenName != null) {
+      all.firstOrNull { !it.isBundled && it.displayName.equals(suggestedOpenName, ignoreCase = true) }?.let { installedEq ->
+        return installedEq to null
+      }
+    }
+
+    // 4. Fuente específica externa no instalada: usar respaldo métrico por clase y ofrecer descarga segura
     val fallback =
       when (detectedClass.lowercase(Locale.ROOT)) {
         "serif" -> BUNDLED_TINOS
         "mono" -> BUNDLED_COUSINE
         else -> BUNDLED_ARIMO
       }
-    val queryable = SecureGoogleFontGateway.sanitizeQueryableFamilyName(clean).getOrNull()
+    val queryable = SecureGoogleFontGateway.sanitizeQueryableFamilyName(suggestedOpenName ?: clean).getOrNull()
     return fallback to queryable
   }
 
@@ -313,5 +321,19 @@ class PdfFontCatalogManager(
     private val SPARSE_TIMES_ALIASES = listOf("times", "tinos", "liberationserif", "georgia", "cambria", "garamond")
     private val SPARSE_CALIBRI_ALIASES = listOf("calibri", "carlito")
     private val SPARSE_MONO_ALIASES = listOf("courier", "cousine", "consolas", "monospace", "jetbrains")
+
+    private val PROPRIETARY_OPEN_EQUIVALENTS =
+      listOf(
+        "verdana" to "Open Sans",
+        "tahoma" to "PT Sans",
+        "trebuchet" to "Fira Sans",
+        "segoe" to "Open Sans",
+        "palatino" to "EB Garamond",
+        "book antiqua" to "EB Garamond",
+        "century gothic" to "Poppins",
+      )
+
+    internal fun resolveProprietaryOpenEquivalent(lowerName: String): String? =
+      PROPRIETARY_OPEN_EQUIVALENTS.firstOrNull { (key, _) -> lowerName.contains(key) }?.second
   }
 }

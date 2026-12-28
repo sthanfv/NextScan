@@ -102,6 +102,7 @@ internal fun ComposerLayerNode(
           ComposerTextAlignment.LEFT -> TextAlign.Start
           ComposerTextAlignment.CENTER -> TextAlign.Center
           ComposerTextAlignment.RIGHT -> TextAlign.End
+          ComposerTextAlignment.JUSTIFY -> TextAlign.Justify
         }
       Box(
         modifier =

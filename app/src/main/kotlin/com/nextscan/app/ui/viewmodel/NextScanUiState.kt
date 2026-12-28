@@ -162,6 +162,20 @@ sealed interface LibraryAction {
   data object DiscardRecoverableDraft : LibraryAction
   data object DismissOcrDialog : LibraryAction
   data class CreateBlankPdf(val spec: BlankPdfCreationSpec) : LibraryAction
+  data class SaveCompiledRichPdf(
+    val title: String,
+    val folder: String,
+    val pdfBytes: ByteArray,
+    val pageCount: Int,
+  ) : LibraryAction {
+    override fun equals(other: Any?): Boolean =
+      this === other || (
+        other is SaveCompiledRichPdf && title == other.title && folder == other.folder &&
+          pageCount == other.pageCount && pdfBytes.contentEquals(other.pdfBytes)
+        )
+
+    override fun hashCode(): Int = 31 * (31 * title.hashCode() + folder.hashCode()) + pdfBytes.contentHashCode()
+  }
 }
 
 /** Acciones avanzadas del editor estructural PDF despachadas de forma tipada. */

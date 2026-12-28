@@ -68,6 +68,11 @@ internal class LocalPdfStreamBuilder {
           '\u2013' -> 0x96
           '\u2014' -> 0x97
           '\u2022' -> 0x95
+          '\u2026' -> 0x85
+          '\u2030' -> 0x89
+          '\u2039' -> 0x8B
+          '\u203A' -> 0x9B
+          '\u2122' -> 0x99
           else -> if (ch.code in 0x20..0xFF) ch.code else '?'.code
         }
         when (code) {
@@ -79,8 +84,14 @@ internal class LocalPdfStreamBuilder {
       return sb.append(')').toString()
     }
 
-    /** Ajusta líneas de texto en español dentro de un ancho máximo expresado en puntos PDF. */
+    /**
+     * Ajusta líneas de texto en español dentro de un ancho máximo expresado en puntos PDF.
+     * Si una palabra indivisible (radicado, URL o correo) excede el ancho útil, la divide
+     * por caracteres para que jamás desborde celdas de tablas ni márgenes de página.
+     */
     fun wrapText(text: String, maxWidthPt: Float, fontPt: Float): List<String> {
+      val safeMaxW = if (maxWidthPt.isFinite()) maxWidthPt.coerceAtLeast(fontPt * 1.4f) else 200f
+      val safeFontPt = if (fontPt.isFinite()) fontPt.coerceIn(5f, 72f) else 11f
       val out = mutableListOf<String>()
       for (paragraph in text.split('\n')) {
         if (paragraph.isBlank()) {
@@ -88,18 +99,37 @@ internal class LocalPdfStreamBuilder {
           continue
         }
         var current = StringBuilder()
-        for (word in paragraph.split(' ')) {
-          val candidate = if (current.isEmpty()) word else "$current $word"
-          if (current.isNotEmpty() && estimateLineWidthPt(candidate, fontPt) > maxWidthPt) {
-            out.add(current.toString())
-            current = StringBuilder(word)
-          } else {
-            current = StringBuilder(candidate)
+        for (rawWord in paragraph.split(' ')) {
+          if (rawWord.isEmpty()) continue
+          val chunks = splitOverlongToken(rawWord, safeMaxW, safeFontPt)
+          for (word in chunks) {
+            val candidate = if (current.isEmpty()) word else "$current $word"
+            if (current.isNotEmpty() && estimateLineWidthPt(candidate, safeFontPt) > safeMaxW) {
+              out.add(current.toString())
+              current = StringBuilder(word)
+            } else {
+              current = StringBuilder(candidate)
+            }
           }
         }
         if (current.isNotEmpty()) out.add(current.toString())
       }
       return out
+    }
+
+    private fun splitOverlongToken(token: String, maxWidthPt: Float, fontPt: Float): List<String> {
+      if (estimateLineWidthPt(token, fontPt) <= maxWidthPt || token.length <= 1) return listOf(token)
+      val parts = mutableListOf<String>()
+      val buf = StringBuilder()
+      for (ch in token) {
+        if (buf.isNotEmpty() && estimateLineWidthPt(buf.toString() + ch, fontPt) > maxWidthPt) {
+          parts.add(buf.toString())
+          buf.clear()
+        }
+        buf.append(ch)
+      }
+      if (buf.isNotEmpty()) parts.add(buf.toString())
+      return parts
     }
 
     /** Estima el ancho tipográfico en puntos PDF para centrar, alinear a derecha y ajustar líneas. */

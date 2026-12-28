@@ -15,15 +15,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FormatAlignCenter
+import androidx.compose.material.icons.rounded.FormatAlignJustify
+import androidx.compose.material.icons.rounded.FormatBold
+import androidx.compose.material.icons.rounded.FormatItalic
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.nextscan.app.domain.model.ComposerTextAlignment
 import java.util.Locale
 
 /** Barra inferior Material 3 del Estudio Directo de Página (3 controles completos sin recortes). */
@@ -100,25 +108,75 @@ internal fun DirectStudioBottomBar(
   }
 }
 
-/** Burbuja/diálogo flotante para escribir o corregir texto sin quitarle espacio fijo a la hoja. */
+/** Burbuja/diálogo flotante para escribir texto con alineación (Izquierda/Centro/Derecha/Justificado) y estilo rápido. */
 @Composable
 internal fun FloatingInlineTextEditorDialog(
   initialText: String,
   coverBackground: Boolean,
+  initialAlignment: ComposerTextAlignment = ComposerTextAlignment.LEFT,
+  initialBold: Boolean = false,
+  initialItalic: Boolean = false,
   onDismiss: () -> Unit,
   onApplyText: (String) -> Unit,
+  onApplyFormatted: ((text: String, alignment: ComposerTextAlignment, isBold: Boolean, isItalic: Boolean) -> Unit)? = null,
 ) {
   var draft by remember { mutableStateOf(initialText) }
+  var alignment by remember { mutableStateOf(initialAlignment) }
+  var isBold by remember { mutableStateOf(initialBold) }
+  var isItalic by remember { mutableStateOf(initialItalic) }
+
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Contenido del recuadro", fontWeight = FontWeight.Bold) },
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+    modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 460.dp),
+    title = { Text("Contenido y alineación", fontWeight = FontWeight.Bold) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            val alignIcons =
+              listOf(
+                ComposerTextAlignment.LEFT to Icons.AutoMirrored.Rounded.FormatAlignLeft,
+                ComposerTextAlignment.CENTER to Icons.Rounded.FormatAlignCenter,
+                ComposerTextAlignment.RIGHT to Icons.AutoMirrored.Rounded.FormatAlignRight,
+                ComposerTextAlignment.JUSTIFY to Icons.Rounded.FormatAlignJustify,
+              )
+            alignIcons.forEach { (alignOpt, vec) ->
+              FilledTonalIconToggleButton(
+                checked = alignment == alignOpt,
+                onCheckedChange = { alignment = alignOpt },
+                modifier = Modifier.testTag("btn_burbuja_align_${alignOpt.name.lowercase()}"),
+              ) {
+                Icon(vec, contentDescription = "Alinear ${alignOpt.labelEs}", modifier = Modifier.size(19.dp))
+              }
+            }
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            FilledTonalIconToggleButton(
+              checked = isBold,
+              onCheckedChange = { isBold = it },
+              modifier = Modifier.testTag("btn_burbuja_negrita"),
+            ) {
+              Icon(Icons.Rounded.FormatBold, contentDescription = "Negrita", modifier = Modifier.size(19.dp))
+            }
+            FilledTonalIconToggleButton(
+              checked = isItalic,
+              onCheckedChange = { isItalic = it },
+              modifier = Modifier.testTag("btn_burbuja_cursiva"),
+            ) {
+              Icon(Icons.Rounded.FormatItalic, contentDescription = "Cursiva", modifier = Modifier.size(19.dp))
+            }
+          }
+        }
         OutlinedTextField(
           value = draft,
           onValueChange = { draft = it.take(1800) },
-          minLines = 2,
-          maxLines = 6,
+          minLines = 3,
+          maxLines = 7,
           label = {
             Text(
               if (coverBackground) "Escribe el texto (o vacíalo para usar solo corrector)"
@@ -136,7 +194,10 @@ internal fun FloatingInlineTextEditorDialog(
     },
     confirmButton = {
       TextButton(
-        onClick = { onApplyText(draft) },
+        onClick = {
+          if (onApplyFormatted != null) onApplyFormatted(draft, alignment, isBold, isItalic)
+          else onApplyText(draft)
+        },
         modifier = Modifier.testTag("btn_listo_burbuja_texto"),
       ) { Text("Listo") }
     },

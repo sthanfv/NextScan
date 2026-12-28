@@ -69,8 +69,14 @@ internal fun SmartFontDiagnosisBanner(
   onDownloadMissingFont: (String) -> Unit,
 ) {
   val ptFormatted = String.format(Locale.US, "%.1f", activeFontSizePt).removeSuffix(".0")
+  val detectedName = smartProfile?.dominantFontName?.takeIf { it.isNotBlank() }
+  val isOpenEquivalentHint =
+    !missingExternalFont.isNullOrBlank() &&
+      detectedName != null &&
+      !detectedName.equals(missingExternalFont, ignoreCase = true)
   val primaryLine =
     when {
+      isOpenEquivalentHint -> "Detectada: «$detectedName» · $ptFormatted pt"
       !missingExternalFont.isNullOrBlank() -> "Detectada: «$missingExternalFont» · $ptFormatted pt"
       smartProfile != null && smartProfile.detectedLineCount > 0 -> smartProfile.summaryBadgeEs
       else -> "Estilo activo: ${activeFont.displayName} · $ptFormatted pt"
@@ -78,6 +84,7 @@ internal fun SmartFontDiagnosisBanner(
   val secondaryLine =
     when {
       isDownloadingFont -> "Descargando y verificando tipografía de forma segura…"
+      isOpenEquivalentHint -> "Equivalente descargable: $missingExternalFont · Activa: ${activeFont.displayName}"
       !missingExternalFont.isNullOrBlank() -> "Usando equivalente local: ${activeFont.displayName}"
       smartProfile != null && smartProfile.detectedLineCount > 0 -> "Fuente activa: ${activeFont.displayName}"
       else -> null
@@ -332,11 +339,14 @@ internal fun DirectStudioStyleBottomSheet(
       }
 
       FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val standardInks = listOf(0x111114, 0x1E3A8A, 0x0A84FF, 0x15803D, 0xD92D20)
         val inkOptions =
           buildList {
-            if (detectedInkRgb !in listOf(0x111114, 0x0A84FF, 0xD92D20)) add("Tinta detectada" to detectedInkRgb)
+            if (detectedInkRgb !in standardInks) add("Tinta detectada" to detectedInkRgb)
             add("Negro" to 0x111114)
+            add("Azul marino" to 0x1E3A8A)
             add("Azul" to 0x0A84FF)
+            add("Verde" to 0x15803D)
             add("Rojo" to 0xD92D20)
           }
         inkOptions.forEach { (lbl, rgb) ->

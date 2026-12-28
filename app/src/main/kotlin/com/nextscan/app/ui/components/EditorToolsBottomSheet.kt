@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -50,8 +52,8 @@ import androidx.compose.ui.unit.dp
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
 
 /**
- * Panel inferior moderno (`ModalBottomSheet` redondeado) con las herramientas del Editor PDF,
- * sustituyendo el menú desplegable gris cuadrado del sistema por una hoja acorde al tema NextScan.
+ * Panel inferior moderno (`ModalBottomSheet` redondeado con grupos en tarjetas Material 3)
+ * con las herramientas del Editor PDF organizadas por flujo de trabajo.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,8 +87,8 @@ fun EditorToolsBottomSheet(
   ) {
     LazyColumn(
       modifier = Modifier.fillMaxWidth().testTag("lista_herramientas_editor"),
-      contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+      contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 36.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       item {
         Column {
@@ -95,101 +97,90 @@ fun EditorToolsBottomSheet(
         }
       }
 
-      item { SheetSectionLabel("Diseñar y Anotar") }
       item {
-        SheetActionRow(
-          Icons.Rounded.TextFields,
-          "Compositor visual (Texto, Imagen, Firma)",
-          "Añade múltiples bloques, toca renglones o usa corrector elástico",
-          modifier = Modifier.testTag("accion_editar_texto_directo"),
-        ) {
-          onDismiss(); onOpenTextAnnotate()
-        }
-      }
-      item {
-        SheetActionRow(
-          Icons.Rounded.AddPhotoAlternate,
-          "Insertar imagen rápida en página",
-          "Coloca y redimensiona una foto, logo o sello individual",
-          modifier = Modifier.testTag("accion_insertar_imagen_pagina"),
-        ) {
-          onDismiss(); onOpenImageOverlay()
-        }
-      }
-      item {
-        SheetActionRow(Icons.Rounded.Draw, "Firmar PDF", "Dibuja o reutiliza tu firma manuscrita con fecha") {
-          onDismiss(); onOpenSignature()
-        }
-      }
-      item {
-        SheetActionRow(Icons.Rounded.Highlight, "Resaltar en lote", "Marca varias líneas en color translúcido a la vez") {
-          onDismiss(); onOpenHighlight()
-        }
-      }
-      item {
-        SheetActionRow(Icons.AutoMirrored.Rounded.TextSnippet, "Extraer texto (PDF / OCR)", "Copia texto digital o escaneado en español") {
-          onDismiss(); onExtractOcr()
+        SheetToolsGroupCard(title = "Editar esta hoja") {
+          SheetActionRow(
+            Icons.Rounded.TextFields,
+            "Editar hoja (Texto, Sellos, Imagen, Firma)",
+            "Editor visual completo: texto alineado, corrector, formas, sellos y resaltador",
+            modifier = Modifier.testTag("accion_editar_texto_directo"),
+          ) { onDismiss(); onOpenTextAnnotate() }
+          SheetRowDivider()
+          SheetActionRow(Icons.Rounded.Draw, "Firmar rápido", "Estampa tu firma manuscrita con fecha en 1 paso") {
+            onDismiss(); onOpenSignature()
+          }
+          SheetRowDivider()
+          SheetActionRow(Icons.AutoMirrored.Rounded.TextSnippet, "Extraer texto (PDF / OCR)", "Copia texto digital o escaneado en español") {
+            onDismiss(); onExtractOcr()
+          }
+          SheetRowDivider()
+          SheetActionRow(Icons.Rounded.Highlight, "Resaltar varias líneas", "Marca múltiples líneas seguidas con marcador translúcido") {
+            onDismiss(); onOpenHighlight()
+          }
+          SheetRowDivider()
+          SheetActionRow(
+            Icons.Rounded.AddPhotoAlternate,
+            "Insertar foto suelta",
+            "Coloca una imagen individual sin abrir el editor completo",
+            modifier = Modifier.testTag("accion_insertar_imagen_pagina"),
+          ) { onDismiss(); onOpenImageOverlay() }
         }
       }
 
-      item { SheetSectionLabel("Estructura de páginas") }
       item {
-        SheetActionRow(Icons.AutoMirrored.Rounded.NoteAdd, "Añadir páginas", "Hoja en blanco, imagen, otro PDF o lote del escáner") {
-          onDismiss(); onOpenAppend()
-        }
-      }
-      item {
-        SheetActionRow(Icons.Rounded.ContentCut, "Extraer rango", "Crea un nuevo PDF con páginas específicas") {
-          onDismiss(); onOpenRange()
-        }
-      }
-      item {
-        SheetActionRow(Icons.Rounded.FormatListNumbered, "Numerar páginas", "Agrega numeración 1 / N al pie de todas las hojas") {
-          onDismiss(); onAddPageNumbers()
-        }
-      }
-      item {
-        SheetActionRow(Icons.Rounded.WaterDrop, "Marca de agua", "Texto diagonal semitransparente en todo el documento") {
-          onDismiss(); onOpenWatermark()
+        SheetToolsGroupCard(title = "Estructura de páginas") {
+          SheetActionRow(Icons.AutoMirrored.Rounded.NoteAdd, "Añadir páginas", "Hoja en blanco, imagen, otro PDF o lote del escáner") {
+            onDismiss(); onOpenAppend()
+          }
+          SheetRowDivider()
+          SheetActionRow(Icons.Rounded.ContentCut, "Extraer rango", "Crea un nuevo PDF con páginas específicas") {
+            onDismiss(); onOpenRange()
+          }
+          SheetRowDivider()
+          SheetActionRow(Icons.Rounded.FormatListNumbered, "Numerar páginas", "Agrega numeración 1 / N al pie de todas las hojas") {
+            onDismiss(); onAddPageNumbers()
+          }
+          SheetRowDivider()
+          SheetActionRow(Icons.Rounded.WaterDrop, "Marca de agua", "Texto diagonal semitransparente en todo el documento") {
+            onDismiss(); onOpenWatermark()
+          }
         }
       }
 
-      item { SheetSectionLabel("Optimizar, Convertir y Privacidad") }
       item {
-        SheetActionRow(Icons.Rounded.Compress, "Comprimir PDF (< 2 MB)", "Reduce peso manteniendo la nitidez del documento") {
-          onDismiss(); onCompressPdf()
+        SheetToolsGroupCard(title = "Optimizar y convertir") {
+          SheetActionRow(Icons.Rounded.Compress, "Comprimir PDF (< 2 MB)", "Reduce peso manteniendo la nitidez del documento") {
+            onDismiss(); onCompressPdf()
+          }
+          SheetRowDivider()
+          SheetActionRow(
+            Icons.Rounded.Transform,
+            "Convertir a Word, PPTX o PNG 300 DPI",
+            "Exporta a .DOCX editable, presentación HD o imágenes sin pérdida",
+            modifier = Modifier.testTag("accion_convertir_universal"),
+          ) { onDismiss(); onOpenUniversalConverter() }
+          SheetRowDivider()
+          SheetActionRow(Icons.Rounded.Image, "Exportar hojas JPG", "Guarda todas las páginas en la Galería") {
+            onDismiss(); onExportImages()
+          }
+          SheetRowDivider()
+          SheetActionRow(Icons.Rounded.Print, "Imprimir PDF", "Envía el documento al servicio de impresión") {
+            onDismiss(); onPrintPdf()
+          }
         }
       }
-      item {
-        SheetActionRow(
-          Icons.Rounded.Transform,
-          "Convertir a Word, PPTX o PNG 300 DPI",
-          "Exporta a .DOCX editable, presentación HD o imágenes sin pérdida",
-          modifier = Modifier.testTag("accion_convertir_universal"),
-        ) {
-          onDismiss(); onOpenUniversalConverter()
-        }
-      }
-      item {
-        SheetActionRow(Icons.Rounded.Image, "Exportar hojas JPG", "Guarda todas las páginas en la Galería") {
-          onDismiss(); onExportImages()
-        }
-      }
-      item {
-        SheetActionRow(Icons.Rounded.Print, "Imprimir PDF", "Envía el documento al servicio de impresión") {
-          onDismiss(); onPrintPdf()
-        }
-      }
+
       item(key = "limpiar_metadatos") {
-        SheetActionRow(
-          icon = Icons.Rounded.PrivacyTip,
-          title = "Limpiar metadatos",
-          subtitle = "Elimina autor, equipo y datos ocultos",
-          modifier = Modifier.testTag("accion_limpiar_metadatos"),
-        ) {
-          onDismiss(); onStripMetadata()
+        SheetToolsGroupCard(title = "Privacidad") {
+          SheetActionRow(
+            icon = Icons.Rounded.PrivacyTip,
+            title = "Limpiar metadatos",
+            subtitle = "Elimina autor, equipo y datos ocultos",
+            modifier = Modifier.testTag("accion_limpiar_metadatos"),
+          ) { onDismiss(); onStripMetadata() }
         }
       }
+
       item {
         Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         Spacer(modifier = Modifier.height(28.dp))
@@ -199,13 +190,30 @@ fun EditorToolsBottomSheet(
 }
 
 @Composable
-private fun SheetSectionLabel(text: String) {
-  Text(
-    text = text,
-    style = MaterialTheme.typography.labelMedium,
-    fontWeight = FontWeight.SemiBold,
-    color = MaterialTheme.colorScheme.primary,
-    modifier = Modifier.padding(top = 4.dp),
+private fun SheetToolsGroupCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text(
+      text = title,
+      style = MaterialTheme.typography.labelMedium,
+      fontWeight = FontWeight.SemiBold,
+      color = MaterialTheme.colorScheme.primary,
+      modifier = Modifier.padding(start = 4.dp),
+    )
+    Surface(
+      shape = RoundedCornerShape(16.dp),
+      color = MaterialTheme.colorScheme.surfaceContainerLow,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), content = content)
+    }
+  }
+}
+
+@Composable
+private fun SheetRowDivider() {
+  HorizontalDivider(
+    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+    modifier = Modifier.padding(horizontal = 12.dp),
   )
 }
 
@@ -224,7 +232,7 @@ fun SheetActionRow(
         .fillMaxWidth()
         .clip(RoundedCornerShape(14.dp))
         .clickable(onClick = onClick)
-        .padding(horizontal = 8.dp, vertical = 10.dp),
+        .padding(horizontal = 10.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {

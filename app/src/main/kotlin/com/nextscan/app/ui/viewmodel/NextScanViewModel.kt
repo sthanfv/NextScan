@@ -44,9 +44,8 @@ class NextScanViewModel(
 
   private val pdfOps = PdfDocumentOperations(engine, repository, scheduler, perfProfile.isLowRamTier, draftManager)
   private val scanOps = ScanBatchOperations(engine, repository, perfProfile, scheduler)
-  private val vaultOps =
-    VaultLibraryOperations(repository, ocrEngine, scheduler, perfProfile.isLowRamTier, ocrPageExtractor)
-  private val pendingExternalQueue = ArrayDeque<() -> Unit>()
+  private val vaultOps = VaultLibraryOperations(repository, ocrEngine, scheduler, perfProfile.isLowRamTier, ocrPageExtractor)
+  private val pendingExternalQueue = ArrayDeque<() -> Unit>(); private var draftInitJob: kotlinx.coroutines.Job? = null
   private val _uiState = MutableStateFlow(NextScanUiState(biometricLockEnabled = initialBiometricLock))
   val uiState: StateFlow<NextScanUiState> = _uiState.asStateFlow()
 
@@ -182,7 +181,8 @@ class NextScanViewModel(
     }
     val now = System.currentTimeMillis(); val touched = entry.copy(updatedAtMs = now); val hadViewer = cur.viewerRequest != null
     _uiState.update { PdfEditorMutationResolver.applyEditorOpenedState(it, touched, touched, draftManager != null, clearViewer = !hadViewer) }
-    viewModelScope.launch {
+    draftInitJob?.cancel()
+    draftInitJob = viewModelScope.launch {
       val draftDoc = withContext(Dispatchers.IO) {
         runCatching { File(entry.filePath).setLastModified(now) }
         draftManager?.startSession(touched)?.getOrNull()
@@ -369,6 +369,7 @@ class NextScanViewModel(
       return
     }
     viewModelScope.launch {
+      draftInitJob?.let { if (it.isActive) it.join() }
       setBusy(busyLabel)
       try { block().fold(onSuccess = { onSuccess(it) }, onFailure = { err -> reportFailure(err, fallbackError) }) }
       finally { if (!_uiState.value.isBusy && pendingExternalQueue.isNotEmpty()) pendingExternalQueue.removeFirst()() }

@@ -104,22 +104,15 @@ fun DirectPageStudioDialog(
   var redoStack by remember(page) { mutableStateOf<List<List<PageComposerLayer>>>(emptyList()) }
 
   var showLineGuides by remember { mutableStateOf(true) }
-  var showTextBubble by remember { mutableStateOf(false) }
-  var showStyleSheet by remember { mutableStateOf(false) }
-  var showAddFontDialog by remember { mutableStateOf(false) }
-  var showSignaturePad by remember { mutableStateOf(false) }
-  var showShapesSheet by remember { mutableStateOf(false) }
-  var showVectorStyleSheet by remember { mutableStateOf(false) }
+  var showTextBubble by remember { mutableStateOf(false) }; var showStyleSheet by remember { mutableStateOf(false) }
+  var showAddFontDialog by remember { mutableStateOf(false) }; var showSignaturePad by remember { mutableStateOf(false) }
+  var showShapesSheet by remember { mutableStateOf(false) }; var showVectorStyleSheet by remember { mutableStateOf(false) }
+  var pendingTargetPage by remember { mutableStateOf<Int?>(null) }
 
   fun commitLayers(updated: List<PageComposerLayer>, selectId: String? = selectedLayerId, recordHistory: Boolean = true) {
-    if (recordHistory) {
-      undoStack = (undoStack + listOf(layers)).takeLast(20)
-      redoStack = emptyList()
-    }
-    layers = updated
-    selectedLayerId = selectId
+    if (recordHistory) { undoStack = (undoStack + listOf(layers)).takeLast(20); redoStack = emptyList() }
+    layers = updated; selectedLayerId = selectId
   }
-
   fun updateSelectedLayer(recordHistory: Boolean = false, transform: (PageComposerLayer) -> PageComposerLayer) {
     val id = selectedLayerId ?: return
     commitLayers(layers.map { if (it.id == id) transform(it) else it }, selectId = id, recordHistory = recordHistory)
@@ -202,7 +195,7 @@ fun DirectPageStudioDialog(
     scope.launch {
       fontGateway.downloadAndVerifyFontFamily(fam, selectedFont.familyClass).fold(
         onSuccess = onFontRegistered,
-        onFailure = { e -> val err = e.message ?: "No se pudo descargar la fuente «$fam»."; fontStatusNotice = err to true; reportStudioNotice(err, true) },
+        onFailure = { e -> fontStatusNotice = (e.message ?: "No se pudo descargar la fuente «$fam».") to true },
       )
       isDownloadingFont = false; downloadingFontName = null
     }
@@ -210,12 +203,24 @@ fun DirectPageStudioDialog(
 
   val effectiveCoverRgb = if (useSampledPaper) sampledPaperRgb else 0xFFFFFF
   val applicableLayers = remember(layers, effectiveCoverRgb) {
-    layers.mapNotNull { layer ->
-      when (layer) {
-        is PageComposerLayer.TextBox ->
-          if (layer.text.isNotBlank() || layer.coverBackground) layer.copy(coverRgb = effectiveCoverRgb) else null
-        else -> layer
+    layers.mapNotNull { l ->
+      if (l !is PageComposerLayer.TextBox) l
+      else if (l.text.isNotBlank() || l.coverBackground) l.copy(coverRgb = effectiveCoverRgb) else null
+    }
+  }
+  val hasUnappliedPageWork = undoStack.isNotEmpty() || layers.size > 1 || layers.any { it is PageComposerLayer.TextBox && it.text.isNotBlank() }
+
+  val applyCurrentLayers: ((() -> Unit)?) -> Unit = { afterApply ->
+    scope.launch {
+      val enriched = applicableLayers.map { l ->
+        if (l is PageComposerLayer.TextBox && l.text.isNotBlank()) {
+          val d = availableFonts.firstOrNull { it.id == l.fontId } ?: selectedFont
+          l.copy(customTtfBytes = fontCatalog.loadFontBytesForPdf(d, l.isBold), familyClass = d.familyClass)
+        } else l
       }
+      if (onApplyComposedLayers != null) onApplyComposedLayers(PageCompositionBatch(page1Based = page, layers = enriched))
+      else enriched.filterIsInstance<PageComposerLayer.TextBox>().firstOrNull()?.let { onConfirm(it.toRichTextBoxSpec(page)) }
+      afterApply?.invoke()
     }
   }
 
@@ -226,7 +231,8 @@ fun DirectPageStudioDialog(
         PageComposerHeaderBar(
           documentName = document.displayName, detectedLineCount = detectedLines.size, showLineGuides = showLineGuides,
           page = page, totalPages = document.pageCount, onDismiss = onDismiss,
-          onToggleGuides = { showLineGuides = !showLineGuides }, onChangePage = { page = it },
+          onToggleGuides = { showLineGuides = !showLineGuides },
+          onChangePage = { next -> if (next != page && hasUnappliedPageWork) pendingTargetPage = next else page = next },
         )
         SmartFontDiagnosisBanner(
           smartProfile = smartProfile, activeFont = selectedFont, activeFontSizePt = activeTextLayer?.fontSizePt ?: 11.5f,
@@ -324,18 +330,7 @@ fun DirectPageStudioDialog(
           },
           onOpenStyleSheet = { showStyleSheet = true },
           onOpenVectorStyleSheet = { showVectorStyleSheet = true },
-          onConfirmApply = {
-            scope.launch {
-              val enriched = applicableLayers.map { layer ->
-                if (layer is PageComposerLayer.TextBox && layer.text.isNotBlank()) {
-                  val desc = availableFonts.firstOrNull { it.id == layer.fontId } ?: selectedFont
-                  layer.copy(customTtfBytes = fontCatalog.loadFontBytesForPdf(desc, layer.isBold), familyClass = desc.familyClass)
-                } else layer
-              }
-              if (onApplyComposedLayers != null) onApplyComposedLayers(PageCompositionBatch(page1Based = page, layers = enriched))
-              else enriched.filterIsInstance<PageComposerLayer.TextBox>().firstOrNull()?.let { onConfirm(it.toRichTextBoxSpec(page)) }
-            }
-          },
+          onConfirmApply = { applyCurrentLayers(null) },
         )
       }
       SnackbarHost(
@@ -344,6 +339,15 @@ fun DirectPageStudioDialog(
       )
       }
     }
+  }
+
+  pendingTargetPage?.let { target ->
+    UnsavedComposerPageSwitchDialog(
+      currentPage = page, targetPage = target,
+      onApplyAndSwitch = { pendingTargetPage = null; applyCurrentLayers { page = target } },
+      onDiscardAndSwitch = { pendingTargetPage = null; page = target },
+      onCancel = { pendingTargetPage = null },
+    )
   }
 
   PageComposerOverlaysHost(

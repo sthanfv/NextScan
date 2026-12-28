@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
@@ -69,6 +70,7 @@ fun CreateActionBottomSheet(
   onStartCameraScan: () -> Unit,
   onImportPdf: () -> Unit,
   onImportPhotos: () -> Unit,
+  onStartRichWriter: () -> Unit = {},
 ) {
   @Suppress("DEPRECATION")
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -85,19 +87,11 @@ fun CreateActionBottomSheet(
     if (!showBlankPdfForm) {
       CreateActionMenuStep(
         onDismiss = onDismiss,
+        onStartRichWriter = { onDismiss(); onStartRichWriter() },
         onSelectBlankPdf = { showBlankPdfForm = true },
-        onStartCameraScan = {
-          onDismiss()
-          onStartCameraScan()
-        },
-        onImportPdf = {
-          onDismiss()
-          onImportPdf()
-        },
-        onImportPhotos = {
-          onDismiss()
-          onImportPhotos()
-        },
+        onStartCameraScan = { onDismiss(); onStartCameraScan() },
+        onImportPdf = { onDismiss(); onImportPdf() },
+        onImportPhotos = { onDismiss(); onImportPhotos() },
       )
     } else {
       NewBlankPdfSheetStep(
@@ -105,10 +99,7 @@ fun CreateActionBottomSheet(
         existingFolders = existingFolders,
         onBack = { showBlankPdfForm = false },
         onDismiss = onDismiss,
-        onConfirm = { spec ->
-          onDismiss()
-          onConfirmBlankPdf(spec)
-        },
+        onConfirm = { spec -> onDismiss(); onConfirmBlankPdf(spec) },
       )
     }
   }
@@ -117,39 +108,41 @@ fun CreateActionBottomSheet(
 @Composable
 private fun CreateActionMenuStep(
   onDismiss: () -> Unit,
+  onStartRichWriter: () -> Unit,
   onSelectBlankPdf: () -> Unit,
   onStartCameraScan: () -> Unit,
   onImportPdf: () -> Unit,
   onImportPhotos: () -> Unit,
 ) {
   Column(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).verticalScroll(rememberScrollState()),
+    verticalArrangement = Arrangement.spacedBy(9.dp),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Text(
-        text = "Crear o agregar documento",
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-      )
-      IconButton(onClick = onDismiss) {
-        Icon(Icons.Rounded.Close, contentDescription = "Cerrar menú crear")
-      }
+      Text("Crear o agregar documento", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+      IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Cerrar menú crear") }
     }
 
     CreateOptionCard(
-      icon = Icons.Rounded.Description,
-      title = "Nuevo PDF en blanco",
-      subtitle = "Diseña hojas libres con textos, imágenes, firmas y resaltados",
+      icon = Icons.AutoMirrored.Rounded.Article,
+      title = "Redactar documento (tipo Word → PDF)",
+      subtitle = "Informes, cartas o escritos multipágina con justificado, tablas y firma",
       highlight = true,
+      tag = "btn_crear_documento_redactado",
+      onClick = onStartRichWriter,
+    )
+    CreateOptionCard(
+      icon = Icons.Rounded.Description,
+      title = "Nuevo PDF en blanco (diseño libre)",
+      subtitle = "Hojas libres con cuadros de texto, formas, sellos, fotos y firmas",
+      highlight = false,
       tag = "btn_crear_pdf_blanco",
       onClick = onSelectBlankPdf,
     )
-
     CreateOptionCard(
       icon = Icons.Rounded.DocumentScanner,
       title = "Escanear con cámara",
@@ -158,7 +151,6 @@ private fun CreateActionMenuStep(
       tag = "btn_nuevo_escaneo",
       onClick = onStartCameraScan,
     )
-
     CreateOptionCard(
       icon = Icons.Rounded.FolderOpen,
       title = "Importar archivo PDF",
@@ -167,7 +159,6 @@ private fun CreateActionMenuStep(
       tag = "btn_importar_pdf_menu",
       onClick = onImportPdf,
     )
-
     CreateOptionCard(
       icon = Icons.Rounded.PhotoLibrary,
       title = "Importar fotos de galería",
@@ -178,7 +169,7 @@ private fun CreateActionMenuStep(
     )
 
     Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(8.dp))
   }
 }
 

@@ -254,18 +254,27 @@ internal object LocalPdfVectorWriter {
     val (tr, tg, tbCol) = rgbFloat(tb.textRgb)
 
     ops.append("q\n")
+    val usableW = (boxW - 4f).coerceAtLeast(fontPt * 1.5f)
     lines.forEachIndexed { idx, line ->
       if (line.isEmpty()) return@forEachIndexed
       val baseY = (topY - fontPt * 0.86f - idx * leading).coerceIn(4f, pageH - 4f)
       val estWidth = LocalPdfStreamBuilder.estimateLineWidthPt(line, fontPt)
+      val isLastLineOfParagraph = idx == lines.lastIndex || lines.getOrNull(idx + 1).isNullOrEmpty()
+      val spaces = line.count { it == ' ' }
+      val wordSpaceTw =
+        if (tb.alignment == ComposerTextAlignment.JUSTIFY && !isLastLineOfParagraph && spaces > 0 && estWidth < usableW) {
+          ((usableW - estWidth) / spaces).coerceIn(0f, fontPt * 0.9f)
+        } else {
+          0f
+        }
       val drawX =
         when (tb.alignment) {
-          ComposerTextAlignment.LEFT -> boxX + 2f
+          ComposerTextAlignment.LEFT, ComposerTextAlignment.JUSTIFY -> boxX + 2f
           ComposerTextAlignment.CENTER -> boxX + ((boxW - estWidth) * 0.5f).coerceAtLeast(2f)
           ComposerTextAlignment.RIGHT -> boxX + (boxW - estWidth - 2f).coerceAtLeast(2f)
         }.coerceIn(2f, (pageW - 8f).coerceAtLeast(2f))
-      ops.append(fmt("BT /%s %.2f Tf %.3f %.3f %.3f rg %.2f %.2f Td ", fontKey, fontPt, tr, tg, tbCol, drawX, baseY))
-      ops.append(LocalPdfStreamBuilder.pdfWinAnsiLiteral(line)).append(" Tj ET\n")
+      ops.append(fmt("BT /%s %.2f Tf %.3f Tw %.3f %.3f %.3f rg %.2f %.2f Td ", fontKey, fontPt, wordSpaceTw, tr, tg, tbCol, drawX, baseY))
+      ops.append(LocalPdfStreamBuilder.pdfWinAnsiLiteral(line)).append(" Tj 0 Tw ET\n")
     }
     ops.append("Q\n")
   }

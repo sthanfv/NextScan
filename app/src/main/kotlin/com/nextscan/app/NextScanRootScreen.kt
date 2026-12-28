@@ -63,6 +63,7 @@ import com.nextscan.app.ui.components.UniversalConverterBottomSheet
 import com.nextscan.app.ui.screens.DocumentsLibraryScreen
 import com.nextscan.app.ui.screens.PdfEditorScreen
 import com.nextscan.app.ui.screens.PdfViewerDialog
+import com.nextscan.app.ui.screens.RichDocumentWriterDialog
 import com.nextscan.app.ui.theme.NextScanLiquidBackdrop
 import com.nextscan.app.ui.viewmodel.LibraryAction
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
@@ -101,6 +102,7 @@ fun NextScanRootScreen(
   var fontCountVersion by remember { mutableIntStateOf(0) }
   var showGlobalFontDialog by remember { mutableStateOf(false) }
   var showCreateMenuSheet by remember { mutableStateOf(false) }
+  var showRichWriterDialog by remember { mutableStateOf(false) }
   var converterTargetDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
 
   val fontsSummary = remember(fontCountVersion, activeFontCatalog) {
@@ -361,16 +363,26 @@ fun NextScanRootScreen(
     )
   }
 
+  val distinctFolders = state.documents.map { it.folder }.filter { it.isNotBlank() }.distinct()
   RootCreateDocumentDialogsHost(
     showCreateMenu = showCreateMenuSheet,
     selectedFolder = state.selectedFolder,
-    existingFolders = state.documents.map { it.folder }.filter { it.isNotBlank() }.distinct(),
+    existingFolders = distinctFolders,
     onDismissCreateMenu = { showCreateMenuSheet = false },
+    onStartRichWriter = { showRichWriterDialog = true },
     onStartCameraScan = { viewModel.selectTab(NextScanTab.ESCANEAR) },
     onImportPdf = launchers.launchPdfImport,
     onImportPhotos = { viewModel.selectTab(NextScanTab.ESCANEAR); launchers.launchImageImport() },
     onConfirmBlankPdf = { spec -> viewModel.performLibraryAction(LibraryAction.CreateBlankPdf(spec)) },
   )
+  if (showRichWriterDialog) {
+    RichDocumentWriterDialog(
+      initialFolder = state.selectedFolder, existingFolders = distinctFolders, savedSignaturePng = state.savedSignature?.bytes,
+      onDismiss = { showRichWriterDialog = false },
+      onPdfCompiled = { t, f, b, p -> showRichWriterDialog = false; viewModel.performLibraryAction(LibraryAction.SaveCompiledRichPdf(t, f, b, p)) },
+      onError = { msg -> viewModel.reportNotice(msg, isError = true) },
+    )
+  }
 
   state.ocrResultDialog?.let { ocr ->
     OcrResultDialog(

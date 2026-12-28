@@ -1,6 +1,6 @@
 # NextScan
 
-![Estado](https://img.shields.io/badge/versión-v1.16.0-2563EB?style=flat-square)
+![Estado](https://img.shields.io/badge/versión-v1.17.1-2563EB?style=flat-square)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--37)-3DDC84?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=flat-square)
@@ -25,11 +25,12 @@ Combina una interfaz nativa **Content-First** con **Skin Adaptativo «Mica / Cri
 
 ---
 
-## Capacidades Principales (`v1.16.0`)
+## Capacidades Principales (`v1.17.1`)
 
-1. **Creación de PDFs desde Cero y Compositor Visual Multi-Capa Vectorial:**
-   - **Botón unificado «Crear» en la biblioteca:** ofrece en una hoja Material 3 en dos pasos *Nuevo PDF en blanco* (A4, Carta u Oficio, vertical u horizontal, `1..20` páginas y carpeta), *Escanear con cámara*, *Importar archivo PDF* e *Importar fotos de galería*.
-   - **Compositor Visual Multi-Capa con Marco de Márgenes Magnéticos, Formas, Sellos y Orden Z claro:** combina cuadros de texto (fuentes métricas + 10 sugerencias populares de Google Fonts con descarga verificada y progreso visible en primer plano), **formas vectoriales y casillas** (`□ ○ ─ → ✓ ✗ ☑`), **sellos rápidos profesionales** (*APROBADO*, *CONFIDENCIAL*, *PAGADO*, *REVISADO*, *BORRADOR* o personalizado con fecha e inclinación `-12°`), imágenes de galería (`PickVisualMedia`), firmas manuscritas y resaltados, con controles explícitos **Atrás / Al frente**, detector **«Renglones (N)»**, **marco azul magnético de márgenes de impresión estilo Canva** (con libertad total), guías de centrado, zoom calibrado (`1×..3.5×`) y Deshacer/Rehacer local.
+1. **Redactor Profesional Multipágina (tipo Word → PDF) y Compositor Visual Multi-Capa:**
+   - **Botón unificado «Crear» en la biblioteca:** ofrece *Redactar documento (tipo Word → PDF)*, *Nuevo PDF en blanco (diseño libre)*, *Escanear con cámara*, *Importar archivo PDF* e *Importar fotos de galería*.
+   - **Redactor Multipágina 100 % Offline (`RichDocumentWriterDialog` + `RichDocumentPdfCompiler`):** redacta informes, cartas y escritos jurídicos de `1..N` páginas con títulos H1–H3 anti-huérfanos, párrafos con **Izquierda / Centro / Derecha / Justificado real (`Tw`)**, negrita/cursiva/subrayado, paleta corporativa de colores, inserción rápida de fecha, listas con viñetas o numeradas, **tablas vectoriales con cabeceras repetidas y ajuste automático de códigos/URLs largos**, recuadros destacados multipágina, saltos de página, bloque de firma manuscrita, franjas interactivas de encabezado/pie con `Página X de Y`, estimación de páginas, 4 plantillas en un toque, reinicio con confirmación y autoguardado atómico endurecido.
+   - **Editor Visual de Hojas («Editar hoja») con Paridad Real de Alineación, Marco de Márgenes Magnéticos, Formas y Sellos:** combina cuadros de texto con **Izquierda / Centro / Derecha / Justificado (`Tw`)** con paridad garantizada en modo nativo y respaldo, diagnóstico tipográfico transparente (*Verdana* → equivalente descargable *Open Sans*) con descarga HTTPS resiliente incluso en Modo Avión + Wi-Fi, tintas corporativas, formas y casillas (`□ ○ ─ → ✓ ✗ ☑`), sellos rápidos profesionales, imágenes, firmas, guardia al cambiar de hoja, marco azul magnético de márgenes y cajón de herramientas agrupado en tarjetas Material 3.
    - **Motor híbrido con paridad vectorial 100 % en Kotlin y Rust:** todas las operaciones de creación, composición multi-capa vectorial (`pdf_shapes.rs` / `LocalPdfShapeOps.kt`), unión, reordenamiento, rotación, extracción, marca de agua, numeración y limpieza funcionan de forma nativa en Rust (`libnextscan_core.so`) y mediante respaldo vectorial puro en Kotlin sin rasterizar.
 2. **Escáner Profesional con Modo Lote Fluido, Visión en Vivo y Compilación Multipágina PDF:**
    - **Modo Lote Fluido (`ScanBatchQueueCoordinator` + `ScannerLiveBatchFilmstrip`):** dispara página tras página sin bloquear el obturador gracias a una cola secuencial no bloqueante en segundo plano, con baja latencia en cámara, destello + háptica de confirmación, enfoque táctil (`FocusMeteringAction`), tira viva de miniaturas con indicador de cola y acceso directo **«PDF (N)»**.

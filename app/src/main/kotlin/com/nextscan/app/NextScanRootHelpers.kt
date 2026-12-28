@@ -333,22 +333,18 @@ internal fun RootCreateDocumentDialogsHost(
   selectedFolder: String,
   existingFolders: List<String>,
   onDismissCreateMenu: () -> Unit,
+  onStartRichWriter: () -> Unit,
   onStartCameraScan: () -> Unit,
   onImportPdf: () -> Unit,
   onImportPhotos: () -> Unit,
   onConfirmBlankPdf: (BlankPdfCreationSpec) -> Unit,
 ) {
-  if (showCreateMenu) {
-    CreateActionBottomSheet(
-      initialFolder = selectedFolder,
-      existingFolders = existingFolders,
-      onDismiss = onDismissCreateMenu,
-      onConfirmBlankPdf = onConfirmBlankPdf,
-      onStartCameraScan = onStartCameraScan,
-      onImportPdf = onImportPdf,
-      onImportPhotos = onImportPhotos,
-    )
-  }
+  if (!showCreateMenu) return
+  CreateActionBottomSheet(
+    initialFolder = selectedFolder, existingFolders = existingFolders, onDismiss = onDismissCreateMenu,
+    onConfirmBlankPdf = onConfirmBlankPdf, onStartCameraScan = onStartCameraScan,
+    onImportPdf = onImportPdf, onImportPhotos = onImportPhotos, onStartRichWriter = onStartRichWriter,
+  )
 }
 
 /** Contenido de la pestaña Escáner conectado al Modo Lote continuo del ViewModel. */

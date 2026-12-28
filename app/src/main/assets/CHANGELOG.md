@@ -8,7 +8,9 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 
 | Versión | Compilación | Fecha | Tipo | Enlaces en GitHub |
 | :--- | :---: | :---: | :--- | :--- |
-| **[1.16.0](#1160---2026-12-27)** | `21` | `2026-12-27` | Menor (Actual) | [Release v1.16.0](https://github.com/sthanfv/NextScan/releases/tag/v1.16.0) · [Cambios vs v1.15.0][1.16.0] |
+| **[1.17.1](#1171---2026-12-28)** | `23` | `2026-12-28` | Parche (Actual) | [Release v1.17.1](https://github.com/sthanfv/NextScan/releases/tag/v1.17.1) · [Cambios vs v1.17.0][1.17.1] |
+| **[1.17.0](#1170---2026-12-28)** | `22` | `2026-12-28` | Menor | [Release v1.17.0](https://github.com/sthanfv/NextScan/releases/tag/v1.17.0) · [Cambios vs v1.16.0][1.17.0] |
+| **[1.16.0](#1160---2026-12-27)** | `21` | `2026-12-27` | Menor | [Release v1.16.0](https://github.com/sthanfv/NextScan/releases/tag/v1.16.0) · [Cambios vs v1.15.0][1.16.0] |
 | **[1.15.0](#1150---2026-12-27)** | `20` | `2026-12-27` | Menor | [Release v1.15.0](https://github.com/sthanfv/NextScan/releases/tag/v1.15.0) · [Cambios vs v1.14.0][1.15.0] |
 | **[1.14.0](#1140---2026-12-27)** | `19` | `2026-12-27` | Menor | [Release v1.14.0](https://github.com/sthanfv/NextScan/releases/tag/v1.14.0) · [Cambios vs v1.13.0][1.14.0] |
 | **[1.13.0](#1130---2026-12-27)** | `18` | `2026-12-27` | Menor | [Release v1.13.0](https://github.com/sthanfv/NextScan/releases/tag/v1.13.0) · [Cambios vs v1.12.0][1.13.0] |
@@ -29,6 +31,46 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 | **[1.2.0](#120---2026-12-26)** | `3` | `2026-12-26` | Menor | [Release v1.2.0](https://github.com/sthanfv/NextScan/releases/tag/v1.2.0) · [Cambios vs v1.1.0][1.2.0] |
 | **[1.1.0](#110---2026-12-26)** | `2` | `2026-12-26` | Menor | [Release v1.1.0](https://github.com/sthanfv/NextScan/releases/tag/v1.1.0) · [Cambios vs v1.0.0][1.1.0] |
 | **[1.0.0](#100---2026-12-26)** | `1` | `2026-12-26` | Inicial | [Release v1.0.0][1.0.0] |
+
+---
+
+## [1.17.1] - 2026-12-28
+
+Compilación `23` — Auditoría Forense de Seguridad, Integridad y Estabilidad + Pulido Profesional del Redactor de Documentos y Editor Visual.
+
+### Añadido
+- **Paleta corporativa de colores y herramientas rápidas en el Redactor (`RichDocumentBlockEditors.kt`, `RichDocumentBlockEditorSheet.kt`, `RichDocumentModels.kt`):** selector táctil accesible (`≥ 48 dp`) con 6 tonos de oficina para títulos, párrafos, recuadros destacados y encabezados de tabla, botón **«+ Fecha»** en párrafos, interruptor de filas alternas sombreadas y etiquetas claras de fila en tablas.
+- **Vista de hoja con encabezado, pie interactivo, estimación de páginas y reinicio seguro (`RichDocumentWriterDialog.kt`):** franjas clicables de encabezado y pie sobre el lienzo del redactor, contador estimado de páginas (`~N pág.`), botón **«Limpiar»** con diálogo de confirmación y soporte `BackHandler`.
+- **Suite de pruebas forenses `v1.17.1` (`NextScanForensicV1171Test.kt`):** verifica saneamiento de borradores corruptos/gigantes, restauración de firma manuscrita, división de códigos/enlaces largos dentro de celdas, puntuación WinAnsi (`…`, `™`, `‰`), paridad de alineación en modo nativo, rechazo de borradores vacíos y pulido UI en pantalla móvil `360 dp`.
+
+### Cambiado
+- **Cajón de Herramientas del PDF agrupado en tarjetas Material 3 (`EditorToolsBottomSheet.kt`):** las 3 secciones de herramientas ahora se presentan en contenedores elevados con divisores sutiles para lectura instantánea.
+- **Diagnóstico de fuentes transparente y paleta ampliada en «Editar hoja» (`DirectStudioControls.kt`):** muestra simultáneamente la tipografía detectada en el PDF y el equivalente abierto descargable cuando difieren, y añade tintas *Azul marino* y *Verde*.
+
+### Corregido
+- **Paridad real de alineación (`Centro`, `Derecha`, `Justificado`) en modo nativo (`DirectEditModels.kt`, `PageComposerModels.kt`, `LocalPdfFallbackOperations.kt`, `ResilientScanEngine.kt`):** el texto alineado o justificado ya no se degrada silenciosamente a izquierda cuando el motor nativo está activo ni en la ruta de caja individual.
+- **Endurecimiento del almacén de borradores y recuperación de firma (`RichDocumentDraftStore.kt`, `RichDocumentWriterDialog.kt`):** límite de lectura de `1.5 MB`, verificación de ruta canónica dentro de `filesDir/documents/`, topes de bloques (`120`) y tablas (`8 × 200`), validación finita de métricas, saneamiento de carpetas y restauración automática de la firma manuscrita guardada al reabrir el redactor.
+- **Desbordamiento de radicados/URLs largas, paginación infinita y puntuación española (`LocalPdfStreamBuilder.kt`, `RichDocumentPdfPrimitives.kt`, `RichDocumentPdfCompiler.kt`):** fragmentación automática de palabras indivisibles dentro de celdas, soporte WinAnsi para `…`, `™`, `‰`, `‹`, `›`, tope seguro de `120` páginas, protección anti-bucle en tablas altas, paginación segmentada de recuadros largos y rechazo de borradores vacíos.
+
+---
+
+## [1.17.0] - 2026-12-28
+
+Compilación `22` — Redactor Profesional Multipágina tipo Word → PDF, Alineación Completa con Justificado Real (`Tw`), Corrección Crítica de Descarga Wi-Fi/Fuentes y Menú de Oficina Simplificado.
+
+### Añadido
+- **Redactor Profesional de Documentos Multipágina tipo Word → PDF (`RichDocumentWriterDialog.kt`, `RichDocumentPdfCompiler.kt`, `RichDocumentPdfPrimitives.kt`, `RichDocumentDraftStore.kt`):** permite crear desde cero informes, cartas y escritos jurídicos de `1..N` páginas con títulos H1–H3 anti-huérfanos, párrafos con **Izquierda / Centro / Derecha / Justificado real (`Tw`)**, negrita/cursiva/subrayado vectorial, sangría e interlineado, listas con viñetas o numeradas, **tablas vectoriales con cabeceras sombreadas repetidas entre hojas**, recuadros destacados, saltos de página manuales, bloques de firma manuscrita, márgenes profesionales (*Normal*, *Estrecho*, *Amplio*, *Jurídico*), encabezados/pies repetidos con `Página X de Y`, 4 plantillas listas en un toque y autoguardado atómico en disco local.
+- **Alineación completa y estilo en la burbuja de texto del Compositor Visual (`DirectStudioDialogs.kt`, `LocalPdfVectorWriter.kt`, `ComposerLayerNode.kt`):** añade controles directos de **Izquierda, Centro, Derecha y Justificado (`Tw`)** junto con Negrita y Cursiva al escribir o editar texto sobre una hoja PDF existente.
+- **Guardia anti-pérdida al cambiar de página en «Editar hoja» (`DirectPageStudioDialog.kt`, `DirectStudioDialogs.kt`):** si hay cambios pendientes sin aplicar al pasar a otra hoja, solicita confirmar **Aplicar y cambiar** o **Descartar**.
+- **Suite de verificación `v1.17.0` (`NextScanRichWriterAndOfficeV117Test.kt`):** cubre la descarga HTTPS sin falso bloqueo en Modo Avión + Wi-Fi, equivalencia de fuentes propietarias (*Verdana* → *Open Sans*), compilación multipágina con tablas largas y justificado `Tw`, autoguardado de borrador y flujos táctiles en pantalla móvil `360 dp`.
+
+### Cambiado
+- **Menús y acciones clarificados para trabajo diario de oficina (`EditorFloatingBar.kt`, `EditorToolsBottomSheet.kt`, `CreateDocumentSheets.kt`):** el botón *«Componer»* pasa a llamarse **«Editar hoja»**, el cajón agrupa las acciones en lenguaje directo (*Editar hoja*, *Firmar rápido*, *Extraer texto*, *atajos rápidos*) y el menú **«Crear»** destaca en primer lugar **«Redactar documento (tipo Word → PDF)»**.
+
+### Corregido
+- **Fallo crítico de «Sin conexión a internet activa» con Wi-Fi encendido en Modo Avión (`SecureGoogleFontGateway.kt`, `DirectPageStudioDialog.kt`):** se eliminó el bloqueo previo por `ConnectivityManager` que producía falsos negativos en Android con Modo Avión + Wi-Fi 5/VoWiFi; ahora intenta primero el transporte HTTPS directo y elimina el Snackbar duplicado del banner de error.
+- **Descarga inteligente de fuentes propietarias (`PdfFontCatalogManager.kt`):** las tipografías comerciales no presentes en Google Fonts (como *Verdana*, *Tahoma*, *Segoe UI* o *Palatino*) resuelven automáticamente su equivalente abierto descargable (*Open Sans*, *PT Sans*, *EB Garamond*).
+- **Sincronización segura al abrir PDFs pesados en el Editor (`NextScanViewModel.kt`):** las mutaciones inmediatas esperan a que concluya la preparación asíncrona del borrador (`draftInitJob`) para evitar carreras en archivos de `20..40 MB`.
 
 ---
 
@@ -338,6 +380,8 @@ Compilación `1` — Lanzamiento Inicial Open-Source (`GPL-3.0`).
 - **Motor óptico y estructural PDF 100 % local en Rust (`nextscan-core`, `lopdf`)**: homografía de 4 puntos, filtro *Realce Pro*, binarización *Sauvola*, Modo Cédula A4, unión, rotación, reordenamiento y limpieza de metadatos.
 - **Aplicación Android nativa en Kotlin + Jetpack Compose Material 3** sin permisos de red ni rastreadores.
 
+[1.17.1]: https://github.com/sthanfv/NextScan/compare/v1.17.0...v1.17.1
+[1.17.0]: https://github.com/sthanfv/NextScan/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/sthanfv/NextScan/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/sthanfv/NextScan/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/sthanfv/NextScan/compare/v1.13.0...v1.14.0

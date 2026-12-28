@@ -9,6 +9,7 @@ import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.data.storage.IndexedDocumentText
 import com.nextscan.app.data.storage.VaultOcrIndexStore
 import com.nextscan.app.domain.model.PdfDocumentEntry
+import com.nextscan.app.domain.model.PdfViewerRequest
 import com.nextscan.app.domain.model.TrashedDocumentEntry
 import com.nextscan.app.domain.model.ZipRestoreSummary
 
@@ -192,6 +193,20 @@ internal class VaultLibraryOperations(
               s.copy(
                 isBusy = false, busyMessage = "", trashedDocuments = list,
                 statusMessage = "Papelera vaciada ($count).", errorMessage = null,
+              )
+            }
+          }
+        }
+      is LibraryAction.SaveCompiledRichPdf ->
+        VaultTaskSpec("Guardando documento PDF…", "No se pudo guardar el documento redactado.") {
+          repository.savePdfAtomic(action.title, action.pdfBytes, action.folder).map { saved ->
+            val snap = loadSnapshot()
+            val unit = if (saved.pageCount == 1) "página" else "páginas"
+            { s: NextScanUiState ->
+              s.copy(
+                isBusy = false, busyMessage = "", documents = snap.documents, trashedDocuments = snap.trashedDocuments,
+                ocrIndex = snap.ocrIndex, viewerRequest = PdfViewerRequest(saved),
+                statusMessage = "Documento «${saved.displayName}» creado (${saved.pageCount} $unit).", errorMessage = null,
               )
             }
           }
