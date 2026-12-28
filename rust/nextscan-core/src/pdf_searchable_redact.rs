@@ -248,7 +248,7 @@ pub fn redact_regions_destructively_on_pdf(
             }
 
             append_black_redaction_ops(&mut filtered_ops, &pdf_rects);
-            if let Ok(reencoded) = Content { operations: filtered_ops }.encode() {
+            if let Ok(reencoded) = (Content { operations: filtered_ops }).encode() {
                 let new_stream_id = doc.add_object(Stream::new(dictionary! {}, reencoded));
                 if let Ok(Object::Dictionary(page_dict)) = doc.get_object_mut(page_id) {
                     page_dict.set("Contents", Object::Reference(new_stream_id));

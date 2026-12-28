@@ -78,8 +78,8 @@ class EditorWorkingDraftManager(
 
   /** Inicia una sesión limpia sobre un documento existente de la bóveda sin crear copias visibles. */
   suspend fun startSession(source: PdfDocumentEntry): Result<PdfDocumentEntry> =
-    mutex.withLock {
-      withContext(Dispatchers.IO) {
+    withContext(Dispatchers.IO) {
+      mutex.withLock {
         runCatching {
           clearSnapshotsInternal()
           val srcFile = File(source.filePath)
@@ -107,8 +107,8 @@ class EditorWorkingDraftManager(
     blankPdfBytes: ByteArray,
     pageCount: Int,
   ): Result<PdfDocumentEntry> =
-    mutex.withLock {
-      withContext(Dispatchers.IO) {
+    withContext(Dispatchers.IO) {
+      mutex.withLock {
         runCatching {
           clearSnapshotsInternal()
           writeBytesAtomic(activePdfFile, blankPdfBytes)
@@ -139,8 +139,8 @@ class EditorWorkingDraftManager(
     newPdfBytes: ByteArray,
     currentStepCount: Int,
   ): Result<PdfDocumentEntry> =
-    mutex.withLock {
-      withContext(Dispatchers.IO) {
+    withContext(Dispatchers.IO) {
+      mutex.withLock {
         runCatching {
           val pages = pageCounter(newPdfBytes).coerceAtLeast(1)
           // Guardar instantánea previa para Deshacer binario real
@@ -186,8 +186,8 @@ class EditorWorkingDraftManager(
     newPdfBytes: ByteArray,
     currentStepCount: Int,
   ): Result<PdfDocumentEntry> =
-    mutex.withLock {
-      withContext(Dispatchers.IO) {
+    withContext(Dispatchers.IO) {
+      mutex.withLock {
         runCatching {
           clearSnapshotsInternal()
           val pages = pageCounter(newPdfBytes).coerceAtLeast(1)
@@ -215,9 +215,9 @@ class EditorWorkingDraftManager(
 
   /** Deshace la última edición binaria aplicada al PDF (firma, texto, corrector, resaltado, imagen). */
   suspend fun undoBinaryEdit(source: PdfDocumentEntry, currentStepCount: Int): Result<PdfDocumentEntry>? =
-    mutex.withLock {
-      if (undoHistory.isEmpty()) return null
-      withContext(Dispatchers.IO) {
+    withContext(Dispatchers.IO) {
+      mutex.withLock {
+        if (undoHistory.isEmpty()) return@withContext null
         runCatching {
           val prevSnap = undoHistory.removeLast()
           if (activePdfFile.exists()) {
@@ -239,9 +239,9 @@ class EditorWorkingDraftManager(
 
   /** Rehace la última edición binaria deshecha en el borrador activo. */
   suspend fun redoBinaryEdit(source: PdfDocumentEntry, currentStepCount: Int): Result<PdfDocumentEntry>? =
-    mutex.withLock {
-      if (redoHistory.isEmpty()) return null
-      withContext(Dispatchers.IO) {
+    withContext(Dispatchers.IO) {
+      mutex.withLock {
+        if (redoHistory.isEmpty()) return@withContext null
         runCatching {
           val nextSnap = redoHistory.removeLast()
           if (activePdfFile.exists()) {
@@ -263,8 +263,8 @@ class EditorWorkingDraftManager(
 
   /** Verifica si quedó un borrador con cambios sin guardar tras un cierre inesperado de la app. */
   suspend fun peekRecoverableSession(): RecoverableDraftInfo? =
-    mutex.withLock {
-      withContext(Dispatchers.IO) {
+    withContext(Dispatchers.IO) {
+      mutex.withLock {
         runCatching {
           if (!metaFile.exists() || !activePdfFile.exists()) return@runCatching null
           val validOut =
@@ -290,8 +290,8 @@ class EditorWorkingDraftManager(
 
   /** Limpia por completo el borrador temporal al guardar definitivamente o descartar cambios. */
   suspend fun discardSession() =
-    mutex.withLock {
-      withContext(Dispatchers.IO) {
+    withContext(Dispatchers.IO) {
+      mutex.withLock {
         clearSnapshotsInternal()
         runCatching { activePdfFile.delete() }
         runCatching { metaFile.delete() }

@@ -980,8 +980,15 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 
 ### Estado actual del sistema
 - **Versión:** `2.0.1` (`versionCode = 26`).
-- **Hallazgo de QA en pruebas Robolectric y corrección aplicada:** al iniciar `:app:detekt` (✅ `0` incidencias) y `:app:compileDebugUnitTestKotlin` (✅ `0` errores), `:app:testDebugUnitTest` quedó bloqueado por un interbloqueo del Looper principal causado por mezclar `@get:Rule val composeRule = createComposeRule()` con `NextScanViewModel`, `runBlocking` y `Shadows.shadowOf(Looper.getMainLooper()).idle()` dentro de la misma clase de prueba. Se desacopló la suite en `NextScanAuditHardeningTest.kt` (lógica, criptografía, E/S y `ViewModel` sin `composeRule`) y `NextScanAuditHardeningUiTest.kt` (UI Compose pura en `360 dp` sin `ViewModel`/`runBlocking`), siguiendo el patrón probado de `NextScanV200CoreAndCryptoTest` + `NextScanV200UiAndE2ETest`.
-- **Pendiente de ejecución en contenedor limpio:** tras el bloqueo previo del worker Gradle en este turno (`HTTP 504`), ejecutar `./gradlew verifyAll` y `compile_applet` en el siguiente turno ya sin el interbloqueo de pruebas, y recompilar `libnextscan_core.so` en entorno local/CI con Rust + NDK (`./scripts/build_rust_android.sh`).
+- **Correcciones reales detectadas en auditoría previa al release (`v2.0.1`):**
+  - **Rust (`clippy -D warnings`):** paréntesis en `Content { operations: filtered_ops }` en `pdf_searchable_redact.rs:251`, eliminación de import sin uso `NormalizedPoint` en `live_scan.rs:5` y migración de `chunks_exact(4)` a `as_chunks::<4>().0` en `jni_v2.rs:185`.
+  - **Deadlock crítico en `EditorWorkingDraftManager.kt`:** los 8 métodos `suspend` tenían `mutex.withLock { withContext(Dispatchers.IO) { ... } }` en orden invertido, haciendo que el `mutex` se adquiriera/liberara en el hilo principal (`Main`). Invertidos los 8 métodos a `withContext(Dispatchers.IO) { mutex.withLock { ... } }` para garantizar que el lock viva siempre en `Dispatchers.IO`.
+  - **Estabilidad de `NextScanAuditHardeningTest.kt`:** añadido `waitUntilDraftReady(vm)` tras `vm.openInEditor(saved)` antes de `draftManager.recordBinaryEdit(...)`.
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `13/13` pruebas reales aprobadas, `0` warnings.
+- `cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../app/src/main/jniLibs build --release`: ✅ binarios `libnextscan_core.so` compilados (`v2.0.1`).
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 10m` (`:app:detekt` `0` incidencias, **115/115 pruebas aprobadas (`0` fallos)** incluyendo `NextScanAuditHardeningTest`, `NextScanAuditHardeningUiTest`, `NextScanV200CoreAndCryptoTest`, `NextScanV200UiAndE2ETest` y `ArchitectureStandardsTest`, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v2.0.1-R8-instalable.apk`: `22,688,699` bytes (`21.64 MB`) | SHA-256 `7CEF8A8328FA9B386639F5D0926F9B4668A282146705B6147C691560CECB3617`.
 
 
 

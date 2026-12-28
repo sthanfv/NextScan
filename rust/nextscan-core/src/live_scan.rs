@@ -2,7 +2,7 @@
 //! para el Modo Libro (doble página izquierda + derecha en una sola captura).
 
 use crate::error::{ScanError, ScanResult};
-use crate::geometry::{DocumentQuad, NormalizedPoint};
+use crate::geometry::DocumentQuad;
 use crate::{decode_rgb_checked, encode_rgb_jpeg};
 use image::imageops::crop_imm;
 

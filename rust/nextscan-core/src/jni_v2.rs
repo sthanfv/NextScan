@@ -182,7 +182,7 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
         env.get_float_array_region(&rects_xywh, 0, &mut raw_rects)
             .map_err(|_| ScanError::EsquinasInvalidas("No se pudieron leer las zonas de censura.".to_string()))?;
         let mut specs = Vec::with_capacity(len / 4);
-        for chunk in raw_rects.chunks_exact(4) {
+        for chunk in raw_rects.as_chunks::<4>().0 {
             specs.push(RedactionRectSpec {
                 x_norm: chunk[0],
                 y_norm: chunk[1],

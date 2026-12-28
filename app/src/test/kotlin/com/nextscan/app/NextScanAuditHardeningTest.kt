@@ -77,6 +77,14 @@ class NextScanAuditHardeningTest {
     }
   }
 
+  private fun waitUntilDraftReady(vm: NextScanViewModel) {
+    repeat(250) {
+      Shadows.shadowOf(Looper.getMainLooper()).idle()
+      if (vm.uiState.value.editorDocument?.filePath?.contains(".draft_session") == true) return
+      Thread.sleep(20)
+    }
+  }
+
   @Test
   fun h01CensuraIrreversiblePurgaHistorialUndoBinarioYElIndiceOcrPersistido() {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
@@ -97,7 +105,7 @@ class NextScanAuditHardeningTest {
     assertTrue(repo.ocrIndexStore.loadAll().containsKey(saved.id))
 
     vm.openInEditor(saved)
-    waitUntilIdle(vm)
+    waitUntilDraftReady(vm)
     runBlocking { draftManager.recordBinaryEdit(saved, secretPdf, currentStepCount = 0).getOrThrow() }
     assertTrue("Debe existir snapshot undo previo a la censura", draftManager.canUndoBinary)
 
