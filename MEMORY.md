@@ -898,3 +898,90 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v1.17.2-R8-instalable.apk`: `22,602,691` bytes (`21.56 MB`) | SHA-256 `BD95C48FFBA15654A8F9F6B0B520DBBE155130E303E678FF2C47AEA9598129EC`.
 
+---
+
+## Registro de Cierre — Lanzamiento Mayor `v2.0.0` (`Compilación 25`) — Los 7 Pilares Completos
+
+### Qué cambió y por qué
+1. **Detección de bordes real con gradiente Sobel 3×3 y casco convexo de 4 esquinas (`edge_detector.rs`, `live_scan.rs`, `geometry.rs`, `SobelEdgeDetector.kt`):**
+   - Sustituyó la caja rectangular simple por suavizado gaussiano 3×3, magnitud Sobel (`|Gx| + |Gy|`), umbral adaptativo por percentil 86, cadena monótona de Andrew (casco convexo) y selección de 4 esquinas en Rust y con paridad completa en Kotlin, sin añadir librerías pesadas ni aumentar el tamaño del APK.
+2. **PDF buscable con capa OCR invisible `3 Tr` (`HocrWordParser.kt`, `SearchablePdfComposer.kt`, `LocalPdfV2Operations.kt`, `pdf_searchable_redact.rs`, `ScannerBatchSheet.kt`, `EditorToolsBottomSheet.kt`, `DocumentLibraryComponents.kt`):**
+   - Implementó parseo hOCR de palabras normalizadas e incrustación de capa invisible (`3 Tr`) tanto opcionalmente al compilar un lote en el Escáner como bajo demanda en el Editor y el menú de Biblioteca, actualizando además el índice OCR de búsqueda de la bóveda.
+3. **Cifrado/descifrado AES-128 (`/V 4 /R 4 /AESV2`) y Modo de Lectura Segura (`PdfCryptoCodec.kt`, `PdfRawObjectCodec.kt`, `PdfPasswordCryptoEngine.kt`, `PdfSecurityClassifier.kt`, `LocalPdfSanitizer.kt`, `PdfSecurityDialogs.kt`, `V2SecurityAndOcrOperations.kt`):**
+   - Desbloqueo en memoria de PDFs protegidos por contraseña (limpiando `CharArray` al finalizar), exportación cifrada AES-128 vía SAF, y clasificación granular que ofrece Modo de Lectura Segura para formularios con `/JS`, `/AA` o `/XFA` (neutralizando disparadores activos e informando claramente el bloqueo del archivo original), manteniendo rechazo definitivo contra amenazas críticas (`/Launch`, `/SubmitForm`, `/RichMedia`).
+4. **Censura destructiva irreversible (`LocalPdfV2Operations.kt`, `pdf_searchable_redact.rs`, `PdfSecurityDialogs.kt`):**
+   - Elimina físicamente operadores de texto reales bajo el rectángulo seleccionado y quema un bloque negro opaco (`0 0 0 rg`), con diálogo de advertencia y selección de franja.
+5. **Soporte bilingüe Español / Inglés y Gestor de diccionarios OCR offline (`AppLanguagePreferences.kt`, `NextScanI18n.kt`, `values-en/strings.xml`, `OcrLanguageManager.kt`, `LanguageAndOcrSheets.kt`, `VisualEffectsDialog.kt`, `OfflineOcrEngine.kt`):**
+   - Selector en vivo ES / EN / Sistema en Ajustes (`localeFilters += listOf("es", "en")`) y gestor local de archivos `.traineddata` vía SAF con validación de cabecera binaria, límite 25 MB, protección de `spa` y soporte multi-idioma (`spa+eng`) en `OfflineOcrEngine`.
+6. **Paridad nativa Rust de alineación vectorial y deduplicación TrueType (`pdf_truetype.rs`, `pdf_direct_edit.rs`, `jni_direct_edit.rs`, `jni_v2.rs`, `NativeScanEngine.kt`, `NextScanNativeBridge.kt`, `ResilientScanEngine.kt`):**
+   - Añadió alineación `CENTER`/`RIGHT`/`JUSTIFY` (`Tw`) con ancho métrico real vía `ttf-parser` y deduplicación FNV-1a de streams `/FontFile2`, gobernado por la propiedad de capacidad `supportsNativeTextAlignment` para mantener retrocompatibilidad con pruebas v1.17.1.
+7. **Convertidor Office profesional (`DocxTableAndImageWriter.kt`, `PptxThemeTemplateWriter.kt`, `OoxmlPackageWriters.kt`, `PdfUniversalConverter.kt`):**
+   - Detecta tablas alineadas y genera `<w:tbl>` nativo en `.docx`, inserta `<w:drawing>` (`word/media/pageN.jpg`) de respaldo en hojas escaneadas sin texto OCR y añade notas del orador editables (`ppt/notesSlides/notesSlideN.xml`) en `.pptx`.
+
+### Archivos afectados
+- **Rust nuevos/modificados:** `rust/nextscan-core/Cargo.toml`, `src/lib.rs`, `src/edge_detector.rs`, `src/live_scan.rs`, `src/geometry.rs`, `src/pdf_truetype.rs`, `src/pdf_direct_edit.rs`, `src/pdf_searchable_redact.rs`, `src/jni_direct_edit.rs`, `src/jni_v2.rs`, `tests/engine_real_tests.rs`.
+- **Kotlin nuevos:** `domain/model/PdfV2Models.kt`, `core/SobelEdgeDetector.kt`, `core/PdfSecurityClassifier.kt`, `core/AppLanguagePreferences.kt`, `data/ocr/HocrWordParser.kt`, `data/ocr/OcrLanguageManager.kt`, `data/pdf/PdfCryptoCodec.kt`, `data/pdf/PdfRawObjectCodec.kt`, `data/pdf/PdfPasswordCryptoEngine.kt`, `data/pdf/LocalPdfSanitizer.kt`, `data/pdf/LocalPdfV2Operations.kt`, `data/pdf/SearchablePdfComposer.kt`, `data/export/DocxTableAndImageWriter.kt`, `data/export/PptxThemeTemplateWriter.kt`, `ui/theme/NextScanI18n.kt`, `ui/components/PdfSecurityDialogs.kt`, `ui/components/LanguageAndOcrSheets.kt`, `ui/viewmodel/V2SecurityAndOcrOperations.kt`, `NextScanV2DialogsHost.kt`.
+- **Kotlin y recursos modificados:** `app/build.gradle.kts`, `res/values/strings.xml`, `res/values-en/strings.xml`, `NextScanApplication.kt`, `MainActivity.kt`, `NextScanRootScreen.kt`, `NextScanRootHelpers.kt`, `data/nativebridge/*`, `data/ocr/OfflineOcrEngine.kt`, `data/export/OoxmlPackageWriters.kt`, `data/export/PdfUniversalConverter.kt`, `data/storage/DocumentVaultRepository.kt`, `ui/viewmodel/NextScanUiState.kt`, `ui/viewmodel/NextScanViewModel.kt`, `ui/components/ScannerBatchSheet.kt`, `ui/components/EditorToolsBottomSheet.kt`, `ui/components/PdfEditorComponents.kt`, `ui/components/VisualEffectsDialog.kt`, `ui/components/DocumentLibraryComponents.kt`, `ui/screens/ScannerScreen.kt`, `ui/screens/PdfEditorScreen.kt`, `ui/screens/DocumentsLibraryScreen.kt`.
+- **Pruebas nuevas:** `app/src/test/kotlin/com/nextscan/app/NextScanV200CoreAndCryptoTest.kt` (`8` pruebas) y `app/src/test/kotlin/com/nextscan/app/NextScanV200UiAndE2ETest.kt` (`6` pruebas E2E en `360 dp`).
+- **Versionado y documentación:** `version.properties` (`2.0.0` / `25`), `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` (idéntico byte a byte), `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Estabilidad de `AlertDialog` en `360 dp`:** se eliminó `.imePadding()` del contenedor externo de `AlertDialog` y se aplicó `DialogProperties(usePlatformDefaultWidth = false)` + `fillMaxWidth(0.94f).widthIn(max = 480.dp)` + `.size(48.dp)` en los botones de visibilidad de contraseña, evitando bucles de medición y garantizando objetivos táctiles `≥ 48 dp`.
+- **Estado `isBusy` síncrono en `launchBusyTask`:** se conservó la marca síncrona antes de `viewModelScope.launch` para evitar condiciones de carrera con `draftInitJob` al guardar ediciones inmediatas.
+- **Seguridad defensiva compatible con Modo Seguro:** cuando un PDF con `/JS` o `/XFA` es retenido para Modo de Lectura Segura, nunca entra en la bóveda y emite un aviso explícito de bloqueo por código activo antes de que el usuario decida abrir una copia saneada.
+- **Disciplina modular:** todos los archivos fuente `.kt` y `.rs` respetan estrictamente el límite `≤ 400` líneas (validado por `ArchitectureStandardsTest`).
+
+### Estado actual del sistema
+- **Versión:** `2.0.0` (`versionCode = 25`).
+- `./gradlew verifyAll --console=plain`: ✅ **BUILD SUCCESSFUL** (`:app:detekt` `0` incidencias, `0` advertencias Kotlin `main`, `:app:testDebugUnitTest` **100/100 pruebas aprobadas** incluyendo las `14` nuevas pruebas `v2.0.0` y `ArchitectureStandardsTest`, `:app:lintDebug` `0` errores).
+- `compile_applet`: ✅ Compilación Android verificada con éxito.
+- **Nota sobre toolchain nativo Rust:** el contenedor cloud actual no incluye `cargo`/`rustc`/`cargo-ndk`; todos los archivos `.rs` fueron auditados estáticamente por `ArchitectureStandardsTest` (`≤ 400` líneas, `0` `.unwrap()`/`.expect()`, versión `2.0.0`) y quedan listos para ejecutar `cargo test`, `cargo clippy -- -D warnings` y `cargo ndk` en un entorno con Rust NDK.
+
+---
+
+## Registro de Cierre — Remediación Forense Integral de Seguridad y QA `v2.0.1` (`Compilación 26`)
+
+### Qué cambió y por qué
+Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría ética y forense de seguridad/QA sobre `v2.0.0`:
+1. **`H-01` (Crítica — Fuga de datos censurados vía Undo binario e índice OCR):**
+   - `EditorWorkingDraftManager.kt`: añadido `recordIrreversibleBinaryEdit(...)` que invoca `clearSnapshotsInternal()` eliminando físicamente todos los snapshots `undo_*.pdf` y `redo_*.pdf`.
+   - `V2SecurityAndOcrOperations.kt`: `applyDestructiveRedaction` ahora utiliza `recordIrreversibleBinaryEdit` y purga `doc.id`, `sourceDoc.id` y `entry.id` en `repository.ocrIndexStore`.
+2. **`H-02` y `H-07` (Crítica / Alta — Bypass léxico PDF por `% stream\n`/`(stream\n)`/`/ObjStm` y archivos `> 45 MB`):**
+   - Creado `core/PdfDictionaryTokenScanner.kt` (tiempo lineal `O(n)`): respeta comentarios `%...`, cadenas literales `(...)` y cierres reales `>>` antes de `stream`; descomprime e inspecciona de forma acotada (`16 MB`, anti-zip-bomb, *fail-closed* y sin bucle infinito en `inflateBounded`) los flujos `/ObjStm` PDF 1.5+; añade `scanFileStreaming` para analizar archivos grandes (`> 45 MB` hasta `180 MB`) sin omitir validación ni disparar picos de RAM.
+   - Actualizados `DocumentSecurityValidator.kt`, `PdfSecurityClassifier.kt` y `LocalPdfSanitizer.kt` (protección contra `>` dentro de literales en `skipBalancedDict`/`skipBalancedArray` y re-escaneo post-saneamiento *fail-closed*).
+3. **`H-03` (Crítica — Censura digital en `/FlateDecode`, multilínea y matriz CTM):**
+   - `LocalPdfV2Operations.kt`: descomprime streams `/FlateDecode`, falla cerrado ante filtros no verificables y rastrea `tx`/`ty`/`leading` con estado a través de `BT`/`TL`/`Td`/`TD`/`Tm`/`T*`.
+   - `rust/nextscan-core/src/pdf_searchable_redact.rs`: añadida pila gráfica CTM (`q`/`Q`/`cm` + `multiply_ctm`, `379` líneas, `0` `.unwrap()`/`.expect()`).
+4. **`H-04` (Crítica — Botón muerto «Abrir en modo seguro»):**
+   - `PdfSecurityDialogs.kt`: eliminada la llamada prematura `onDismiss()` antes de `onConfirmSafeOpen()` en `PdfSafeReadConfirmSheet`, incorporando guarda `isBusy`/`submitted`.
+5. **`H-05` (Alta — Gracia biométrica indefinida y árbol Compose montado bajo bloqueo):**
+   - `MainActivity.kt`: reemplazada la bandera booleana indefinida por ventana efímera de `45 s` (`SYSTEM_PICKER_GRACE_MS` + `shouldSuppressRelock`), reiniciada en `onResume`/`onStop`, y **desmontaje total de `NextScanRootScreen` mientras `!isVaultUnlocked`**.
+   - `BiometricLockGate.kt`: añadido `BackHandler(enabled = true) {}`, objetivos `≥ 48 dp` y cadenas bilingües `nextScanStrings()`.
+6. **`H-06` (Alta — Contraseñas PDF en `String` inmutable y colisión Unicode):**
+   - `PdfPasswordCryptoEngine.kt`: `encodePdfPasswordStrict` con `CharsetEncoder` (`ISO_8859_1`, `CodingErrorAction.REPORT`) directo sobre `CharBuffer.wrap(passwordChars)` sin crear `String` en heap, borrando `ByteBuffer`, `pwdBytes` y `passwordChars` en `finally`.
+   - `PdfSecurityDialogs.kt`: añadido `DisposableEffect` para vaciar estado de contraseña al salir del diálogo.
+7. **`H-08` (Alta — Estado transitorio SAF perdido al rotar y `CharArray` sin limpiar):**
+   - Creado `ui/viewmodel/SafExportStagingHolder.kt`, expuesto desde `NextScanViewModel.kt` (`safStaging`, limpiado en `onCleared()`) y conectado en `NextScanV2DialogsHost.kt` y `NextScanRootHelpers.kt`.
+8. **`H-09` (Alta — Falta `data_extraction_rules.xml` y `fullBackupContent="false"`):**
+   - Creado `app/src/main/res/xml/data_extraction_rules.xml` excluyendo todos los dominios en `<cloud-backup>` y `<device-transfer>`, enlazado en `AndroidManifest.xml`.
+9. **`H-10` (Alta — Logs debug en release y verificación de `.so` en release):**
+   - `app/proguard-rules.pro`: añadido `-assumenosideeffects class android.util.Log` (`v/d/i/isLoggable`) y actualizado comentario JNI (31 métodos).
+   - `app/build.gradle.kts`: registrada tarea Gradle `verifyNativeLibsPresentForRelease`.
+10. **`H-11` (Media — Portapapeles OCR y `FileProvider` exponiendo `filesDir/documents/`):**
+    - `OcrResultDialog.kt`: `copyOcrTextSecurely` marca `ClipDescription.EXTRA_IS_SENSITIVE = true` en API 33+.
+    - Creado `data/storage/SharedPdfCacheHelper.kt` (`cacheDir/shared_docs/` con purga de temporales), integrado en `DocumentVaultRepository.kt` y eliminado `<files-path path="documents/" />` de `file_paths.xml`.
+11. **`H-12` (Media — Doble clic en diálogos críticos e i18n parcial):**
+    - Guardas `isBusy`/`submitted` en `PdfSecurityDialogs.kt` y expansión de `NextScanI18n.kt` integrada en Biblioteca, Editor, Biometría, OCR y diálogos de seguridad.
+
+### Archivos afectados
+- **Nuevos:** `core/PdfDictionaryTokenScanner.kt`, `data/storage/SharedPdfCacheHelper.kt`, `ui/viewmodel/SafExportStagingHolder.kt`, `app/src/main/res/xml/data_extraction_rules.xml`, `app/src/test/kotlin/com/nextscan/app/NextScanAuditHardeningTest.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanAuditHardeningUiTest.kt`.
+- **Modificados (código y recursos):** `MainActivity.kt`, `NextScanRootScreen.kt`, `NextScanRootHelpers.kt`, `NextScanV2DialogsHost.kt`, `core/DocumentSecurityValidator.kt`, `core/PdfSecurityClassifier.kt`, `data/pdf/LocalPdfSanitizer.kt`, `data/pdf/LocalPdfV2Operations.kt`, `data/pdf/PdfPasswordCryptoEngine.kt`, `data/storage/EditorWorkingDraftManager.kt`, `data/storage/DocumentVaultRepository.kt`, `ui/viewmodel/NextScanViewModel.kt`, `ui/viewmodel/V2SecurityAndOcrOperations.kt`, `ui/theme/NextScanI18n.kt`, `ui/components/PdfSecurityDialogs.kt`, `ui/components/BiometricLockGate.kt`, `ui/components/OcrResultDialog.kt`, `ui/components/LibraryTopHeader.kt`, `ui/components/DocumentLibraryComponents.kt`, `ui/components/PdfEditorComponents.kt`, `rust/nextscan-core/src/pdf_searchable_redact.rs`, `app/src/main/AndroidManifest.xml`, `app/src/main/res/xml/file_paths.xml`, `app/proguard-rules.pro`, `app/build.gradle.kts`, `app/src/test/kotlin/com/nextscan/app/ArchitectureStandardsTest.kt`.
+- **Versionado y documentación sincronizada:** `version.properties` (`2.0.1` / `VERSION_CODE=26`), `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` (idéntico), `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Estado actual del sistema
+- **Versión:** `2.0.1` (`versionCode = 26`).
+- **Hallazgo de QA en pruebas Robolectric y corrección aplicada:** al iniciar `:app:detekt` (✅ `0` incidencias) y `:app:compileDebugUnitTestKotlin` (✅ `0` errores), `:app:testDebugUnitTest` quedó bloqueado por un interbloqueo del Looper principal causado por mezclar `@get:Rule val composeRule = createComposeRule()` con `NextScanViewModel`, `runBlocking` y `Shadows.shadowOf(Looper.getMainLooper()).idle()` dentro de la misma clase de prueba. Se desacopló la suite en `NextScanAuditHardeningTest.kt` (lógica, criptografía, E/S y `ViewModel` sin `composeRule`) y `NextScanAuditHardeningUiTest.kt` (UI Compose pura en `360 dp` sin `ViewModel`/`runBlocking`), siguiendo el patrón probado de `NextScanV200CoreAndCryptoTest` + `NextScanV200UiAndE2ETest`.
+- **Pendiente de ejecución en contenedor limpio:** tras el bloqueo previo del worker Gradle en este turno (`HTTP 504`), ejecutar `./gradlew verifyAll` y `compile_applet` en el siguiente turno ya sin el interbloqueo de pruebas, y recompilar `libnextscan_core.so` en entorno local/CI con Rust + NDK (`./scripts/build_rust_android.sh`).
+
+
+

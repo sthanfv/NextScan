@@ -10,7 +10,10 @@ use crate::pdf_editor::{load_pdf_checked, save_pdf_bytes};
 use crate::pdf_stamp::{
     append_content_stream, extract_page_resources_clone, resolve_page_media_box,
 };
-use crate::pdf_truetype::{embed_font_with_metrics, pdf_winansi_literal, wrap_text_lines_to_width};
+use crate::pdf_truetype::{
+    embed_font_with_metrics, measure_winansi_line_width, pdf_winansi_literal,
+    wrap_text_lines_to_width,
+};
 use crate::MAX_IMAGE_INPUT_BYTES;
 use image::{ColorType, ImageFormat, ImageReader};
 use lopdf::content::{Content, Operation};
@@ -35,6 +38,7 @@ pub struct RichTextBoxRequest {
     pub family_class: String,
     pub is_bold: bool,
     pub is_italic: bool,
+    pub alignment_code: i32,
     pub custom_ttf_bytes: Option<Vec<u8>>,
     pub text: String,
 }
@@ -63,22 +67,12 @@ pub fn apply_rich_text_box_on_pdf(
         || !(0.015..=0.99).contains(&req.width_norm)
         || !(0.008..=0.95).contains(&req.height_norm)
     {
-        return Err(ScanError::EsquinasInvalidas(
-            "El área de edición o corrector está fuera de los márgenes de la página.".to_string(),
-        ));
+        return Err(ScanError::EsquinasInvalidas("El área de edición o corrector está fuera de la página.".to_string()));
     }
-    let clean_text: String = req
-        .text
-        .replace("\r\n", "\n")
-        .chars()
-        .filter(|c| *c == '\n' || !c.is_control())
-        .take(2400)
-        .collect();
+    let clean_text: String = req.text.replace("\r\n", "\n").chars().filter(|c| *c == '\n' || !c.is_control()).take(2400).collect();
     let has_text = !clean_text.trim().is_empty();
     if !req.cover_background && !has_text {
-        return Err(ScanError::EsquinasInvalidas(
-            "Escribe un texto o activa el cuadro corrector para cubrir un área.".to_string(),
-        ));
+        return Err(ScanError::EsquinasInvalidas("Escribe un texto o activa el cuadro corrector para cubrir un área.".to_string()));
     }
 
     let mut doc = load_pdf_checked(pdf_bytes, "documento")?;
@@ -95,15 +89,10 @@ pub fn apply_rich_text_box_on_pdf(
 
     let mut ops = Vec::new();
     if req.cover_background {
-        let cr = req.cover_rgb[0] as f32 / 255.0;
-        let cg = req.cover_rgb[1] as f32 / 255.0;
-        let cb = req.cover_rgb[2] as f32 / 255.0;
+        let (cr, cg, cb) = (req.cover_rgb[0] as f32 / 255.0, req.cover_rgb[1] as f32 / 255.0, req.cover_rgb[2] as f32 / 255.0);
         ops.push(Operation::new("q", vec![]));
         ops.push(Operation::new("rg", vec![cr.into(), cg.into(), cb.into()]));
-        ops.push(Operation::new(
-            "re",
-            vec![box_x.into(), box_bottom_y.into(), box_w.into(), box_h.into()],
-        ));
+        ops.push(Operation::new("re", vec![box_x.into(), box_bottom_y.into(), box_w.into(), box_h.into()]));
         ops.push(Operation::new("f", vec![]));
         ops.push(Operation::new("Q", vec![]));
     }
@@ -126,19 +115,13 @@ pub fn apply_rich_text_box_on_pdf(
         attach_resource_entry(&mut doc, page_id, "Font", &font_res, font_id)?;
 
         let pad_x = 2.0_f32;
-        let wrapped = wrap_text_lines_to_width(
-            clean_text.trim_end(),
-            (box_w - pad_x * 2.0).max(font_pt * 1.5),
-            font_pt,
-            cs_pt,
-            ws_pt,
-            &widths,
-        );
+        let inner_w = (box_w - pad_x * 2.0).max(font_pt * 1.5);
+        let wrapped = wrap_text_lines_to_width(clean_text.trim_end(), inner_w, font_pt, cs_pt, ws_pt, &widths);
 
         let tr = req.text_rgb[0] as f32 / 255.0;
         let tg = req.text_rgb[1] as f32 / 255.0;
         let tb = req.text_rgb[2] as f32 / 255.0;
-        let start_x = (box_x + pad_x).min(mb_x1 - 8.0);
+        let base_x = (box_x + pad_x).min(mb_x1 - 8.0);
         let first_baseline_y = (box_top_y - font_pt * 0.86).clamp(mb_y0 + 3.0, mb_y1 - 3.0);
 
         ops.push(Operation::new("q", vec![]));
@@ -148,16 +131,36 @@ pub fn apply_rich_text_box_on_pdf(
         ops.push(Operation::new("Tc", vec![cs_pt.into()]));
         ops.push(Operation::new("Tw", vec![ws_pt.into()]));
         ops.push(Operation::new("rg", vec![tr.into(), tg.into(), tb.into()]));
-        ops.push(Operation::new("Td", vec![start_x.into(), first_baseline_y.into()]));
 
         for (line_idx, line) in wrapped.iter().enumerate() {
-            if line_idx > 0 {
-                ops.push(Operation::new("T*", vec![]));
+            let line_y = (first_baseline_y - (line_idx as f32) * leading_pt).max(mb_y0 + 2.0);
+            if line.is_empty() {
+                continue;
             }
-            if !line.is_empty() {
-                ops.push(Operation::new("Tj", vec![pdf_winansi_literal(line)]));
-            }
+            let line_w = measure_winansi_line_width(line, font_pt, cs_pt, ws_pt, &widths);
+            let is_last = line_idx + 1 >= wrapped.len() || wrapped.get(line_idx + 1).is_some_and(|n| n.is_empty());
+            let (line_x, line_tw) = match req.alignment_code {
+                1 => (base_x + ((inner_w - line_w) * 0.5).max(0.0), ws_pt),
+                2 => (base_x + (inner_w - line_w).max(0.0), ws_pt),
+                3 if !is_last => {
+                    let spaces = line.chars().filter(|c| *c == ' ').count() as f32;
+                    let extra = if spaces >= 1.0 && inner_w > line_w {
+                        ((inner_w - line_w) / spaces).clamp(0.0, font_pt * 1.4)
+                    } else {
+                        0.0
+                    };
+                    (base_x, ws_pt + extra)
+                }
+                _ => (base_x, ws_pt),
+            };
+            ops.push(Operation::new("Tw", vec![line_tw.into()]));
+            ops.push(Operation::new(
+                "Tm",
+                vec![1.into(), 0.into(), 0.into(), 1.into(), line_x.into(), line_y.into()],
+            ));
+            ops.push(Operation::new("Tj", vec![pdf_winansi_literal(line)]));
         }
+        ops.push(Operation::new("Tw", vec![0.0_f32.into()]));
         ops.push(Operation::new("ET", vec![]));
         ops.push(Operation::new("Q", vec![]));
     }

@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.ui.theme.nextScanStrings
 
 /**
  * Cabecera superior limpia de la pantalla de Documentos siguiendo el estándar Material 3:
@@ -36,6 +37,7 @@ internal fun DocumentsLibraryTopHeader(
   onOpenSettings: () -> Unit,
   onOpenTrash: () -> Unit,
 ) {
+  val strings = nextScanStrings()
   Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -43,7 +45,7 @@ internal fun DocumentsLibraryTopHeader(
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
       Text(
-        text = "Documentos",
+        text = strings.tabDocuments,
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onBackground,

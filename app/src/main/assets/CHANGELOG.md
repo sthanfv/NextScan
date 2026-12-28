@@ -8,7 +8,9 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 
 | Versión | Compilación | Fecha | Tipo | Enlaces en GitHub |
 | :--- | :---: | :---: | :--- | :--- |
-| **[1.17.2](#1172---2026-12-28)** | `24` | `2026-12-28` | Parche (Actual) | [Release v1.17.2](https://github.com/sthanfv/NextScan/releases/tag/v1.17.2) · [Cambios vs v1.17.1][1.17.2] |
+| **[2.0.1](#201---2026-12-28)** | `26` | `2026-12-28` | Parche (Actual) | [Release v2.0.1](https://github.com/sthanfv/NextScan/releases/tag/v2.0.1) · [Cambios vs v2.0.0][2.0.1] |
+| **[2.0.0](#200---2026-12-28)** | `25` | `2026-12-28` | Mayor | [Release v2.0.0](https://github.com/sthanfv/NextScan/releases/tag/v2.0.0) · [Cambios vs v1.17.2][2.0.0] |
+| **[1.17.2](#1172---2026-12-28)** | `24` | `2026-12-28` | Parche | [Release v1.17.2](https://github.com/sthanfv/NextScan/releases/tag/v1.17.2) · [Cambios vs v1.17.1][1.17.2] |
 | **[1.17.1](#1171---2026-12-28)** | `23` | `2026-12-28` | Parche | [Release v1.17.1](https://github.com/sthanfv/NextScan/releases/tag/v1.17.1) · [Cambios vs v1.17.0][1.17.1] |
 | **[1.17.0](#1170---2026-12-28)** | `22` | `2026-12-28` | Menor | [Release v1.17.0](https://github.com/sthanfv/NextScan/releases/tag/v1.17.0) · [Cambios vs v1.16.0][1.17.0] |
 | **[1.16.0](#1160---2026-12-27)** | `21` | `2026-12-27` | Menor | [Release v1.16.0](https://github.com/sthanfv/NextScan/releases/tag/v1.16.0) · [Cambios vs v1.15.0][1.16.0] |
@@ -32,6 +34,42 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 | **[1.2.0](#120---2026-12-26)** | `3` | `2026-12-26` | Menor | [Release v1.2.0](https://github.com/sthanfv/NextScan/releases/tag/v1.2.0) · [Cambios vs v1.1.0][1.2.0] |
 | **[1.1.0](#110---2026-12-26)** | `2` | `2026-12-26` | Menor | [Release v1.1.0](https://github.com/sthanfv/NextScan/releases/tag/v1.1.0) · [Cambios vs v1.0.0][1.1.0] |
 | **[1.0.0](#100---2026-12-26)** | `1` | `2026-12-26` | Inicial | [Release v1.0.0][1.0.0] |
+
+---
+
+## [2.0.1] - 2026-12-28
+
+Compilación `26` — Endurecimiento Forense de Seguridad, Privacidad de Bóveda y QA (`H-01` a `H-12`).
+
+### Seguridad
+- **Purga física de Undo binario e índice OCR tras censura irreversible (`EditorWorkingDraftManager.kt`, `V2SecurityAndOcrOperations.kt`):** `recordIrreversibleBinaryEdit` elimina físicamente todos los snapshots `undo_*.pdf`/`redo_*.pdf` previos y purga el texto previo del documento en `VaultOcrIndexStore` para impedir recuperar datos censurados.
+- **Escáner léxico PDF endurecido anti-smuggling, inspección `/ObjStm` y escaneo en *streaming* (`PdfDictionaryTokenScanner.kt`, `DocumentSecurityValidator.kt`, `PdfSecurityClassifier.kt`, `LocalPdfSanitizer.kt`):** respeta comentarios `%...`, cadenas literales `(...)` y cierres reales `>>` antes de `stream` (bloqueando evasión por `% stream\n` o `(stream\n)`), descomprime e inspecciona de forma acotada (máx. `16 MB`, *fail-closed*) flujos `/ObjStm` PDF 1.5+, evita cortes prematuros por `>` dentro de literales en el sanitizador y analiza en *streaming* archivos `> 45 MB` hasta `180 MB` sin omitir validación.
+- **Censura digital en streams `/FlateDecode`, multilínea y matriz CTM (`LocalPdfV2Operations.kt`, `pdf_searchable_redact.rs`):** descomprime streams `/FlateDecode`, falla cerrado ante filtros no verificables, sigue estado real de coordenadas (`BT`/`TL`/`Td`/`TD`/`Tm`/`T*`) y añade pila CTM (`q`/`Q`/`cm`) en el motor Rust.
+- **Aislamiento biométrico y ventana de gracia acotada (`MainActivity.kt`, `BiometricLockGate.kt`):** desmonta por completo `NextScanRootScreen` mientras la bóveda está bloqueada, bloquea botón atrás físico en el candado y reemplaza el flag indefinido por una ventana efímera de `45 s` (`SYSTEM_PICKER_GRACE_MS`) reiniciada en `onResume`/`onStop`.
+- **Cifrado de contraseñas sin `String` inmutable ni colisión Unicode (`PdfPasswordCryptoEngine.kt`, `PdfSecurityDialogs.kt`):** codificación estricta `ISO_8859_1` (`CodingErrorAction.REPORT`) directa desde `CharBuffer` sin pasar por `String`, borrado garantizado de `CharArray` y limpieza en `DisposableEffect`.
+- **Reglas de extracción Android 12+, confinamiento de `FileProvider`, portapapeles sensible y endurecimiento Release (`data_extraction_rules.xml`, `AndroidManifest.xml`, `file_paths.xml`, `SharedPdfCacheHelper.kt`, `DocumentVaultRepository.kt`, `OcrResultDialog.kt`, `proguard-rules.pro`, `app/build.gradle.kts`):** excluye todos los dominios de `cloud-backup` y `device-transfer`, aísla PDFs compartidos en `cacheDir/shared_docs/` eliminando la exposición de `filesDir/documents/`, marca el portapapeles OCR con `EXTRA_IS_SENSITIVE = true` en API 33+, elimina `Log.v/d/i` en R8 Release y añade verificación Gradle de presencia de `libnextscan_core.so` en Release.
+
+### Corregido
+- **Botón «Abrir en modo seguro» ahora ejecuta la importación saneada (`PdfSecurityDialogs.kt`):** eliminada la invocación prematura de `onDismiss()` que limpiaba `pendingSafeReadImport` antes de ejecutar `onConfirmSafeOpen()`, incorporando guardas anti-doble clic en los diálogos críticos.
+- **Estado transitorio SAF resiliente a rotación de pantalla (`SafExportStagingHolder.kt`, `NextScanViewModel.kt`, `NextScanV2DialogsHost.kt`, `NextScanRootHelpers.kt`):** trasladado desde `remember` local al `ViewModel` con borrado de `CharArray` en `onCleared()`.
+- **Cobertura bilingüe ES/EN real (`NextScanI18n.kt` y pantallas principales):** ampliados los textos dinámicos ES/EN en Biblioteca, Editor, Biometría, OCR y diálogos de seguridad.
+- **Suite forense de regresión (`NextScanAuditHardeningTest.kt`, `ArchitectureStandardsTest.kt`):** pruebas automatizadas cubriendo `H-01` a `H-12`, manifiesto, `data_extraction_rules.xml`, `file_paths.xml` y `proguard-rules.pro`.
+
+---
+
+## [2.0.0] - 2026-12-28
+
+Compilación `25` — Visión Sobel + Convex Hull, PDF Buscable (`3 Tr`), Cifrado AES-128 y Lectura Segura, Censura Irreversible, Interfaz Bilingüe ES/EN con Gestor OCR Multi-Idioma, Paridad Vectorial Nativa Rust y Convertidor Office Profesional.
+
+### Añadido
+- **Detección de bordes real con gradiente Sobel 3×3 y casco convexo de 4 esquinas (`edge_detector.rs`, `SobelEdgeDetector.kt`):** sustituye la caja rectangular por detección real de polígonos de documentos con ángulos y fondos difíciles en Rust y paridad Kotlin, sin dependencias pesadas ni aumento de APK.
+- **PDF buscable con capa OCR invisible (`3 Tr`) (`HocrWordParser.kt`, `SearchablePdfComposer.kt`, `pdf_searchable_redact.rs`):** opcional al compilar lotes del escáner («PDF buscable con texto OCR») y disponible bajo demanda en el Editor y en el menú de Biblioteca para convertir escaneos en PDFs con texto seleccionable y buscable 100 % offline.
+- **Cifrado y desbloqueo AES-128 (`/V 4 /R 4 /AESV2`) y Modo Lectura Segura (`PdfPasswordCryptoEngine.kt`, `PdfSecurityClassifier.kt`, `LocalPdfSanitizer.kt`, `PdfSecurityDialogs.kt`):** desbloqueo en memoria de PDFs protegidos por contraseña (sin guardar claves en disco), exportación cifrada con contraseña de usuario/propietario y apertura segura de formularios oficiales neutralizando `/JS`, `/AA` y `/XFA` mientras mantiene bloqueo estricto contra amenazas críticas (`/Launch`, `/SubmitForm`, `/RichMedia`).
+- **Censura destructiva irreversible (`LocalPdfV2Operations.kt`, `pdf_searchable_redact.rs`, `PdfSecurityDialogs.kt`):** elimina operadores de texto reales dentro del área censurada y quema un rectángulo negro opaco permanente con advertencia explícita antes de sobrescribir.
+- **Soporte bilingüe Español / Inglés y Gestor de diccionarios OCR offline (`AppLanguagePreferences.kt`, `NextScanI18n.kt`, `values-en/strings.xml`, `OcrLanguageManager.kt`, `LanguageAndOcrSheets.kt`):** cambio de idioma en vivo desde Ajustes y gestión/importación de archivos `.traineddata` locales vía SAF con soporte multi-idioma (`spa+eng`) en `OfflineOcrEngine`.
+- **Paridad nativa Rust de alineación vectorial (`CENTER`/`RIGHT`/`JUSTIFY` con `Tw`) y deduplicación de fuentes TrueType (`pdf_truetype.rs`, `pdf_direct_edit.rs`, `jni_v2.rs`, `ResilientScanEngine.kt`):** cálculo métrico exacto con `ttf-parser` y deduplicación por huella FNV-1a de `/FontFile2`, habilitado automáticamente por capacidad `supportsNativeTextAlignment`.
+- **Convertidor Office profesional (`DocxTableAndImageWriter.kt`, `PptxThemeTemplateWriter.kt`, `OoxmlPackageWriters.kt`, `PdfUniversalConverter.kt`):** genera tablas nativas `<w:tbl>` en `.docx`, inserta página rasterizada de respaldo `<w:drawing>` cuando una hoja escaneada no tiene texto OCR y añade notas del orador editables (`notesSlideN.xml`) en `.pptx`.
+- **Suites de pruebas unitarias, seguridad y E2E `v2.0.0` (`NextScanV200CoreAndCryptoTest.kt`, `NextScanV200UiAndE2ETest.kt`):** 14 pruebas nuevas que verifican Sobel, hOCR + `3 Tr`, AES-128 ida/vuelta, Modo Lectura Segura vs `/Launch`, censura destructiva, `.docx`/`.pptx` enriquecidos, i18n/OCR y todos los diálogos v2.0.0 en `360 dp` con objetivos táctiles `≥ 48 dp`.
 
 ---
 
@@ -391,6 +429,8 @@ Compilación `1` — Lanzamiento Inicial Open-Source (`GPL-3.0`).
 - **Motor óptico y estructural PDF 100 % local en Rust (`nextscan-core`, `lopdf`)**: homografía de 4 puntos, filtro *Realce Pro*, binarización *Sauvola*, Modo Cédula A4, unión, rotación, reordenamiento y limpieza de metadatos.
 - **Aplicación Android nativa en Kotlin + Jetpack Compose Material 3** sin permisos de red ni rastreadores.
 
+[2.0.1]: https://github.com/sthanfv/NextScan/compare/v2.0.0...v2.0.1
+[2.0.0]: https://github.com/sthanfv/NextScan/compare/v1.17.2...v2.0.0
 [1.17.2]: https://github.com/sthanfv/NextScan/compare/v1.17.1...v1.17.2
 [1.17.1]: https://github.com/sthanfv/NextScan/compare/v1.17.0...v1.17.1
 [1.17.0]: https://github.com/sthanfv/NextScan/compare/v1.16.0...v1.17.0

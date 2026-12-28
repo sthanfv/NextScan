@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.CompositionLocalProvider
 import com.nextscan.app.core.GlassDecision
 import com.nextscan.app.core.GlassPreference
 import com.nextscan.app.core.GlassTier
@@ -52,8 +53,10 @@ import com.nextscan.app.core.ProcessingScheduler
 import com.nextscan.app.data.export.PdfUniversalConverter
 import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.fonts.SecureGoogleFontGateway
+import com.nextscan.app.data.ocr.OcrLanguageManager
 import com.nextscan.app.data.ocr.PageLayoutAnalyzer
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
+import com.nextscan.app.domain.model.AppLanguageOption
 import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.domain.model.PdfDocumentEntry
@@ -64,7 +67,9 @@ import com.nextscan.app.ui.screens.DocumentsLibraryScreen
 import com.nextscan.app.ui.screens.PdfEditorScreen
 import com.nextscan.app.ui.screens.PdfViewerDialog
 import com.nextscan.app.ui.screens.RichDocumentWriterDialog
+import com.nextscan.app.ui.theme.LocalNextScanStrings
 import com.nextscan.app.ui.theme.NextScanLiquidBackdrop
+import com.nextscan.app.ui.theme.provideNextScanStrings
 import com.nextscan.app.ui.viewmodel.LibraryAction
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
 import com.nextscan.app.ui.viewmodel.PdfEditorToolAction
@@ -72,10 +77,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Raíz de interfaz adaptable de NextScan: coordina lanzadores SAF/PhotoPicker, respaldo ZIP,
- * navegación móvil/tablet, Visor PDF HD, Editor con estudio directo *Tap-to-Edit* y Escáner.
- */
+/** Raíz de interfaz adaptable de NextScan: biblioteca, visor HD, editor directo, escáner y seguridad v2.0.0. */
 @Composable
 fun NextScanRootScreen(
   viewModel: NextScanViewModel,
@@ -92,23 +94,26 @@ fun NextScanRootScreen(
   fontGateway: SecureGoogleFontGateway? = null,
   layoutAnalyzer: PageLayoutAnalyzer? = null,
   universalConverter: PdfUniversalConverter? = null,
+  ocrLanguageManager: OcrLanguageManager? = null,
+  appLanguage: AppLanguageOption = AppLanguageOption.SPANISH,
+  onSelectAppLanguage: (AppLanguageOption) -> Unit = {},
 ) {
-  val context = LocalContext.current
-  val scope = rememberCoroutineScope()
+  val context = LocalContext.current; val scope = rememberCoroutineScope()
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   val activeFontCatalog = remember(fontCatalog, context) { fontCatalog ?: PdfFontCatalogManager(context) }
   val activeFontGateway = remember(fontGateway, activeFontCatalog) { fontGateway ?: SecureGoogleFontGateway(activeFontCatalog) }
+  val activeOcrLangMgr = remember(ocrLanguageManager, context) { ocrLanguageManager ?: OcrLanguageManager(context) }
   var fontCountVersion by remember { mutableIntStateOf(0) }
   var showGlobalFontDialog by remember { mutableStateOf(false) }
   var showCreateMenuSheet by remember { mutableStateOf(false) }
   var showRichWriterDialog by remember { mutableStateOf(false) }
   var converterTargetDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
-
+  val strings = remember(appLanguage) { provideNextScanStrings(appLanguage) }
   val fontsSummary = remember(fontCountVersion, activeFontCatalog) {
-    val customCount = activeFontCatalog.listAvailableFonts().count { !it.isBundled }
-    if (customCount == 0) "4 familias métricas de oficina incluidas de fábrica"
-    else "4 familias de fábrica + $customCount ${if (customCount == 1) "fuente instalada" else "fuentes instaladas"}"
+    val n = activeFontCatalog.listAvailableFonts().count { !it.isBundled }
+    if (n == 0) "4 familias métricas de oficina incluidas de fábrica"
+    else "4 familias de fábrica + $n ${if (n == 1) "fuente instalada" else "fuentes instaladas"}"
   }
 
   BackHandler(
@@ -120,28 +125,19 @@ fun NextScanRootScreen(
     viewModel.selectTab(NextScanTab.DOCUMENTOS)
   }
 
-  val exporter = remember(context, scope, viewModel, processingScheduler) {
-    RootExportCoordinator(context, scope, viewModel, processingScheduler)
-  }
-  val launchers = rememberRootSystemLaunchers(
-    context = context,
-    scope = scope,
-    viewModel = viewModel,
-    exporter = exporter,
-    fontCatalog = activeFontCatalog,
-    universalConverter = universalConverter,
-    onSystemPickerLaunching = onSystemPickerLaunching,
-    onFontInstalled = { fontCountVersion++ },
-  )
+  val exporter = remember(context, scope, viewModel, processingScheduler) { RootExportCoordinator(context, scope, viewModel, processingScheduler) }
+  val launchers =
+    rememberRootSystemLaunchers(context, scope, viewModel, exporter, activeFontCatalog, universalConverter, onSystemPickerLaunching) {
+      fontCountVersion++
+    }
 
   LaunchedEffect(state.statusMessage, state.errorMessage) {
     val msg = state.errorMessage ?: state.statusMessage
-    if (!msg.isNullOrBlank()) {
-      snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
-      viewModel.clearNotifications()
-    }
+    if (!msg.isNullOrBlank()) { snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short); viewModel.clearNotifications() }
   }
 
+  CompositionLocalProvider(LocalNextScanStrings provides strings) {
+  val v2Host = rememberAndHostV2Dialogs(context, scope, state, viewModel, activeOcrLangMgr, appLanguage, onSelectAppLanguage, onSystemPickerLaunching)
   NextScanLiquidBackdrop {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
       val isWideLayout = maxWidth >= 600.dp
@@ -158,7 +154,7 @@ fun NextScanRootScreen(
               contentColor = MaterialTheme.colorScheme.onPrimary,
               shape = RoundedCornerShape(50),
               icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-              text = { Text("Crear", fontWeight = FontWeight.SemiBold) },
+              text = { Text(strings.actionCreate, fontWeight = FontWeight.SemiBold) },
               modifier = Modifier.testTag("btn_crear_menu"),
             )
           }
@@ -244,6 +240,12 @@ fun NextScanRootScreen(
                       onResumeRecoverableDraft = { viewModel.performLibraryAction(LibraryAction.ResumeRecoverableDraft) },
                       onDiscardRecoverableDraft = { viewModel.performLibraryAction(LibraryAction.DiscardRecoverableDraft) },
                       onOpenConverterForDoc = { doc -> converterTargetDoc = doc },
+                      onMakeDocumentSearchableOcr = { doc -> viewModel.performLibraryAction(LibraryAction.MakeDocumentSearchableOcr(doc)) },
+                      onProtectDocumentWithPassword = v2Host.openProtectPdf,
+                      appLanguageSummary = if (strings.isEnglish) appLanguage.labelEn else appLanguage.labelEs,
+                      ocrLanguagesSummary = v2Host.ocrLanguagesSummary,
+                      onOpenLanguagePickerFromSettings = v2Host.openLanguagePicker,
+                      onOpenOcrLanguagesFromSettings = v2Host.openOcrLanguagesManager,
                     )
                   NextScanTab.ESCANEAR ->
                     RootScannerTabContent(
@@ -318,6 +320,9 @@ fun NextScanRootScreen(
                       onDuplicatePagesBatch = { uids -> viewModel.performEditorTool(PdfEditorToolAction.DuplicatePagesBatch(uids)) },
                       onRemovePagesBatch = { uids -> viewModel.performEditorTool(PdfEditorToolAction.RemovePagesBatch(uids)) },
                       onExtractSelectedPages = { uids -> viewModel.performEditorTool(PdfEditorToolAction.ExtractSelectedPages(uids)) },
+                      onMakeSearchableOcr = { viewModel.performEditorTool(PdfEditorToolAction.MakeEditorPdfSearchableOcr) },
+                      onRequestDestructiveRedaction = v2Host.openDestructiveRedaction,
+                      onProtectPdfWithPassword = v2Host.openProtectPdf,
                     )
                 }
               }
@@ -330,33 +335,22 @@ fun NextScanRootScreen(
 
   state.viewerRequest?.let { req ->
     PdfViewerDialog(
-      request = req,
-      onDismiss = viewModel::closeViewer,
-      onOpenEditor = { viewModel.openInEditor(req.document) },
-      onShare = { onSharePdf(req.document) },
-      onPrint = { exporter.printDocument(req.document) },
+      request = req, onDismiss = viewModel::closeViewer, onOpenEditor = { viewModel.openInEditor(req.document) },
+      onShare = { onSharePdf(req.document) }, onPrint = { exporter.printDocument(req.document) },
       onExportPageJpg = { page0 -> exporter.exportToGallery(req.document, page0) },
-      onExtractPageOcr = { page0 ->
-        viewModel.performLibraryAction(LibraryAction.ExtractOcrFromDocument(req.document, page0))
-      },
+      onExtractPageOcr = { page0 -> viewModel.performLibraryAction(LibraryAction.ExtractOcrFromDocument(req.document, page0)) },
     )
   }
 
   GlobalFontManagementDialogHost(
-    visible = showGlobalFontDialog,
-    fontCatalog = activeFontCatalog,
-    fontGateway = activeFontGateway,
-    scope = scope,
-    onLaunchLocalFontPicker = launchers.launchFontFilePicker,
-    onFontsUpdated = { fontCountVersion++ },
-    onNotice = { msg, err -> viewModel.reportNotice(msg, isError = err) },
-    onDismiss = { showGlobalFontDialog = false },
+    visible = showGlobalFontDialog, fontCatalog = activeFontCatalog, fontGateway = activeFontGateway, scope = scope,
+    onLaunchLocalFontPicker = launchers.launchFontFilePicker, onFontsUpdated = { fontCountVersion++ },
+    onNotice = { msg, err -> viewModel.reportNotice(msg, isError = err) }, onDismiss = { showGlobalFontDialog = false },
   )
 
   converterTargetDoc?.let { target ->
     UniversalConverterBottomSheet(
-      documentDisplayName = target.displayName,
-      onDismiss = { converterTargetDoc = null },
+      documentDisplayName = target.displayName, onDismiss = { converterTargetDoc = null },
       onSelectSafFormat = { fmt -> launchers.launchUniversalConversionSaf(target, fmt) },
       onExportGalleryPng300Dpi = { exporter.exportToGallery(target, null, losslessPng300Dpi = true) },
       onExportGalleryJpg = { exporter.exportToGallery(target, null, losslessPng300Dpi = false) },
@@ -365,13 +359,9 @@ fun NextScanRootScreen(
 
   val distinctFolders = state.documents.map { it.folder }.filter { it.isNotBlank() }.distinct()
   RootCreateDocumentDialogsHost(
-    showCreateMenu = showCreateMenuSheet,
-    selectedFolder = state.selectedFolder,
-    existingFolders = distinctFolders,
-    onDismissCreateMenu = { showCreateMenuSheet = false },
-    onStartRichWriter = { showRichWriterDialog = true },
-    onStartCameraScan = { viewModel.selectTab(NextScanTab.ESCANEAR) },
-    onImportPdf = launchers.launchPdfImport,
+    showCreateMenu = showCreateMenuSheet, selectedFolder = state.selectedFolder, existingFolders = distinctFolders,
+    onDismissCreateMenu = { showCreateMenuSheet = false }, onStartRichWriter = { showRichWriterDialog = true },
+    onStartCameraScan = { viewModel.selectTab(NextScanTab.ESCANEAR) }, onImportPdf = launchers.launchPdfImport,
     onImportPhotos = { viewModel.selectTab(NextScanTab.ESCANEAR); launchers.launchImageImport() },
     onConfirmBlankPdf = { spec -> viewModel.performLibraryAction(LibraryAction.CreateBlankPdf(spec)) },
   )
@@ -383,12 +373,11 @@ fun NextScanRootScreen(
       onError = { msg -> viewModel.reportNotice(msg, isError = true) },
     )
   }
-
   state.ocrResultDialog?.let { ocr ->
     OcrResultDialog(
-      result = ocr,
-      onCopied = { msg -> viewModel.reportNotice(msg, isError = false) },
+      result = ocr, onCopied = { msg -> viewModel.reportNotice(msg, isError = false) },
       onDismiss = { viewModel.performLibraryAction(LibraryAction.DismissOcrDialog) },
     )
+  }
   }
 }

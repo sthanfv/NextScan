@@ -74,7 +74,7 @@ class AndroidLocalFallbackEngine(
             else -> ""
           }
         OpticalDiagnosis(
-          suggestedQuad = DocumentQuadModel(),
+          suggestedQuad = com.nextscan.app.core.SobelEdgeDetector.detectQuadBitmap(bmp) ?: DocumentQuadModel(),
           meanBrightness = brightness,
           effectiveContrast = contrast,
           sharpnessScore = contrast,
@@ -210,60 +210,24 @@ class AndroidLocalFallbackEngine(
   override fun compressExistingPdf(pdfBytes: ByteArray, maxSidePx: Int, jpegQuality: Int): Result<ByteArray> =
     pdfOps.compressExistingPdf(pdfBytes, maxSidePx, jpegQuality)
 
-  override fun detectLiveQuadLuma(lumaBytes: ByteArray, width: Int, height: Int): DocumentQuadModel? {
-    if (width < 32 || height < 32 || lumaBytes.size < width * height) return null
-    val stepX = (width / 80).coerceAtLeast(1)
-    val stepY = (height / 60).coerceAtLeast(1)
-    val sw = width / stepX
-    val sh = height / stepY
-    if (sw < 16 || sh < 16) return null
+  override fun embedInvisibleOcrLayerOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    words: List<com.nextscan.app.domain.model.OcrWordBoxSpec>,
+  ): Result<ByteArray> = com.nextscan.app.data.pdf.LocalPdfV2Operations.embedInvisibleOcrLayerOnPdf(pdfBytes, page1Based, words)
 
-    var sum = 0L
-    var count = 0
-    for (gy in 0 until sh) {
-      val rowOffset = (gy * stepY) * width
-      for (gx in 0 until sw) {
-        sum += (lumaBytes[rowOffset + gx * stepX].toInt() and 0xFF)
-        count++
-      }
-    }
-    if (count == 0) return null
-    val mean = (sum / count).toInt()
-    val threshold = (mean + 18).coerceIn(115, 220)
+  override fun redactRegionsDestructivelyOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    rects: List<com.nextscan.app.domain.model.PdfRedactionRect>,
+  ): Result<ByteArray> =
+    com.nextscan.app.data.pdf.LocalPdfV2Operations.redactRegionsDestructivelyOnPdf(cacheDir, pdfBytes, page1Based, rects)
 
-    var minX = sw
-    var minY = sh
-    var maxX = 0
-    var maxY = 0
-    var bright = 0
-    for (gy in 1 until sh - 1) {
-      val rowOffset = (gy * stepY) * width
-      for (gx in 1 until sw - 1) {
-        val v = lumaBytes[rowOffset + gx * stepX].toInt() and 0xFF
-        if (v >= threshold) {
-          bright++
-          if (gx < minX) minX = gx
-          if (gx > maxX) maxX = gx
-          if (gy < minY) minY = gy
-          if (gy > maxY) maxY = gy
-        }
-      }
-    }
-    val areaRatio = bright.toFloat() / (sw * sh).toFloat()
-    if (areaRatio < 0.14f || areaRatio > 0.90f || maxX <= minX + 4 || maxY <= minY + 4) return null
+  override fun sanitizeActivePdfContent(pdfBytes: ByteArray): Result<ByteArray> =
+    com.nextscan.app.data.pdf.LocalPdfV2Operations.sanitizeActivePdfContent(pdfBytes)
 
-    val lx = (minX.toFloat() / sw.toFloat()).coerceIn(0.03f, 0.45f)
-    val rx = (maxX.toFloat() / sw.toFloat()).coerceIn(0.55f, 0.97f)
-    val ty = (minY.toFloat() / sh.toFloat()).coerceIn(0.03f, 0.45f)
-    val by = (maxY.toFloat() / sh.toFloat()).coerceIn(0.55f, 0.97f)
-    if ((rx - lx) * (by - ty) < 0.15f) return null
-    return DocumentQuadModel(
-      topLeft = NormalizedCorner(lx, ty),
-      topRight = NormalizedCorner(rx, ty),
-      bottomRight = NormalizedCorner(rx, by),
-      bottomLeft = NormalizedCorner(lx, by),
-    )
-  }
+  override fun detectLiveQuadLuma(lumaBytes: ByteArray, width: Int, height: Int): DocumentQuadModel? =
+    com.nextscan.app.core.SobelEdgeDetector.detectQuadLuma(lumaBytes, width, height)
 
   override fun splitBookSpreadJpeg(jpegBytes: ByteArray): Result<Pair<ByteArray, ByteArray>> =
     runCatching {

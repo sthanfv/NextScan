@@ -125,6 +125,9 @@ fun PdfEditorScreen(
   onDuplicatePagesBatch: (Set<String>) -> Unit = {},
   onRemovePagesBatch: (Set<String>) -> Unit = {},
   onExtractSelectedPages: (Set<String>) -> Unit = {},
+  onMakeSearchableOcr: () -> Unit = {},
+  onRequestDestructiveRedaction: (Int) -> Unit = {},
+  onProtectPdfWithPassword: (PdfDocumentEntry) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -321,6 +324,9 @@ fun PdfEditorScreen(
         onExtractOcr = { onExtractOcr((selectedPage?.sourcePage1Based ?: 1) - 1) },
         onOpenImageOverlay = launchOverlayImagePicker,
         onOpenUniversalConverter = { onOpenUniversalConverter(document) },
+        onMakeSearchableOcr = onMakeSearchableOcr,
+        onOpenDestructiveRedaction = { onRequestDestructiveRedaction(selectedPage?.sourcePage1Based ?: 1) },
+        onOpenProtectPdfPassword = { onProtectPdfWithPassword(document) },
         onToggleMultiSelect = {
           isMultiSelectMode = true
           selectedMultiOrder = listOfNotNull(selectedPage?.uid)

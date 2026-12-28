@@ -100,6 +100,8 @@ fun ScannerScreen(
   onToggleBookMode: () -> Unit = {},
   onToggleAutoCapture: () -> Unit = {},
   onBatchAction: (BatchScanAction) -> Unit = {},
+  embedSearchableOcr: Boolean = false,
+  onToggleEmbedSearchableOcr: (Boolean) -> Unit = {},
   liveQuadAnalyzer: ((ByteArray, Int, Int) -> DocumentQuadModel?)? = null,
   modifier: Modifier = Modifier,
 ) {
@@ -324,6 +326,8 @@ fun ScannerScreen(
       onRemovePage = onRemovePage,
       onExportPdf = onExportPdf,
       onDismiss = { showBatchDialog = false },
+      embedSearchableOcr = embedSearchableOcr,
+      onToggleEmbedSearchableOcr = onToggleEmbedSearchableOcr,
     )
   }
 

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <!-- Solo se exponen copias temporales validadas al compartir PDFs; la bóveda privada queda inaccesible -->
     <cache-path name="shared_docs" path="shared_docs/" />
-    <files-path name="documents" path="documents/" />
 </paths>

@@ -6,7 +6,7 @@
     native <methods>;
 }
 
-# 2. Motor nativo Rust (libnextscan_core.so): conserva siempre la clase puente y los 26 métodos external JNI
+# 2. Motor nativo Rust (libnextscan_core.so): conserva siempre la clase puente y los 31 métodos external JNI
 -keep,includedescriptorclasses class com.nextscan.app.data.nativebridge.NextScanNativeBridge {
     native <methods>;
 }
@@ -29,9 +29,17 @@
 -keep class com.googlecode.tesseract.android.TessBaseAPI$ProgressValues { *; }
 -keep interface com.googlecode.tesseract.android.TessBaseAPI$ProgressNotifier { *; }
 
-# 4. Diagnóstico seguro en producción: conserva números de línea sin exponer nombres de archivos fuente internos
+# 4. Eliminación de logs informativos/depuración en compilaciones release (evita fuga de metadatos en logcat)
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}
+
+# 5. Diagnóstico seguro en producción: conserva números de línea sin exponer nombres de archivos fuente internos
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# 5. Compatibilidad de bytecode JDK 17 con R8
+# 6. Compatibilidad de bytecode JDK 17 con R8
 -dontwarn java.lang.invoke.StringConcatFactory

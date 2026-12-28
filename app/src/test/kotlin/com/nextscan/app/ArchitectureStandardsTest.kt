@@ -120,4 +120,25 @@ class ArchitectureStandardsTest {
       unauthorizedNetworkFiles.isEmpty(),
     )
   }
+
+  @Test
+  fun manifiestoFileProviderYProguardCumplenEndurecimientoDeBovedaYProduccion() {
+    val root = projectRoot()
+    val manifest = File(root, "app/src/main/AndroidManifest.xml").readText()
+    assertTrue("Debe desactivar respaldo legacy fullBackupContent", manifest.contains("android:fullBackupContent=\"false\""))
+    assertTrue("Debe declarar dataExtractionRules para Android 12+", manifest.contains("android:dataExtractionRules=\"@xml/data_extraction_rules\""))
+
+    val extractionXml = File(root, "app/src/main/res/xml/data_extraction_rules.xml")
+    assertTrue("Debe existir res/xml/data_extraction_rules.xml", extractionXml.exists())
+    val extractionText = extractionXml.readText()
+    assertTrue("Debe excluir cloud-backup", extractionText.contains("<cloud-backup>") && extractionText.contains("<exclude domain=\"file\""))
+    assertTrue("Debe excluir device-transfer", extractionText.contains("<device-transfer>"))
+
+    val filePaths = File(root, "app/src/main/res/xml/file_paths.xml").readText()
+    assertTrue("FileProvider debe exponer cacheDir/shared_docs/", filePaths.contains("shared_docs"))
+    assertFalse("FileProvider nunca debe exponer filesDir/documents/", filePaths.contains("path=\"documents/\""))
+
+    val proguard = File(root, "app/proguard-rules.pro").readText()
+    assertTrue("proguard-rules.pro debe eliminar logs de depuración en release", proguard.contains("-assumenosideeffects class android.util.Log"))
+  }
 }

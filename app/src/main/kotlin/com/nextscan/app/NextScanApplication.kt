@@ -12,9 +12,11 @@ import com.nextscan.app.data.nativebridge.AndroidLocalFallbackEngine
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.nativebridge.NextScanNativeBridge
 import com.nextscan.app.data.nativebridge.ResilientScanEngine
+import com.nextscan.app.data.ocr.OcrLanguageManager
 import com.nextscan.app.data.ocr.OfflineOcrEngine
 import com.nextscan.app.data.ocr.PageLayoutAnalyzer
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
+import com.nextscan.app.data.pdf.SearchablePdfComposer
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.data.storage.EditorWorkingDraftManager
 
@@ -31,8 +33,11 @@ class NextScanAppContainer(application: Application) {
   val documentRepository: DocumentVaultRepository =
     DocumentVaultRepository(application, nativeEngine, processingScheduler)
   val thumbnailLoader: PdfThumbnailLoader = PdfThumbnailLoader(processingScheduler)
+  val ocrLanguageManager: OcrLanguageManager = OcrLanguageManager(application)
   val offlineOcrEngine: OfflineOcrEngine =
     OfflineOcrEngine(application, processingScheduler, nativeEngine, performanceProfile.isLowRamTier)
+  val searchablePdfComposer: SearchablePdfComposer =
+    SearchablePdfComposer(application, nativeEngine, offlineOcrEngine, processingScheduler, performanceProfile.isLowRamTier)
   val fontCatalogManager: PdfFontCatalogManager = PdfFontCatalogManager(application, nativeEngine)
   val fontGateway: SecureGoogleFontGateway = SecureGoogleFontGateway(fontCatalogManager, application)
   val pageLayoutAnalyzer: PageLayoutAnalyzer =

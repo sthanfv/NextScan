@@ -308,12 +308,20 @@ class DocumentVaultRepository(
       }
     }
 
+  /** Escribe bytes ya preparados (ej. PDF cifrado AES-128) hacia una ubicación SAF del usuario. */
+  suspend fun writeBytesToSafUri(bytes: ByteArray, destUri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
+    runCatching {
+      val out = context.contentResolver.openOutputStream(destUri) ?: throw IOException("No se pudo guardar en la carpeta elegida.")
+      out.use { it.write(bytes); it.flush() }
+    }
+  }
+
   /** Construye un Intent seguro con `FileProvider` y `FLAG_GRANT_READ_URI_PERMISSION` validando integridad. */
   fun createSharePdfIntent(entry: PdfDocumentEntry): Result<Intent> =
     runCatching {
       val file = requireConfinedDocumentFile(entry.filePath)
       DocumentSecurityValidator.validatePdfFile(file).getOrThrow()
-      val contentUri = shareUriResolver(file)
+      val contentUri = shareUriResolver(SharedPdfCacheHelper.stagePdfForSharing(context, file, entry.displayName))
       val send = Intent(Intent.ACTION_SEND).apply {
         type = "application/pdf"
         putExtra(Intent.EXTRA_STREAM, contentUri)

@@ -8,6 +8,7 @@ import com.nextscan.app.core.DocumentSecurityValidator
 import com.nextscan.app.core.ProcessingScheduler
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.ocr.OfflineOcrEngine
+import com.nextscan.app.data.pdf.SearchablePdfComposer
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.data.storage.EditorWorkingDraftManager
 import com.nextscan.app.domain.model.DocumentQuadModel
@@ -26,10 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
-/**
- * ViewModel principal de NextScan: coordina escaneo óptico, modo libro, compilación multipágina bajo
- * concurrencia controlada ([ProcessingScheduler]), biblioteca con carpetas, OCR local y borrador vivo PDF.
- */
+/** ViewModel principal de NextScan: escaneo óptico, PDF buscable, seguridad AES-128 y borrador vivo. */
 @Suppress("TooManyFunctions")
 class NextScanViewModel(
   private val engine: NativeScanEngine,
@@ -40,31 +38,27 @@ class NextScanViewModel(
   initialBiometricLock: Boolean = false,
   ocrPageExtractor: (suspend (String, Int) -> Result<String>)? = null,
   private val draftManager: EditorWorkingDraftManager? = null,
+  searchableComposer: SearchablePdfComposer? = null,
 ) : ViewModel() {
 
   private val pdfOps = PdfDocumentOperations(engine, repository, scheduler, perfProfile.isLowRamTier, draftManager)
   private val scanOps = ScanBatchOperations(engine, repository, perfProfile, scheduler)
   private val vaultOps = VaultLibraryOperations(repository, ocrEngine, scheduler, perfProfile.isLowRamTier, ocrPageExtractor)
+  private val v2Ops = V2SecurityAndOcrOperations(engine, repository, scheduler, perfProfile.isLowRamTier, draftManager, searchableComposer)
   private val pendingExternalQueue = ArrayDeque<() -> Unit>(); private var draftInitJob: kotlinx.coroutines.Job? = null
   private val _uiState = MutableStateFlow(NextScanUiState(biometricLockEnabled = initialBiometricLock))
   val uiState: StateFlow<NextScanUiState> = _uiState.asStateFlow()
 
   private val batchQueue = ScanBatchQueueCoordinator(viewModelScope, scanOps, repository, _uiState, ::reportFailure)
-
+  val safStaging: SafExportStagingHolder = SafExportStagingHolder()
   init {
     viewModelScope.launch {
-      val snap = vaultOps.loadSnapshot()
-      val rec = draftManager?.peekRecoverableSession()
-      _uiState.update {
-        it.copy(documents = snap.documents, trashedDocuments = snap.trashedDocuments, ocrIndex = snap.ocrIndex, recoverableDraft = rec)
-      }
+      val snap = vaultOps.loadSnapshot(); val rec = draftManager?.peekRecoverableSession()
+      _uiState.update { it.copy(documents = snap.documents, trashedDocuments = snap.trashedDocuments, ocrIndex = snap.ocrIndex, recoverableDraft = rec) }
     }
-    viewModelScope.launch {
-      repository.loadDefaultSignaturePng()?.let { sig -> _uiState.update { it.copy(savedSignature = SignaturePngAsset(sig)) } }
-    }
+    viewModelScope.launch { repository.loadDefaultSignaturePng()?.let { sig -> _uiState.update { it.copy(savedSignature = SignaturePngAsset(sig)) } } }
   }
-
-  override fun onCleared() { batchQueue.close(); super.onCleared() }
+  override fun onCleared() { safStaging.clearAll(); batchQueue.close(); super.onCleared() }
 
   fun selectTab(tab: NextScanTab) = _uiState.update { it.copy(selectedTab = tab, errorMessage = null) }
 
@@ -72,13 +66,14 @@ class NextScanViewModel(
     filter: ScanFilterMode? = null, exportProfile: PdfExportProfile? = null,
     bookMode: Boolean? = null, autoCapture: Boolean? = null,
     batchMode: Boolean? = null, batchDocName: String? = null, batchFolder: String? = null,
+    embedSearchableOcr: Boolean? = null,
   ) = _uiState.update {
     it.copy(
       activeFilter = filter ?: it.activeFilter, exportProfile = exportProfile ?: it.exportProfile,
       bookModeEnabled = bookMode ?: it.bookModeEnabled, autoCaptureEnabled = autoCapture ?: it.autoCaptureEnabled,
-      batchModeEnabled = batchMode ?: it.batchModeEnabled,
-      batchDocumentName = batchDocName ?: it.batchDocumentName,
+      batchModeEnabled = batchMode ?: it.batchModeEnabled, batchDocumentName = batchDocName ?: it.batchDocumentName,
       batchTargetFolder = batchFolder ?: it.batchTargetFolder,
+      embedSearchableOcrOnBatch = embedSearchableOcr ?: it.embedSearchableOcrOnBatch,
     )
   }
 
@@ -126,19 +121,23 @@ class NextScanViewModel(
 
   fun moveScannedPage(index: Int, delta: Int) = batchQueue.movePage(index, delta)
 
-  /** Compila las páginas capturadas en un PDF multipágina A4 (o Modo Cédula) y lo guarda localmente. */
-  fun exportScanBatchToPdf(documentName: String, idCardMode: Boolean = false, targetFolder: String = _uiState.value.batchTargetFolder) {
+  /** Compila las páginas capturadas en un PDF multipágina A4 (o Modo Cédula) con capa OCR opcional. */
+  fun exportScanBatchToPdf(
+    documentName: String, idCardMode: Boolean = false,
+    targetFolder: String = _uiState.value.batchTargetFolder,
+    embedSearchableOcr: Boolean = _uiState.value.embedSearchableOcrOnBatch,
+  ) {
     val s = _uiState.value
     if (s.pendingBatchCaptures > 0) { reportNotice("Aguarda un segundo mientras terminan ${s.pendingBatchCaptures} fotos en cola.", true); return }
     val pages = s.scannedPages.ifEmpty { return }
     if (idCardMode && pages.size != 2) { reportNotice("Modo Cédula requiere exactamente 2 páginas (frente y reverso).", true); return }
     val busy = if (idCardMode) "Armando hoja A4 de cédula…" else "Compilando PDF (${s.exportProfile.label})…"
     launchBusyTask(busy, "No se pudo crear el archivo PDF.", {
-      scanOps.exportBatch(pages, documentName, idCardMode, s.exportProfile, targetFolder, onProgress = ::updateBusyProgress)
+      v2Ops.exportBatchWithOptionalOcr(scanOps, pages, documentName, idCardMode, s.exportProfile, targetFolder, embedSearchableOcr, ::updateBusyProgress)
     }) { entry ->
       repository.clearDrafts()
-      val docs = repository.listSavedDocuments()
-      _uiState.update { ScanBatchOperations.applyExportedPdf(it, docs, entry) }
+      val snap = vaultOps.loadSnapshot()
+      _uiState.update { ScanBatchOperations.applyExportedPdf(it, snap.documents, entry).copy(ocrIndex = snap.ocrIndex) }
     }
   }
 
@@ -150,12 +149,15 @@ class NextScanViewModel(
     }
   }
 
-  /** Importa uno o varios PDFs externos (en cola segura si hay otra tarea en curso) y abre el visor. */
+  /** Importa uno o varios PDFs externos soportando desbloqueo con contraseña y Modo Seguro. */
   fun importExternalPdfUris(uris: List<Uri>, openInViewer: Boolean = true) {
     if (uris.isEmpty()) return
     val label = if (uris.size > 1) "Verificando y uniendo ${uris.size} documentos…" else "Verificando documento…"
-    runDocumentMutation(label, "No se pudo abrir el documento elegido.", openViewerOnSuccess = openInViewer, queueIfBusy = true) {
-      pdfOps.importAndMergeExternalUris(uris, onProgress = ::updateBusyProgress)
+    launchBusyTask(label, "No se pudo abrir el documento elegido.", queueIfBusy = true, block = {
+      v2Ops.importExternalUrisClassified(uris, openInViewer, onProgress = ::updateBusyProgress)
+    }) { outcome ->
+      val snap = vaultOps.loadSnapshot()
+      _uiState.update { V2SecurityAndOcrOperations.applyImportOutcome(it, outcome, snap) }
     }
   }
 
@@ -224,11 +226,7 @@ class NextScanViewModel(
       PdfEditorToolAction.Redo -> { stepEditorHistory(isUndo = false); return }
       PdfEditorToolAction.ConsumeAutoOpenComposer -> { _uiState.update { it.copy(autoOpenPageComposer = false) }; return }
       PdfEditorToolAction.DiscardEditorSession -> {
-        viewModelScope.launch {
-          draftManager?.discardSession()
-          _uiState.update(PdfEditorMutationResolver::applyDiscardedEditorState)
-        }
-        return
+        viewModelScope.launch { draftManager?.discardSession(); _uiState.update(PdfEditorMutationResolver::applyDiscardedEditorState) }; return
       }
       else -> Unit
     }
@@ -241,15 +239,16 @@ class NextScanViewModel(
     when (action) {
       PdfEditorToolAction.AppendScanBatch -> appendScanBatchToEditor(doc)
       is PdfEditorToolAction.ExtractOcrText -> runOcrOnPage(doc, action.pageIndex0Based)
-      else ->
-        PdfEditorMutationResolver.resolve(action, stateNow, doc, pdfOps, repository) { png ->
-          _uiState.update { it.copy(savedSignature = SignaturePngAsset(png)) }
-        }?.let { spec ->
-          runDocumentMutation(
-            spec.busyLabel, spec.fallbackError, reloadEditor = spec.reloadEditor,
-            isCommittedSave = spec.isCommittedSave, block = spec.execute,
-          )
+      else -> {
+        val spec =
+          v2Ops.resolveEditorV2Task(action, stateNow, doc, ::updateBusyProgress)
+            ?: PdfEditorMutationResolver.resolve(action, stateNow, doc, pdfOps, repository) { png ->
+              _uiState.update { it.copy(savedSignature = SignaturePngAsset(png)) }
+            }
+        spec?.let {
+          runDocumentMutation(it.busyLabel, it.fallbackError, reloadEditor = it.reloadEditor, isCommittedSave = it.isCommittedSave, block = it.execute)
         }
+      }
     }
   }
 
@@ -280,6 +279,8 @@ class NextScanViewModel(
         draftManager?.discardSession(); _uiState.update { it.copy(recoverableDraft = null, statusMessage = "Borrador descartado.") }
       }
       LibraryAction.DismissOcrDialog -> _uiState.update { it.copy(ocrResultDialog = null) }
+      LibraryAction.CancelPendingPdfPassword -> _uiState.update { it.copy(pendingPasswordImport = null) }
+      LibraryAction.CancelPendingSafeReadImport -> _uiState.update { it.copy(pendingSafeReadImport = null) }
       is LibraryAction.CreateBlankPdf ->
         launchBusyTask("Creando PDF en blanco (${action.spec.format.label})…", "No se pudo crear el nuevo PDF.", {
           pdfOps.createNewBlankPdfSession(action.spec)
@@ -294,15 +295,13 @@ class NextScanViewModel(
         _uiState.update { it.copy(documents = docs, statusMessage = "Movido a: ${action.folder.ifBlank { "Sin carpeta" }}.") }
       }
       else -> {
-        vaultOps.resolveVaultTask(action, _uiState.value)?.let { spec ->
-          launchBusyTask(spec.busyLabel, spec.fallbackError, { spec.execute(::updateBusyProgress) }, queueIfBusy = spec.queueIfBusy) { r ->
-            _uiState.update(r)
-          }
+        val task = v2Ops.resolveLibraryV2Task(action, _uiState.value, vaultOps::loadSnapshot) ?: vaultOps.resolveVaultTask(action, _uiState.value)
+        if (task != null) {
+          launchBusyTask(task.busyLabel, task.fallbackError, { task.execute(::updateBusyProgress) }, task.queueIfBusy) { _uiState.update(it) }
           return
         }
         PdfEditorMutationResolver.resolveLibrary(action, pdfOps, repository)?.let { spec ->
-          val renamedFromId = (action as? LibraryAction.RenameDocument)?.document?.id
-          runDocumentMutation(spec.busyLabel, spec.fallbackError, renamedFromId = renamedFromId, block = spec.execute)
+          runDocumentMutation(spec.busyLabel, spec.fallbackError, renamedFromId = (action as? LibraryAction.RenameDocument)?.document?.id, block = spec.execute)
         }
       }
     }
@@ -368,9 +367,9 @@ class NextScanViewModel(
       }
       return
     }
+    setBusy(busyLabel)
     viewModelScope.launch {
       draftInitJob?.let { if (it.isActive) it.join() }
-      setBusy(busyLabel)
       try { block().fold(onSuccess = { onSuccess(it) }, onFailure = { err -> reportFailure(err, fallbackError) }) }
       finally { if (!_uiState.value.isBusy && pendingExternalQueue.isNotEmpty()) pendingExternalQueue.removeFirst()() }
     }

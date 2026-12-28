@@ -454,6 +454,7 @@ fn motor_tipografico_v111_incrusta_ttf_detecta_fuente_y_permite_corrector_puro_e
             family_class: "serif".to_string(),
             is_bold: false,
             is_italic: false,
+            alignment_code: 0,
             custom_ttf_bytes: Some(tinos_bytes),
             text: "Acción de tutela en San José de Cúcuta número 2026 con párrafo largo".to_string(),
         },
@@ -490,6 +491,7 @@ fn motor_tipografico_v111_incrusta_ttf_detecta_fuente_y_permite_corrector_puro_e
             family_class: "sans".to_string(),
             is_bold: false,
             is_italic: false,
+            alignment_code: 0,
             custom_ttf_bytes: None,
             text: String::new(),
         },
@@ -567,5 +569,104 @@ fn estampar_formas_flechas_casillas_y_sello_rapido_en_pdf_sin_rasterizar() {
     let fonts = res_dict.get(b"Font").expect("Font").as_dict().expect("Dict Font");
     assert!(fonts.has(b"FNextScanStB"), "Debe registrar fuente negrita del sello rápido");
     assert!(fonts.has(b"FNextScanStR"), "Debe registrar fuente de fecha del sello rápido");
+}
+
+#[test]
+fn v200_sobel_ocr_invisible_censura_destructiva_alineacion_y_saneamiento_funcionan() {
+    // 1. Sobel detecta hoja blanca sobre escritorio claro texturizado (bajo contraste de brillo global)
+    let (w, h) = (160u32, 120u32);
+    let mut luma = vec![175u8; (w * h) as usize];
+    for y in 18..102 {
+        for x in 24..136 {
+            let is_border = y <= 20 || y >= 99 || x <= 26 || x >= 133;
+            luma[(y * w + x) as usize] = if is_border { 105 } else { 242 };
+        }
+    }
+    let quad = detect_live_quad_luma(&luma, w, h).expect("Sobel debe detectar contorno sobre escritorio claro");
+    assert!(quad.top_left.x > 0.08 && quad.top_left.x < 0.25);
+    assert!(quad.bottom_right.x > 0.75 && quad.bottom_right.x < 0.92);
+
+    // 2. Capa OCR invisible (3 Tr) incrusta palabras buscables sin alterar número de páginas
+    let base = build_blank_a4_pdf().expect("PDF base A4");
+    let searchable = nextscan_core::embed_invisible_ocr_layer_on_pdf(
+        &base,
+        1,
+        &[
+            nextscan_core::OcrWordBox {
+                x_norm: 0.12,
+                y_norm: 0.15,
+                width_norm: 0.20,
+                height_norm: 0.03,
+                text: "Factura".to_string(),
+            },
+            nextscan_core::OcrWordBox {
+                x_norm: 0.35,
+                y_norm: 0.15,
+                width_norm: 0.22,
+                height_norm: 0.03,
+                text: "2026".to_string(),
+            },
+        ],
+    )
+    .expect("Capa OCR invisible 3 Tr debe generarse");
+    let extracted_ocr = extract_pdf_page_text(&searchable, 1).expect("Texto OCR extraíble");
+    assert!(extracted_ocr.contains("Factura") && extracted_ocr.contains("2026"));
+
+    // 3. Alineación vectorial nativa CENTER y JUSTIFY + deduplicación de /FontFile2
+    let aligned = nextscan_core::apply_rich_text_box_on_pdf(
+        &base,
+        nextscan_core::RichTextBoxRequest {
+            page_1based: 1,
+            x_norm: 0.10,
+            y_norm: 0.20,
+            width_norm: 0.70,
+            height_norm: 0.20,
+            font_size_pt: 12.0,
+            line_spacing_mult: 1.25,
+            char_spacing_pt: 0.0,
+            word_spacing_pt: 0.0,
+            text_rgb: [15, 23, 42],
+            cover_background: false,
+            cover_rgb: [255, 255, 255],
+            family_class: "sans".to_string(),
+            is_bold: false,
+            is_italic: false,
+            alignment_code: 3,
+            custom_ttf_bytes: None,
+            text: "CONFIDENCIAL 99887766 contrato legal justificado".to_string(),
+        },
+    )
+    .expect("Texto justificado nativo");
+    assert!(extract_pdf_page_text(&aligned, 1).expect("Texto previo").contains("99887766"));
+
+    // 4. Censura irreversible elimina físicamente el texto sensible de la zona redactada
+    let redacted = nextscan_core::redact_regions_destructively_on_pdf(
+        &aligned,
+        1,
+        &[nextscan_core::RedactionRectSpec {
+            x_norm: 0.05,
+            y_norm: 0.16,
+            width_norm: 0.85,
+            height_norm: 0.18,
+        }],
+    )
+    .expect("Censura irreversible");
+    let after_redact = extract_pdf_page_text(&redacted, 1).expect("Texto tras censura");
+    assert!(!after_redact.contains("99887766"), "El texto censurado no debe permanecer en el PDF");
+
+    // 5. Saneamiento en Modo Lectura Segura elimina /JS y /OpenAction conservando la página
+    let mut dirty = Document::load_mem(&base).expect("Cargar base");
+    if let Ok(cat_id) = dirty.trailer.get(b"Root").and_then(Object::as_reference) {
+        if let Ok(Object::Dictionary(cat)) = dirty.get_object_mut(cat_id) {
+            cat.set("OpenAction", Object::Dictionary(dictionary! { "S" => "JavaScript", "JS" => Object::string_literal("app.alert(1)") }));
+        }
+    }
+    let mut dirty_bytes = Vec::new();
+    dirty.save_to(&mut dirty_bytes).expect("Guardar PDF con JS");
+    let safe_bytes = nextscan_core::sanitize_active_pdf_content(&dirty_bytes).expect("Saneamiento seguro");
+    let safe_doc = Document::load_mem(&safe_bytes).expect("Abrir PDF saneado");
+    let safe_cat_id = safe_doc.trailer.get(b"Root").expect("Root").as_reference().expect("Ref Root");
+    let safe_cat = safe_doc.get_dictionary(safe_cat_id).expect("Catálogo");
+    assert!(safe_cat.get(b"OpenAction").is_err(), "/OpenAction debe quedar eliminado");
 }
 

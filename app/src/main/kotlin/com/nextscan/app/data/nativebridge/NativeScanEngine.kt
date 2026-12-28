@@ -23,6 +23,9 @@ interface NativeScanEngine {
   /** Indica si el motor nativo Rust está cargado en memoria para compilación directa de lotes JPEG. */
   val supportsNativePdfBatch: Boolean get() = false
 
+  /** Indica si la implementación soporta alineación vectorial CENTER/RIGHT/JUSTIFY de forma nativa. */
+  val supportsNativeTextAlignment: Boolean get() = false
+
   fun inspectImageOptical(inputBytes: ByteArray): Result<OpticalDiagnosis>
   fun processDocumentPage(
     inputBytes: ByteArray,
@@ -74,6 +77,20 @@ interface NativeScanEngine {
     Result.failure(UnsupportedOperationException("Estampado vectorial de formas no disponible en este motor."))
   fun stampQuickStampOnPdf(pdfBytes: ByteArray, page1Based: Int, stamp: PageComposerLayer.StampBox): Result<ByteArray> =
     Result.failure(UnsupportedOperationException("Estampado vectorial de sellos no disponible en este motor."))
+  fun embedInvisibleOcrLayerOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    words: List<com.nextscan.app.domain.model.OcrWordBoxSpec>,
+  ): Result<ByteArray> =
+    Result.failure(UnsupportedOperationException("Capa OCR invisible no disponible en este motor."))
+  fun redactRegionsDestructivelyOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    rects: List<com.nextscan.app.domain.model.PdfRedactionRect>,
+  ): Result<ByteArray> =
+    Result.failure(UnsupportedOperationException("Censura irreversible no disponible en este motor."))
+  fun sanitizeActivePdfContent(pdfBytes: ByteArray): Result<ByteArray> =
+    Result.failure(UnsupportedOperationException("Saneamiento en modo seguro no disponible en este motor."))
 
   /**
    * Compone un lote ordenado de capas (resaltados, textos, formas, sellos, imágenes y firmas) sobre una página.

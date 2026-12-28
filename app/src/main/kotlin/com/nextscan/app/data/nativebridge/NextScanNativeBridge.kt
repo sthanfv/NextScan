@@ -36,6 +36,9 @@ object NextScanNativeBridge : NativeScanEngine {
   override val supportsNativePdfBatch: Boolean
     get() = isNativeLoaded
 
+  override val supportsNativeTextAlignment: Boolean
+    get() = isNativeLoaded
+
   private fun ensureLoaded(): Result<Unit> =
     if (loadError == null) Result.success(Unit) else Result.failure(IllegalStateException(loadError))
 
@@ -190,79 +193,31 @@ object NextScanNativeBridge : NativeScanEngine {
       halves[0] to halves[1]
     }
 
-  internal fun parseOpticalDiagnosisJson(jsonText: String): OpticalDiagnosis {
-    val obj = JSONObject(jsonText)
-    return OpticalDiagnosis(
-      suggestedQuad =
-        DocumentQuadModel(
-          topLeft = NormalizedCorner(obj.optDouble("tlx", 0.06).toFloat(), obj.optDouble("tly", 0.06).toFloat()),
-          topRight = NormalizedCorner(obj.optDouble("trx", 0.94).toFloat(), obj.optDouble("try", 0.06).toFloat()),
-          bottomRight = NormalizedCorner(obj.optDouble("brx", 0.94).toFloat(), obj.optDouble("bry", 0.94).toFloat()),
-          bottomLeft = NormalizedCorner(obj.optDouble("blx", 0.06).toFloat(), obj.optDouble("bly", 0.94).toFloat()),
-        ),
-      meanBrightness = obj.optDouble("brightness", 128.0).toFloat(),
-      effectiveContrast = obj.optDouble("contrast", 100.0).toFloat(),
-      sharpnessScore = obj.optDouble("sharpness", 100.0).toFloat(),
-      isLowLight = obj.optBoolean("lowLight", false),
-      isHazyOrBlurry = obj.optBoolean("hazy", false),
-      adviceEs = obj.optString("advice", ""),
-    )
-  }
+  internal fun parseOpticalDiagnosisJson(jsonText: String): OpticalDiagnosis =
+    NextScanNativeBridgeHelpers.parseOpticalDiagnosisJson(jsonText)
 
   private external fun nativeInspectImageOptical(inputBytes: ByteArray): String
-  private external fun nativeProcessDocumentPage(
-    inputBytes: ByteArray,
-    quadCoords: FloatArray,
-    filterMode: Int,
-    maxSide: Int,
-    jpegQuality: Int,
-  ): ByteArray
+  private external fun nativeProcessDocumentPage(inputBytes: ByteArray, quadCoords: FloatArray, filterMode: Int, maxSide: Int, jpegQuality: Int): ByteArray
   private external fun nativeBuildPdfFromJpegs(pages: Array<ByteArray>): ByteArray
   private external fun nativeBuildIdCardPdf(frontJpeg: ByteArray, backJpeg: ByteArray): ByteArray
   private external fun nativeInspectPdfPageCount(pdfBytes: ByteArray): Int
   private external fun nativeMergePdfs(pdfs: Array<ByteArray>): ByteArray
-  private external fun nativeReorderAndTransformPdf(
-    pdfBytes: ByteArray,
-    pageNumbers: IntArray,
-    rotationsDeg: IntArray,
-  ): ByteArray
+  private external fun nativeReorderAndTransformPdf(pdfBytes: ByteArray, pageNumbers: IntArray, rotationsDeg: IntArray): ByteArray
   private external fun nativeSplitPdfRange(pdfBytes: ByteArray, fromPage: Int, toPage: Int): ByteArray
   private external fun nativeStripPdfMetadata(pdfBytes: ByteArray): ByteArray
   private external fun nativeStampSignatureOnPdf(
-    pdfBytes: ByteArray,
-    signaturePng: ByteArray,
-    page1Based: Int,
-    xNorm: Float,
-    yNorm: Float,
-    widthNorm: Float,
-    heightNorm: Float,
-    dateLabel: String,
+    pdfBytes: ByteArray, signaturePng: ByteArray, page1Based: Int,
+    xNorm: Float, yNorm: Float, widthNorm: Float, heightNorm: Float, dateLabel: String,
   ): ByteArray
   private external fun nativeAddTextAnnotationOnPdf(
-    pdfBytes: ByteArray,
-    page1Based: Int,
-    xNorm: Float,
-    yNorm: Float,
-    fontSizePt: Float,
-    colorRgb: Int,
-    coverBackground: Boolean,
-    text: String,
+    pdfBytes: ByteArray, page1Based: Int, xNorm: Float, yNorm: Float,
+    fontSizePt: Float, colorRgb: Int, coverBackground: Boolean, text: String,
   ): ByteArray
   private external fun nativeAddHighlightOnPdf(
-    pdfBytes: ByteArray,
-    page1Based: Int,
-    xNorm: Float,
-    yNorm: Float,
-    widthNorm: Float,
-    heightNorm: Float,
-    colorRgb: Int,
+    pdfBytes: ByteArray, page1Based: Int, xNorm: Float, yNorm: Float,
+    widthNorm: Float, heightNorm: Float, colorRgb: Int,
   ): ByteArray
-  private external fun nativeAddHighlightsBatchOnPdf(
-    pdfBytes: ByteArray,
-    pages1Based: IntArray,
-    coordsXywh: FloatArray,
-    colorsRgb: IntArray,
-  ): ByteArray
+  private external fun nativeAddHighlightsBatchOnPdf(pdfBytes: ByteArray, pages1Based: IntArray, coordsXywh: FloatArray, colorsRgb: IntArray): ByteArray
   private external fun nativeAddWatermarkToPdf(pdfBytes: ByteArray, text: String, opacity: Float): ByteArray
   private external fun nativeAddPageNumbersToPdf(pdfBytes: ByteArray): ByteArray
   private external fun nativeCompressExistingPdf(pdfBytes: ByteArray, maxImageSide: Int, jpegQuality: Int): ByteArray
@@ -303,14 +258,20 @@ object NextScanNativeBridge : NativeScanEngine {
     filled: Boolean,
   ): ByteArray
   private external fun nativeStampQuickStampOnPdf(
-    pdfBytes: ByteArray,
-    page1Based: Int,
-    rect4: FloatArray,
-    colorRgb: Int,
-    tilted: Boolean,
-    label: String,
-    dateLabel: String,
+    pdfBytes: ByteArray, page1Based: Int, rect4: FloatArray, colorRgb: Int, tilted: Boolean, label: String, dateLabel: String,
   ): ByteArray
+  private external fun nativeApplyRichTextBoxAlignedOnPdf(
+    pdfBytes: ByteArray, page1Based: Int, metrics8: FloatArray, textRgb: Int, coverBackground: Boolean,
+    coverRgb: Int, familyClass: String, isBold: Boolean, isItalic: Boolean, alignmentCode: Int,
+    customTtfBytes: ByteArray, text: String,
+  ): ByteArray
+  private external fun nativeEmbedInvisibleOcrLayerOnPdf(
+    pdfBytes: ByteArray, page1Based: Int, coordsXywh: FloatArray, words: Array<String>,
+  ): ByteArray
+  private external fun nativeRedactRegionsDestructivelyOnPdf(
+    pdfBytes: ByteArray, page1Based: Int, rectsXywh: FloatArray,
+  ): ByteArray
+  private external fun nativeSanitizeActivePdfContent(pdfBytes: ByteArray): ByteArray
 
   override fun extractPdfPageText(pdfBytes: ByteArray, page1Based: Int): Result<String> =
     ensureLoaded().mapCatching { nativeExtractPdfPageText(pdfBytes, page1Based) }
@@ -331,35 +292,24 @@ object NextScanNativeBridge : NativeScanEngine {
     ensureLoaded().mapCatching {
       val metrics =
         floatArrayOf(
-          spec.xNorm,
-          spec.yNorm,
-          spec.widthNorm,
-          spec.heightNorm,
-          spec.fontSizePt,
-          spec.lineSpacingMult,
-          spec.charSpacingPt,
-          spec.wordSpacingPt,
+          spec.xNorm, spec.yNorm, spec.widthNorm, spec.heightNorm,
+          spec.fontSizePt, spec.lineSpacingMult, spec.charSpacingPt, spec.wordSpacingPt,
         )
-      nativeApplyRichTextBoxOnPdf(
-        pdfBytes,
-        spec.page1Based,
-        metrics,
-        spec.textRgb,
-        spec.coverBackground,
-        spec.coverRgb,
-        spec.familyClass,
-        spec.isBold,
-        spec.isItalic,
-        spec.customTtfBytes ?: ByteArray(0),
-        spec.text,
-      )
+      val ttf = spec.customTtfBytes ?: ByteArray(0)
+      if (spec.alignment == com.nextscan.app.domain.model.ComposerTextAlignment.LEFT) {
+        nativeApplyRichTextBoxOnPdf(
+          pdfBytes, spec.page1Based, metrics, spec.textRgb, spec.coverBackground,
+          spec.coverRgb, spec.familyClass, spec.isBold, spec.isItalic, ttf, spec.text,
+        )
+      } else {
+        nativeApplyRichTextBoxAlignedOnPdf(
+          pdfBytes, spec.page1Based, metrics, spec.textRgb, spec.coverBackground,
+          spec.coverRgb, spec.familyClass, spec.isBold, spec.isItalic, spec.alignment.ordinal, ttf, spec.text,
+        )
+      }
     }
 
-  override fun stampImageOnPdf(
-    pdfBytes: ByteArray,
-    imageBytes: ByteArray,
-    spec: PdfImageOverlaySpec,
-  ): Result<ByteArray> =
+  override fun stampImageOnPdf(pdfBytes: ByteArray, imageBytes: ByteArray, spec: PdfImageOverlaySpec): Result<ByteArray> =
     ensureLoaded().mapCatching {
       val rect = floatArrayOf(spec.xNorm, spec.yNorm, spec.widthNorm, spec.heightNorm)
       nativeStampImageOnPdf(pdfBytes, imageBytes, spec.page1Based, rect, spec.keepAspectRatio)
@@ -384,4 +334,41 @@ object NextScanNativeBridge : NativeScanEngine {
       val rect = floatArrayOf(stamp.xNorm, stamp.yNorm, stamp.widthNorm, stamp.heightNorm)
       nativeStampQuickStampOnPdf(pdfBytes, page1Based, rect, stamp.colorRgb, stamp.tilted, stamp.label, stamp.dateLabel.orEmpty())
     }
+
+  override fun embedInvisibleOcrLayerOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    words: List<com.nextscan.app.domain.model.OcrWordBoxSpec>,
+  ): Result<ByteArray> =
+    ensureLoaded().mapCatching {
+      val coords = FloatArray(words.size * 4)
+      val texts = Array(words.size) { i ->
+        val w = words[i]
+        coords[i * 4] = w.xNorm
+        coords[i * 4 + 1] = w.yNorm
+        coords[i * 4 + 2] = w.widthNorm
+        coords[i * 4 + 3] = w.heightNorm
+        w.text
+      }
+      nativeEmbedInvisibleOcrLayerOnPdf(pdfBytes, page1Based, coords, texts)
+    }
+
+  override fun redactRegionsDestructivelyOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    rects: List<com.nextscan.app.domain.model.PdfRedactionRect>,
+  ): Result<ByteArray> =
+    ensureLoaded().mapCatching {
+      val coords = FloatArray(rects.size * 4)
+      rects.forEachIndexed { i, r ->
+        coords[i * 4] = r.xNorm
+        coords[i * 4 + 1] = r.yNorm
+        coords[i * 4 + 2] = r.widthNorm
+        coords[i * 4 + 3] = r.heightNorm
+      }
+      nativeRedactRegionsDestructivelyOnPdf(pdfBytes, page1Based, coords)
+    }
+
+  override fun sanitizeActivePdfContent(pdfBytes: ByteArray): Result<ByteArray> =
+    ensureLoaded().mapCatching { nativeSanitizeActivePdfContent(pdfBytes) }
 }

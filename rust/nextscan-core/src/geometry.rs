@@ -227,67 +227,20 @@ fn sample_bilinear(img: &RgbImage, x: f64, y: f64) -> Rgb<u8> {
     Rgb(rgb)
 }
 
-/// Sugiere un rectángulo inicial de documento detectando la región brillante/de alto contraste
-/// respecto al fondo (útil para precargar los 4 manejadores táctiles de recorte).
+/// Sugiere un cuadrilátero inicial de documento detectando bordes reales mediante gradiente Sobel
+/// y envolvente convexa (funciona sobre escritorios claros, madera y superficies texturizadas).
 pub fn suggest_document_quad(img: &RgbImage) -> DocumentQuad {
     let (w, h) = img.dimensions();
     if w < 64 || h < 64 {
         return DocumentQuad::full_frame();
     }
-    let step_x = (w / 96).max(1);
-    let step_y = (h / 96).max(1);
-
-    // Estima luminancia de borde exterior como referencia de fondo
-    let mut border_sum = 0u64;
-    let mut border_cnt = 0u64;
-    for x in (0..w).step_by(step_x as usize) {
-        border_sum += luma(img.get_pixel(x, 0).0) as u64;
-        border_sum += luma(img.get_pixel(x, h - 1).0) as u64;
-        border_cnt += 2;
+    if let Some(quad) = crate::edge_detector::detect_quad_sobel_rgb(img) {
+        return quad;
     }
-    let bg_luma = border_sum.checked_div(border_cnt).map_or(100, |v| v as i32);
-
-    let mut min_x = w;
-    let mut max_x = 0u32;
-    let mut min_y = h;
-    let mut max_y = 0u32;
-    let mut hits = 0u32;
-
-    for y in (0..h).step_by(step_y as usize) {
-        for x in (0..w).step_by(step_x as usize) {
-            let lum = luma(img.get_pixel(x, y).0) as i32;
-            if (lum - bg_luma).abs() > 35 && lum > 110 {
-                min_x = min_x.min(x);
-                max_x = max_x.max(x);
-                min_y = min_y.min(y);
-                max_y = max_y.max(y);
-                hits += 1;
-            }
-        }
-    }
-
-    if hits < 40 || max_x <= min_x + w / 5 || max_y <= min_y + h / 5 {
-        return DocumentQuad {
-            top_left: NormalizedPoint { x: 0.06, y: 0.06 },
-            top_right: NormalizedPoint { x: 0.94, y: 0.06 },
-            bottom_right: NormalizedPoint { x: 0.94, y: 0.94 },
-            bottom_left: NormalizedPoint { x: 0.06, y: 0.94 },
-        };
-    }
-
-    let lx = (min_x as f32 / w as f32).clamp(0.02, 0.40);
-    let rx = (max_x as f32 / w as f32).clamp(0.60, 0.98);
-    let ty = (min_y as f32 / h as f32).clamp(0.02, 0.40);
-    let by = (max_y as f32 / h as f32).clamp(0.60, 0.98);
     DocumentQuad {
-        top_left: NormalizedPoint { x: lx, y: ty },
-        top_right: NormalizedPoint { x: rx, y: ty },
-        bottom_right: NormalizedPoint { x: rx, y: by },
-        bottom_left: NormalizedPoint { x: lx, y: by },
+        top_left: NormalizedPoint { x: 0.06, y: 0.06 },
+        top_right: NormalizedPoint { x: 0.94, y: 0.06 },
+        bottom_right: NormalizedPoint { x: 0.94, y: 0.94 },
+        bottom_left: NormalizedPoint { x: 0.06, y: 0.94 },
     }
-}
-
-#[inline]
-fn luma(rgb: [u8; 3]) -> u8 {
-    ((rgb[0] as u32 * 77 + rgb[1] as u32 * 150 + rgb[2] as u32 * 29) >> 8) as u8
 }

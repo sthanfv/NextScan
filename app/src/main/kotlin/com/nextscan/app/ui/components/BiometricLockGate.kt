@@ -1,9 +1,11 @@
 package com.nextscan.app.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -20,10 +22,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.ui.theme.nextScanStrings
 
 /**
- * Pantalla de respaldo del bloqueo biométrico: la huella/rostro salta automáticamente al abrir la
- * app; este botón actúa como plan B si se cancela o si el usuario prefiere usar rostro o PIN.
+ * Pantalla de bloqueo biométrico completamente aislada de la bóveda: la huella/rostro salta
+ * automáticamente al abrir la app y este botón actúa como respaldo si se cancela el diálogo.
  */
 @Composable
 fun BiometricLockGate(
@@ -31,6 +34,9 @@ fun BiometricLockGate(
   onUnlockClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val strings = nextScanStrings()
+  BackHandler(enabled = true) { /* Impide evadir la pantalla de bloqueo con el gesto Atrás */ }
+
   Surface(
     color = MaterialTheme.colorScheme.background,
     modifier = modifier.fillMaxSize().testTag("biometric_lock_gate"),
@@ -47,12 +53,12 @@ fun BiometricLockGate(
           modifier = Modifier.size(60.dp),
         )
         Text(
-          text = "NextScan bloqueado",
+          text = strings.biometricLockedTitle,
           style = MaterialTheme.typography.headlineSmall,
           fontWeight = FontWeight.Bold,
         )
         Text(
-          text = "La verificación se abre automáticamente. Si no entró por huella, usa el botón para reintentar con rostro o PIN.",
+          text = strings.biometricLockedSubtitle,
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center,
@@ -67,9 +73,9 @@ fun BiometricLockGate(
         }
         Button(
           onClick = onUnlockClick,
-          modifier = Modifier.testTag("btn_desbloquear_boveda"),
+          modifier = Modifier.heightIn(min = 48.dp).testTag("btn_desbloquear_boveda"),
         ) {
-          Text("Usar huella, rostro o PIN")
+          Text(strings.biometricUnlockButton)
         }
       }
     }

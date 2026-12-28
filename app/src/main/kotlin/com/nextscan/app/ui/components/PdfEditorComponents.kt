@@ -57,6 +57,7 @@ import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.nextScanGlass
+import com.nextscan.app.ui.theme.nextScanStrings
 import dev.chrisbanes.haze.HazeState
 
 /**
@@ -88,11 +89,15 @@ fun EditorMinimalHeader(
   onExtractOcr: () -> Unit = {},
   onOpenImageOverlay: () -> Unit = {},
   onOpenUniversalConverter: () -> Unit = {},
+  onMakeSearchableOcr: () -> Unit = {},
+  onOpenDestructiveRedaction: () -> Unit = {},
+  onOpenProtectPdfPassword: () -> Unit = {},
   onToggleMultiSelect: () -> Unit = {},
   hazeState: HazeState? = null,
   modifier: Modifier = Modifier,
 ) {
   var toolsMenuExpanded by remember { mutableStateOf(false) }
+  val strings = nextScanStrings()
   val headerShape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
   val glassTier = LocalGlassTier.current
 
@@ -126,7 +131,7 @@ fun EditorMinimalHeader(
         overflow = TextOverflow.Ellipsis,
       )
       Text(
-        text = "$activePageCount ${if (activePageCount == 1) "página" else "páginas"}",
+        text = "$activePageCount ${if (activePageCount == 1) strings.pageSingular else strings.pagePlural}",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -185,6 +190,9 @@ fun EditorMinimalHeader(
           onStripMetadata = onStripMetadata,
           onOpenImageOverlay = onOpenImageOverlay,
           onOpenUniversalConverter = onOpenUniversalConverter,
+          onMakeSearchableOcr = onMakeSearchableOcr,
+          onOpenDestructiveRedaction = onOpenDestructiveRedaction,
+          onOpenProtectPdfPassword = onOpenProtectPdfPassword,
         )
       }
     }
@@ -196,7 +204,7 @@ fun EditorMinimalHeader(
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
       modifier = Modifier.padding(end = 6.dp).testTag("btn_guardar_edicion"),
     ) {
-      Text("Guardar", fontWeight = FontWeight.SemiBold, maxLines = 1)
+      Text(strings.saveLabel, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
     }
   }

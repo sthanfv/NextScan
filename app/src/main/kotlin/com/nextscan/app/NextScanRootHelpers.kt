@@ -35,6 +35,7 @@ import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.ui.components.AddFontChoiceDialog
 import com.nextscan.app.ui.components.CreateActionBottomSheet
+import com.nextscan.app.ui.theme.nextScanStrings
 import com.nextscan.app.ui.viewmodel.LibraryAction
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
 import com.nextscan.app.ui.viewmodel.PdfEditorToolAction
@@ -48,25 +49,26 @@ internal fun NextScanWideNavigationRail(
   hasEditorDocument: Boolean,
   onSelectTab: (NextScanTab) -> Unit,
 ) {
+  val strings = nextScanStrings()
   NavigationRail(containerColor = Color.Transparent, modifier = Modifier.fillMaxHeight().padding(top = 8.dp)) {
     NavigationRailItem(
       selected = selectedTab == NextScanTab.DOCUMENTOS,
       onClick = { onSelectTab(NextScanTab.DOCUMENTOS) },
       icon = { Icon(Icons.Rounded.FolderCopy, contentDescription = null) },
-      label = { Text("Documentos") },
+      label = { Text(strings.tabDocuments) },
     )
     NavigationRailItem(
       selected = selectedTab == NextScanTab.ESCANEAR,
       onClick = { onSelectTab(NextScanTab.ESCANEAR) },
       icon = { Icon(Icons.Rounded.DocumentScanner, contentDescription = null) },
-      label = { Text("Escanear") },
+      label = { Text(strings.tabScan) },
     )
     if (hasEditorDocument) {
       NavigationRailItem(
         selected = selectedTab == NextScanTab.EDITOR_PDF,
         onClick = { onSelectTab(NextScanTab.EDITOR_PDF) },
         icon = { Icon(Icons.Rounded.EditNote, contentDescription = null) },
-        label = { Text("Editor") },
+        label = { Text(strings.tabEditor) },
       )
     }
   }
@@ -195,10 +197,6 @@ internal fun rememberRootSystemLaunchers(
   onSystemPickerLaunching: () -> Unit,
   onFontInstalled: () -> Unit,
 ): RootSystemLaunchers {
-  var pendingExportDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
-  var pendingConversion by remember { mutableStateOf<Pair<PdfDocumentEntry, ExportConversionFormat>?>(null) }
-  var pendingEditorImageSpec by remember { mutableStateOf(0.94f to true) }
-
   val importPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
     if (uris.isNotEmpty()) viewModel.importExternalPdfUris(uris, openInViewer = false)
   }
@@ -213,13 +211,13 @@ internal fun rememberRootSystemLaunchers(
   }
   val appendImg = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
     if (uri != null) {
-      val (scale, keep) = pendingEditorImageSpec
+      val (scale, keep) = viewModel.safStaging.currentEditorImageSpec()
       viewModel.performEditorTool(PdfEditorToolAction.AppendImagePage(uri, scale, keep))
     }
   }
   val appendImgFallback = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
     if (uri != null) {
-      val (scale, keep) = pendingEditorImageSpec
+      val (scale, keep) = viewModel.safStaging.currentEditorImageSpec()
       viewModel.performEditorTool(PdfEditorToolAction.AppendImagePage(uri, scale, keep))
     }
   }
@@ -231,7 +229,7 @@ internal fun rememberRootSystemLaunchers(
     if (uri != null) viewModel.importImageUris(listOf(uri))
   }
   val exportPdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destUri ->
-    val doc = pendingExportDoc; pendingExportDoc = null
+    val doc = viewModel.safStaging.consumeExportDocument()
     if (destUri != null && doc != null) viewModel.exportDocumentToSaf(doc, destUri)
   }
   val exportZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { destUri ->
@@ -241,7 +239,7 @@ internal fun rememberRootSystemLaunchers(
     if (zipUri != null) viewModel.performLibraryAction(LibraryAction.RestoreZipBackup(zipUri))
   }
   val convertSaf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { destUri ->
-    val spec = pendingConversion; pendingConversion = null
+    val spec = viewModel.safStaging.consumeConversion()
     val conv = universalConverter
     if (destUri != null && spec != null && conv != null) {
       viewModel.reportNotice("Convirtiendo a ${spec.second.titleEs}…", isError = false)
@@ -289,17 +287,17 @@ internal fun rememberRootSystemLaunchers(
         .onFailure { viewModel.reportNotice("Sin selector de archivos activo en tu teléfono.", true) }
     },
     launchAppendImageWithSpec = { scale, keepOrig ->
-      pendingEditorImageSpec = scale to keepOrig
+      viewModel.safStaging.stageEditorImageSpec(scale, keepOrig)
       onSystemPickerLaunching()
       runCatching { appendImg.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         .recoverCatching { appendImgFallback.launch("image/*") }
         .onFailure { viewModel.reportNotice("No se pudo abrir la galería en tu teléfono.", true) }
     },
     launchExportPdfSaf = { entry ->
-      pendingExportDoc = entry
+      viewModel.safStaging.stageExportDocument(entry)
       onSystemPickerLaunching()
       runCatching { exportPdf.launch("${entry.displayName}.pdf") }
-        .onFailure { pendingExportDoc = null; exporter.savePdfToDownloadsFallback(entry) }
+        .onFailure { viewModel.safStaging.clearExportDocument(); exporter.savePdfToDownloadsFallback(entry) }
     },
     launchExportZipSaf = { zipName ->
       onSystemPickerLaunching()
@@ -317,11 +315,11 @@ internal fun rememberRootSystemLaunchers(
         .onFailure { viewModel.reportNotice("Sin selector de archivos disponible.", true) }
     },
     launchUniversalConversionSaf = { doc, format ->
-      pendingConversion = doc to format
+      viewModel.safStaging.stageConversion(doc, format)
       onSystemPickerLaunching()
       val suggestedName = "${doc.displayName}.${format.extension}"
       runCatching { convertSaf.launch(suggestedName) }
-        .onFailure { pendingConversion = null; viewModel.reportNotice("Sin selector de archivos para guardar la conversión.", true) }
+        .onFailure { viewModel.safStaging.clearConversion(); viewModel.reportNotice("Sin selector de archivos para guardar la conversión.", true) }
     },
   )
 }
@@ -389,6 +387,8 @@ internal fun RootScannerTabContent(
     onRemovePage = viewModel::removeScannedPage,
     onExportPdf = { name, idCard -> viewModel.exportScanBatchToPdf(name, idCard) },
     onCameraError = { err -> viewModel.reportNotice(err, isError = true) },
+    embedSearchableOcr = state.embedSearchableOcrOnBatch,
+    onToggleEmbedSearchableOcr = { enabled -> viewModel.updateScanConfig(embedSearchableOcr = enabled) },
     liveQuadAnalyzer = liveQuadAnalyzer,
   )
 }

@@ -102,12 +102,15 @@ class ResilientScanEngine(
   override fun inspectPdfPageLayout(pdfBytes: ByteArray, page1Based: Int): Result<List<DetectedPdfTextLine>> =
     activeEngine().inspectPdfPageLayout(pdfBytes, page1Based)
 
-  override fun applyRichTextBoxOnPdf(pdfBytes: ByteArray, spec: PdfRichTextBoxSpec): Result<ByteArray> =
-    if (spec.alignment != com.nextscan.app.domain.model.ComposerTextAlignment.LEFT) {
-      fallbackAndroid.applyRichTextBoxOnPdf(pdfBytes, spec)
-    } else {
-      activeEngine().applyRichTextBoxOnPdf(pdfBytes, spec)
+  override fun applyRichTextBoxOnPdf(pdfBytes: ByteArray, spec: PdfRichTextBoxSpec): Result<ByteArray> {
+    if (spec.alignment != com.nextscan.app.domain.model.ComposerTextAlignment.LEFT && !primaryRust.supportsNativeTextAlignment) {
+      return fallbackAndroid.applyRichTextBoxOnPdf(pdfBytes, spec)
     }
+    return runWithNativeFallback(
+      primary = { primaryRust.applyRichTextBoxOnPdf(pdfBytes, spec) },
+      fallback = { fallbackAndroid.applyRichTextBoxOnPdf(pdfBytes, spec) },
+    )
+  }
 
   override fun stampImageOnPdf(pdfBytes: ByteArray, imageBytes: ByteArray, spec: PdfImageOverlaySpec): Result<ByteArray> =
     activeEngine().stampImageOnPdf(pdfBytes, imageBytes, spec)
@@ -132,13 +135,41 @@ class ResilientScanEngine(
       fallback = { fallbackAndroid.stampQuickStampOnPdf(pdfBytes, page1Based, stamp) },
     )
 
+  override fun embedInvisibleOcrLayerOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    words: List<com.nextscan.app.domain.model.OcrWordBoxSpec>,
+  ): Result<ByteArray> =
+    runWithNativeFallback(
+      primary = { primaryRust.embedInvisibleOcrLayerOnPdf(pdfBytes, page1Based, words) },
+      fallback = { fallbackAndroid.embedInvisibleOcrLayerOnPdf(pdfBytes, page1Based, words) },
+    )
+
+  override fun redactRegionsDestructivelyOnPdf(
+    pdfBytes: ByteArray,
+    page1Based: Int,
+    rects: List<com.nextscan.app.domain.model.PdfRedactionRect>,
+  ): Result<ByteArray> =
+    runWithNativeFallback(
+      primary = { primaryRust.redactRegionsDestructivelyOnPdf(pdfBytes, page1Based, rects) },
+      fallback = { fallbackAndroid.redactRegionsDestructivelyOnPdf(pdfBytes, page1Based, rects) },
+    )
+
+  override fun sanitizeActivePdfContent(pdfBytes: ByteArray): Result<ByteArray> =
+    runWithNativeFallback(
+      primary = { primaryRust.sanitizeActivePdfContent(pdfBytes) },
+      fallback = { fallbackAndroid.sanitizeActivePdfContent(pdfBytes) },
+    )
+
   override fun composePageLayersOnPdf(pdfBytes: ByteArray, batch: PageCompositionBatch): Result<ByteArray> {
-    val requiresAlignedVectorText =
+    val hasNonLeft =
       batch.layers.any {
         it is com.nextscan.app.domain.model.PageComposerLayer.TextBox &&
           it.alignment != com.nextscan.app.domain.model.ComposerTextAlignment.LEFT
       }
-    if (requiresAlignedVectorText) return fallbackAndroid.composePageLayersOnPdf(pdfBytes, batch)
+    if (hasNonLeft && !primaryRust.supportsNativeTextAlignment) {
+      return fallbackAndroid.composePageLayersOnPdf(pdfBytes, batch)
+    }
     return runWithNativeFallback(
       primary = { primaryRust.composePageLayersOnPdf(pdfBytes, batch) },
       fallback = { fallbackAndroid.composePageLayersOnPdf(pdfBytes, batch) },

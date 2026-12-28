@@ -121,6 +121,7 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
                 family_class: fam_cls,
                 is_bold: is_bold != 0,
                 is_italic: is_italic != 0,
+                alignment_code: 0,
                 custom_ttf_bytes: ttf_opt,
                 text: text_str,
             },

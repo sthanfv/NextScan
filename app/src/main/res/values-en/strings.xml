@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">NextScan</string>
+    <string name="tab_documents">Documents</string>
+    <string name="tab_scan">Scan</string>
+    <string name="tab_editor">Editor</string>
+    <string name="action_create">Create</string>
+    <string name="settings_title">Settings &amp; about</string>
+    <string name="settings_language">App language</string>
+    <string name="settings_ocr_languages">Offline OCR languages</string>
+    <string name="action_make_searchable_pdf">Make searchable PDF (OCR)</string>
+    <string name="action_destructive_redaction">Irreversible redaction</string>
+    <string name="action_protect_pdf">Protect with password</string>
+</resources>

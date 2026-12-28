@@ -28,6 +28,9 @@ import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.FindInPage
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Transform
@@ -50,6 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
+import com.nextscan.app.ui.theme.nextScanStrings
 
 /**
  * Panel inferior moderno (`ModalBottomSheet` redondeado con grupos en tarjetas Material 3)
@@ -74,7 +78,11 @@ fun EditorToolsBottomSheet(
   onStripMetadata: () -> Unit,
   onOpenImageOverlay: () -> Unit = {},
   onOpenUniversalConverter: () -> Unit = {},
+  onMakeSearchableOcr: () -> Unit = {},
+  onOpenDestructiveRedaction: () -> Unit = {},
+  onOpenProtectPdfPassword: () -> Unit = {},
 ) {
+  val strings = nextScanStrings()
   @Suppress("DEPRECATION")
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   ModalBottomSheet(
@@ -160,6 +168,13 @@ fun EditorToolsBottomSheet(
             modifier = Modifier.testTag("accion_convertir_universal"),
           ) { onDismiss(); onOpenUniversalConverter() }
           SheetRowDivider()
+          SheetActionRow(
+            Icons.Rounded.FindInPage,
+            strings.toolMakeSearchableTitle,
+            strings.toolMakeSearchableSubtitle,
+            modifier = Modifier.testTag("accion_hacer_pdf_buscable"),
+          ) { onDismiss(); onMakeSearchableOcr() }
+          SheetRowDivider()
           SheetActionRow(Icons.Rounded.Image, "Exportar hojas JPG", "Guarda todas las páginas en la Galería") {
             onDismiss(); onExportImages()
           }
@@ -172,6 +187,21 @@ fun EditorToolsBottomSheet(
 
       item(key = "limpiar_metadatos") {
         SheetToolsGroupCard(title = "Privacidad") {
+          SheetActionRow(
+            icon = Icons.Rounded.Block,
+            title = strings.toolRedactTitle,
+            subtitle = strings.toolRedactSubtitle,
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.testTag("accion_censura_irreversible"),
+          ) { onDismiss(); onOpenDestructiveRedaction() }
+          SheetRowDivider()
+          SheetActionRow(
+            icon = Icons.Rounded.Lock,
+            title = strings.toolProtectPdfTitle,
+            subtitle = strings.toolProtectPdfSubtitle,
+            modifier = Modifier.testTag("accion_proteger_pdf_clave"),
+          ) { onDismiss(); onOpenProtectPdfPassword() }
+          SheetRowDivider()
           SheetActionRow(
             icon = Icons.Rounded.PrivacyTip,
             title = "Limpiar metadatos",

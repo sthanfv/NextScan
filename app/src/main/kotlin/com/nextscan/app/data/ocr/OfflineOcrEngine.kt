@@ -76,7 +76,9 @@ class OfflineOcrEngine internal constructor(
 
   @Volatile private var activeSessionRef: OcrNativeSession? = null
   private var warmSession: OcrNativeSession? = null
+  private var warmLanguageSpec: String = DEFAULT_LANGUAGE
   private var idleEvictJob: Job? = null
+  private val languageManager by lazy { OcrLanguageManager(context) }
 
   /**
    * Solicita la liberación segura de la sesión caliente de Tesseract (`0 MB` nativos en segundo plano).
@@ -260,9 +262,16 @@ class OfflineOcrEngine internal constructor(
             currentCoroutineContext().ensureActive()
             idleEvictJob?.cancel()
             releaseRequested.set(false)
+            val activeLang = runCatching { languageManager.getActiveTesseractLanguageSpec() }.getOrDefault(DEFAULT_LANGUAGE)
+            if (warmSession != null && warmLanguageSpec != activeLang) {
+              recycleWarmLocked()
+            }
             val session =
               warmSession
-                ?: sessionFactory(tessDataRoot.absolutePath, DEFAULT_LANGUAGE, isLowRamTier).also { warmSession = it }
+                ?: sessionFactory(tessDataRoot.absolutePath, activeLang, isLowRamTier).also {
+                  warmSession = it
+                  warmLanguageSpec = activeLang
+                }
             activeSessionRef = session
             try {
               runCancellableNative(session, block)

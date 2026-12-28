@@ -2,10 +2,12 @@ package com.nextscan.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,33 +15,39 @@ import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import com.nextscan.app.core.AppLanguagePreferences
 import com.nextscan.app.core.BiometricLockHelper
 import com.nextscan.app.core.GlassCapabilityDetector
 import com.nextscan.app.core.GlassDecision
 import com.nextscan.app.core.GlassPreference
 import com.nextscan.app.core.GlassTier
 import com.nextscan.app.core.VisualEffectsPreferences
+import com.nextscan.app.domain.model.AppLanguageOption
 import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.ui.components.BiometricLockGate
+import com.nextscan.app.ui.theme.LocalNextScanStrings
 import com.nextscan.app.ui.theme.NextScanTheme
+import com.nextscan.app.ui.theme.provideNextScanStrings
 import com.nextscan.app.ui.viewmodel.LibraryAction
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
 
 /**
  * Actividad principal de NextScan (`FragmentActivity` para soportar `BiometricPrompt` nativo),
  * encargada del ciclo de vida, intents compartidos, disparo automático de huella/rostro/PIN en
- * `onResume` y preservación de lanzadores del sistema sin desmontar la raíz Compose.
+ * `onResume`, aislamiento estricto de la bóveda mientras permanece bloqueada y ventana efímera
+ * de gracia (45 s) para selectores SAF/compartir sin debilitar el rebloqueo en `onStop`.
  */
 class MainActivity : FragmentActivity() {
 
   private lateinit var viewModel: NextScanViewModel
   private var isVaultUnlocked by mutableStateOf(true)
   private var biometricError by mutableStateOf<String?>(null)
-  private var suppressNextRelock = false
+  private var suppressRelockUntilElapsedMs = 0L
   private var promptInFlight = false
   private var autoPromptDispatchedForLock = false
   private var glassPreference by mutableStateOf(GlassPreference.AUTO)
   private var glassDecision by mutableStateOf(GlassDecision(GlassTier.FLAT, "Evaluando dispositivo…"))
+  private var appLanguage by mutableStateOf(AppLanguageOption.SYSTEM)
   private val pendingShareQueue = ArrayDeque<IncomingSharePayload>()
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,6 +55,7 @@ class MainActivity : FragmentActivity() {
     enableEdgeToEdge()
     val container = (application as NextScanApplication).container
     glassPreference = VisualEffectsPreferences.getPreference(this)
+    appLanguage = AppLanguagePreferences.getLanguage(this)
     refreshGlassDecision()
     val lockEnabled = BiometricLockHelper.isLockEnabled(this)
     BiometricLockHelper.applyWindowSecurityFlag(this, lockEnabled)
@@ -67,6 +76,7 @@ class MainActivity : FragmentActivity() {
               ocrEngine = container.offlineOcrEngine,
               initialBiometricLock = lockEnabled,
               draftManager = container.draftManager,
+              searchableComposer = container.searchablePdfComposer,
             ) as T
         },
       )[NextScanViewModel::class.java]
@@ -74,44 +84,54 @@ class MainActivity : FragmentActivity() {
     handleIncomingIntent(intent)
 
     setContent {
+      val strings = provideNextScanStrings(appLanguage)
       NextScanTheme(glassTier = glassDecision.effectiveTier) {
-        Box(modifier = Modifier.fillMaxSize()) {
-          // Mantener NextScanRootScreen montado evita destruir los ActivityResultLauncher al abrir pickers
-          NextScanRootScreen(
-            viewModel = viewModel,
-            thumbnailLoader = container.thumbnailLoader,
-            processingScheduler = container.processingScheduler,
-            liveQuadAnalyzer = { luma, w, h -> container.nativeEngine.detectLiveQuadLuma(luma, w, h) },
-            glassPreference = glassPreference,
-            glassDecision = glassDecision,
-            onSelectGlassPreference = ::handleSelectGlassPreference,
-            onToggleBiometricLock = ::handleToggleBiometricLock,
-            onSystemPickerLaunching = { suppressNextRelock = true },
-            fontCatalog = container.fontCatalogManager,
-            fontGateway = container.fontGateway,
-            layoutAnalyzer = container.pageLayoutAnalyzer,
-            universalConverter = container.universalConverter,
-            onSharePdf = { entry ->
-              container.documentRepository.createSharePdfIntent(entry).fold(
-                onSuccess = { shareIntent ->
-                  suppressNextRelock = true
-                  runCatching { startActivity(shareIntent) }
-                    .onFailure {
-                      suppressNextRelock = false
-                      viewModel.reportNotice("No hay aplicaciones disponibles en tu teléfono para compartir este PDF.", isError = true)
-                    }
+        CompositionLocalProvider(LocalNextScanStrings provides strings) {
+          Box(modifier = Modifier.fillMaxSize()) {
+            // Aislamiento estricto: la bóveda y su árbol semántico no se montan mientras el candado esté activo
+            if (!isVaultUnlocked) {
+              BiometricLockGate(
+                errorMessage = biometricError,
+                onUnlockClick = ::triggerUnlockPrompt,
+              )
+            } else {
+              NextScanRootScreen(
+                viewModel = viewModel,
+                thumbnailLoader = container.thumbnailLoader,
+                processingScheduler = container.processingScheduler,
+                liveQuadAnalyzer = { luma, w, h -> container.nativeEngine.detectLiveQuadLuma(luma, w, h) },
+                glassPreference = glassPreference,
+                glassDecision = glassDecision,
+                onSelectGlassPreference = ::handleSelectGlassPreference,
+                onToggleBiometricLock = ::handleToggleBiometricLock,
+                onSystemPickerLaunching = ::grantSystemPickerRelockGrace,
+                fontCatalog = container.fontCatalogManager,
+                fontGateway = container.fontGateway,
+                layoutAnalyzer = container.pageLayoutAnalyzer,
+                universalConverter = container.universalConverter,
+                ocrLanguageManager = container.ocrLanguageManager,
+                appLanguage = appLanguage,
+                onSelectAppLanguage = { opt ->
+                  appLanguage = opt
+                  AppLanguagePreferences.setLanguage(this@MainActivity, opt)
                 },
-                onFailure = { err ->
-                  viewModel.reportNotice(err.message ?: "No se pudo preparar el documento para compartir.", isError = true)
+                onSharePdf = { entry ->
+                  container.documentRepository.createSharePdfIntent(entry).fold(
+                    onSuccess = { shareIntent ->
+                      grantSystemPickerRelockGrace()
+                      runCatching { startActivity(shareIntent) }
+                        .onFailure {
+                          suppressRelockUntilElapsedMs = 0L
+                          viewModel.reportNotice("No hay aplicaciones disponibles en tu teléfono para compartir este PDF.", isError = true)
+                        }
+                    },
+                    onFailure = { err ->
+                      viewModel.reportNotice(err.message ?: "No se pudo preparar el documento para compartir.", isError = true)
+                    },
+                  )
                 },
               )
-            },
-          )
-          if (!isVaultUnlocked) {
-            BiometricLockGate(
-              errorMessage = biometricError,
-              onUnlockClick = ::triggerUnlockPrompt,
-            )
+            }
           }
         }
       }
@@ -120,7 +140,7 @@ class MainActivity : FragmentActivity() {
 
   override fun onResume() {
     super.onResume()
-    suppressNextRelock = false
+    suppressRelockUntilElapsedMs = 0L
     refreshGlassDecision()
     if (!isVaultUnlocked && !promptInFlight && !autoPromptDispatchedForLock) {
       autoPromptDispatchedForLock = true
@@ -138,10 +158,16 @@ class MainActivity : FragmentActivity() {
       // Libera memoria nativa caliente de OCR al pasar la app a segundo plano (cero consumo en reposo)
       (application as? NextScanApplication)?.container?.offlineOcrEngine?.releaseWarmResources()
     }
-    if (!isChangingConfigurations && !suppressNextRelock && BiometricLockHelper.isLockEnabled(this)) {
+    val pickerGraceActive = shouldSuppressRelock(SystemClock.elapsedRealtime(), suppressRelockUntilElapsedMs)
+    suppressRelockUntilElapsedMs = 0L
+    if (!isChangingConfigurations && !pickerGraceActive && BiometricLockHelper.isLockEnabled(this)) {
       isVaultUnlocked = false
       autoPromptDispatchedForLock = false
     }
+  }
+
+  private fun grantSystemPickerRelockGrace() {
+    suppressRelockUntilElapsedMs = SystemClock.elapsedRealtime() + SYSTEM_PICKER_GRACE_MS
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -256,5 +282,10 @@ class MainActivity : FragmentActivity() {
 
   companion object {
     private const val MAX_LOCKED_INTENT_QUEUE = 8
+    internal const val SYSTEM_PICKER_GRACE_MS = 45_000L
+
+    /** Determina si la ventana efímera de gracia para un selector del sistema sigue vigente. */
+    internal fun shouldSuppressRelock(nowElapsedMs: Long, deadlineElapsedMs: Long): Boolean =
+      deadlineElapsedMs > 0L && nowElapsedMs <= deadlineElapsedMs
   }
 }

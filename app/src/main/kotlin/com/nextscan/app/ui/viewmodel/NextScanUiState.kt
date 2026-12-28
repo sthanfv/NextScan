@@ -14,6 +14,7 @@ import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfExportProfile
 import com.nextscan.app.domain.model.PdfHighlightPlacement
 import com.nextscan.app.domain.model.PdfImageOverlaySpec
+import com.nextscan.app.domain.model.PdfRedactionRect
 import com.nextscan.app.domain.model.PdfRichTextBoxSpec
 import com.nextscan.app.domain.model.PdfSignaturePlacement
 import com.nextscan.app.domain.model.PdfTextAnnotation
@@ -37,6 +38,27 @@ data class OcrResultState(
   val documentTitle: String,
   val page1Based: Int,
   val extractedText: String,
+)
+
+/** Importación PDF detenida a la espera de la contraseña del usuario (nunca persistida en disco). */
+@Immutable
+class PendingPasswordPdfImport(
+  val displayName: String,
+  val rawBytes: ByteArray,
+  val openInViewer: Boolean,
+  val errorMessage: String? = null,
+) {
+  fun withError(msg: String?): PendingPasswordPdfImport =
+    PendingPasswordPdfImport(displayName, rawBytes, openInViewer, msg)
+}
+
+/** Importación PDF con contenido activo saneable a la espera de confirmación del Modo Seguro. */
+@Immutable
+class PendingSafeReadPdfImport(
+  val displayName: String,
+  val rawBytes: ByteArray,
+  val detectedFeatures: List<String>,
+  val openInViewer: Boolean,
 )
 
 /** Estado inmutable único de la aplicación NextScan (flujo unidireccional UDF). */
@@ -79,6 +101,9 @@ data class NextScanUiState(
   val ocrResultDialog: OcrResultState? = null,
   val trashedDocuments: List<TrashedDocumentEntry> = emptyList(),
   val ocrIndex: Map<String, IndexedDocumentText> = emptyMap(),
+  val embedSearchableOcrOnBatch: Boolean = false,
+  val pendingPasswordImport: PendingPasswordPdfImport? = null,
+  val pendingSafeReadImport: PendingSafeReadPdfImport? = null,
 ) {
   val viewerDocument: PdfDocumentEntry?
     get() = viewerRequest?.document
@@ -176,6 +201,12 @@ sealed interface LibraryAction {
 
     override fun hashCode(): Int = 31 * (31 * title.hashCode() + folder.hashCode()) + pdfBytes.contentHashCode()
   }
+  data class MakeDocumentSearchableOcr(val document: PdfDocumentEntry) : LibraryAction
+  class SubmitPendingPdfPassword(val passwordChars: CharArray) : LibraryAction
+  data object CancelPendingPdfPassword : LibraryAction
+  data object ConfirmPendingSafeReadImport : LibraryAction
+  data object CancelPendingSafeReadImport : LibraryAction
+  class ExportProtectedPdf(val document: PdfDocumentEntry, val passwordChars: CharArray, val destUri: Uri) : LibraryAction
 }
 
 /** Acciones avanzadas del editor estructural PDF despachadas de forma tipada. */
@@ -217,6 +248,8 @@ sealed interface PdfEditorToolAction {
   data class CommitDraftAsCopy(val customDisplayName: String) : PdfEditorToolAction
   data object DiscardEditorSession : PdfEditorToolAction
   data object ConsumeAutoOpenComposer : PdfEditorToolAction
+  data object MakeEditorPdfSearchableOcr : PdfEditorToolAction
+  data class ApplyDestructiveRedaction(val page1Based: Int, val rects: List<PdfRedactionRect>) : PdfEditorToolAction
 }
 
 /** Acciones tipadas del flujo de escaneo por lotes (rotar, filtro masivo, retoma y limpieza). */

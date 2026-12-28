@@ -43,7 +43,7 @@ android {
   }
 
   androidResources {
-    localeFilters += listOf("es")
+    localeFilters += listOf("es", "en")
   }
 
   // Reproducibilidad F-Droid / IzzyOnDroid (sin bloque de dependencias cifrado de Play)
@@ -148,4 +148,22 @@ dependencies {
   testImplementation(platform(libs.androidx.compose.bom))
   testImplementation(libs.androidx.compose.ui.test.junit4)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
+}
+
+// Verificación de empaquetado nativo Rust para pipelines de publicación (evita distribuir release sin libnextscan_core.so)
+tasks.register("verifyNativeLibsPresentForRelease") {
+  group = "verification"
+  description = "Verifica que libnextscan_core.so exista para arm64-v8a y armeabi-v7a antes de publicar."
+  doLast {
+    val requiredAbis = listOf("arm64-v8a", "armeabi-v7a")
+    val missing =
+      requiredAbis.filter { abi ->
+        !file("src/main/jniLibs/$abi/libnextscan_core.so").exists()
+      }
+    if (missing.isNotEmpty()) {
+      throw GradleException(
+        "Falta libnextscan_core.so para ABIs $missing. Compila con: ./scripts/build_rust_android.sh",
+      )
+    }
+  }
 }

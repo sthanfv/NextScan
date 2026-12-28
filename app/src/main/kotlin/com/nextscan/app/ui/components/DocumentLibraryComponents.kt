@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FindInPage
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
@@ -78,6 +79,7 @@ import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.NextScanGlassCard
 import com.nextscan.app.ui.theme.nextScanGlass
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
+import com.nextscan.app.ui.theme.nextScanStrings
 
 /** Buscador local minimalista basado en `TextFieldState` (API moderna Compose sin advertencias). */
 @Composable
@@ -126,7 +128,7 @@ fun LibrarySearchBar(
       Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
         if (currentText.isEmpty()) {
           Text(
-            text = "Buscar por título o texto interno…",
+            text = nextScanStrings().searchPlaceholder,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -169,6 +171,8 @@ fun DocumentRowCard(
   onCompressPdf: () -> Unit = {},
   onIndexOcr: () -> Unit = {},
   onOpenConverter: () -> Unit = {},
+  onMakeSearchableOcr: () -> Unit = {},
+  onProtectWithPassword: () -> Unit = {},
   isOcrIndexed: Boolean = false,
   ocrMatch: OcrSearchMatch? = null,
   modifier: Modifier = Modifier,
@@ -275,6 +279,8 @@ fun DocumentRowCard(
       onCompressPdf = onCompressPdf,
       onIndexOcr = onIndexOcr,
       onOpenConverter = onOpenConverter,
+      onMakeSearchableOcr = onMakeSearchableOcr,
+      onProtectWithPassword = onProtectWithPassword,
       onExportSaf = onExportSaf,
       onShare = onShare,
       onRequestDelete = onRequestDelete,
@@ -296,6 +302,8 @@ private fun DocumentActionsBottomSheet(
   onCompressPdf: () -> Unit,
   onIndexOcr: () -> Unit,
   onOpenConverter: () -> Unit,
+  onMakeSearchableOcr: () -> Unit,
+  onProtectWithPassword: () -> Unit,
   onExportSaf: () -> Unit,
   onShare: () -> Unit,
   onRequestDelete: () -> Unit,
@@ -325,22 +333,29 @@ private fun DocumentActionsBottomSheet(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(bottom = 8.dp),
       )
-      SheetActionRow(Icons.Rounded.EditNote, "Editar PDF") { onDismiss(); onOpenEditor() }
-      SheetActionRow(Icons.Rounded.Transform, "Convertir (Word, PPTX, PNG 300 DPI…)") {
+      val strings = nextScanStrings()
+      SheetActionRow(Icons.Rounded.EditNote, strings.actionEditPdf) { onDismiss(); onOpenEditor() }
+      SheetActionRow(Icons.Rounded.Transform, strings.actionConvert) {
         onDismiss(); onOpenConverter()
       }
       SheetActionRow(Icons.Rounded.FindInPage, if (isOcrIndexed) "Re-indexar texto OCR" else "Indexar texto OCR") {
         onDismiss(); onIndexOcr()
       }
+      SheetActionRow(Icons.Rounded.FindInPage, strings.toolMakeSearchableTitle, modifier = Modifier.testTag("accion_doc_pdf_buscable")) {
+        onDismiss(); onMakeSearchableOcr()
+      }
+      SheetActionRow(Icons.Rounded.Lock, strings.toolProtectPdfTitle, modifier = Modifier.testTag("accion_doc_proteger_clave")) {
+        onDismiss(); onProtectWithPassword()
+      }
       SheetActionRow(Icons.AutoMirrored.Rounded.CallMerge, if (isSelectedForMerge) "Quitar de unión" else "Seleccionar para unir") {
         onDismiss(); onToggleMerge()
       }
-      SheetActionRow(Icons.Rounded.DriveFileRenameOutline, "Renombrar") { onDismiss(); onRequestRename() }
-      SheetActionRow(Icons.AutoMirrored.Rounded.DriveFileMove, "Mover a carpeta") { onDismiss(); onRequestMoveFolder() }
-      SheetActionRow(Icons.Rounded.Compress, "Comprimir (< 2 MB)") { onDismiss(); onCompressPdf() }
-      SheetActionRow(Icons.Rounded.FileDownload, "Guardar copia") { onDismiss(); onExportSaf() }
-      SheetActionRow(Icons.Rounded.Share, "Compartir") { onDismiss(); onShare() }
-      SheetActionRow(Icons.Rounded.DeleteOutline, "Mover a papelera", tint = MaterialTheme.colorScheme.error) {
+      SheetActionRow(Icons.Rounded.DriveFileRenameOutline, strings.actionRename) { onDismiss(); onRequestRename() }
+      SheetActionRow(Icons.AutoMirrored.Rounded.DriveFileMove, strings.actionMoveFolder) { onDismiss(); onRequestMoveFolder() }
+      SheetActionRow(Icons.Rounded.Compress, strings.actionCompress) { onDismiss(); onCompressPdf() }
+      SheetActionRow(Icons.Rounded.FileDownload, strings.actionSaveCopy) { onDismiss(); onExportSaf() }
+      SheetActionRow(Icons.Rounded.Share, strings.actionShare) { onDismiss(); onShare() }
+      SheetActionRow(Icons.Rounded.DeleteOutline, strings.actionMoveToTrash, tint = MaterialTheme.colorScheme.error) {
         onDismiss(); onRequestDelete()
       }
       Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))

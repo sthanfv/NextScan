@@ -1,0 +1,237 @@
+package com.nextscan.app.core
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import com.nextscan.app.domain.model.DocumentQuadModel
+import com.nextscan.app.domain.model.NormalizedCorner
+import kotlin.math.abs
+
+/**
+ * Detector geométrico de contornos de documentos en Kotlin puro (espejo algorítmico del módulo
+ * Rust `edge_detector.rs`): suavizado gaussiano 3×3 → gradientes Sobel (`|Gx| + |Gy|`) → umbral
+ * adaptativo por percentil 86 → envolvente convexa (cadena monótona de Andrew) → 4 esquinas.
+ */
+object SobelEdgeDetector {
+
+  private data class GridPoint(val x: Int, val y: Int) : Comparable<GridPoint> {
+    override fun compareTo(other: GridPoint): Int =
+      if (x != other.x) x.compareTo(other.x) else y.compareTo(other.y)
+  }
+
+  /** Detecta el cuadrilátero de un documento sobre el plano Y (luma) de la cámara en vivo. */
+  fun detectQuadLuma(lumaBytes: ByteArray, width: Int, height: Int): DocumentQuadModel? {
+    if (width < 32 || height < 32) return null
+    val total = width.toLong() * height.toLong()
+    if (lumaBytes.size.toLong() < total) return null
+
+    val stepX = (width / 140).coerceAtLeast(1)
+    val stepY = (height / 105).coerceAtLeast(1)
+    val gw = width / stepX
+    val gh = height / stepY
+    if (gw < 20 || gh < 20) return null
+
+    val grid = IntArray(gw * gh)
+    for (gy in 0 until gh) {
+      val srcRow = (gy * stepY) * width
+      val dstRow = gy * gw
+      for (gx in 0 until gw) {
+        grid[dstRow + gx] = lumaBytes[srcRow + gx * stepX].toInt() and 0xFF
+      }
+    }
+    return detectFromGrid(grid, gw, gh)
+  }
+
+  /** Detecta el cuadrilátero de un documento sobre un [Bitmap] de captura fija. */
+  fun detectQuadBitmap(bitmap: Bitmap): DocumentQuadModel? {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w < 64 || h < 64) return null
+
+    val stepX = (w / 140).coerceAtLeast(1)
+    val stepY = (h / 105).coerceAtLeast(1)
+    val gw = w / stepX
+    val gh = h / stepY
+    if (gw < 20 || gh < 20) return null
+
+    val grid = IntArray(gw * gh)
+    for (gy in 0 until gh) {
+      val sy = gy * stepY
+      val rowOff = gy * gw
+      for (gx in 0 until gw) {
+        val px = bitmap.getPixel(gx * stepX, sy)
+        grid[rowOff + gx] = (Color.red(px) * 77 + Color.green(px) * 150 + Color.blue(px) * 29) shr 8
+      }
+    }
+    return detectFromGrid(grid, gw, gh)
+  }
+
+  private fun detectFromGrid(grid: IntArray, gw: Int, gh: Int): DocumentQuadModel? {
+    val smoothed = gaussianBlur3x3(grid, gw, gh)
+    val mags = sobelMagnitude(smoothed, gw, gh)
+    val threshold = adaptivePercentileThreshold(mags, 86).coerceAtLeast(52)
+
+    val edgePts = ArrayList<GridPoint>(gw * 4)
+    for (y in 2 until (gh - 2)) {
+      val row = y * gw
+      for (x in 2 until (gw - 2)) {
+        if (mags[row + x] >= threshold) {
+          edgePts.add(GridPoint(x, y))
+        }
+      }
+    }
+    quadFromPoints(edgePts, gw, gh)?.let { return it }
+    return contrastFallback(smoothed, gw, gh)
+  }
+
+  private fun gaussianBlur3x3(src: IntArray, w: Int, h: Int): IntArray {
+    val out = src.copyOf()
+    for (y in 1 until (h - 1)) {
+      val r0 = (y - 1) * w
+      val r1 = y * w
+      val r2 = (y + 1) * w
+      for (x in 1 until (w - 1)) {
+        val sum =
+          src[r0 + x - 1] + src[r0 + x] * 2 + src[r0 + x + 1] +
+            src[r1 + x - 1] * 2 + src[r1 + x] * 4 + src[r1 + x + 1] * 2 +
+            src[r2 + x - 1] + src[r2 + x] * 2 + src[r2 + x + 1]
+        out[r1 + x] = sum shr 4
+      }
+    }
+    return out
+  }
+
+  private fun sobelMagnitude(src: IntArray, w: Int, h: Int): IntArray {
+    val mag = IntArray(w * h)
+    for (y in 1 until (h - 1)) {
+      val r0 = (y - 1) * w
+      val r1 = y * w
+      val r2 = (y + 1) * w
+      for (x in 1 until (w - 1)) {
+        val tl = src[r0 + x - 1]
+        val tc = src[r0 + x]
+        val tr = src[r0 + x + 1]
+        val ml = src[r1 + x - 1]
+        val mr = src[r1 + x + 1]
+        val bl = src[r2 + x - 1]
+        val bc = src[r2 + x]
+        val br = src[r2 + x + 1]
+        val gx = -tl + tr - 2 * ml + 2 * mr - bl + br
+        val gy = -tl - 2 * tc - tr + bl + 2 * bc + br
+        mag[r1 + x] = abs(gx) + abs(gy)
+      }
+    }
+    return mag
+  }
+
+  private fun adaptivePercentileThreshold(mags: IntArray, percentile: Int): Int {
+    val hist = IntArray(256)
+    var nonZero = 0
+    for (m in mags) {
+      if (m > 0) {
+        hist[(m / 4).coerceAtMost(255)]++
+        nonZero++
+      }
+    }
+    if (nonZero < 24) return 60
+    val target = (nonZero.toLong() * percentile.toLong() / 100L).toInt()
+    var acc = 0
+    for (bin in hist.indices) {
+      acc += hist[bin]
+      if (acc >= target) return bin * 4
+    }
+    return 60
+  }
+
+  private fun quadFromPoints(points: List<GridPoint>, gw: Int, gh: Int): DocumentQuadModel? {
+    if (points.size < 16) return null
+    val hull = convexHull(points)
+    if (hull.size < 4) return null
+
+    var tl = hull[0]
+    var tr = hull[0]
+    var br = hull[0]
+    var bl = hull[0]
+    for (p in hull) {
+      if (p.x + p.y < tl.x + tl.y) tl = p
+      if (p.x + p.y > br.x + br.y) br = p
+      if (p.x - p.y > tr.x - tr.y) tr = p
+      if (p.x - p.y < bl.x - bl.y) bl = p
+    }
+
+    val invW = 1f / (gw - 1).coerceAtLeast(1).toFloat()
+    val invH = 1f / (gh - 1).coerceAtLeast(1).toFloat()
+    val quad =
+      DocumentQuadModel(
+        topLeft = NormalizedCorner((tl.x * invW).coerceIn(0.02f, 0.98f), (tl.y * invH).coerceIn(0.02f, 0.98f)),
+        topRight = NormalizedCorner((tr.x * invW).coerceIn(0.02f, 0.98f), (tr.y * invH).coerceIn(0.02f, 0.98f)),
+        bottomRight = NormalizedCorner((br.x * invW).coerceIn(0.02f, 0.98f), (br.y * invH).coerceIn(0.02f, 0.98f)),
+        bottomLeft = NormalizedCorner((bl.x * invW).coerceIn(0.02f, 0.98f), (bl.y * invH).coerceIn(0.02f, 0.98f)),
+      )
+    val area = polygonArea(quad)
+    return if (area in 0.08..0.95) quad else null
+  }
+
+  private fun convexHull(points: List<GridPoint>): List<GridPoint> {
+    val sorted = points.distinct().sorted()
+    if (sorted.size <= 3) return sorted
+
+    fun cross(o: GridPoint, a: GridPoint, b: GridPoint): Long =
+      (a.x - o.x).toLong() * (b.y - o.y).toLong() - (a.y - o.y).toLong() * (b.x - o.x).toLong()
+
+    val lower = ArrayList<GridPoint>(sorted.size)
+    for (p in sorted) {
+      while (lower.size >= 2 && cross(lower[lower.size - 2], lower[lower.size - 1], p) <= 0L) {
+        lower.removeAt(lower.lastIndex)
+      }
+      lower.add(p)
+    }
+    val upper = ArrayList<GridPoint>(sorted.size)
+    for (i in sorted.lastIndex downTo 0) {
+      val p = sorted[i]
+      while (upper.size >= 2 && cross(upper[upper.size - 2], upper[upper.size - 1], p) <= 0L) {
+        upper.removeAt(upper.lastIndex)
+      }
+      upper.add(p)
+    }
+    lower.removeAt(lower.lastIndex)
+    upper.removeAt(upper.lastIndex)
+    lower.addAll(upper)
+    return lower
+  }
+
+  private fun contrastFallback(grid: IntArray, gw: Int, gh: Int): DocumentQuadModel? {
+    var borderSum = 0L
+    var borderCnt = 0L
+    for (x in 0 until gw) {
+      borderSum += grid[x] + grid[(gh - 1) * gw + x]
+      borderCnt += 2
+    }
+    for (y in 0 until gh) {
+      borderSum += grid[y * gw] + grid[y * gw + (gw - 1)]
+      borderCnt += 2
+    }
+    if (borderCnt == 0L) return null
+    val bg = (borderSum / borderCnt).toInt()
+    val fg = ArrayList<GridPoint>()
+    for (y in 2 until (gh - 2)) {
+      val row = y * gw
+      for (x in 2 until (gw - 2)) {
+        if (abs(grid[row + x] - bg) > 28) fg.add(GridPoint(x, y))
+      }
+    }
+    val total = (gw * gh).coerceAtLeast(1)
+    if (fg.size < (total / 14).coerceAtLeast(20) || fg.size > (total * 92) / 100) return null
+    return quadFromPoints(fg, gw, gh)
+  }
+
+  private fun polygonArea(q: DocumentQuadModel): Double {
+    val pts = listOf(q.topLeft, q.topRight, q.bottomRight, q.bottomLeft)
+    var area2 = 0.0
+    for (i in 0 until 4) {
+      val a = pts[i]
+      val b = pts[(i + 1) % 4]
+      area2 += a.x.toDouble() * b.y.toDouble() - b.x.toDouble() * a.y.toDouble()
+    }
+    return abs(area2) * 0.5
+  }
+}

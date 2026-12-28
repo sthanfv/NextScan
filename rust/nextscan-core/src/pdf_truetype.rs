@@ -207,10 +207,16 @@ fn embed_real_truetype(
     };
     let ps_name = format!("NextScan{}{}", if ps_base.is_empty() { "Custom" } else { &ps_base }, suffix);
 
-    let font_file_id = doc.add_object(Stream::new(
-        dictionary! { "Length1" => ttf_bytes.len() as i64 },
-        ttf_bytes.to_vec(),
-    ));
+    let font_hash = compute_fnv1a_hex(ttf_bytes);
+    let font_file_id = find_existing_font_file_stream(doc, &font_hash).unwrap_or_else(|| {
+        doc.add_object(Stream::new(
+            dictionary! {
+                "Length1" => ttf_bytes.len() as i64,
+                "NextScanFontHash" => Object::String(font_hash.into_bytes(), StringFormat::Literal),
+            },
+            ttf_bytes.to_vec(),
+        ))
+    });
     let mut flags: i64 = 32; // Nonsymbolic (WinAnsi)
     if face.is_monospaced() {
         flags |= 1;
@@ -303,6 +309,24 @@ fn add_base14_font_with_metrics(
     (font_id, widths)
 }
 
+/// Calcula el ancho exacto en puntos PDF de una línea codificada en `WinAnsiEncoding`.
+pub fn measure_winansi_line_width(
+    text: &str,
+    font_size_pt: f32,
+    char_spacing_pt: f32,
+    word_spacing_pt: f32,
+    widths: &[u16; 224],
+) -> f32 {
+    encode_winansi_bytes(text)
+        .into_iter()
+        .map(|b| {
+            let idx = b.saturating_sub(32) as usize;
+            let base = (widths.get(idx).copied().unwrap_or(500) as f32 / 1000.0) * font_size_pt;
+            base + char_spacing_pt + if b == b' ' { word_spacing_pt } else { 0.0 }
+        })
+        .sum()
+}
+
 /// Divide un párrafo en líneas ajustadas al ancho máximo `max_width_pt` usando los anchos reales
 /// `[u16; 224]`, tamaño de fuente y espaciados `Tc`/`Tw`.
 pub fn wrap_text_lines_to_width(
@@ -313,16 +337,6 @@ pub fn wrap_text_lines_to_width(
     word_spacing_pt: f32,
     widths: &[u16; 224],
 ) -> Vec<String> {
-    let measure = |s: &str| -> f32 {
-        encode_winansi_bytes(s)
-            .into_iter()
-            .map(|b| {
-                let idx = b.saturating_sub(32) as usize;
-                let base = (widths.get(idx).copied().unwrap_or(500) as f32 / 1000.0) * font_size_pt;
-                base + char_spacing_pt + if b == b' ' { word_spacing_pt } else { 0.0 }
-            })
-            .sum()
-    };
     let safe_max = max_width_pt.max(font_size_pt * 1.8);
     let mut lines = Vec::new();
     for raw_line in text.split('\n') {
@@ -334,7 +348,8 @@ pub fn wrap_text_lines_to_width(
         let mut current = String::new();
         for word in trimmed.split_whitespace() {
             let candidate = if current.is_empty() { word.to_string() } else { format!("{current} {word}") };
-            if current.is_empty() || measure(&candidate) <= safe_max {
+            let width = measure_winansi_line_width(&candidate, font_size_pt, char_spacing_pt, word_spacing_pt, widths);
+            if current.is_empty() || width <= safe_max {
                 current = candidate;
             } else {
                 lines.push(current);
@@ -346,4 +361,26 @@ pub fn wrap_text_lines_to_width(
         }
     }
     lines
+}
+
+fn compute_fnv1a_hex(bytes: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+fn find_existing_font_file_stream(doc: &Document, expected_hash: &str) -> Option<ObjectId> {
+    for (&id, obj) in &doc.objects {
+        if let Object::Stream(stream) = obj {
+            if let Ok(Object::String(raw, _)) = stream.dict.get(b"NextScanFontHash") {
+                if raw.as_slice() == expected_hash.as_bytes() {
+                    return Some(id);
+                }
+            }
+        }
+    }
+    None
 }

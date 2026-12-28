@@ -177,6 +177,42 @@ class EditorWorkingDraftManager(
       }
     }
 
+  /**
+   * Registra una mutación destructiva irreversible (ej. censura definitiva) purgando por completo
+   * todo el historial Undo/Redo en disco para que el contenido censurado no pueda recuperarse.
+   */
+  suspend fun recordIrreversibleBinaryEdit(
+    source: PdfDocumentEntry,
+    newPdfBytes: ByteArray,
+    currentStepCount: Int,
+  ): Result<PdfDocumentEntry> =
+    mutex.withLock {
+      withContext(Dispatchers.IO) {
+        runCatching {
+          clearSnapshotsInternal()
+          val pages = pageCounter(newPdfBytes).coerceAtLeast(1)
+          writeBytesAtomic(activePdfFile, newPdfBytes)
+          DocumentSecurityValidator.validateOutputPdfFile(
+            activePdfFile,
+            expectedSizeBytes = newPdfBytes.size.toLong(),
+          ).getOrThrow()
+          val nextSteps = currentStepCount + 1
+          val isNew = source.filePath.isBlank() || source.id == NEW_DRAFT_SOURCE_ID
+          writeSessionMeta(
+            sourceDocId = source.id,
+            sourceDisplayName = source.displayName,
+            sourceFilePath = source.filePath,
+            sourceFolder = source.folder,
+            pageCount = pages,
+            dirty = true,
+            editSteps = nextSteps,
+            isNewDocument = isNew,
+          )
+          buildActiveEntry(source.displayName, source.folder, pages)
+        }
+      }
+    }
+
   /** Deshace la última edición binaria aplicada al PDF (firma, texto, corrector, resaltado, imagen). */
   suspend fun undoBinaryEdit(source: PdfDocumentEntry, currentStepCount: Int): Result<PdfDocumentEntry>? =
     mutex.withLock {

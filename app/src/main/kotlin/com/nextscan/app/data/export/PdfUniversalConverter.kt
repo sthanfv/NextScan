@@ -136,43 +136,59 @@ class PdfUniversalConverter(
         (pdfFile.length() <= 28L * 1024 * 1024 && !MemoryGuard.isHeapPressureHigh())
     val pdfBytes = if (canReadFullPdf) pdfFile.readBytes() else null
     val total = doc.pageCount.coerceAtLeast(1)
-    val pagesParagraphs = ArrayList<List<DocxParagraphSpec>>(total)
+    val pagesContent = ArrayList<DocxPageContent>(total)
 
     for (page0 in 0 until total) {
       currentCoroutineContext().ensureActive()
       onProgress("Convirtiendo a Word página ${page0 + 1} de $total…")
       val digitalLines =
-        if (pdfBytes != null) {
-          nativeEngine.inspectPdfPageLayout(pdfBytes, page0 + 1).getOrDefault(emptyList())
-        } else {
-          emptyList()
-        }
+        if (pdfBytes != null) nativeEngine.inspectPdfPageLayout(pdfBytes, page0 + 1).getOrDefault(emptyList())
+        else emptyList()
       if (digitalLines.isNotEmpty()) {
-        pagesParagraphs += OoxmlPackageWriters.groupLinesIntoDocxParagraphs(digitalLines)
+        pagesContent += DocxPageContent(DocxTableAndImageWriter.groupLinesIntoDocxBlocks(digitalLines))
       } else {
         val ocrText = ocrEngine?.extractTextFromPdfPage(doc.filePath, page0, skipEmbeddedTextCheck = true)?.getOrNull().orEmpty()
-        val ocrParas =
+        val ocrBlocks =
           ocrText
             .split(Regex("\\n\\s*\\n|\\n"))
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .map { line ->
-              DocxParagraphSpec(
-                text = line,
-                fontName = "Calibri",
-                halfPoints = 22,
-                isBold = false,
-                isItalic = false,
-                hexColor = "111114",
-                alignCenter = false,
+              DocxBlock.Paragraph(
+                DocxParagraphSpec(line, "Calibri", 22, isBold = false, isItalic = false, hexColor = "111114", alignCenter = false),
               )
             }
-        pagesParagraphs += ocrParas
+        val fallbackImg = renderFallbackDocxImage(pdfFile, page0)
+        pagesContent += DocxPageContent(ocrBlocks, fallbackImg)
       }
       if (page0 + 1 < total) scheduler?.breatheBetweenHeavySteps()
     }
-    OoxmlPackageWriters.writeDocxPackage(out, pagesParagraphs)
+    OoxmlPackageWriters.writeRichDocxPackage(out, pagesContent)
   }
+
+  private fun renderFallbackDocxImage(pdfFile: File, page0: Int): DocxFallbackImage? =
+    runCatching {
+      ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+        PdfRenderer(pfd).use { pdf ->
+          if (page0 !in 0 until pdf.pageCount) return null
+          pdf.openPage(page0).use { page ->
+            val maxSide = if (isLowRamTier) 960 else 1280
+            val scale = maxSide.toFloat() / maxOf(page.width, page.height).coerceAtLeast(1).toFloat()
+            val w = (page.width * scale).toInt().coerceIn(240, maxSide)
+            val h = (page.height * scale).toInt().coerceIn(240, maxSide)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            try {
+              Canvas(bmp).drawColor(Color.WHITE)
+              page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+              val jpg = ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray()
+              DocxFallbackImage(jpg, w, h)
+            } finally {
+              bmp.recycle()
+            }
+          }
+        }
+      }
+    }.getOrNull()
 
   private suspend fun buildPresentationPptx(
     doc: PdfDocumentEntry,
@@ -181,6 +197,7 @@ class PdfUniversalConverter(
     onProgress: (String) -> Unit,
   ) {
     val maxSlideSide = if (isLowRamTier || MemoryGuard.isHeapPressureHigh()) 1360 else 1920
+    val pdfBytes = if (pdfFile.length() <= 20L * 1024 * 1024) runCatching { pdfFile.readBytes() }.getOrNull() else null
     val slides = ArrayList<PptxSlideAsset>()
     ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
       val renderer =
@@ -194,6 +211,10 @@ class PdfUniversalConverter(
         for (idx in 0 until total) {
           currentCoroutineContext().ensureActive()
           onProgress("Generando diapositiva HD ${idx + 1} de $total…")
+          val notesText =
+            pdfBytes?.let { nativeEngine.extractPdfPageText(it, idx + 1).getOrNull()?.trim() }.orEmpty().ifBlank {
+              ocrEngine?.extractTextFromPdfPage(doc.filePath, idx, skipEmbeddedTextCheck = true)?.getOrNull()?.trim().orEmpty()
+            }
           pdf.openPage(idx).use { page ->
             val scale = maxSlideSide.toFloat() / maxOf(page.width, page.height).coerceAtLeast(1).toFloat()
             val w = (page.width * scale).toInt().coerceIn(320, maxSlideSide)
@@ -207,7 +228,7 @@ class PdfUniversalConverter(
               } finally {
                 bmp.recycle()
               }
-            slides += PptxSlideAsset(jpgBytes, w, h, "${doc.displayName} - Pág. ${idx + 1}")
+            slides += PptxSlideAsset(jpgBytes, w, h, "${doc.displayName} - Pág. ${idx + 1}", speakerNotes = notesText)
           }
           if (idx + 1 < total) scheduler?.breatheBetweenHeavySteps()
         }

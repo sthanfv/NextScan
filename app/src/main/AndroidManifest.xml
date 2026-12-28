@@ -14,6 +14,8 @@
     <application
         android:name=".NextScanApplication"
         android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:networkSecurityConfig="@xml/network_security_config"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
@@ -56,7 +58,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Proveedor seguro limitado a cacheDir/shared_docs/ y filesDir/documents/ -->
+        <!-- Proveedor seguro limitado exclusivamente a copias efímeras en cacheDir/shared_docs/ -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

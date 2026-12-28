@@ -5,11 +5,13 @@
 //! - Corrección de perspectiva homográfica de 4 esquinas con límites anti-OOM.
 //! - Creación y edición estructural real de documentos PDF (`lopdf`) sin rasterización destructiva.
 
+pub mod edge_detector;
 pub mod error;
 pub mod geometry;
 pub mod jni_annotate;
 pub mod jni_bridge;
 pub mod jni_direct_edit;
+pub mod jni_v2;
 pub mod live_scan;
 pub mod optics;
 pub mod pdf_annotate;
@@ -19,6 +21,7 @@ pub mod pdf_direct_edit;
 pub mod pdf_editor;
 pub mod pdf_font_meta;
 pub mod pdf_layout;
+pub mod pdf_searchable_redact;
 pub mod pdf_shapes;
 pub mod pdf_stamp;
 pub mod pdf_text;
@@ -48,6 +51,10 @@ pub use pdf_editor::{
 };
 pub use pdf_layout::{
     inspect_pdf_page_layout, inspect_pdf_page_layout_json, PdfDetectedTextLine,
+};
+pub use pdf_searchable_redact::{
+    embed_invisible_ocr_layer_on_pdf, redact_regions_destructively_on_pdf,
+    sanitize_active_pdf_content, OcrWordBox, RedactionRectSpec,
 };
 pub use pdf_shapes::{
     stamp_quick_stamp_on_pdf, stamp_shape_on_pdf, PdfQuickStampRequest, PdfShapeRequest,

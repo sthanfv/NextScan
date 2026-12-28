@@ -25,6 +25,7 @@ internal data class PptxSlideAsset(
   val widthPx: Int,
   val heightPx: Int,
   val titleHint: String,
+  val speakerNotes: String = "",
 )
 
 /**
@@ -37,12 +38,17 @@ internal object OoxmlPackageWriters {
   private const val SLIDE_W_EMU = 12_192_000L // 16:9 panorámico estándar (13.333 in)
   private const val SLIDE_H_EMU = 6_858_000L  // 7.5 in
 
-  /** Construye un documento `.docx` editable agrupando renglones en párrafos reales por página. */
-  fun writeDocxPackage(
-    outStream: OutputStream,
-    pagesParagraphs: List<List<DocxParagraphSpec>>,
-  ) {
+  /** Construye un `.docx` editable (compatibilidad) delegando a [writeRichDocxPackage]. */
+  fun writeDocxPackage(outStream: OutputStream, pagesParagraphs: List<List<DocxParagraphSpec>>) {
+    val pages = pagesParagraphs.map { list -> DocxPageContent(list.map { DocxBlock.Paragraph(it) }) }
+    writeRichDocxPackage(outStream, pages)
+  }
+
+  /** Construye un `.docx` enriquecido con párrafos, tablas reales `<w:tbl>` e imágenes de respaldo. */
+  fun writeRichDocxPackage(outStream: OutputStream, pages: List<DocxPageContent>) {
     ZipOutputStream(outStream).use { zos ->
+      val hasImages = pages.any { it.fallbackImage != null }
+      val jpegType = if (hasImages) """  <Default Extension="jpg" ContentType="image/jpeg"/>""" + "\n" else ""
       putXml(
         zos,
         "[Content_Types].xml",
@@ -50,7 +56,7 @@ internal object OoxmlPackageWriters {
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+$jpegType  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
   <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
 </Types>""",
       )
@@ -62,13 +68,27 @@ internal object OoxmlPackageWriters {
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
 </Relationships>""",
       )
+      val relNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+      val docRels = StringBuilder("""  <Relationship Id="rId1" Type="$relNs/styles" Target="styles.xml"/>""" + "\n")
+      val imgRelByPage = HashMap<Int, String>()
+      var nextRel = 2
+      pages.forEachIndexed { idx, page ->
+        page.fallbackImage?.let { img ->
+          val rId = "rId${nextRel++}"
+          val mediaName = "page${idx + 1}.jpg"
+          imgRelByPage[idx] = rId
+          docRels.append("""  <Relationship Id="$rId" Type="$relNs/image" Target="media/$mediaName"/>""" + "\n")
+          zos.putNextEntry(ZipEntry("word/media/$mediaName"))
+          zos.write(img.jpegBytes)
+          zos.closeEntry()
+        }
+      }
       putXml(
         zos,
         "word/_rels/document.xml.rels",
         """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-</Relationships>""",
+$docRels</Relationships>""",
       )
       putXml(
         zos,
@@ -84,37 +104,44 @@ internal object OoxmlPackageWriters {
 
       val body = StringBuilder(8_192)
       body.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
-      body.append("""<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>""")
-
-      pagesParagraphs.forEachIndexed { pageIdx, paragraphs ->
-        if (pageIdx > 0) {
-          body.append("""<w:p><w:r><w:br w:type="page"/></w:r></w:p>""")
-        }
-        if (paragraphs.isEmpty()) {
+      body.append(
+        """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" """ +
+          """xmlns:r="$relNs"><w:body>""",
+      )
+      pages.forEachIndexed { pageIdx, page ->
+        if (pageIdx > 0) body.append("""<w:p><w:r><w:br w:type="page"/></w:r></w:p>""")
+        if (page.blocks.isEmpty() && page.fallbackImage == null) {
           body.append("""<w:p><w:r><w:t> </w:t></w:r></w:p>""")
         } else {
-          for (p in paragraphs) {
-            body.append("<w:p><w:pPr>")
-            if (p.alignCenter) body.append("""<w:jc w:val="center"/>""")
-            body.append("""<w:spacing w:after="110" w:line="276" w:lineRule="auto"/></w:pPr><w:r><w:rPr>""")
-            val safeFont = escapeXml(mapToStandardWordFont(p.fontName))
-            body.append("""<w:rFonts w:ascii="$safeFont" w:hAnsi="$safeFont" w:cs="$safeFont"/>""")
-            if (p.isBold) body.append("<w:b/>")
-            if (p.isItalic) body.append("<w:i/>")
-            body.append("""<w:color w:val="${p.hexColor}"/>""")
-            body.append("""<w:sz w:val="${p.halfPoints}"/><w:szCs w:val="${p.halfPoints}"/>""")
-            body.append("""</w:rPr><w:t xml:space="preserve">${escapeXml(p.text)}</w:t></w:r></w:p>""")
+          for (block in page.blocks) {
+            when (block) {
+              is DocxBlock.Paragraph -> appendParagraphXml(body, block.spec)
+              is DocxBlock.Table -> DocxTableAndImageWriter.appendWordTableXml(body, block.rows, ::escapeXml)
+            }
+          }
+          val img = page.fallbackImage
+          val relId = imgRelByPage[pageIdx]
+          if (img != null && relId != null) {
+            DocxTableAndImageWriter.appendWordImageDrawingXml(body, relId, pageIdx + 1, img)
           }
         }
       }
-
-      // Configuración de página A4 estándar con márgenes limpios de 2 cm
-      body.append(
-        """<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr>""",
-      )
-      body.append("</w:body></w:document>")
+      body.append("""<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>""")
+      body.append("""<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr></w:body></w:document>""")
       putXml(zos, "word/document.xml", body.toString())
     }
+  }
+
+  private fun appendParagraphXml(body: StringBuilder, p: DocxParagraphSpec) {
+    body.append("<w:p><w:pPr>")
+    if (p.alignCenter) body.append("""<w:jc w:val="center"/>""")
+    body.append("""<w:spacing w:after="110" w:line="276" w:lineRule="auto"/></w:pPr><w:r><w:rPr>""")
+    val safeFont = escapeXml(mapToStandardWordFont(p.fontName))
+    body.append("""<w:rFonts w:ascii="$safeFont" w:hAnsi="$safeFont" w:cs="$safeFont"/>""")
+    if (p.isBold) body.append("<w:b/>")
+    if (p.isItalic) body.append("<w:i/>")
+    body.append("""<w:color w:val="${p.hexColor}"/><w:sz w:val="${p.halfPoints}"/><w:szCs w:val="${p.halfPoints}"/>""")
+    body.append("""</w:rPr><w:t xml:space="preserve">${escapeXml(p.text)}</w:t></w:r></w:p>""")
   }
 
   /** Agrupa líneas detectadas en párrafos naturales respetando títulos centrados y saltos verticales. */
@@ -176,11 +203,13 @@ internal object OoxmlPackageWriters {
     require(slides.isNotEmpty()) { "La presentación requiere al menos una diapositiva." }
     ZipOutputStream(outStream).use { zos ->
       val overrides = StringBuilder()
-      slides.indices.forEach { idx ->
+      val pptMime = "application/vnd.openxmlformats-officedocument.presentationml"
+      slides.forEachIndexed { idx, slide ->
         val n = idx + 1
-        overrides.append(
-          """  <Override PartName="/ppt/slides/slide$n.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>""" + "\n",
-        )
+        overrides.append("""  <Override PartName="/ppt/slides/slide$n.xml" ContentType="$pptMime.slide+xml"/>""" + "\n")
+        if (slide.speakerNotes.isNotBlank()) {
+          overrides.append("""  <Override PartName="/ppt/notesSlides/notesSlide$n.xml" ContentType="$pptMime.notesSlide+xml"/>""" + "\n")
+        }
       }
       putXml(
         zos,
@@ -236,7 +265,7 @@ $sldIds  </p:sldIdLst>
   <p:notesSz cx="$SLIDE_H_EMU" cy="$SLIDE_W_EMU"/>
 </p:presentation>""",
       )
-      writeMasterLayoutAndTheme(zos)
+      PptxThemeTemplateWriter.writeMasterLayoutAndTheme(zos)
 
       slides.forEachIndexed { idx, slide ->
         val n = idx + 1
@@ -244,6 +273,11 @@ $sldIds  </p:sldIdLst>
         zos.write(slide.jpegBytes)
         zos.closeEntry()
 
+        val hasNotes = slide.speakerNotes.isNotBlank()
+        val notesRelType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide"
+        val notesRel =
+          if (hasNotes) """  <Relationship Id="rId3" Type="$notesRelType" Target="../notesSlides/notesSlide$n.xml"/>""" + "\n"
+          else ""
         putXml(
           zos,
           "ppt/slides/_rels/slide$n.xml.rels",
@@ -251,8 +285,11 @@ $sldIds  </p:sldIdLst>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/slide$n.jpg"/>
-</Relationships>""",
+$notesRel</Relationships>""",
         )
+        if (hasNotes) {
+          DocxTableAndImageWriter.writePptxNotesSlide(zos, n, slide.speakerNotes, ::escapeXml)
+        }
 
         val imgW = slide.widthPx.coerceAtLeast(1).toDouble()
         val imgH = slide.heightPx.coerceAtLeast(1).toDouble()
@@ -284,72 +321,6 @@ $sldIds  </p:sldIdLst>
         )
       }
     }
-  }
-
-  private fun writeMasterLayoutAndTheme(zos: ZipOutputStream) {
-    putXml(
-      zos,
-      "ppt/slideMasters/_rels/slideMaster1.xml.rels",
-      """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/>
-</Relationships>""",
-    )
-    putXml(
-      zos,
-      "ppt/slideMasters/slideMaster1.xml",
-      """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
-  <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr></p:spTree></p:cSld>
-  <p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>
-  <p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>
-</p:sldMaster>""",
-    )
-    putXml(
-      zos,
-      "ppt/slideLayouts/_rels/slideLayout1.xml.rels",
-      """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/>
-</Relationships>""",
-    )
-    putXml(
-      zos,
-      "ppt/slideLayouts/slideLayout1.xml",
-      """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank">
-  <p:cSld name="Blank"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr></p:spTree></p:cSld>
-  <p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>
-</p:sldLayout>""",
-    )
-    putXml(
-      zos,
-      "ppt/theme/theme1.xml",
-      """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="NextScan">
-  <a:themeElements>
-    <a:clrScheme name="NextScan">
-      <a:dk1><a:srgbClr val="0F172A"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
-      <a:dk2><a:srgbClr val="1E293B"/></a:dk2><a:lt2><a:srgbClr val="F1F5F9"/></a:lt2>
-      <a:accent1><a:srgbClr val="2563EB"/></a:accent1><a:accent2><a:srgbClr val="0D9488"/></a:accent2>
-      <a:accent3><a:srgbClr val="3B82F6"/></a:accent3><a:accent4><a:srgbClr val="6366F1"/></a:accent4>
-      <a:accent5><a:srgbClr val="0EA5E9"/></a:accent5><a:accent6><a:srgbClr val="10B981"/></a:accent6>
-      <a:hlink><a:srgbClr val="2563EB"/></a:hlink><a:folHlink><a:srgbClr val="7C3AED"/></a:folHlink>
-    </a:clrScheme>
-    <a:fontScheme name="NextScan">
-      <a:majorFont><a:latin typeface="Calibri"/></a:majorFont>
-      <a:minorFont><a:latin typeface="Calibri"/></a:minorFont>
-    </a:fontScheme>
-    <a:fmtScheme name="NextScan">
-      <a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst>
-      <a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst>
-      <a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>
-      <a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst>
-    </a:fmtScheme>
-  </a:themeElements>
-</a:theme>""",
-    )
   }
 
   private fun mapToStandardWordFont(detected: String): String {

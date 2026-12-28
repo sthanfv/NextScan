@@ -100,6 +100,12 @@ fun DocumentsLibraryScreen(
   onResumeRecoverableDraft: () -> Unit = {},
   onDiscardRecoverableDraft: () -> Unit = {},
   onOpenConverterForDoc: (PdfDocumentEntry) -> Unit = {},
+  onMakeDocumentSearchableOcr: (PdfDocumentEntry) -> Unit = {},
+  onProtectDocumentWithPassword: (PdfDocumentEntry) -> Unit = {},
+  appLanguageSummary: String = "Español",
+  ocrLanguagesSummary: String = "Español (spa)",
+  onOpenLanguagePickerFromSettings: (() -> Unit)? = null,
+  onOpenOcrLanguagesFromSettings: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   var searchQuery by remember { mutableStateOf("") }
@@ -223,6 +229,8 @@ fun DocumentsLibraryScreen(
             onCompressPdf = { onCompressDocument(entry) },
             onIndexOcr = { onIndexDocumentOcr(entry) },
             onOpenConverter = { onOpenConverterForDoc(entry) },
+            onMakeSearchableOcr = { onMakeDocumentSearchableOcr(entry) },
+            onProtectWithPassword = { onProtectDocumentWithPassword(entry) },
             isOcrIndexed = entry.id in indexedDocIds,
             ocrMatch = match,
             modifier = Modifier.animateItem(),
@@ -253,6 +261,8 @@ fun DocumentsLibraryScreen(
             onCompressPdf = { onCompressDocument(entry) },
             onIndexOcr = { onIndexDocumentOcr(entry) },
             onOpenConverter = { onOpenConverterForDoc(entry) },
+            onMakeSearchableOcr = { onMakeDocumentSearchableOcr(entry) },
+            onProtectWithPassword = { onProtectDocumentWithPassword(entry) },
             isOcrIndexed = entry.id in indexedDocIds,
             ocrMatch = match,
             modifier = Modifier.animateItem(),
@@ -271,13 +281,11 @@ fun DocumentsLibraryScreen(
       onSelectPreference = onSelectGlassPreference,
       onDismiss = { showAppearanceSheet = false },
       installedFontsSummary = installedFontsSummary,
-      onOpenAddFont =
-        onOpenAddFontFromSettings?.let { action ->
-          {
-            showAppearanceSheet = false
-            action()
-          }
-        },
+      onOpenAddFont = onOpenAddFontFromSettings?.let { a -> { showAppearanceSheet = false; a() } },
+      appLanguageSummary = appLanguageSummary,
+      ocrLanguagesSummary = ocrLanguagesSummary,
+      onOpenLanguagePicker = onOpenLanguagePickerFromSettings?.let { a -> { showAppearanceSheet = false; a() } },
+      onOpenOcrLanguagesManager = onOpenOcrLanguagesFromSettings?.let { a -> { showAppearanceSheet = false; a() } },
       onOpenChangelog = { showChangelog = true },
     )
   }

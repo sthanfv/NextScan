@@ -21,6 +21,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -44,6 +46,7 @@ import com.nextscan.app.BuildConfig
 import com.nextscan.app.core.GlassDecision
 import com.nextscan.app.core.GlassPreference
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
+import com.nextscan.app.ui.theme.nextScanStrings
 
 /**
  * Panel oficial de «Ajustes y acerca de» siguiendo el estándar Android / Material 3:
@@ -59,8 +62,13 @@ fun VisualEffectsBottomSheet(
   onDismiss: () -> Unit,
   installedFontsSummary: String = "4 familias métricas de oficina incluidas de fábrica",
   onOpenAddFont: (() -> Unit)? = null,
+  appLanguageSummary: String = "Español",
+  ocrLanguagesSummary: String = "Español (spa)",
+  onOpenLanguagePicker: (() -> Unit)? = null,
+  onOpenOcrLanguagesManager: (() -> Unit)? = null,
   onOpenChangelog: () -> Unit = {},
 ) {
+  val strings = nextScanStrings()
   @Suppress("DEPRECATION")
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   ModalBottomSheet(
@@ -85,7 +93,7 @@ fun VisualEffectsBottomSheet(
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         Text(
-          text = "Ajustes y acerca de",
+          text = strings.settingsTitle,
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
           modifier = Modifier.weight(1f),
@@ -96,7 +104,7 @@ fun VisualEffectsBottomSheet(
       }
 
       Text(
-        text = "Apariencia de la interfaz",
+        text = strings.settingsAppearanceSection,
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
@@ -208,9 +216,61 @@ fun VisualEffectsBottomSheet(
         }
       }
 
+      if (onOpenLanguagePicker != null || onOpenOcrLanguagesManager != null) {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+        Text(
+          text = strings.settingsLanguageSection,
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.SemiBold,
+          color = MaterialTheme.colorScheme.primary,
+        )
+        if (onOpenLanguagePicker != null) {
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button) { onOpenLanguagePicker() }
+                .padding(horizontal = 8.dp, vertical = 10.dp)
+                .testTag("btn_ajustes_idioma"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Icon(Icons.Rounded.Language, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(strings.settingsLanguageTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+              Text(appLanguageSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+        }
+        if (onOpenOcrLanguagesManager != null) {
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button) { onOpenOcrLanguagesManager() }
+                .padding(horizontal = 8.dp, vertical = 10.dp)
+                .testTag("btn_ajustes_idiomas_ocr"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Icon(Icons.Rounded.Translate, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(strings.settingsOcrLanguagesTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+              Text(ocrLanguagesSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+        }
+      }
+
       HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
       Text(
-        text = "Acerca de NextScan",
+        text = strings.settingsAboutSection,
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,

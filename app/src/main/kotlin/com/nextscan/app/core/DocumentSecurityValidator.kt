@@ -15,6 +15,7 @@ import java.io.RandomAccessFile
 object DocumentSecurityValidator {
 
   const val MAX_PDF_BYTES = 45 * 1024 * 1024
+  const val MAX_STREAM_SCAN_BYTES = 180L * 1024 * 1024
   const val MAX_IMAGE_BYTES = 45 * 1024 * 1024
   const val MAX_IMPORT_PDF_BATCH = 12
   const val MAX_IMPORT_IMAGE_BATCH = 50
@@ -111,7 +112,29 @@ object DocumentSecurityValidator {
         IllegalArgumentException("El archivo PDF está incompleto o dañado. Vuelve a descargarlo e inténtalo de nuevo."),
       )
     }
-    val tokens = scanPdfDictionaryTokens(bytes)
+    val scan = PdfDictionaryTokenScanner.scanBytes(bytes)
+    return evaluateTokenScanResult(scan)
+  }
+
+  /** Valida un PDF ya almacenado en disco leyendo en memoria o en *streaming* acotado antes de entregarlo al visor. */
+  fun validatePdfFile(file: File, maxBytes: Int = MAX_PDF_BYTES): Result<Unit> {
+    if (!file.exists() || !file.isFile || file.length() <= 0L) {
+      return Result.failure(IllegalArgumentException("El documento no existe o está vacío."))
+    }
+    if (file.length() > maxBytes.toLong()) {
+      return validatePdfHeadAndTail(file).mapCatching {
+        val scan = PdfDictionaryTokenScanner.scanFileStreaming(file, MAX_STREAM_SCAN_BYTES).getOrThrow()
+        evaluateTokenScanResult(scan).getOrThrow()
+      }
+    }
+    return runCatching { file.readBytes() }.fold(
+      onSuccess = { validatePdfBytes(it, maxBytes) },
+      onFailure = { err -> Result.failure(IOException(toFriendlyMessage(err, "No se pudo leer el documento."), err)) },
+    )
+  }
+
+  private fun evaluateTokenScanResult(scan: PdfTokenScanResult): Result<Unit> {
+    val tokens = scan.tokens
     if ("Encrypt" in tokens) {
       return Result.failure(
         SecurityException("Este documento está protegido con contraseña. Quítale la contraseña primero para abrirlo o editarlo."),
@@ -137,21 +160,12 @@ object DocumentSecurityValidator {
         SecurityException("Por tu seguridad, este archivo fue bloqueado porque intenta abrir enlaces externos automáticamente."),
       )
     }
+    if (scan.hasUninspectableObjStm) {
+      return Result.failure(
+        SecurityException("Por tu seguridad, este PDF contiene bloques comprimidos que no pudieron verificarse."),
+      )
+    }
     return Result.success(Unit)
-  }
-
-  /** Valida un PDF ya almacenado en disco leyendo de forma acotada antes de entregarlo al visor. */
-  fun validatePdfFile(file: File, maxBytes: Int = MAX_PDF_BYTES): Result<Unit> {
-    if (!file.exists() || !file.isFile || file.length() <= 0L) {
-      return Result.failure(IllegalArgumentException("El documento no existe o está vacío."))
-    }
-    if (file.length() > maxBytes.toLong()) {
-      return validatePdfHeadAndTail(file)
-    }
-    return runCatching { file.readBytes() }.fold(
-      onSuccess = { validatePdfBytes(it, maxBytes) },
-      onFailure = { err -> Result.failure(IOException(toFriendlyMessage(err, "No se pudo leer el documento."), err)) },
-    )
   }
 
   /** Verifica integridad post-escritura de un archivo PDF guardado o exportado (tamaño, cabecera y cierre). */
@@ -240,7 +254,7 @@ object DocumentSecurityValidator {
 
   private fun hasValidPdfHeader(bytes: ByteArray): Boolean {
     val limit = minOf(bytes.size, HEADER_SCAN_WINDOW)
-    val idx = indexOfAscii(bytes, "%PDF-", 0, limit)
+    val idx = PdfDictionaryTokenScanner.indexOfAscii(bytes, "%PDF-", 0, limit)
     if (idx < 0 || idx + 7 >= bytes.size) return false
     val major = bytes[idx + 5].toInt().toChar()
     val dot = bytes[idx + 6].toInt().toChar()
@@ -250,7 +264,7 @@ object DocumentSecurityValidator {
 
   private fun hasPdfEofMarker(bytes: ByteArray): Boolean {
     val start = (bytes.size - TRAILER_SCAN_WINDOW).coerceAtLeast(0)
-    return indexOfAscii(bytes, "%%EOF", start, bytes.size) >= 0
+    return PdfDictionaryTokenScanner.indexOfAscii(bytes, "%%EOF", start, bytes.size) >= 0
   }
 
   private fun hasSupportedImageSignature(b: ByteArray): Boolean {
@@ -267,92 +281,6 @@ object DocumentSecurityValidator {
     if (isWebp) return true
     return b.size >= 12 &&
       b[4] == 'f'.code.toByte() && b[5] == 't'.code.toByte() && b[6] == 'y'.code.toByte() && b[7] == 'p'.code.toByte()
-  }
-
-  /**
-   * Escanea tokens de diccionario PDF (`/Nombre`, decodificando escapes `#XX`) omitiendo cuerpos
-   * binarios entre `stream` y `endstream` en tiempo lineal `O(n)` sin riesgo de ReDoS.
-   */
-  private fun scanPdfDictionaryTokens(bytes: ByteArray): Set<String> {
-    val found = HashSet<String>()
-    var i = 0
-    val n = bytes.size
-    while (i < n) {
-      if (matchesWordAt(bytes, i, "stream") && (i == 0 || isPdfDelimiter(bytes[i - 1]))) {
-        val after = i + 6
-        if (after < n && (bytes[after] == '\n'.code.toByte() || bytes[after] == '\r'.code.toByte())) {
-          val endIdx = indexOfAscii(bytes, "endstream", after, n)
-          i = if (endIdx >= 0) endIdx + 9 else n
-          continue
-        }
-      }
-      if (bytes[i] == '/'.code.toByte()) {
-        val (token, nextPos) = readPdfNameToken(bytes, i + 1)
-        if (token.isNotEmpty()) found.add(token)
-        i = nextPos
-      } else {
-        i++
-      }
-    }
-    return found
-  }
-
-  private fun readPdfNameToken(bytes: ByteArray, start: Int): Pair<String, Int> {
-    val sb = StringBuilder(24)
-    var pos = start
-    val n = bytes.size
-    while (pos < n && !isPdfDelimiter(bytes[pos]) && sb.length < 32) {
-      val ch = bytes[pos].toInt() and 0xFF
-      if (ch == '#'.code && pos + 2 < n) {
-        val hi = hexDigit(bytes[pos + 1])
-        val lo = hexDigit(bytes[pos + 2])
-        if (hi >= 0 && lo >= 0) {
-          sb.append(((hi shl 4) or lo).toChar())
-          pos += 3
-          continue
-        }
-      }
-      sb.append(ch.toChar())
-      pos++
-    }
-    return sb.toString() to pos
-  }
-
-  private fun hexDigit(byte: Byte): Int =
-    when (val c = byte.toInt().toChar()) {
-      in '0'..'9' -> c - '0'
-      in 'a'..'f' -> c - 'a' + 10
-      in 'A'..'F' -> c - 'A' + 10
-      else -> -1
-    }
-
-  private fun isPdfDelimiter(b: Byte): Boolean =
-    when (b.toInt().toChar()) {
-      ' ', '\t', '\r', '\n', '\u000C', '\u0000',
-      '(', ')', '<', '>', '[', ']', '{', '}', '/', '%',
-      -> true
-      else -> false
-    }
-
-  private fun matchesWordAt(bytes: ByteArray, offset: Int, word: String): Boolean {
-    if (offset + word.length > bytes.size) return false
-    for (j in word.indices) {
-      if (bytes[offset + j] != word[j].code.toByte()) return false
-    }
-    return true
-  }
-
-  private fun indexOfAscii(bytes: ByteArray, needle: String, from: Int, toExclusive: Int): Int {
-    val m = needle.length
-    val maxStart = toExclusive - m
-    if (maxStart < from) return -1
-    val first = needle[0].code.toByte()
-    var i = from
-    while (i <= maxStart) {
-      if (bytes[i] == first && matchesWordAt(bytes, i, needle)) return i
-      i++
-    }
-    return -1
   }
 
   private fun looksTechnical(msg: String): Boolean =
