@@ -59,8 +59,9 @@ android {
 
   signingConfigs {
     if (hasReleaseKeystore) {
+      val storePath = requireNotNull(envReleaseStorePath)
       create("release") {
-        storeFile = file(envReleaseStorePath!!)
+        storeFile = file(storePath)
         storePassword =
           releaseKeystoreProps.getProperty("storePassword")
             ?: providers.environmentVariable("NEXTSCAN_KEYSTORE_PASSWORD").orNull
@@ -148,6 +149,8 @@ dependencies {
   testImplementation(platform(libs.androidx.compose.bom))
   testImplementation(libs.androidx.compose.ui.test.junit4)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
+  androidTestImplementation(libs.androidx.test.runner)
+  androidTestImplementation(libs.androidx.test.ext.junit)
 }
 
 // Verificación de empaquetado nativo Rust para pipelines de publicación (evita distribuir release sin libnextscan_core.so)

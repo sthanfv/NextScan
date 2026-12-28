@@ -72,7 +72,11 @@ cargo test
 cargo clippy -- -D warnings
 
 # 2. Compilar librerías nativas Android (.so ARM64 y ARMv7 con alineación ELF 16 KB):
-cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../app/src/main/jniLibs build --release
+# En Linux / macOS / CI:
+./scripts/build_rust_android.sh
+# En Windows (PowerShell):
+.\scripts\build_rust_android.ps1
+# Opcional: añadir --include-x86_64 (-IncludeX86_64) para emuladores o Chromebooks x86_64.
 
 # 3. (Opcional OCR offline) Copiar el diccionario spa.traineddata (tessdata_fast):
 # app/src/main/assets/tessdata/spa.traineddata
@@ -82,6 +86,22 @@ cd ../..
 ./gradlew verifyAll
 ./gradlew :app:assembleRelease
 ```
+
+### ABIs nativas publicadas y red opcional
+
+- **ABIs en el APK oficial:** `arm64-v8a` y `armeabi-v7a` (alineación ELF de 16 KB para Android 15+). Los equipos `x86_64` funcionan mediante el respaldo puro en Kotlin o pueden compilar `libnextscan_core.so` con `./scripts/build_rust_android.sh --include-x86_64`.
+- **Permiso `INTERNET`:** NextScan nunca sube tus documentos. La red solo se usa si pulsas **Descargar fuente** (Google Fonts por HTTPS + verificación SFNT en `SecureGoogleFontGateway`); también puedes importar un archivo `.TTF` / `.OTF` sin conexión. Consulta [`PRIVACY.md`](PRIVACY.md).
+
+---
+
+## Alcance actual y limitaciones conocidas
+
+Para mantener expectativas claras, estas capacidades **no** forman parte del alcance actual:
+- Edición en línea de PDFs complejos de terceros con fuentes subconjuntadas o tablas/columnas anidadas.
+- Rellenado interactivo campo por campo de formularios `AcroForm` / `XFA` (se abren en Modo Lectura Segura neutralizando scripts activos).
+- OCR de escritura manuscrita o reconstrucción automática de tablas complejas desde fotos muy inclinadas.
+- Sincronización en la nube (excluida por diseño de privacidad).
+- Traducción completa al inglés (`EN`): el selector está marcado como *en progreso* mientras se migran los textos restantes de la interfaz.
 
 ---
 

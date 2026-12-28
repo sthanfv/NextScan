@@ -1,0 +1,89 @@
+name: Reporte de error
+description: Informa un fallo, cierre inesperado o problema visual en NextScan.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por ayudar a estabilizar **NextScan**. Por favor completa los datos del equipo para poder reproducir el problema.
+
+  - type: input
+    id: app_version
+    attributes:
+      label: Versión de NextScan
+      description: Puedes verla en Ajustes → Acerca de NextScan.
+      placeholder: "Ej. v2.0.1 (Compilación 26)"
+    validations:
+      required: true
+
+  - type: input
+    id: device_model
+    attributes:
+      label: Modelo del teléfono o tablet
+      description: Indica fabricante y modelo exacto.
+      placeholder: "Ej. Redmi Note 10 Pro (M2101K6R) / Samsung SM-G610F"
+    validations:
+      required: true
+
+  - type: input
+    id: android_version
+    attributes:
+      label: Versión de Android y capa (ROM)
+      placeholder: "Ej. Android 13 (MIUI 14) / Android 8.1 (One UI)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Módulo afectado
+      options:
+        - Escáner / Cámara / Sobel
+        - Modo Lote / Modo Libro / Modo Cédula
+        - OCR offline / PDF buscable
+        - Visor HD / Zoom
+        - Editor PDF / Editar hoja / Redactor multipágina
+        - Cifrado AES-128 / Censura destructiva / Candado biométrico
+        - Convertidor (.docx / .pptx / PNG / MD)
+        - Fuentes tipográficas (Google Fonts / .TTF)
+        - Biblioteca / Carpetas / Papelera / Respaldo ZIP
+        - Otro
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos exactos para reproducir
+      placeholder: |
+        1. Abrir NextScan.
+        2. Pulsar en...
+        3. Seleccionar...
+        4. Observar el error.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: Resultado esperado vs. resultado actual
+      placeholder: Describe qué esperabas que ocurriera y qué sucedió realmente.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: context
+    attributes:
+      label: Contexto adicional
+      options:
+        - label: Ocurre con un archivo PDF concreto (no subas documentos personales o sensibles).
+        - label: El equipo tiene restricción de red / cortafuegos por aplicación o modo ahorro de batería.
+        - label: Apareció un mensaje de error en pantalla (pégalo abajo si es posible).
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Mensaje de error o logcat (opcional)
+      description: Asegúrate de eliminar cualquier dato personal, nombre de documento o ruta privada antes de pegar el registro.
+      render: text

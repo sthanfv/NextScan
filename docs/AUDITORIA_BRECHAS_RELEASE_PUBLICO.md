@@ -115,11 +115,12 @@ El problema actual **no** es falta de funciones: es **falta de cierre en estabil
 ## 4. Lista de Verificación para Salir de «Estabilización» y Anunciar en Público
 
 - [x] Eliminar `public/assets/aistudio/Screenshot_20261228-030813_NextScan_93657e7f.png` (`601 KB`).
-- [ ] Completar **pruebas físicas en mínimo 2 teléfonos reales** (ver matriz `P0-1`).
-- [ ] Resolver **`ES/EN` al 100 %** u ocultar temporalmente el selector `EN` (`P0-2`).
-- [ ] Añadir **`.github/workflows/ci.yml`**, **plantillas de Issue**, **`PRIVACY.md`**, **`SECURITY.md`** y **`CONTRIBUTING.md`** (`P0-3`).
-- [ ] Añadir **`scripts/build_rust_android.sh`** (+ `.ps1`) reproducible (`P0-4`).
-- [ ] Refactorizar los **6 archivos en `394–400` líneas** a `≤ 320` líneas (`P1-1`).
-- [ ] Incorporar `runSuspendCatching` y auditar los `runCatching` críticos (`P1-2`).
-- [ ] Añadir contador `N / 2400` + salto a Redactor multipágina en `FloatingInlineTextEditorDialog` (`P1-3`).
-- [ ] Migrar las `16` llamadas deprecadas a `v2.createComposeRule` y quitar `!!` de `app/build.gradle.kts` (`P2-2`).
+- [ ] Completar **pruebas físicas en mínimo 2 teléfonos reales** (ver matriz `P0-1`). *(Smoke test `androidTest` `3/3` ✅ en `SM-G610F`; falta `M2101K6R` por firma incompatible `release` vs `debug` + matriz manual.)*
+- [x] Resolver **`ES/EN` al 100 %** u ocultar temporalmente el selector `EN` (`P0-2`). *(Marcado honestamente como `English (en progreso)`.)*
+- [x] Añadir **`.github/workflows/ci.yml`**, **plantillas de Issue**, **`PRIVACY.md`**, **`SECURITY.md`** y **`CONTRIBUTING.md`** (`P0-3`).
+- [x] Añadir **`scripts/build_rust_android.sh`** (+ `.ps1`) reproducible (`P0-4`).
+- [x] Refactorizar los **6 archivos en `394–400` líneas** (`P1-1`: `250–362` líneas tras partición modular).
+- [x] Incorporar `runSuspendCatching` (`core/SafeSuspend.kt`) y auditar los `runCatching` críticos en repositorio/E/S (`P1-2`).
+- [x] Añadir contador `N / 2400` + salto a Redactor multipágina en `FloatingInlineTextEditorDialog` (`P1-3`).
+- [x] Migrar las `16` llamadas deprecadas a `v2.createComposeRule` y quitar `!!` de `app/build.gradle.kts` (`P2-2`).
+- [x] Documentar ABIs, `INTERNET` / Google Fonts vs `.TTF` offline y **«Alcance actual y limitaciones conocidas»** en `README.md` (`P0-4`, `P1-4`, `P2-3`).

@@ -1002,5 +1002,44 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 ### Estado actual del sistema
 - **Versión:** `2.0.1` (`versionCode = 26`) — sin cambios de código ni de versión (documentación).
 
+---
+
+## Registro de Cierre — Remediaciones de Estabilización Pre-Release (`P0-2`, `P0-3`, `P0-4`, `P1-1`–`P1-4`, `P2-2`, `P2-3` y smoke test `P0-1`)
+
+### Qué cambió y por qué
+1. **`P0-3` (CI/CD, plantillas de issue y documentos open-source):**
+   - Creados `.github/workflows/ci.yml` (`cargo clippy --all-targets -- -D warnings && cargo test` + `./gradlew verifyAll`), `.github/ISSUE_TEMPLATE/bug_report.yml`, `PRIVACY.md`, `SECURITY.md` y `CONTRIBUTING.md`.
+2. **`P0-4` (Script de compilación nativa reproducible):**
+   - Creados `scripts/build_rust_android.sh` (Linux/macOS/CI) y `scripts/build_rust_android.ps1` (Windows PowerShell) con verificación de NDK r27 LTS (`27.2.12479018`) y soporte opcional `--include-x86_64` / `-IncludeX86_64`. Documentadas las ABIs publicadas en `README.md`.
+3. **`P0-2` y `P1-4` (Honestidad i18n y transparencia de red):**
+   - `NextScanI18n.kt`: marcado el idioma inglés como `English (en progreso)` / `English (in progress)` mientras se completa la migración de literales restantes.
+   - `DirectStudioDialogs.kt` (`AddFontChoiceDialog`) y `README.md`: reforzado el aviso claro sobre que NextScan nunca sube documentos y la red solo se usa al descargar fuentes de Google Fonts (con alternativa `.TTF` / `.OTF` offline).
+4. **`P1-1` (Descompresión del límite de `≤ 400` líneas en los 6 archivos críticos):**
+   - `RichDocumentWriterDialog.kt` (`400 → 258`) + nuevo `RichDocumentWriterChrome.kt`.
+   - `NextScanViewModel.kt` (`398 → 362`) + nuevo `DraftSessionCoordinator.kt`.
+   - `DocumentVaultRepository.kt` (`398 → 305`) + nuevo `VaultPdfFileIo.kt`.
+   - `PdfDocumentOperations.kt` (`398 → 318`) + nuevo `PdfPageMaterializer.kt`.
+   - `DirectPageStudioDialog.kt` (`397 → 354`) + nuevo `DirectStudioFontActions.kt`.
+   - `DirectStudioDialogs.kt` (`398 → 250`) + nuevo `DirectStudioFontDialog.kt`.
+5. **`P1-2` (Cancelación cooperativa en corrutinas):**
+   - Creado `core/SafeSuspend.kt` (`runSuspendCatching` y `runCancelSafeCatching` relanzando `CancellationException`) e integrado en las rutas críticas de `DocumentVaultRepository.kt`, `VaultPdfFileIo.kt` y `DirectStudioFontActions.kt`.
+6. **`P1-3` (Prevención de truncado silencioso a `2400` caracteres):**
+   - `FloatingInlineTextEditorDialog` (`DirectStudioDialogs.kt`): añadido contador en vivo `N / 2400` y aviso en `≥ 1800` caracteres con botón **«Continuar en Redactor multipágina»** que persiste el borrador en `RichDocumentDraftStore`.
+7. **`P2-2` y `P2-3` (Deuda Gradle/pruebas y alcance transparente):**
+   - `app/build.gradle.kts`: eliminado `envReleaseStorePath!!` sustituyéndolo por `requireNotNull(envReleaseStorePath)`.
+   - Migradas las `16` importaciones deprecadas en `app/src/test/` a `androidx.compose.ui.test.junit4.v2.createComposeRule`.
+   - Añadida la sección **«Alcance actual y limitaciones conocidas»** en `README.md`.
+8. **`P0-1` (Pruebas instrumentadas en hardware real):**
+   - Añadidas dependencias `androidx-test-runner` (`1.6.2`) y `androidx-test-ext-junit` (`1.2.1`) en `gradle/libs.versions.toml` y `app/build.gradle.kts`.
+   - Creado `app/src/androidTest/kotlin/com/nextscan/app/NextScanHardwareSmokeTest.kt` (3 pruebas reales: carga JNI `libnextscan_core.so`, `PdfRenderer` nativo y `Tesseract4Android`).
+   - Ejecutado en dispositivo físico **`SM-G610F` (Android 9)**: **`3/3` pruebas aprobadas (`0` fallos, `0` omitidas)**. En `M2101K6R` (Android 17) no se instaló el APK `debug` por incompatibilidad de firma frente al Release instalado (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`).
+
+### Estado actual del sistema
+- **Versión:** `2.0.1` (`versionCode = 26`, sin bump de versión ni nuevo release hasta completar la matriz física `P0-1` en el segundo dispositivo).
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `13/13` pruebas reales aprobadas, `0` warnings.
+- `.\gradlew.bat verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL in 7m 13s` (Detekt `0` incidencias, pruebas unitarias/Robolectric/Compose con `v2.createComposeRule` y `lintDebug` aprobados).
+- `.\gradlew.bat :app:connectedDebugAndroidTest --console=plain`: ✅ `3/3` en **`SM-G610F`** (Android 9). Pendiente ejecutar en `M2101K6R` tras desinstalar la versión release o probar la matriz manual sobre el APK release.
+
+
 
 

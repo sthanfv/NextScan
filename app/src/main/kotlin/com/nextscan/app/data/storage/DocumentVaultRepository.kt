@@ -3,19 +3,16 @@ package com.nextscan.app.data.storage
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.graphics.pdf.PdfRenderer
 import android.net.Uri
-import android.os.ParcelFileDescriptor
-import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import com.nextscan.app.core.DocumentSecurityValidator
 import com.nextscan.app.core.MemoryGuard
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.core.runCancelSafeCatching
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.TrashedDocumentEntry
 import com.nextscan.app.domain.model.ZipRestoreSummary
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -78,7 +75,7 @@ class DocumentVaultRepository(
           if (cached != null) {
             cached
           } else {
-            val counted = countPdfPagesLightweight(file)
+            val counted = VaultPdfFileIo.countPdfPagesLightweight(file, engine)
             if (counted > 0) pageCountCache[metaKey] = counted
             yield()
             counted
@@ -112,11 +109,11 @@ class DocumentVaultRepository(
       if (pageCount <= 0) {
         return@runIo Result.failure(IllegalArgumentException("El documento no contiene páginas válidas."))
       }
-      val safeBase = sanitizeFileName(suggestedName).ifBlank { "Documento_${System.currentTimeMillis() / 1000}" }
-      val target = uniquePdfFile(safeBase)
+      val safeBase = VaultPdfFileIo.sanitizeFileName(suggestedName).ifBlank { "Documento_${System.currentTimeMillis() / 1000}" }
+      val target = VaultPdfFileIo.uniquePdfFile(docsDir, safeBase)
       val tmp = File(docsDir, "${target.name}.tmp")
       val cleanFolder = VaultMetadataStore.sanitizeFolderName(initialFolder)
-      runCatching {
+      runCancelSafeCatching {
         tmp.writeBytes(pdfBytes)
         if (!tmp.renameTo(target)) { target.writeBytes(pdfBytes); tmp.delete() }
         DocumentSecurityValidator.validateOutputPdfFile(target, pdfBytes.size.toLong()).getOrThrow()
@@ -134,7 +131,7 @@ class DocumentVaultRepository(
 
   /** Guarda una imagen temporal del lote de escaneo en `cacheDir/scan_drafts/`. */
   suspend fun saveDraftBytes(prefix: String, ext: String, bytes: ByteArray): Result<File> =
-    withContext(Dispatchers.IO) { runCatching { File(draftDir, "${prefix}_${UUID.randomUUID()}.$ext").apply { writeBytes(bytes) } } }
+    withContext(Dispatchers.IO) { runCancelSafeCatching { File(draftDir, "${prefix}_${UUID.randomUUID()}.$ext").apply { writeBytes(bytes) } } }
 
   /** Elimina archivos temporales específicos confinados a `cacheDir/scan_drafts/`. */
   suspend fun deleteDraftPaths(paths: List<String>) =
@@ -149,7 +146,7 @@ class DocumentVaultRepository(
   /** Guarda la firma manuscrita transparente en PNG dentro de `filesDir/signatures/` de forma atómica. */
   suspend fun saveDefaultSignaturePng(pngBytes: ByteArray): Result<File> =
     withContext(Dispatchers.IO) {
-      runCatching {
+      runCancelSafeCatching {
         if (pngBytes.isEmpty()) throw IllegalArgumentException("La firma está vacía.")
         val target = File(signaturesDir, DEFAULT_SIGNATURE_FILE)
         val tmp = File(signaturesDir, "$DEFAULT_SIGNATURE_FILE.tmp")
@@ -164,14 +161,14 @@ class DocumentVaultRepository(
     withContext(Dispatchers.IO) {
       val file = File(signaturesDir, DEFAULT_SIGNATURE_FILE)
       if (!file.exists() || file.length() == 0L) return@withContext null
-      runCatching { file.readBytes() }.getOrNull()
+      runCancelSafeCatching { file.readBytes() }.getOrNull()
     }
 
   /** Lee los bytes de un PDF confinado a la biblioteca, protegiendo equipos con poca RAM ante >40 MB. */
   suspend fun readDocumentBytes(entry: PdfDocumentEntry, isLowRamTier: Boolean = false): Result<ByteArray> =
     withContext(Dispatchers.IO) {
-      runCatching {
-        val file = requireConfinedDocumentFile(entry.filePath)
+      runCancelSafeCatching {
+        val file = VaultPdfFileIo.requireConfinedDocumentFile(docsDir, entry.filePath)
         if (!file.exists()) throw IOException("El documento original ya no existe.")
         if (file.length() > MAX_SAFE_LOW_RAM_PDF_BYTES && (isLowRamTier || MemoryGuard.isHeapPressureHigh())) {
           throw IllegalStateException(GIANT_FILE_LOW_RAM_MESSAGE)
@@ -182,20 +179,18 @@ class DocumentVaultRepository(
 
   /** Asigna o quita una carpeta local para un documento de la biblioteca. */
   suspend fun setDocumentFolder(docId: String, folder: String) =
-    withContext(Dispatchers.IO) {
-      metadataStore.setFolder(docId, folder)
-    }
+    withContext(Dispatchers.IO) { metadataStore.setFolder(docId, folder) }
 
   /** Renombra de forma atómica y segura un documento PDF conservando su carpeta y caché de páginas. */
   suspend fun renameDocument(entry: PdfDocumentEntry, newName: String): Result<PdfDocumentEntry> =
     runIo {
-      runCatching {
-        val src = requireConfinedDocumentFile(entry.filePath)
+      runCancelSafeCatching {
+        val src = VaultPdfFileIo.requireConfinedDocumentFile(docsDir, entry.filePath)
         if (!src.exists()) throw IOException("El documento original ya no existe.")
-        val safeBase = sanitizeFileName(newName)
+        val safeBase = VaultPdfFileIo.sanitizeFileName(newName)
         if (safeBase.isBlank()) throw IllegalArgumentException("Escribe un nombre válido para el documento.")
-        if (safeBase.equals(src.nameWithoutExtension, ignoreCase = false)) return@runCatching entry
-        val target = uniquePdfFile(safeBase)
+        if (safeBase.equals(src.nameWithoutExtension, ignoreCase = false)) return@runCancelSafeCatching entry
+        val target = VaultPdfFileIo.uniquePdfFile(docsDir, safeBase)
         if (!src.renameTo(target)) throw IOException("No se pudo renombrar el archivo en almacenamiento local.")
         metadataStore.renameDocId(entry.id, target.name)
         ocrIndexStore.renameDocId(entry.id, target.name, VaultOcrIndexStore.fingerprintFor(target.length(), entry.pageCount))
@@ -213,7 +208,7 @@ class DocumentVaultRepository(
   /** Exporta todos los PDFs, carpetas e índice OCR en streaming a un ZIP elegido vía SAF. */
   suspend fun exportVaultToZipUri(destUri: Uri): Result<Int> =
     runIo {
-      runCatching {
+      runCancelSafeCatching {
         val rawOut = context.contentResolver.openOutputStream(destUri)
           ?: throw IOException("No se pudo abrir el destino para guardar el respaldo ZIP.")
         backupManager.writeVaultBackupToStream(rawOut)
@@ -225,12 +220,11 @@ class DocumentVaultRepository(
     zipUri: Uri,
     onProgress: (String) -> Unit = {},
   ): Result<ZipRestoreSummary> =
-    runIo {
-      backupManager.restoreVaultFromZipUri(zipUri, ::savePdfAtomic, onProgress)
-    }
+    runIo { backupManager.restoreVaultFromZipUri(zipUri, ::savePdfAtomic, onProgress) }
 
   /** Mueve un documento a la papelera local por 30 días preservando carpeta y texto OCR. */
-  suspend fun moveDocumentToTrash(entry: PdfDocumentEntry): Result<TrashedDocumentEntry> = runIo { trashManager.moveToTrash(entry) }
+  suspend fun moveDocumentToTrash(entry: PdfDocumentEntry): Result<TrashedDocumentEntry> =
+    runIo { trashManager.moveToTrash(entry) }
 
   /** Lista documentos recuperables en la papelera y purga automáticamente los vencidos (> 30 días). */
   suspend fun listTrashedDocuments(): List<TrashedDocumentEntry> = runIo { trashManager.listAndPurgeExpired() }
@@ -239,7 +233,8 @@ class DocumentVaultRepository(
   suspend fun restoreDocumentFromTrash(trashId: String): Result<PdfDocumentEntry> =
     runIo {
       trashManager.restoreFromTrash(trashId) { baseName ->
-        uniquePdfFile(sanitizeFileName(baseName).ifBlank { "Documento_${System.currentTimeMillis() / 1000}" })
+        val safe = VaultPdfFileIo.sanitizeFileName(baseName).ifBlank { "Documento_${System.currentTimeMillis() / 1000}" }
+        VaultPdfFileIo.uniquePdfFile(docsDir, safe)
       }
     }
 
@@ -251,8 +246,8 @@ class DocumentVaultRepository(
   /** Elimina definitivamente un PDF guardado de la biblioteca local validando confinamiento estricto. */
   suspend fun deleteDocument(entry: PdfDocumentEntry): Result<Unit> =
     withContext(Dispatchers.IO) {
-      runCatching {
-        val file = requireConfinedDocumentFile(entry.filePath)
+      runCancelSafeCatching {
+        val file = VaultPdfFileIo.requireConfinedDocumentFile(docsDir, entry.filePath)
         if (file.exists() && !file.delete()) {
           throw IOException("No se pudo eliminar el documento del almacenamiento.")
         }
@@ -264,62 +259,20 @@ class DocumentVaultRepository(
 
   /** Lee de forma acotada y validada una URI compartida o elegida por el usuario (máx. 45 MB). */
   suspend fun readUriBytesBounded(uri: Uri, maxBytes: Int = MAX_URI_BYTES): Result<Pair<String, ByteArray>> =
-    withContext(Dispatchers.IO) {
-      runCatching {
-        DocumentSecurityValidator.validateIncomingUris(context, listOf(uri), maxCount = 1, allowPrivateFileScheme = true).getOrThrow()
-        val name = queryDisplayName(uri) ?: "archivo_${System.currentTimeMillis() / 1000}"
-        val input = context.contentResolver.openInputStream(uri)
-          ?: throw IOException("No fue posible leer el archivo elegido. Verifica que siga disponible en tu teléfono.")
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(32 * 1024)
-        var total = 0
-        input.use { stream ->
-          while (true) {
-            val read = stream.read(buf)
-            if (read <= 0) break
-            total += read
-            if (total > maxBytes) {
-              throw IllegalArgumentException("El archivo supera el límite seguro de ${maxBytes / (1024 * 1024)} MB.")
-            }
-            out.write(buf, 0, read)
-          }
-        }
-        val bytes = out.toByteArray()
-        if (bytes.isEmpty()) throw IOException("El archivo elegido está vacío.")
-        name to bytes
-      }
-    }
+    withContext(Dispatchers.IO) { VaultPdfFileIo.readUriBytesBounded(context, uri, maxBytes) }
 
   /** Exporta un PDF guardado validando integridad hacia la carpeta elegida por el usuario. */
   suspend fun exportPdfToSafUri(sourcePath: String, destUri: Uri): Result<Unit> =
-    withContext(Dispatchers.IO) {
-      runCatching {
-        val src = requireConfinedDocumentFile(sourcePath)
-        DocumentSecurityValidator.validatePdfFile(src).getOrThrow()
-        val out = context.contentResolver.openOutputStream(destUri)
-          ?: throw IOException("No se pudo guardar en la carpeta elegida. Prueba con otra ubicación.")
-        val copied =
-          out.use { stream ->
-            val n = src.inputStream().use { input -> input.copyTo(stream) }
-            stream.flush()
-            n
-          }
-        if (copied != src.length()) throw IOException("La copia no se guardó completa. Verifica el espacio libre.")
-      }
-    }
+    withContext(Dispatchers.IO) { VaultPdfFileIo.exportPdfToSafUri(context, docsDir, sourcePath, destUri) }
 
   /** Escribe bytes ya preparados (ej. PDF cifrado AES-128) hacia una ubicación SAF del usuario. */
-  suspend fun writeBytesToSafUri(bytes: ByteArray, destUri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
-    runCatching {
-      val out = context.contentResolver.openOutputStream(destUri) ?: throw IOException("No se pudo guardar en la carpeta elegida.")
-      out.use { it.write(bytes); it.flush() }
-    }
-  }
+  suspend fun writeBytesToSafUri(bytes: ByteArray, destUri: Uri): Result<Unit> =
+    withContext(Dispatchers.IO) { VaultPdfFileIo.writeBytesToSafUri(context, bytes, destUri) }
 
   /** Construye un Intent seguro con `FileProvider` y `FLAG_GRANT_READ_URI_PERMISSION` validando integridad. */
   fun createSharePdfIntent(entry: PdfDocumentEntry): Result<Intent> =
     runCatching {
-      val file = requireConfinedDocumentFile(entry.filePath)
+      val file = VaultPdfFileIo.requireConfinedDocumentFile(docsDir, entry.filePath)
       DocumentSecurityValidator.validatePdfFile(file).getOrThrow()
       val contentUri = shareUriResolver(SharedPdfCacheHelper.stagePdfForSharing(context, file, entry.displayName))
       val send = Intent(Intent.ACTION_SEND).apply {
@@ -334,52 +287,6 @@ class DocumentVaultRepository(
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
       }
     }
-
-  private fun countPdfPagesLightweight(file: File): Int {
-    val viaRenderer =
-      runCatching {
-        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-          PdfRenderer(pfd).use { it.pageCount }
-        }
-      }.getOrDefault(0)
-    if (viaRenderer > 0) return viaRenderer
-    if (file.length() > MAX_SAFE_LOW_RAM_PDF_BYTES) return 0
-    val bytes = runCatching { file.readBytes() }.getOrNull() ?: return 0
-    return engine.inspectPdfPageCount(bytes).getOrDefault(0)
-  }
-
-  private fun requireConfinedDocumentFile(filePath: String): File {
-    val file = File(filePath)
-    val canonicalRoot = docsDir.canonicalPath + File.separator
-    if (!file.canonicalPath.startsWith(canonicalRoot)) {
-      throw SecurityException("Por tu seguridad, solo se pueden abrir archivos guardados dentro de NextScan.")
-    }
-    return file
-  }
-
-  private fun queryDisplayName(uri: Uri): String? =
-    runCatching {
-      context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-        if (c.moveToFirst()) c.getString(0) else null
-      }
-    }.getOrNull()
-
-  private fun uniquePdfFile(baseName: String): File {
-    var candidate = File(docsDir, "$baseName.pdf")
-    var suffix = 2
-    while (candidate.exists() && suffix < 1000) {
-      candidate = File(docsDir, "${baseName}_$suffix.pdf")
-      suffix++
-    }
-    return if (candidate.exists()) File(docsDir, "${baseName}_${UUID.randomUUID().toString().take(8)}.pdf") else candidate
-  }
-
-  private fun sanitizeFileName(raw: String): String =
-    raw.trim()
-      .removeSuffix(".pdf")
-      .replace(Regex("[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ_\\- ]"), "_")
-      .replace(Regex("\\s+"), " ")
-      .take(48)
 
   companion object {
     const val MAX_URI_BYTES = 45 * 1024 * 1024

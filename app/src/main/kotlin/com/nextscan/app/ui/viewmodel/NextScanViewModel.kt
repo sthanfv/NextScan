@@ -18,14 +18,11 @@ import com.nextscan.app.domain.model.PdfExportProfile
 import com.nextscan.app.domain.model.PdfViewerRequest
 import com.nextscan.app.domain.model.ScanFilterMode
 import java.io.File
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.yield
 
 /** ViewModel principal de NextScan: escaneo óptico, PDF buscable, seguridad AES-128 y borrador vivo. */
 @Suppress("TooManyFunctions")
@@ -45,19 +42,22 @@ class NextScanViewModel(
   private val scanOps = ScanBatchOperations(engine, repository, perfProfile, scheduler)
   private val vaultOps = VaultLibraryOperations(repository, ocrEngine, scheduler, perfProfile.isLowRamTier, ocrPageExtractor)
   private val v2Ops = V2SecurityAndOcrOperations(engine, repository, scheduler, perfProfile.isLowRamTier, draftManager, searchableComposer)
-  private val pendingExternalQueue = ArrayDeque<() -> Unit>(); private var draftInitJob: kotlinx.coroutines.Job? = null
   private val _uiState = MutableStateFlow(NextScanUiState(biometricLockEnabled = initialBiometricLock))
   val uiState: StateFlow<NextScanUiState> = _uiState.asStateFlow()
 
+  private val draftCoordinator = DraftSessionCoordinator(viewModelScope, draftManager, _uiState)
   private val batchQueue = ScanBatchQueueCoordinator(viewModelScope, scanOps, repository, _uiState, ::reportFailure)
   val safStaging: SafExportStagingHolder = SafExportStagingHolder()
+
   init {
     viewModelScope.launch {
-      val snap = vaultOps.loadSnapshot(); val rec = draftManager?.peekRecoverableSession()
+      val snap = vaultOps.loadSnapshot()
+      val rec = draftManager?.peekRecoverableSession()
       _uiState.update { it.copy(documents = snap.documents, trashedDocuments = snap.trashedDocuments, ocrIndex = snap.ocrIndex, recoverableDraft = rec) }
     }
     viewModelScope.launch { repository.loadDefaultSignaturePng()?.let { sig -> _uiState.update { it.copy(savedSignature = SignaturePngAsset(sig)) } } }
   }
+
   override fun onCleared() { safStaging.clearAll(); batchQueue.close(); super.onCleared() }
 
   fun selectTab(tab: NextScanTab) = _uiState.update { it.copy(selectedTab = tab, errorMessage = null) }
@@ -176,35 +176,18 @@ class NextScanViewModel(
 
   fun closeViewer() = _uiState.update { it.copy(viewerRequest = null) }
 
-  fun openInEditor(entry: PdfDocumentEntry) {
-    val cur = _uiState.value
-    if (cur.editorDocument != null && (cur.editorDocument.id == entry.id || cur.editorSourceDocument?.id == entry.id)) {
-      _uiState.update { it.copy(selectedTab = NextScanTab.EDITOR_PDF, viewerRequest = null, errorMessage = null) }; return
-    }
-    val now = System.currentTimeMillis(); val touched = entry.copy(updatedAtMs = now); val hadViewer = cur.viewerRequest != null
-    _uiState.update { PdfEditorMutationResolver.applyEditorOpenedState(it, touched, touched, draftManager != null, clearViewer = !hadViewer) }
-    draftInitJob?.cancel()
-    draftInitJob = viewModelScope.launch {
-      val draftDoc = withContext(Dispatchers.IO) {
-        runCatching { File(entry.filePath).setLastModified(now) }
-        draftManager?.startSession(touched)?.getOrNull()
-      }
-      if (hadViewer) yield()
-      _uiState.update { s ->
-        val nextDoc = if (draftDoc != null && s.editorSourceDocument?.id == touched.id) draftDoc else s.editorDocument
-        s.copy(editorDocument = nextDoc, viewerRequest = if (hadViewer) null else s.viewerRequest)
-      }
-    }
-  }
+  fun openInEditor(entry: PdfDocumentEntry) = draftCoordinator.openInEditor(entry)
 
   fun moveEditorPage(index: Int, delta: Int) {
     val list = _uiState.value.editorPages.toMutableList(); val dst = index + delta
     if (index !in list.indices || dst !in list.indices) return
     list.add(dst, list.removeAt(index)); _uiState.update { it.withEditorPagesChange(list) }
   }
+
   fun rotateEditorPage(uid: String) = _uiState.update { s ->
     s.withEditorPagesChange(s.editorPages.map { p -> if (p.uid == uid) p.copy(extraRotationDeg = (p.extraRotationDeg + 90) % 360) else p })
   }
+
   fun removeEditorPage(uid: String) {
     if (_uiState.value.editorPages.size <= 1) { reportNotice("El documento debe conservar al menos una página.", isError = true); return }
     _uiState.update { s -> s.withEditorPagesChange(s.editorPages.filterNot { p -> p.uid == uid }) }
@@ -222,8 +205,8 @@ class NextScanViewModel(
   /** Ejecuta herramientas del Editor PDF: Deshacer/Rehacer (estructural y binario), componer, firmar o guardar. */
   fun performEditorTool(action: PdfEditorToolAction) {
     when (action) {
-      PdfEditorToolAction.Undo -> { stepEditorHistory(isUndo = true); return }
-      PdfEditorToolAction.Redo -> { stepEditorHistory(isUndo = false); return }
+      PdfEditorToolAction.Undo -> { draftCoordinator.stepEditorHistory(isUndo = true); return }
+      PdfEditorToolAction.Redo -> { draftCoordinator.stepEditorHistory(isUndo = false); return }
       PdfEditorToolAction.ConsumeAutoOpenComposer -> { _uiState.update { it.copy(autoOpenPageComposer = false) }; return }
       PdfEditorToolAction.DiscardEditorSession -> {
         viewModelScope.launch { draftManager?.discardSession(); _uiState.update(PdfEditorMutationResolver::applyDiscardedEditorState) }; return
@@ -248,21 +231,6 @@ class NextScanViewModel(
         spec?.let {
           runDocumentMutation(it.busyLabel, it.fallbackError, reloadEditor = it.reloadEditor, isCommittedSave = it.isCommittedSave, block = it.execute)
         }
-      }
-    }
-  }
-
-  private fun stepEditorHistory(isUndo: Boolean) {
-    val s = _uiState.value
-    if (isUndo && s.editorUndoStack.isNotEmpty()) { _uiState.update { it.undoEditorPages() }; return }
-    if (!isUndo && s.editorRedoStack.isNotEmpty()) { _uiState.update { it.redoEditorPages() }; return }
-    val dm = draftManager ?: return
-    val src = s.editorSourceDocument ?: return
-    viewModelScope.launch {
-      val res = if (isUndo) dm.undoBinaryEdit(src, s.draftEditStepCount) else dm.redoBinaryEdit(src, s.draftEditStepCount)
-      val msg = if (isUndo) "Edición anterior restaurada." else "Edición rehecha."
-      res?.onSuccess { restored ->
-        _uiState.update { PdfEditorMutationResolver.applyBinaryStepRestoredState(it, restored, dm, if (isUndo) -1 else +1, msg) }
       }
     }
   }
@@ -361,17 +329,14 @@ class NextScanViewModel(
     queueIfBusy: Boolean = false, onSuccess: suspend (T) -> Unit,
   ) {
     if (_uiState.value.isBusy) {
-      if (queueIfBusy && pendingExternalQueue.size < MAX_QUEUED_TASKS) {
-        pendingExternalQueue.addLast { launchBusyTask(busyLabel, fallbackError, block, true, onSuccess) }
-        _uiState.update { it.copy(statusMessage = "En cola: se procesará al terminar la tarea actual.") }
-      }
+      if (queueIfBusy) draftCoordinator.enqueueIfBusy { launchBusyTask(busyLabel, fallbackError, block, true, onSuccess) }
       return
     }
     setBusy(busyLabel)
     viewModelScope.launch {
-      draftInitJob?.let { if (it.isActive) it.join() }
+      draftCoordinator.awaitDraftReady()
       try { block().fold(onSuccess = { onSuccess(it) }, onFailure = { err -> reportFailure(err, fallbackError) }) }
-      finally { if (!_uiState.value.isBusy && pendingExternalQueue.isNotEmpty()) pendingExternalQueue.removeFirst()() }
+      finally { draftCoordinator.drainNextIfIdle() }
     }
   }
 
@@ -394,5 +359,4 @@ class NextScanViewModel(
   private fun reportFailure(err: Throwable, fallback: String) = _uiState.update {
     it.copy(isBusy = false, busyMessage = "", errorMessage = DocumentSecurityValidator.toFriendlyMessage(err, fallback))
   }
-  companion object { private const val MAX_QUEUED_TASKS = 8 }
 }
