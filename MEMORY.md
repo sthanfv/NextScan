@@ -878,3 +878,23 @@ Se resolvieron de raíz todos los hallazgos Críticos (`C1–C4`), Altos (`A1–
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v1.17.1-R8-instalable.apk`: `22,585,935` bytes (`21.54 MB`) | SHA-256 `88034CDA56BD75FB36E0F7F0AE79E2FF5A3CEF31A257918E6B5E113273E7256D`.
 
+---
+
+## Registro de Cierre — Parche `v1.17.2` (`Compilación 24`) — Autoajuste de Textos Largos y Diagnóstico de Red por UID
+
+### Qué cambió y por qué
+1. **Diagnóstico real en dispositivo físico (`583dcc77` / `M2101K6R`):**
+   - Al inspeccionar el equipo con `adb -s 583dcc77 shell dumpsys netpolicy`, se comprobó que Android mantiene `Restricted networking mode: true` con `UID=10403 policy=262144 (REJECT_ALL)` específicamente para `com.nextscan.app`, bloqueando la salida de red de NextScan pese a tener Wi-Fi conectado.
+   - `SecureGoogleFontGateway.kt`: actualizado el mensaje de `checkSystemNetworkAvailable` para explicar explícitamente cuándo Android/MIUI restringe la red por aplicación.
+2. **Autoajuste inteligente de cajas de texto largo en «Editar hoja»:**
+   - `PageComposerOverlaysHost.kt`: añadido `autoFitTextBoxToContent`, invocado al aplicar texto (`onApplyText` / `onApplyFormatted`), cambiar tamaño (`onChangeFontSizePt`), negrita o interlineado, expandiendo automáticamente ancho y alto dentro de la hoja para evitar recortes.
+   - `ComposerLayerNode.kt`: sustituido el alto fijo de `TextBox` por `width(boxW).heightIn(min = boxH)` para que el lienzo nunca corte líneas en vista previa.
+   - `DirectStudioDialogs.kt`: ampliado el límite del campo de texto a `2400` caracteres (`maxLines = 9`) en sincronía con `LocalPdfVectorWriter.kt`.
+   - `NextScanForensicV1171Test.kt`: añadida la prueba `poc6AutoFitCajaTextoLargoExpandeAlturaYAnchoSinRecortar`.
+
+### Estado actual del sistema
+- **Versión:** `1.17.2` (`versionCode = 24`).
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 10m 33s` (`86/86` pruebas aprobadas incluyendo `poc6` y `ArchitectureStandardsTest`, `0` incidencias Detekt, `0` errores Android Lint, R8 Full Mode limpio).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v1.17.2-R8-instalable.apk`: `22,602,691` bytes (`21.56 MB`) | SHA-256 `BD95C48FFBA15654A8F9F6B0B520DBBE155130E303E678FF2C47AEA9598129EC`.
+

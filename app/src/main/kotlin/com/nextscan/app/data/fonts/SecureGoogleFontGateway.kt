@@ -198,7 +198,8 @@ class SecureGoogleFontGateway(
       if (active == null || caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
         return Result.failure(
           IOException(
-            "Sin conexión a internet activa. Enciende el Wi-Fi o revisa en Ajustes de Android si NextScan tiene restringido el uso de datos Wi-Fi.",
+            "Android bloqueó la salida de red de NextScan (sin red activa o acceso Wi-Fi restringido " +
+              "por aplicación). Revisa en Ajustes → Aplicaciones → NextScan → Uso de datos que el Wi-Fi esté permitido.",
           ),
         )
       }

@@ -33,7 +33,7 @@ NextScan/
 │       ├── jni_direct_edit.rs           # Frontera JNI segura para SFNT, layout de página, caja tipográfica, imágenes, formas y sellos
 │       ├── jni_annotate.rs              # Frontera JNI segura para anotaciones, multi-resaltado, PDFs en blanco con tamaño, compresión PDF y visión
 │       └── jni_bridge.rs                # Frontera JNI segura (panic=unwind, catch_unwind, JSON escapado)
-├── version.properties                   # Fuente única aislada de versión SemVer 2.0.0 (v1.17.1 / versionCode = 23)
+├── version.properties                   # Fuente única aislada de versión SemVer 2.0.0 (v1.17.2 / versionCode = 24)
 ├── app/
 │   ├── build.gradle.kts                 # AGP 9.1.1, Kotlin 2.3.20, Compose BOM 2026.12.00, Haze 1.7.3, minSdk 26, targetSdk 37 (lee version.properties)
 │   ├── proguard-rules.pro               # Reglas R8 (Full Mode) con includedescriptorclasses para Rust JNI, Tesseract4Android/Leptonica y callback C++ onProgressValues

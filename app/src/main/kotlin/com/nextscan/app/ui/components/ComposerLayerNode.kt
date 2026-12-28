@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,10 +66,16 @@ internal fun ComposerLayerNode(
 
   val borderColor = if (isSelected) primary else primary.copy(alpha = 0.35f)
   val borderWidth = if (isSelected) 1.8.dp else 0.9.dp
+  val sizeModifier =
+    if (layer is PageComposerLayer.TextBox && layer.text.isNotBlank()) {
+      Modifier.width(boxW).heightIn(min = boxH)
+    } else {
+      Modifier.size(width = boxW, height = boxH)
+    }
   val baseModifier =
     Modifier
       .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
-      .size(width = boxW, height = boxH)
+      .then(sizeModifier)
       .border(borderWidth, borderColor, RoundedCornerShape(3.dp))
       .clickable { onTap() }
       .pointerInput(layer.id, fittedRect) {

@@ -8,7 +8,8 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 
 | Versión | Compilación | Fecha | Tipo | Enlaces en GitHub |
 | :--- | :---: | :---: | :--- | :--- |
-| **[1.17.1](#1171---2026-12-28)** | `23` | `2026-12-28` | Parche (Actual) | [Release v1.17.1](https://github.com/sthanfv/NextScan/releases/tag/v1.17.1) · [Cambios vs v1.17.0][1.17.1] |
+| **[1.17.2](#1172---2026-12-28)** | `24` | `2026-12-28` | Parche (Actual) | [Release v1.17.2](https://github.com/sthanfv/NextScan/releases/tag/v1.17.2) · [Cambios vs v1.17.1][1.17.2] |
+| **[1.17.1](#1171---2026-12-28)** | `23` | `2026-12-28` | Parche | [Release v1.17.1](https://github.com/sthanfv/NextScan/releases/tag/v1.17.1) · [Cambios vs v1.17.0][1.17.1] |
 | **[1.17.0](#1170---2026-12-28)** | `22` | `2026-12-28` | Menor | [Release v1.17.0](https://github.com/sthanfv/NextScan/releases/tag/v1.17.0) · [Cambios vs v1.16.0][1.17.0] |
 | **[1.16.0](#1160---2026-12-27)** | `21` | `2026-12-27` | Menor | [Release v1.16.0](https://github.com/sthanfv/NextScan/releases/tag/v1.16.0) · [Cambios vs v1.15.0][1.16.0] |
 | **[1.15.0](#1150---2026-12-27)** | `20` | `2026-12-27` | Menor | [Release v1.15.0](https://github.com/sthanfv/NextScan/releases/tag/v1.15.0) · [Cambios vs v1.14.0][1.15.0] |
@@ -31,6 +32,16 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 | **[1.2.0](#120---2026-12-26)** | `3` | `2026-12-26` | Menor | [Release v1.2.0](https://github.com/sthanfv/NextScan/releases/tag/v1.2.0) · [Cambios vs v1.1.0][1.2.0] |
 | **[1.1.0](#110---2026-12-26)** | `2` | `2026-12-26` | Menor | [Release v1.1.0](https://github.com/sthanfv/NextScan/releases/tag/v1.1.0) · [Cambios vs v1.0.0][1.1.0] |
 | **[1.0.0](#100---2026-12-26)** | `1` | `2026-12-26` | Inicial | [Release v1.0.0][1.0.0] |
+
+---
+
+## [1.17.2] - 2026-12-28
+
+Compilación `24` — Autoajuste Inteligente de Cajas de Texto Largo y Diagnóstico Preciso de Restricción de Red por Aplicación.
+
+### Corregido
+- **Recorte de textos largos en «Editar hoja» (`PageComposerOverlaysHost.kt`, `ComposerLayerNode.kt`, `DirectStudioDialogs.kt`):** al pegar o editar textos extensos (o cambiar el tamaño de fuente/interlineado), la caja de texto calcula automáticamente el ancho y alto necesarios (`autoFitTextBoxToContent`) y el lienzo usa altura mínima elástica (`heightIn(min = boxH)`) para mostrar todo el contenido sin recortarlo, ampliando además el límite del campo de texto a `2400` caracteres en sincronía con el escritor PDF.
+- **Mensaje preciso ante bloqueo de red por aplicación (`SecureGoogleFontGateway.kt`):** aclara explícitamente cuando Android/MIUI restringe el acceso a la red para NextScan (`REJECT_ALL` / restricción de uso de datos Wi-Fi por aplicación) en lugar de pedir encender el Wi-Fi cuando ya está activo.
 
 ---
 
@@ -380,6 +391,7 @@ Compilación `1` — Lanzamiento Inicial Open-Source (`GPL-3.0`).
 - **Motor óptico y estructural PDF 100 % local en Rust (`nextscan-core`, `lopdf`)**: homografía de 4 puntos, filtro *Realce Pro*, binarización *Sauvola*, Modo Cédula A4, unión, rotación, reordenamiento y limpieza de metadatos.
 - **Aplicación Android nativa en Kotlin + Jetpack Compose Material 3** sin permisos de red ni rastreadores.
 
+[1.17.2]: https://github.com/sthanfv/NextScan/compare/v1.17.1...v1.17.2
 [1.17.1]: https://github.com/sthanfv/NextScan/compare/v1.17.0...v1.17.1
 [1.17.0]: https://github.com/sthanfv/NextScan/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/sthanfv/NextScan/compare/v1.15.0...v1.16.0

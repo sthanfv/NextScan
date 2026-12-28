@@ -174,9 +174,9 @@ internal fun FloatingInlineTextEditorDialog(
         }
         OutlinedTextField(
           value = draft,
-          onValueChange = { draft = it.take(1800) },
+          onValueChange = { draft = it.take(2400) },
           minLines = 3,
-          maxLines = 7,
+          maxLines = 9,
           label = {
             Text(
               if (coverBackground) "Escribe el texto (o vacíalo para usar solo corrector)"

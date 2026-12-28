@@ -24,6 +24,7 @@ import com.nextscan.app.domain.model.PdfRichTextBoxSpec
 import com.nextscan.app.domain.model.RichDocBlock
 import com.nextscan.app.domain.model.RichDocumentDraft
 import com.nextscan.app.domain.model.RichDocumentTemplate
+import com.nextscan.app.ui.components.autoFitTextBoxToContent
 import com.nextscan.app.ui.screens.RichDocumentWriterDialog
 import com.nextscan.app.ui.theme.NextScanTheme
 import java.io.File
@@ -227,5 +228,31 @@ class NextScanForensicV1171Test {
     composeRule.onNodeWithTag("color_doc_heading_1").assertExists().performSemanticsAction(SemanticsActions.OnClick)
     composeRule.onNodeWithTag("btn_guardar_bloque_doc").assertExists().performSemanticsAction(SemanticsActions.OnClick)
     composeRule.waitForIdle()
+  }
+
+  @Test
+  fun poc6AutoFitCajaTextoLargoExpandeAlturaYAnchoSinRecortar() {
+    val longProfile =
+      buildString {
+        appendLine("ROL: Productor Musical Integral, Musicólogo, Organólogo y Diseñador Sonoro Senior.")
+        appendLine()
+        appendLine("PERFIL:")
+        repeat(12) { idx ->
+          appendLine("${idx + 1}. Experiencia comprobada en síntesis, orquestación, acústica aplicada y producción de estudio.")
+        }
+      }
+    val initialSmallBox =
+      PageComposerLayer.TextBox(
+        xNorm = 0.22f,
+        yNorm = 0.12f,
+        widthNorm = 0.56f,
+        heightNorm = 0.06f,
+        fontSizePt = 12f,
+        text = longProfile,
+      )
+    val fitted = autoFitTextBoxToContent(initialSmallBox)
+    assertTrue("La caja debe expandirse verticalmente para textos largos", fitted.heightNorm > 0.30f)
+    assertTrue("La caja estrecha debe ampliarse horizontalmente hasta el margen seguro", fitted.widthNorm > initialSmallBox.widthNorm)
+    assertTrue("No debe salirse del borde inferior", fitted.yNorm + fitted.heightNorm <= 0.96f)
   }
 }
