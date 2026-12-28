@@ -995,10 +995,9 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 ## Registro de Cierre — Auditoría Crítica de Brechas para Release Público (`docs/AUDITORIA_BRECHAS_RELEASE_PUBLICO.md`)
 
 ### Qué cambió y por qué
-- Creado [docs/AUDITORIA_BRECHAS_RELEASE_PUBLICO.md](docs/AUDITORIA_BRECHAS_RELEASE_PUBLICO.md) con un diagnóstico directo, priorizado (`P0`–`P2`) y respaldado por evidencia real del repositorio (`c7471df`) detallando las brechas que faltan para liberar NextScan públicamente en GitHub / F-Droid / IzzyOnDroid:
-  - `P0`: cero `androidTest/` en hardware real, `217` literales `Text("...")` sin traducir frente al selector `ES/EN`, ausencia de `.github/` (`ci.yml`, plantillas de issue/PR, `SECURITY.md`, `PRIVACY.md`, `CONTRIBUTING.md`) y `fastlane/`, e inexistencia del script `scripts/build_rust_android.sh`.
-  - `P1`: `11` archivos de producción en `388–400` líneas (`RichDocumentWriterDialog.kt` en `400` exactas), `230` ocurrencias de `runCatching` por auditar en rutas `suspend`/críticas, truncado silencioso a `2400` caracteres en «Editar hoja» y fricción del permiso `INTERNET` en ROMs con cortafuegos.
-  - `P2`: archivo temporal `public/assets/aistudio/Screenshot_20261228-030813_NextScan_93657e7f.png` (`601 KB`), `16` llamadas deprecadas a `createComposeRule`, `!!` en `app/build.gradle.kts:63`, `warningsAsErrors = false` en `lint` y necesidad de documentar explícitamente el alcance/limitaciones en `README.md`.
+- Unificado en un único documento técnico [docs/AUDITORIA_BRECHAS_RELEASE_PUBLICO.md](docs/AUDITORIA_BRECHAS_RELEASE_PUBLICO.md) el diagnóstico crítico pre-release (`P0`–`P2`) **junto con las soluciones técnicas recomendadas** para cada brecha (pruebas en hardware real, `ES/EN`, `.github/` + `PRIVACY.md`/`SECURITY.md`/`CONTRIBUTING.md`, `scripts/build_rust_android.sh`, partición exacta de archivos en `394–400` líneas, `runSuspendCatching`, contador `N / 2400` y migración de `v2.createComposeRule`).
+- Eliminada la carpeta innecesaria `public/` con el screenshot suelto `Screenshot_20261228-030813_NextScan_93657e7f.png` (`601 KB`).
+- Añadida nota honesta de **«Fase de estabilización pre-release (`v2.0.1`)»** en [README.md](README.md) enlazando al documento único de auditoría y remediación para que cualquier colaborador tenga el contexto exacto al clonar el repo.
 
 ### Estado actual del sistema
 - **Versión:** `2.0.1` (`versionCode = 26`) — sin cambios de código ni de versión (documentación).
