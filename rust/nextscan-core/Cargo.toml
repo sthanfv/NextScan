@@ -1,6 +1,6 @@
 [package]
 name = "nextscan-core"
-version = "2.3.3"
+version = "2.4.0"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "Motor nativo en Rust para escaneo óptico en condiciones difíciles y edición estructural PDF de NextScan"

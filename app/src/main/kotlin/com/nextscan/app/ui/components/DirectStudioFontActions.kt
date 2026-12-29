@@ -28,6 +28,11 @@ internal object DirectStudioFontActions {
       withContext(Dispatchers.Default) { ExifNormalizer.normalizeIfNeeded(raw) }
     }
 
+  fun createPickedImageBox(layerCount: Int, imageBytes: ByteArray): PageComposerLayer.ImageBox {
+    val y = (0.16f + (layerCount * 0.05f) % 0.45f).coerceAtMost(0.62f)
+    return PageComposerLayer.ImageBox(xNorm = 0.18f, yNorm = y, widthNorm = 0.48f, heightNorm = 0.28f, imageBytes = imageBytes)
+  }
+
   suspend fun importLocalFontBytes(
     context: Context,
     uri: Uri,
@@ -147,19 +152,25 @@ internal object DirectStudioFontActions {
     onConfirmSingle: (PdfRichTextBoxSpec) -> Unit,
   ) {
     val expanded = expandOriginEraseLayers(applicableLayers)
+    val needsFontIo =
+      expanded.any { (it is PageComposerLayer.TextBox && it.text.isNotBlank()) || it is PageComposerLayer.StampBox }
     val enriched =
-      withContext(Dispatchers.IO) {
-        expanded.map { l ->
-          when {
-            l is PageComposerLayer.TextBox && l.text.isNotBlank() -> {
-              val d = availableFonts.firstOrNull { it.id == l.fontId } ?: selectedFont
-              l.copy(customTtfBytes = fontCatalog.loadFontBytesForPdf(d, l.isBold), familyClass = d.familyClass)
+      if (!needsFontIo) {
+        expanded
+      } else {
+        withContext(Dispatchers.IO) {
+          expanded.map { l ->
+            when {
+              l is PageComposerLayer.TextBox && l.text.isNotBlank() -> {
+                val d = availableFonts.firstOrNull { it.id == l.fontId } ?: selectedFont
+                l.copy(customTtfBytes = fontCatalog.loadFontBytesForPdf(d, l.isBold), familyClass = d.familyClass)
+              }
+              l is PageComposerLayer.StampBox -> {
+                val d = l.fontId?.let { fid -> availableFonts.firstOrNull { it.id == fid } } ?: selectedFont
+                l.copy(customTtfBytes = fontCatalog.loadFontBytesForPdf(d, true), familyClass = d.familyClass)
+              }
+              else -> l
             }
-            l is PageComposerLayer.StampBox -> {
-              val d = l.fontId?.let { fid -> availableFonts.firstOrNull { it.id == fid } } ?: selectedFont
-              l.copy(customTtfBytes = fontCatalog.loadFontBytesForPdf(d, true), familyClass = d.familyClass)
-            }
-            else -> l
           }
         }
       }

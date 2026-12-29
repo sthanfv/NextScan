@@ -44,5 +44,11 @@ impl fmt::Display for ScanError {
 
 impl std::error::Error for ScanError {}
 
+impl From<jni::errors::Error> for ScanError {
+    fn from(err: jni::errors::Error) -> Self {
+        Self::ErrorCodificacion(format!("Error interno JNI al procesar referencias locales: {err}"))
+    }
+}
+
 /// Alias estándar de resultado para todas las operaciones del núcleo.
 pub type ScanResult<T> = Result<T, ScanError>;

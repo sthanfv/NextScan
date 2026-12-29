@@ -2,7 +2,6 @@
 //! sobre una página de un documento PDF existente sin rasterizar el contenido original.
 
 use crate::error::{ScanError, ScanResult};
-use crate::pdf_builder::{A4_HEIGHT_PT, A4_WIDTH_PT};
 use crate::pdf_editor::{load_pdf_checked, save_pdf_bytes};
 use image::ImageReader;
 use lopdf::content::{Content, Operation};
@@ -208,54 +207,6 @@ fn decode_signature_rgba(signature_png: &[u8]) -> ScanResult<(u32, u32, Vec<u8>,
         alpha.push(px.0[3]);
     }
     Ok((w, h, rgb, alpha))
-}
-
-pub(crate) fn resolve_page_media_box(doc: &Document, page_id: ObjectId) -> (f32, f32, f32, f32) {
-    let mut cursor = Some(page_id);
-    let mut depth = 0;
-    while let Some(curr_id) = cursor {
-        if depth > 16 {
-            break;
-        }
-        depth += 1;
-        let Ok(dict) = doc.get_dictionary(curr_id) else {
-            break;
-        };
-        if let Ok(mb_obj) = dict.get(b"MediaBox") {
-            let resolved = match mb_obj {
-                Object::Reference(r) => doc.get_object(*r).ok(),
-                other => Some(other),
-            };
-            if let Some(mb) = resolved.and_then(parse_media_box) {
-                return mb;
-            }
-        }
-        cursor = dict.get(b"Parent").ok().and_then(|o| o.as_reference().ok());
-    }
-    (0.0, 0.0, A4_WIDTH_PT, A4_HEIGHT_PT)
-}
-
-fn parse_media_box(obj: &Object) -> Option<(f32, f32, f32, f32)> {
-    let Object::Array(arr) = obj else {
-        return None;
-    };
-    if arr.len() != 4 {
-        return None;
-    }
-    let nums: Vec<f32> = arr.iter().filter_map(pdf_obj_to_f32).collect();
-    if nums.len() == 4 {
-        Some((nums[0], nums[1], nums[2], nums[3]))
-    } else {
-        None
-    }
-}
-
-fn pdf_obj_to_f32(obj: &Object) -> Option<f32> {
-    match obj {
-        Object::Real(v) => Some(*v),
-        Object::Integer(v) => Some(*v as f32),
-        _ => None,
-    }
 }
 
 fn attach_stamp_resources(

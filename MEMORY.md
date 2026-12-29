@@ -1327,6 +1327,27 @@ Se realizó una auditoría forense completa del motor de creación, edición, se
   - `compile_applet`: ✅ Compilación Android exitosa.
   - `./gradlew :app:testDebugUnitTest detekt --console=plain`: ✅ `138/138` pruebas unitarias/Robolectric/Compose/arquitectura aprobadas (`9/9` nuevas en `ThemeAndAuditRegressionTest`), `:app:detekt` `0` incidencias.
 
+---
+
+## Registro de Cierre — Lanzamiento `v2.4.0` (`Compilación 38`) — Cierre Nativo Rust JNI, Concurrencia en Compositor y Empaquetado Release Oficial
+
+### Qué cambió y por qué
+1. **Cierre de compilación y Clippy en el núcleo nativo Rust (`error.rs`, `pdf_stamp.rs`, `pdf_font_meta.rs`, `engine_real_tests.rs`):**
+   - Añadido `impl From<jni::errors::Error> for ScanError` en `error.rs` para satisfacer la firma tipada de `JNIEnv::with_local_frame` en `jni_bridge.rs` y `jni_v2.rs`.
+   - Eliminadas funciones huérfanas tras la migración a `pdf_page_geom.rs` en `pdf_stamp.rs`, sustituido bucle indexado por iterador en `pdf_font_meta.rs` (`clippy::needless_range_loop`) y sincronizados los campos/prefijos de recursos en `engine_real_tests.rs`.
+   - Recompilados binarios nativos `libnextscan_core.so` en Release (`arm64-v8a`: `2.04 MB`, `armeabi-v7a`: `1.31 MB`).
+2. **Reparación de raíz de 3 defectos reales en el Compositor Visual (`DirectStudioFontActions.kt`, `DirectPageStudioDialog.kt`):**
+   - `enrichAndApplyLayers` ahora comprueba `needsFontIo` y evita despachar en vacío a `Dispatchers.IO` cuando se aplican parches correctores puros, formas o resaltados sin texto TTF, eliminando carreras de estado con `isApplying`.
+   - `applyCurrentLayers` protege `isApplying = true` con `try / finally { isApplying = false }` para impedir que una cancelación o error bloquee el botón **Aplicar** durante toda la sesión.
+   - El muestreo automático del tono real del papel (`sampledPaperRgb`) actualiza automáticamente `coverRgb` en la caja activa cuando `useSampledPaper` está habilitado, conservando intacto el `coverRgb` individual de las demás capas.
+
+### Estado actual del sistema
+- **Versión:** `2.4.0` (`versionCode = 38`).
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `14/14` pruebas reales aprobadas, `0` warnings.
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 11m 4s` (`138/138` pruebas aprobadas sin modificar tests, Detekt `0` incidencias, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v2.4.0-R8-instalable.apk`: `22,802,619` bytes (`21.75 MB`) | SHA-256 `29727E4F990AD274B1650A9C17E5B3D1CE2E8BC40E60D847EE5F8AA5F8556AB5`.
+
 
 
 

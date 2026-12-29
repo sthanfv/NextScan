@@ -532,6 +532,8 @@ fn estampar_formas_flechas_casillas_y_sello_rapido_en_pdf_sin_rasterizar() {
                 stroke_rgb: [15, 23, 42],
                 stroke_width_pt: 2.5,
                 filled: kind_code <= 1,
+                fill_alpha: 0.22,
+                opacity: 0.90,
             },
         )
         .expect("Cada forma o casilla vectorial debe estamparse sin errores");
@@ -547,6 +549,8 @@ fn estampar_formas_flechas_casillas_y_sello_rapido_en_pdf_sin_rasterizar() {
             height_norm: 0.12,
             color_rgb: [22, 163, 74],
             tilted: true,
+            family_class: "sans".to_string(),
+            custom_ttf_bytes: None,
             label: "APROBADO".to_string(),
             date_label: "27/12/2026".to_string(),
         },
@@ -565,10 +569,19 @@ fn estampar_formas_flechas_casillas_y_sello_rapido_en_pdf_sin_rasterizar() {
         .expect("Ref resources");
     let res_dict = doc.get_dictionary(res_ref).expect("Dict resources");
     let gs = res_dict.get(b"ExtGState").expect("ExtGState").as_dict().expect("Dict ExtGState");
-    assert!(gs.has(b"GSNextScanFill"), "Debe registrar el estado translúcido GSNextScanFill");
+    assert!(
+        gs.iter().any(|(k, _)| k.starts_with(b"GSNextScanFl")),
+        "Debe registrar el estado translúcido con prefijo GSNextScanFl"
+    );
     let fonts = res_dict.get(b"Font").expect("Font").as_dict().expect("Dict Font");
-    assert!(fonts.has(b"FNextScanStB"), "Debe registrar fuente negrita del sello rápido");
-    assert!(fonts.has(b"FNextScanStR"), "Debe registrar fuente de fecha del sello rápido");
+    assert!(
+        fonts.iter().any(|(k, _)| k.starts_with(b"FNextScanStB")),
+        "Debe registrar fuente negrita del sello rápido"
+    );
+    assert!(
+        fonts.iter().any(|(k, _)| k.starts_with(b"FNextScanStR")),
+        "Debe registrar fuente de fecha del sello rápido"
+    );
 }
 
 #[test]

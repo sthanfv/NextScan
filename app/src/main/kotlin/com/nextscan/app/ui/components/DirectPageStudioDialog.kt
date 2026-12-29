@@ -118,16 +118,20 @@ fun DirectPageStudioDialog(
       layers = layers.map { if (it.id == firstTxt.id && it is PageComposerLayer.TextBox) DirectStudioFontActions.applySmartProfileToTextBox(it, prof) else it }
     }
   }
-  LaunchedEffect(pageBmp, activeTextLayer?.xNorm, activeTextLayer?.yNorm, activeTextLayer?.widthNorm, activeTextLayer?.heightNorm) {
-    activeTextLayer?.let { b -> sampledPaperRgb = PageLayoutAnalyzer.samplePaperBackgroundRgb(pageBmp, b.xNorm, b.yNorm, b.widthNorm, b.heightNorm) }
+  val boxBoundsKey = activeTextLayer?.let { "${it.id}:${it.xNorm}:${it.yNorm}:${it.widthNorm}:${it.heightNorm}" }
+  LaunchedEffect(pageBmp, useSampledPaper, boxBoundsKey) {
+    activeTextLayer?.let { b ->
+      sampledPaperRgb = PageLayoutAnalyzer.samplePaperBackgroundRgb(pageBmp, b.xNorm, b.yNorm, b.widthNorm, b.heightNorm)
+      val rgb = if (useSampledPaper) sampledPaperRgb else 0xFFFFFF
+      if (b.coverRgb != rgb) layers = layers.map { if (it.id == b.id && it is PageComposerLayer.TextBox) it.copy(coverRgb = rgb) else it }
+    }
   }
   val imagePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
     uri?.let { u ->
       scope.launch {
         DirectStudioFontActions.loadAndValidatePickedImage(context, u).fold(
           onSuccess = { norm ->
-            val y = (0.16f + (layers.size * 0.05f) % 0.45f).coerceAtMost(0.62f)
-            val img = PageComposerLayer.ImageBox(xNorm = 0.18f, yNorm = y, widthNorm = 0.48f, heightNorm = 0.28f, imageBytes = norm)
+            val img = DirectStudioFontActions.createPickedImageBox(layers.size, norm)
             commitLayers(layers + img, selectId = img.id, recordHistory = true)
           },
           onFailure = { e -> reportStudioNotice(e.message ?: "Imagen no válida.", true) },
@@ -215,9 +219,11 @@ fun DirectPageStudioDialog(
     if (!isApplying) {
       isApplying = true
       scope.launch {
-        val batchCb = if (keepOpen && onApplyComposedLayersKeepOpen != null) onApplyComposedLayersKeepOpen else onApplyComposedLayers
-        DirectStudioFontActions.enrichAndApplyLayers(page, applicableLayers, availableFonts, selectedFont, fontCatalog, batchCb, onConfirm)
-        isApplying = false; afterApply?.invoke()
+        try {
+          val cb = if (keepOpen && onApplyComposedLayersKeepOpen != null) onApplyComposedLayersKeepOpen else onApplyComposedLayers
+          DirectStudioFontActions.enrichAndApplyLayers(page, applicableLayers, availableFonts, selectedFont, fontCatalog, cb, onConfirm)
+          afterApply?.invoke()
+        } finally { isApplying = false }
       }
     }
   }
@@ -333,12 +339,10 @@ fun DirectPageStudioDialog(
       }
     }
   }
-  pendingTargetPage?.let { target ->
+  pendingTargetPage?.let { t ->
     UnsavedComposerPageSwitchDialog(
-      currentPage = page, targetPage = target,
-      onApplyAndSwitch = { pendingTargetPage = null; applyCurrentLayers(true) { page = target } },
-      onDiscardAndSwitch = { pendingTargetPage = null; page = target },
-      onCancel = { pendingTargetPage = null },
+      currentPage = page, targetPage = t, onApplyAndSwitch = { pendingTargetPage = null; applyCurrentLayers(true) { page = t } },
+      onDiscardAndSwitch = { pendingTargetPage = null; page = t }, onCancel = { pendingTargetPage = null },
     )
   }
   val onDismissOverlay: () -> Unit = {

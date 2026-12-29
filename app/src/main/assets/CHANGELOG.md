@@ -4,6 +4,22 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.4.0] - 2026-12-29
+
+### Añadido
+- **Tema oscuro, claro y color dinámico Material 3:** ahora puedes cambiar al instante entre modo **Sistema**, **Claro** u **Oscuro** (y activar el color dinámico en Android 12+) desde la biblioteca, el escáner, la vista previa de página y los ajustes visuales.
+- **Compatibilidad con PDFs modernos cifrados con AES-256:** apertura y desbloqueo de documentos protegidos con estándares recientes sin perder compatibilidad con contraseñas existentes.
+- **Impresión en segundo plano y recorte de rango real:** el diálogo de impresión ya no congela la pantalla y permite imprimir rangos específicos de páginas sin fallos.
+
+### Cambiado
+- **Escaneo Blanco y Negro adaptativo en interiores:** el filtro ahora se ajusta por zonas de la hoja para conservar letras finas y evitar que los bloques oscuros se empasten o se oscurezcan de más.
+- **Fidelidad tipográfica y de formas en el editor:** las letras, sellos, opacidad y rellenos se ven exactamente del mismo tamaño y proporción en pantalla y en el PDF exportado, conservando márgenes y rotación real de cada página.
+
+### Corregido
+- **Cero falsos bloqueos en PDFs con enlaces web:** los documentos con enlaces clicables normales ya abren sin alertas falsas, manteniendo bloqueadas las acciones automáticas ocultas.
+- **Guardado seguro sin duplicados `_2` ni pérdidas de páginas:** sobrescribir un PDF editado valida primero el archivo nuevo antes de reemplazar el anterior, y limpiar el lote del escáner evita que aparezcan capturas rezagadas.
+- **Estabilidad de cámara y rotación:** al girar la pantalla ya no se vuelve a pedir el desbloqueo biométrico ni se pierde la posición del recorte al rotar páginas.
+
 ## [2.3.3] - 2026-12-29
 
 ### Añadido
@@ -311,6 +327,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 ### Añadido
 - Primera versión pública de NextScan: escáner de documentos con filtros de mejora, Modo Cédula, visor con zoom y lectura nocturna/sepia, editor básico de páginas (ordenar, rotar, duplicar, eliminar y unir) y almacenamiento 100 % local.
 
+[2.4.0]: https://github.com/sthanfv/NextScan/compare/v2.3.3...v2.4.0
 [2.3.3]: https://github.com/sthanfv/NextScan/compare/v2.3.2...v2.3.3
 [2.3.2]: https://github.com/sthanfv/NextScan/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/sthanfv/NextScan/compare/v2.3.0...v2.3.1

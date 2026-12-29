@@ -273,8 +273,9 @@ fn apply_cid_w_array(doc: &Document, cid_dict: &Dictionary, byte_widths: &mut [u
                 let end = arr[i + 1].as_i64().unwrap_or(-1);
                 let w = obj_num_f32(&arr[i + 2]);
                 if start >= 0 && end >= start && w > 40.0 && w <= 2400.0 {
-                    for idx in (start as usize)..=(end.min(255) as usize) {
-                        byte_widths[idx] = w.round() as u16;
+                    let w_u16 = w.round() as u16;
+                    for slot in byte_widths.iter_mut().take(end.min(255) as usize + 1).skip(start as usize) {
+                        *slot = w_u16;
                     }
                 }
                 i += 3;
