@@ -11,8 +11,11 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Resultado tipado de la verificación manual de actualizaciones contra GitHub Releases. */
@@ -23,6 +26,8 @@ sealed interface AppUpdateCheckResult {
     val releaseUrl: String,
     val releaseTitle: String,
     val releaseNotesSummary: String,
+    val expectedApkSha256: String? = null,
+    val verifiedAssetName: String? = null,
   ) : AppUpdateCheckResult
 
   data class UpToDate(
@@ -36,27 +41,35 @@ sealed interface AppUpdateCheckResult {
 }
 
 /**
- * Verificador manual y seguro de actualizaciones de NextScan contra la API pública oficial
- * de GitHub Releases (`api.github.com`).
+ * Verificador manual endurecido de actualizaciones de NextScan contra GitHub Releases.
  *
- * Principios de seguridad y privacidad:
- * - Nunca se ejecuta en segundo plano: solo responde a una pulsación explícita del usuario.
- * - Host HTTPS fijo (`api.github.com`), sin seguir redirecciones (`instanceFollowRedirects = false`).
- * - Lectura acotada (`128 KB`), tiempos de espera estrictos (`8 s`) y validación de URLs de salida.
- * - No descarga ni instala APKs automáticamente ni requiere `REQUEST_INSTALL_PACKAGES`.
+ * Controles de seguridad de ida (solicitud) y vuelta (respuesta):
+ * - Ida: TLS 1.2/1.3 explícito, host fijo (`api.github.com`), verificación de hostname,
+ *   sin redirecciones (`instanceFollowRedirects = false`), sin caché ni cookies y `Content-Type` JSON estricto.
+ * - Vuelta: lectura acotada (`128 KB`), rechazo de borradores/pre-lanzamientos, verificación de propietario
+ *   (`author.login == "sthanfv"`), `html_url` con regex exacta sin query/fragment, validación del activo APK
+ *   oficial, extracción de huella SHA-256 publicada y sanitización anti-BiDi / anti-inyección.
  */
 object SecureAppUpdateChecker {
   const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/sthanfv/NextScan/releases/latest"
   private const val ALLOWED_API_HOST = "api.github.com"
-  const val ALLOWED_RELEASE_URL_PREFIX = "https://github.com/sthanfv/NextScan/releases/"
+  private const val ALLOWED_REPO_OWNER = "sthanfv"
   private const val CANONICAL_TAG_URL_BASE = "https://github.com/sthanfv/NextScan/releases/tag/"
   private const val CONNECT_TIMEOUT_MS = 8_000
   private const val READ_TIMEOUT_MS = 8_000
   private const val MAX_RESPONSE_BYTES = 128 * 1024
-  private const val MAX_NOTES_LENGTH = 480
-  private val SEMVER_REGEX = Regex("""^v?(\d+)\.(\d+)\.(\d+)$""")
+  private const val MAX_NOTES_LENGTH = 420
 
-  /** Consulta GitHub Releases en `Dispatchers.IO` y compara contra `currentVersion`. */
+  private val SEMVER_REGEX = Regex("""^v?(\d+)\.(\d+)\.(\d+)$""")
+  private val ALLOWED_RELEASE_TAG_URL_REGEX = Regex("""^https://github\.com/sthanfv/NextScan/releases/tag/v\d+\.\d+\.\d+$""")
+  private val ALLOWED_APK_ASSET_NAME_REGEX = Regex("""^NextScan-v\d+\.\d+\.\d+-[A-Za-z0-9._-]+\.apk$""")
+  private val ALLOWED_APK_DOWNLOAD_URL_REGEX =
+    Regex("""^https://github\.com/sthanfv/NextScan/releases/download/v\d+\.\d+\.\d+/NextScan-v\d+\.\d+\.\d+-[A-Za-z0-9._-]+\.apk$""")
+  private val SHA256_REGEX = Regex("""SHA-256[:\s`\*]+([0-9A-Fa-f]{64})""")
+  private val BIDI_AND_CONTROL_REGEX = Regex("""[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]""")
+  private val INLINE_URL_REGEX = Regex("""https?://\S+""")
+
+  /** Consulta GitHub Releases en `Dispatchers.IO` aplicando verificación estricta de ida y vuelta. */
   suspend fun checkForUpdates(
     context: Context,
     currentVersion: String,
@@ -65,12 +78,25 @@ object SecureAppUpdateChecker {
       val fetchResult =
         runCancelSafeCatching {
           val url = URL(LATEST_RELEASE_API_URL)
-          require(url.protocol.equals("https", ignoreCase = true) && url.host.equals(ALLOWED_API_HOST, ignoreCase = true)) {
-            "Destino de actualización no autorizado."
-          }
+          require(
+            url.protocol.equals("https", ignoreCase = true) &&
+              url.host.equals(ALLOWED_API_HOST, ignoreCase = true) &&
+              url.port == -1 &&
+              url.query == null,
+          ) { "Destino de actualización no autorizado." }
+
           val conn = (url.openConnection() as? HttpsURLConnection)
             ?: throw IOException("No se pudo abrir una conexión cifrada HTTPS.")
           try {
+            // Exige verificación estándar de hostname y TLS moderno
+            conn.hostnameVerifier = HttpsURLConnection.getDefaultHostnameVerifier()
+            runCancelSafeCatching { SSLContext.getInstance("TLSv1.3") }
+              .recoverCatching { SSLContext.getInstance("TLSv1.2") }
+              .onSuccess { ctx ->
+                ctx.init(null, null, null)
+                conn.sslSocketFactory = ctx.socketFactory
+              }
+
             conn.requestMethod = "GET"
             conn.connectTimeout = CONNECT_TIMEOUT_MS
             conn.readTimeout = READ_TIMEOUT_MS
@@ -78,11 +104,18 @@ object SecureAppUpdateChecker {
             conn.useCaches = false
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-            conn.setRequestProperty("User-Agent", "NextScan/$currentVersion")
+            conn.setRequestProperty("User-Agent", "NextScan/${normalizeVersion(currentVersion)}")
+            conn.setRequestProperty("Cache-Control", "no-store")
 
             val code = conn.responseCode
             when (code) {
               HttpURLConnection.HTTP_OK -> {
+                val contentType = conn.contentType.orEmpty().lowercase()
+                if (!contentType.contains("application/json")) {
+                  return@runCancelSafeCatching AppUpdateCheckResult.Error(
+                    "Respuesta inesperada del servidor: se bloqueó por seguridad.",
+                  )
+                }
                 val body = readBoundedUtf8(conn)
                 parseLatestReleaseResponse(currentVersion, body)
               }
@@ -105,8 +138,7 @@ object SecureAppUpdateChecker {
     }
 
   /**
-   * Analiza el JSON de GitHub Releases validando versión SemVer, ausencia de borradores/pre-lanzamientos
-   * y confinamiento estricto de `html_url` al repositorio oficial.
+   * Analiza y valida estrictamente el JSON de GitHub Releases antes de mostrar nada al usuario.
    */
   fun parseLatestReleaseResponse(currentVersion: String, rawJson: String): AppUpdateCheckResult {
     if (rawJson.toByteArray(Charsets.UTF_8).size > MAX_RESPONSE_BYTES) {
@@ -118,11 +150,19 @@ object SecureAppUpdateChecker {
       }
 
     if (json.optBoolean("draft", false) || json.optBoolean("prerelease", false)) {
-      return AppUpdateCheckResult.UpToDate(currentVersion = normalizeVersion(currentVersion), latestVersion = normalizeVersion(currentVersion))
+      val ver = normalizeVersion(currentVersion)
+      return AppUpdateCheckResult.UpToDate(currentVersion = ver, latestVersion = ver)
     }
 
-    val rawTag = json.optString("tag_name", "").trim()
-    val latestNormalized = parseSemVer(rawTag)
+    val authorObj = json.optJSONObject("author")
+    if (authorObj != null) {
+      val login = authorObj.optString("login", "").trim()
+      if (login.isNotEmpty() && !login.equals(ALLOWED_REPO_OWNER, ignoreCase = true)) {
+        return AppUpdateCheckResult.Error("La versión publicada no proviene del autor oficial del proyecto.")
+      }
+    }
+
+    val latestNormalized = parseSemVer(json.optString("tag_name", "").trim())
       ?: return AppUpdateCheckResult.Error("La última versión publicada no usa un formato válido.")
     val currentNormalized = parseSemVer(currentVersion)
       ?: return AppUpdateCheckResult.Error("No se pudo leer la versión instalada de la aplicación.")
@@ -134,27 +174,37 @@ object SecureAppUpdateChecker {
       val candidateUrl = json.optString("html_url", "").trim()
       val safeUrl =
         if (isAllowedReleaseUrl(candidateUrl)) candidateUrl
-        else "$CANONICAL_TAG_URL_BASE$latestText".replace("/tag/", "/tag/v")
-      val rawTitle = json.optString("name", "").trim().ifBlank { "NextScan v$latestText" }.take(80)
-      val rawBody = sanitizeReleaseNotes(json.optString("body", ""))
+        else "${CANONICAL_TAG_URL_BASE}v$latestText"
+
+      val rawBody = json.optString("body", "")
+      val expectedSha256 = extractSha256(rawBody)
+      val verifiedAssetName = extractVerifiedApkAssetName(json.optJSONArray("assets"), latestText)
+      val rawTitle = sanitizePlainText(json.optString("name", ""), maxLen = 72).ifBlank { "NextScan v$latestText" }
+      val summary = sanitizeReleaseNotes(rawBody)
+
       AppUpdateCheckResult.UpdateAvailable(
         currentVersion = currentText,
         latestVersion = latestText,
         releaseUrl = safeUrl,
         releaseTitle = rawTitle,
-        releaseNotesSummary = rawBody,
+        releaseNotesSummary = summary,
+        expectedApkSha256 = expectedSha256,
+        verifiedAssetName = verifiedAssetName,
       )
     } else {
       AppUpdateCheckResult.UpToDate(currentVersion = currentText, latestVersion = latestText)
     }
   }
 
-  /** Valida que el enlace pertenezca estrictamente a los Releases HTTPS oficiales de NextScan. */
-  fun isAllowedReleaseUrl(url: String): Boolean =
-    url.startsWith(ALLOWED_RELEASE_URL_PREFIX, ignoreCase = false) &&
-      !url.contains(' ') &&
-      !url.contains('\n') &&
-      !url.contains('\r')
+  /** Verifica de forma estricta que el enlace sea exactamente una página oficial `/releases/tag/vX.Y.Z`. */
+  fun isAllowedReleaseUrl(url: String): Boolean = ALLOWED_RELEASE_TAG_URL_REGEX.matches(url.trim())
+
+  /** Verifica que la URL de descarga del APK pertenezca al Release oficial exacto sin parámetros extra. */
+  fun isAllowedApkDownloadUrl(url: String): Boolean = ALLOWED_APK_DOWNLOAD_URL_REGEX.matches(url.trim())
+
+  /** Extrae una huella SHA-256 válida (64 caracteres hexadecimales) si está publicada en las notas. */
+  fun extractSha256(rawBody: String): String? =
+    SHA256_REGEX.find(rawBody)?.groupValues?.get(1)?.uppercase()
 
   /** Compara dos ternas SemVer `(major, minor, patch)`. Devuelve `< 0` si `a < b`. */
   fun compareSemVer(a: Triple<Int, Int, Int>, b: Triple<Int, Int, Int>): Int =
@@ -169,13 +219,35 @@ object SecureAppUpdateChecker {
     return Triple(major, minor, patch)
   }
 
+  private fun extractVerifiedApkAssetName(assets: JSONArray?, expectedVersion: String): String? {
+    if (assets == null) return null
+    for (i in 0 until assets.length()) {
+      val obj = assets.optJSONObject(i) ?: continue
+      val name = obj.optString("name", "").trim()
+      val dlUrl = obj.optString("browser_download_url", "").trim()
+      if (
+        name.startsWith("NextScan-v$expectedVersion-") &&
+        ALLOWED_APK_ASSET_NAME_REGEX.matches(name) &&
+        isAllowedApkDownloadUrl(dlUrl)
+      ) {
+        return name
+      }
+    }
+    return null
+  }
+
   private fun normalizeVersion(raw: String): String = raw.trim().removePrefix("v").removePrefix("V")
+
+  private fun sanitizePlainText(raw: String, maxLen: Int): String =
+    raw.replace(BIDI_AND_CONTROL_REGEX, "").replace(Regex("\\s+"), " ").trim().take(maxLen)
 
   private fun sanitizeReleaseNotes(raw: String): String {
     if (raw.isBlank()) return "Nueva versión disponible con mejoras y correcciones."
     val cleaned =
       raw
         .replace(Regex("```[\\s\\S]*?```"), "")
+        .replace(INLINE_URL_REGEX, "")
+        .replace(BIDI_AND_CONTROL_REGEX, "")
         .replace(Regex("[`*_#>]"), "")
         .replace(Regex("\\s+"), " ")
         .trim()
@@ -204,6 +276,8 @@ object SecureAppUpdateChecker {
 
   private fun toFriendlyErrorMessage(context: Context, err: Throwable): String =
     when (err) {
+      is SSLException ->
+        "La conexión cifrada con GitHub no es segura o fue alterada. Se bloqueó por protección."
       is SocketTimeoutException ->
         "La consulta tardó demasiado. Verifica tu conexión e inténtalo de nuevo."
       is UnknownHostException ->

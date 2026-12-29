@@ -1089,6 +1089,25 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v2.1.1-R8-instalable.apk`: `22,688,795` bytes (`21.64 MB`) | SHA-256 `AB90CE967BB854C56B81B4CDAD1352EC6E32996151C78E4BAC21913F18706DAD`.
 
+---
+
+## Registro de Cierre — Lanzamiento `v2.2.0` (`Compilación 30`) — Panel Compacto en Vivo Opaco y Actualizaciones Endurecidas
+
+### Qué cambió y por qué
+1. **Panel compacto opaco con 4 pestañas viendo la hoja real en vivo (`ui/components/DirectStudioStylePanel.kt`, `DirectStudioStyleHost.kt`, `DirectPageStudioDialog.kt`, `PageComposerOverlaysHost.kt`):**
+   - Sustituyó la hoja modal alta y translúcida por un panel inferior sólido (`Fuente | Tamaño | Párrafo | Corrector`) acoplado bajo el lienzo, dejando libre la hoja real para ver cada cambio en vivo con cuadrículas simétricas y selección en alto contraste (`primaryContainer`).
+2. **Todos los `ModalBottomSheet` 100 % opacos (`ui/theme/NextScanGlass.kt`):**
+   - `nextScanSheetContainerColor()` ahora devuelve `MaterialTheme.colorScheme.surfaceContainerLow` para eliminar texto fantasma detrás de paneles densos en toda la app.
+3. **Verificador de actualizaciones blindado de ida y vuelta (`data/updates/SecureAppUpdateChecker.kt`, `ui/components/AppUpdateDialog.kt`, `NextScanUpdateCheckerTest.kt`):**
+   - TLS 1.2/1.3 explícito, verificación de hostname, `Content-Type: application/json`, sin redirecciones ni caché, verificación de autor (`sthanfv`), `html_url` por regex exacta sin query/fragment, validación del activo APK oficial, extracción y muestra de la huella **SHA-256** publicada y sanitización anti-BiDi / anti-URLs.
+   - `NextScanProStudioAndConverterV112Test.kt`: actualizado el clic de cierre al `testTag("btn_cerrar_panel_estilo")`.
+
+### Estado actual del sistema
+- **Versión:** `2.2.0` (`versionCode = 30`).
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ **`120/120` pruebas aprobadas**, Detekt `0` incidencias, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios.
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v2.2.0-R8-instalable.apk`: `22,705,463` bytes (`21.65 MB`) | SHA-256 `C7528A327AA72F4E9E842F704743D0A4F7C09A82CDD2FF9CE5106EBC425A7C54`.
+
 
 
 

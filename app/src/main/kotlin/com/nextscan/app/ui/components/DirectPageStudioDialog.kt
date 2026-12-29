@@ -298,17 +298,40 @@ fun DirectPageStudioDialog(
             onSetSelectedBoundsNorm = { nx, ny, nw, nh -> updateSelectedLayer(false) { it.withBounds(nx, ny, nw, nh) } },
             modifier = Modifier.weight(1f),
           )
-          PageComposerBottomBar(
-            selectedTextLayer = activeTextLayer, selectedLayer = selectedLayer, applicableLayerCount = applicableLayers.size,
-            fontSizePt = activeTextLayer?.fontSizePt ?: 11.5f, isDownloadingFont = isDownloadingFont,
-            onOpenTextBubble = {
-              if (selectedLayer !is PageComposerLayer.TextBox && activeTextLayer != null) selectedLayerId = activeTextLayer.id
-              showTextBubble = true
-            },
-            onOpenStyleSheet = { showStyleSheet = true },
-            onOpenVectorStyleSheet = { showVectorStyleSheet = true },
-            onConfirmApply = { applyCurrentLayers(null) },
-          )
+          if (showStyleSheet && activeTextLayer != null) {
+            DirectStudioInlineStyleHost(
+              availableFonts = availableFonts,
+              selectedFont = selectedFont,
+              activeTextLayer = activeTextLayer,
+              detectedInkRgb = detectedInkRgb,
+              useSampledPaper = useSampledPaper,
+              onSelectFontDescriptor = { desc -> userManuallyPickedStyle = true; selectedFont = desc },
+              onUpdateTextBox = { rec, fn ->
+                userManuallyPickedStyle = true
+                updateSelectedLayer(rec) { l -> if (l is PageComposerLayer.TextBox) fn(l) else l }
+              },
+              onOpenAddFontDialog = { showStyleSheet = false; showAddFontDialog = true },
+              onToggleUseSampledPaper = { useSampledPaper = it },
+              onApplyBoxPreset = { pw, ph ->
+                val w = pw.coerceAtMost((0.995f - activeTextLayer.xNorm).coerceAtLeast(0.05f))
+                val h = ph.coerceAtMost((0.94f - activeTextLayer.yNorm).coerceAtLeast(0.015f))
+                updateSelectedLayer(true) { l -> l.withBounds(l.xNorm, l.yNorm, w, h) }
+              },
+              onDismiss = { showStyleSheet = false },
+            )
+          } else {
+            PageComposerBottomBar(
+              selectedTextLayer = activeTextLayer, selectedLayer = selectedLayer, applicableLayerCount = applicableLayers.size,
+              fontSizePt = activeTextLayer?.fontSizePt ?: 11.5f, isDownloadingFont = isDownloadingFont,
+              onOpenTextBubble = {
+                if (selectedLayer !is PageComposerLayer.TextBox && activeTextLayer != null) selectedLayerId = activeTextLayer.id
+                showTextBubble = true
+              },
+              onOpenStyleSheet = { showStyleSheet = true },
+              onOpenVectorStyleSheet = { showVectorStyleSheet = true },
+              onConfirmApply = { applyCurrentLayers(null) },
+            )
+          }
         }
         SnackbarHost(
           hostState = studioSnackbarHost,

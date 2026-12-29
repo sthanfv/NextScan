@@ -79,37 +79,6 @@ internal fun PageComposerOverlaysHost(
     )
   }
 
-  if (showStyleSheet && activeTextLayer != null) {
-    DirectStudioStyleBottomSheet(
-      availableFonts = availableFonts,
-      selectedFont = availableFonts.firstOrNull { it.id == activeTextLayer.fontId } ?: selectedFont,
-      fontSizePt = activeTextLayer.fontSizePt,
-      isBold = activeTextLayer.isBold,
-      isItalic = activeTextLayer.isItalic,
-      lineSpacingMult = activeTextLayer.lineSpacingMult,
-      textRgb = activeTextLayer.textRgb,
-      detectedInkRgb = detectedInkRgb,
-      coverBackground = activeTextLayer.coverBackground,
-      useSampledPaperColor = useSampledPaper,
-      textAlignment = activeTextLayer.alignment,
-      onSelectFont = { desc ->
-        onSelectFontDescriptor(desc)
-        onUpdateActiveTextLayer(true) { it.copy(fontId = desc.id, familyClass = desc.familyClass) }
-      },
-      onOpenAddFontDialog = onOpenAddFontFromStyle,
-      onChangeFontSizePt = { pt -> onUpdateActiveTextLayer(false) { autoFitTextBoxToContent(it.copy(fontSizePt = pt)) } },
-      onToggleBold = { onUpdateActiveTextLayer(true) { autoFitTextBoxToContent(it.copy(isBold = !it.isBold)) } },
-      onToggleItalic = { onUpdateActiveTextLayer(true) { it.copy(isItalic = !it.isItalic) } },
-      onSelectLineSpacing = { mult -> onUpdateActiveTextLayer(true) { autoFitTextBoxToContent(it.copy(lineSpacingMult = mult)) } },
-      onSelectTextRgb = { rgb -> onUpdateActiveTextLayer(true) { it.copy(textRgb = rgb) } },
-      onToggleCoverBackground = { enabled -> onUpdateActiveTextLayer(true) { it.copy(coverBackground = enabled) } },
-      onToggleUseSampledPaper = onToggleUseSampledPaper,
-      onSelectAlignment = { align -> onUpdateActiveTextLayer(true) { it.copy(alignment = align) } },
-      onApplyBoxPreset = onApplyActiveBoxPreset,
-      onDismiss = onDismissStyleSheet,
-    )
-  }
-
   if (showAddFontDialog) {
     AddFontChoiceDialog(
       initialQuery = missingExternalFont.orEmpty(),

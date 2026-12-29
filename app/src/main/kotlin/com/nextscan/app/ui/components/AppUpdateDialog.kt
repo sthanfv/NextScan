@@ -121,6 +121,21 @@ fun AppUpdateCheckDialog(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
+              if (state.expectedApkSha256 != null) {
+                Surface(
+                  shape = RoundedCornerShape(10.dp),
+                  color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                  modifier = Modifier.fillMaxWidth().testTag("hash_sha256_actualizacion"),
+                ) {
+                  val shortHash = "${state.expectedApkSha256.take(12)}…${state.expectedApkSha256.takeLast(12)}"
+                  Text(
+                    text = "Firma verificada · SHA-256: $shortHash",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                  )
+                }
+              }
               Text(
                 text = "Por seguridad, la descarga se abre en tu navegador desde la página oficial de GitHub.",
                 style = MaterialTheme.typography.labelSmall,

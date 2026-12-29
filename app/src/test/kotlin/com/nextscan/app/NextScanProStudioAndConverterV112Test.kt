@@ -339,7 +339,7 @@ class NextScanProStudioAndConverterV112Test {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("sheet_estilo_tipografico").assertIsDisplayed()
     composeRule.onNodeWithTag("chip_fuente_carlito").assertIsDisplayed()
-    composeRule.onNodeWithContentDescription("Cerrar panel de estilo").performClick()
+    composeRule.onNodeWithTag("btn_cerrar_panel_estilo").performSemanticsAction(SemanticsActions.OnClick)
     composeRule.waitForIdle()
 
     // 2. Verificar botón de burbuja de texto visible, seleccionar renglón detectado y aplicar
