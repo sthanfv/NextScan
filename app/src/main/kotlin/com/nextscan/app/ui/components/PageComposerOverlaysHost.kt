@@ -140,16 +140,6 @@ internal fun PageComposerOverlaysHost(
       onDismiss = onDismissShapesSheet,
     )
   }
-
-  if (showVectorStyleSheet && (selectedLayer is PageComposerLayer.ShapeBox || selectedLayer is PageComposerLayer.StampBox)) {
-    ComposerVectorStyleSheet(
-      layer = selectedLayer,
-      availableFonts = availableFonts,
-      onUpdateShape = { updated -> onUpdateSelectedVectorLayer(false, updated) },
-      onUpdateStamp = { updated -> onUpdateSelectedVectorLayer(false, updated) },
-      onDismiss = onDismissVectorStyleSheet,
-    )
-  }
 }
 
 internal fun createInitialComposerTextBox(

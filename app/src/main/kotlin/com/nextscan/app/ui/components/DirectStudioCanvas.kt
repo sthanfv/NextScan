@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,10 +103,11 @@ internal fun DirectPageInteractiveCanvas(
     }
 
   val selectedLayer = remember(layers, selectedLayerId) { layers.firstOrNull { it.id == selectedLayerId } }
+  val latestSelectedLayer by rememberUpdatedState(selectedLayer)
 
   // Calibración exacta teniendo en cuenta el zoom activo y las guías magnéticas de centro/márgenes
   val beginMoveGesture: (PageComposerLayer?) -> Unit = { target ->
-    val active = target ?: selectedLayer
+    val active = target ?: latestSelectedLayer
     if (active != null) {
       rawMoveX = active.xNorm
       rawMoveY = active.yNorm
@@ -124,7 +126,7 @@ internal fun DirectPageInteractiveCanvas(
     val h = (fittedRect.height * canvasZoom).coerceAtLeast(1f)
     val dxN = dx / w
     val dyN = dy / h
-    val active = selectedLayer
+    val active = latestSelectedLayer
     if (onSetSelectedBoundsNorm != null && active != null) {
       rawMoveX += dxN
       rawMoveY += dyN
@@ -141,7 +143,7 @@ internal fun DirectPageInteractiveCanvas(
     val h = (fittedRect.height * canvasZoom).coerceAtLeast(1f)
     val dwN = dx / w
     val dhN = dy / h
-    val active = selectedLayer
+    val active = latestSelectedLayer
     if (onSetSelectedBoundsNorm != null && active != null) {
       rawResizeW += dwN
       rawResizeH += dhN

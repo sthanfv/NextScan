@@ -20,6 +20,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -105,6 +107,9 @@ internal fun OffsetPlacementHandle(
     )
   }
 
+  val currentOnDragStateChange by rememberUpdatedState(onDragStateChange)
+  val currentOnDragDeltaPx by rememberUpdatedState(onDragDeltaPx)
+
   Surface(
     shape = CircleShape,
     color = accentColor,
@@ -121,14 +126,14 @@ internal fun OffsetPlacementHandle(
         }
         .size(handleSizeDp)
         .testTag(testTag)
-        .pointerInput(Unit) {
+        .pointerInput(testTag) {
           detectDragGestures(
-            onDragStart = { onDragStateChange(true) },
-            onDragEnd = { onDragStateChange(false) },
-            onDragCancel = { onDragStateChange(false) },
+            onDragStart = { currentOnDragStateChange(true) },
+            onDragEnd = { currentOnDragStateChange(false) },
+            onDragCancel = { currentOnDragStateChange(false) },
             onDrag = { change, drag ->
               change.consume()
-              onDragDeltaPx(drag.x, drag.y)
+              currentOnDragDeltaPx(drag.x, drag.y)
             },
           )
         },

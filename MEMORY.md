@@ -1145,6 +1145,25 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v2.2.2-R8-instalable.apk`: `22,706,047` bytes (`21.65 MB`) | SHA-256 `D20D526104D8CECD33F55B9AAA6F43C759DC6D13EA480D0FD459E9677459ADB5`.
 
+---
+
+## Registro de Cierre — Parche `v2.2.3` (`Compilación 33`) — Corrección de Snap-Back en Arrastre y Panel Inline de Formas/Sellos
+
+### Qué cambió y por qué
+1. **Eliminación definitiva del snap-back al arrastrar (`PrecisionPlacementHandle.kt`, `ComposerSelectionOverlay.kt`, `ComposerLayerNode.kt`, `DirectStudioCanvas.kt`):**
+   - Añadido `rememberUpdatedState` sobre los callbacks de arrastre y `selectedLayer` para impedir que los `pointerInput` conservaran coordenadas obsoletas (`stale closures`).
+2. **Panel inline compacto y opaco para formas y sellos (`ComposerVectorStyleSheet.kt`, `DirectPageStudioDialog.kt`, `PageComposerOverlaysHost.kt`):**
+   - Sustituida la hoja modal que tapaba el lienzo por un panel inferior opaco debajo de la hoja real (**en vivo**).
+   - Eliminado el deslizador redundante de relleno: ahora existe un único control claro de **Opacidad** (`15 %..100 %`).
+3. **Icono estándar de ajuste H+V (`ComposerSelectionOverlay.kt`):**
+   - Cambiado `OpenInFull` por `OpenWith` en la manija de esquina.
+
+### Estado actual del sistema
+- **Versión:** `2.2.3` (`versionCode = 33`).
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 11m 28s` (`124/124` pruebas aprobadas, Detekt `0` incidencias, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v2.2.3-R8-instalable.apk`: `22,706,251` bytes (`21.65 MB`) | SHA-256 `CBC48040C8271ABD583B82A8AAD24F771BADE502F060C6B9E6499C50C2C00E60`.
+
 
 
 

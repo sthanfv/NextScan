@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -54,6 +56,10 @@ internal fun ComposerSelectionOverlay(
   val heightPx = (fittedRect.height * selectedLayer.heightNorm).coerceAtLeast(12f)
   val hitBoxDp = 48.dp
   val hitHalfPx = with(density) { (hitBoxDp / 2).toPx() }
+
+  val currentOnBeginResize by rememberUpdatedState(onBeginResize)
+  val currentOnEndGesture by rememberUpdatedState(onEndGesture)
+  val currentOnResizeDeltaPx by rememberUpdatedState(onResizeDeltaPx)
 
   Box(modifier = Modifier.fillMaxSize().zIndex(1000f)) {
     if (onDeleteSelectedLayer != null) {
@@ -101,14 +107,14 @@ internal fun ComposerSelectionOverlay(
           }
           .size(hitBoxDp)
           .testTag("manija_estirar_corrector")
-          .pointerInput(selectedLayer.id, fittedRect, canvasZoom) {
+          .pointerInput(selectedLayer.id) {
             detectDragGestures(
-              onDragStart = { onBeginResize() },
-              onDragEnd = onEndGesture,
-              onDragCancel = onEndGesture,
+              onDragStart = { currentOnBeginResize() },
+              onDragEnd = { currentOnEndGesture() },
+              onDragCancel = { currentOnEndGesture() },
               onDrag = { change, drag ->
                 change.consume()
-                onResizeDeltaPx(drag.x, drag.y)
+                currentOnResizeDeltaPx(drag.x, drag.y)
               },
             )
           },
@@ -122,7 +128,7 @@ internal fun ComposerSelectionOverlay(
         modifier = Modifier.size(30.dp),
       ) {
         Box(contentAlignment = Alignment.Center) {
-          Icon(Icons.Rounded.OpenInFull, contentDescription = "Estirar ancho y alto", modifier = Modifier.size(15.dp))
+          Icon(Icons.Rounded.OpenWith, contentDescription = "Redimensionar en horizontal y vertical", modifier = Modifier.size(16.dp))
         }
       }
     }

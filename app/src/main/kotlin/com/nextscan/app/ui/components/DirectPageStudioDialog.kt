@@ -282,7 +282,15 @@ fun DirectPageStudioDialog(
             onSetSelectedBoundsNorm = { nx, ny, nw, nh -> updateSelectedLayer(false) { it.withBounds(nx, ny, nw, nh) } },
             modifier = Modifier.weight(1f),
           )
-          if (showStyleSheet && activeTextLayer != null) {
+          if (showVectorStyleSheet && (selectedLayer is PageComposerLayer.ShapeBox || selectedLayer is PageComposerLayer.StampBox)) {
+            ComposerVectorStyleSheet(
+              layer = selectedLayer,
+              availableFonts = availableFonts,
+              onUpdateShape = { u -> commitLayers(layers.map { if (it.id == u.id) u else it }, u.id, false) },
+              onUpdateStamp = { u -> commitLayers(layers.map { if (it.id == u.id) u else it }, u.id, false) },
+              onDismiss = { showVectorStyleSheet = false },
+            )
+          } else if (showStyleSheet && activeTextLayer != null) {
             DirectStudioInlineStyleHost(
               availableFonts = availableFonts,
               selectedFont = selectedFont,

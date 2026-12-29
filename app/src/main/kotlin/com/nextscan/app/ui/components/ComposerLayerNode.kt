@@ -19,7 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -75,21 +77,26 @@ internal fun ComposerLayerNode(
     } else {
       Modifier.size(width = boxW, height = boxH)
     }
+  val currentOnTap by rememberUpdatedState(onTap)
+  val currentOnDragStart by rememberUpdatedState(onDragStart)
+  val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+  val currentOnDragDelta by rememberUpdatedState(onDragDelta)
+
   val baseModifier =
     Modifier
       .zIndex(layerZIndex)
       .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
       .then(sizeModifier)
       .border(borderWidth, borderColor, RoundedCornerShape(3.dp))
-      .clickable { onTap() }
-      .pointerInput(layer.id, fittedRect) {
+      .clickable { currentOnTap() }
+      .pointerInput(layer.id) {
         detectDragGestures(
-          onDragStart = { onDragStart() },
-          onDragEnd = { onDragEnd() },
-          onDragCancel = { onDragEnd() },
+          onDragStart = { currentOnDragStart() },
+          onDragEnd = { currentOnDragEnd() },
+          onDragCancel = { currentOnDragEnd() },
           onDrag = { change, drag ->
             change.consume()
-            onDragDelta(drag.x, drag.y)
+            currentOnDragDelta(drag.x, drag.y)
           },
         )
       }

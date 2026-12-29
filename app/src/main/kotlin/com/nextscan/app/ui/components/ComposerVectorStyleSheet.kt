@@ -6,28 +6,25 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,15 +37,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.domain.model.PageComposerLayer
-import com.nextscan.app.ui.theme.nextScanSheetContainerColor
 import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Hoja modal contextual para personalizar color, grosor, **opacidad**, **intensidad de relleno**,
- * texto, fecha, inclinación y **tipografía** de una forma o sello seleccionado.
+ * Panel inferior compacto y 100 % opaco acoplado bajo el lienzo para personalizar formas y sellos
+ * **viendo el cambio en vivo sobre la hoja real**, con un único deslizador claro de **Opacidad**.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ComposerVectorStyleSheet(
   layer: PageComposerLayer,
@@ -57,33 +53,37 @@ internal fun ComposerVectorStyleSheet(
   onUpdateStamp: (PageComposerLayer.StampBox) -> Unit,
   onDismiss: () -> Unit,
 ) {
-  @Suppress("DEPRECATION")
-  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-  ModalBottomSheet(
-    onDismissRequest = onDismiss,
-    sheetState = sheetState,
-    containerColor = nextScanSheetContainerColor(),
+  Surface(
+    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
     contentColor = MaterialTheme.colorScheme.onSurface,
-    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    modifier = Modifier.testTag("sheet_estilo_vector"),
+    tonalElevation = 4.dp,
+    shadowElevation = 8.dp,
+    modifier = Modifier.fillMaxWidth().testTag("sheet_estilo_vector"),
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 6.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .heightIn(max = 220.dp)
+          .verticalScroll(rememberScrollState())
+          .padding(horizontal = 14.dp, vertical = 6.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        val title = if (layer is PageComposerLayer.StampBox) "Estilo del sello" else "Estilo de forma"
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Cerrar estilo") }
+        val title = if (layer is PageComposerLayer.StampBox) "Estilo del sello (en vivo)" else "Estilo de forma (en vivo)"
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        IconButton(onClick = onDismiss, modifier = Modifier.testTag("btn_cerrar_estilo_vector")) {
+          Icon(Icons.Rounded.Close, contentDescription = "Cerrar estilo", modifier = Modifier.size(20.dp))
+        }
       }
 
       when (layer) {
         is PageComposerLayer.ShapeBox -> {
-          Text("Color del trazo", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
           VectorColorPaletteRow(selectedRgb = layer.strokeRgb, onSelect = { onUpdateShape(layer.copy(strokeRgb = it)) })
           Text(
             text = "Grosor: ${String.format(Locale.US, "%.1f", layer.strokeWidthPt)} pt",
@@ -95,38 +95,30 @@ internal fun ComposerVectorStyleSheet(
             value = layer.strokeWidthPt,
             onValueChange = { v -> onUpdateShape(layer.copy(strokeWidthPt = (v * 2f).roundToInt() / 2f)) },
             valueRange = 1.5f..6.0f,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(26.dp),
           )
           Text(
-            text = "Opacidad de la forma: ${(layer.opacity * 100f).roundToInt()} %",
+            text = "Opacidad: ${(layer.opacity * 100f).roundToInt()} %",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
           )
           @Suppress("DEPRECATION")
           Slider(
             value = layer.opacity,
-            onValueChange = { v -> onUpdateShape(layer.copy(opacity = v.coerceIn(0.15f, 1.0f))) },
+            onValueChange = { v ->
+              val clamped = v.coerceIn(0.15f, 1.0f)
+              onUpdateShape(layer.copy(opacity = clamped, fillAlpha = 0.24f))
+            },
             valueRange = 0.15f..1.0f,
-            modifier = Modifier.fillMaxWidth().testTag("slider_opacidad_forma"),
+            modifier = Modifier.fillMaxWidth().height(26.dp).testTag("slider_opacidad_forma"),
           )
           if (layer.kind.supportsFill) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Checkbox(checked = layer.filled, onCheckedChange = { onUpdateShape(layer.copy(filled = it)) })
-              Text("Relleno suave translúcido", style = MaterialTheme.typography.bodyMedium)
-            }
-            if (layer.filled) {
-              Text(
-                text = "Intensidad de relleno: ${(layer.fillAlpha * 100f).roundToInt()} %",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
+              Checkbox(
+                checked = layer.filled,
+                onCheckedChange = { onUpdateShape(layer.copy(filled = it, fillAlpha = 0.24f)) },
               )
-              @Suppress("DEPRECATION")
-              Slider(
-                value = layer.fillAlpha,
-                onValueChange = { v -> onUpdateShape(layer.copy(fillAlpha = v.coerceIn(0.05f, 0.70f))) },
-                valueRange = 0.05f..0.70f,
-                modifier = Modifier.fillMaxWidth().testTag("slider_relleno_forma"),
-              )
+              Text("Relleno suave translúcido", style = MaterialTheme.typography.bodySmall)
             }
           }
         }
@@ -143,7 +135,6 @@ internal fun ComposerVectorStyleSheet(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
           )
-          Text("Color de tinta", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
           VectorColorPaletteRow(selectedRgb = layer.colorRgb, onSelect = { onUpdateStamp(layer.copy(colorRgb = it)) })
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
@@ -181,9 +172,7 @@ internal fun ComposerVectorStyleSheet(
 
         else -> Unit
       }
-
-      Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
-      Spacer(modifier = Modifier.height(14.dp))
+      Spacer(modifier = Modifier.height(4.dp))
     }
   }
 }
