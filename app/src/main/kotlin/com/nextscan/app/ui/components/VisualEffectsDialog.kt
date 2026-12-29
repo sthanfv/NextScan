@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,6 +68,7 @@ fun VisualEffectsBottomSheet(
   onOpenLanguagePicker: (() -> Unit)? = null,
   onOpenOcrLanguagesManager: (() -> Unit)? = null,
   onOpenChangelog: () -> Unit = {},
+  onCheckUpdates: (() -> Unit)? = null,
 ) {
   val strings = nextScanStrings()
   @Suppress("DEPRECATION")
@@ -305,6 +307,39 @@ fun VisualEffectsBottomSheet(
           )
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+
+      if (onCheckUpdates != null) {
+        Row(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .clip(RoundedCornerShape(14.dp))
+              .clickable(role = Role.Button) {
+                onDismiss()
+                onCheckUpdates()
+              }
+              .padding(horizontal = 8.dp, vertical = 10.dp)
+              .testTag("btn_buscar_actualizaciones"),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Buscar actualizaciones",
+              style = MaterialTheme.typography.bodyMedium,
+              fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+              text = "Consulta manual en GitHub Releases (sin procesos en segundo plano)",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
       }
 
       Row(

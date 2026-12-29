@@ -1055,6 +1055,26 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 - `ArchitectureStandardsTest`, `NextScanPrecisionAndChangelogV18Test` y `NextScanUxPolishV116Test`: ✅ `BUILD SUCCESSFUL in 53s`.
 - Pendiente: el APK `v2.0.2` ya publicado conserva la copia previa hasta la próxima compilación de release (`v2.0.3` o siguiente).
 
+---
+
+## Registro de Cierre — Lanzamiento `v2.1.0` (`Compilación 28`) — Verificador Manual Seguro de Actualizaciones
+
+### Qué cambió y por qué
+1. **Verificador manual y seguro de actualizaciones (`data/updates/SecureAppUpdateChecker.kt`, `ui/components/AppUpdateDialog.kt`):**
+   - Solo se ejecuta cuando el usuario pulsa **«Buscar actualizaciones»** en *Ajustes → Acerca de* (`VisualEffectsDialog.kt`, conectado en `DocumentsLibraryScreen.kt`). Cero procesos en segundo plano.
+   - Host HTTPS fijo (`api.github.com/repos/sthanfv/NextScan/releases/latest`), `instanceFollowRedirects = false`, timeouts de `8 s`, lectura acotada (`128 KB`), rechazo de borradores/pre-lanzamientos, comparación SemVer estricta y validación de `html_url` confinado a `https://github.com/sthanfv/NextScan/releases/`.
+   - Abre la descarga oficial en el navegador (sin pedir `REQUEST_INSTALL_PACKAGES`).
+2. **Privacidad, red y pruebas (`PRIVACY.md`, `network_security_config.xml`, `ArchitectureStandardsTest.kt`, `NextScanUpdateCheckerTest.kt`):**
+   - Documentado `api.github.com` bajo acción manual en `PRIVACY.md` y autorizado explícitamente en `network_security_config.xml` (`cleartextTrafficPermitted="false"`) y `ArchitectureStandardsTest.kt`.
+   - Añadidas `6` pruebas reales en `NextScanUpdateCheckerTest.kt` (SemVer, sanitización, rechazo de URL maliciosa, borradores/pre-lanzamientos, JSON corrupto/sobredimensionado y UI Compose en `360 dp`).
+3. **Changelog limpio incluido en este APK:** `v2.1.0` ya empaqueta el nuevo `CHANGELOG.md` (`11.7 KB`, Keep a Changelog 1.1.0, `0` jerga interna).
+
+### Estado actual del sistema
+- **Versión:** `2.1.0` (`versionCode = 28`).
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 11m 17s` (Detekt `0` incidencias, todas las pruebas incluyendo `NextScanUpdateCheckerTest` aprobadas, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v2.1.0-R8-instalable.apk`: `22,688,723` bytes (`21.64 MB`) | SHA-256 `87E2BDFDF3214BD1C70D55BF2F1624977FFFF65F3C0880301660D7C1CA872102`.
+
 
 
 

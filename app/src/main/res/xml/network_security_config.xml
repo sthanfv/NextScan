@@ -10,5 +10,6 @@
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="false">fonts.googleapis.com</domain>
         <domain includeSubdomains="false">fonts.gstatic.com</domain>
+        <domain includeSubdomains="false">api.github.com</domain>
     </domain-config>
 </network-security-config>

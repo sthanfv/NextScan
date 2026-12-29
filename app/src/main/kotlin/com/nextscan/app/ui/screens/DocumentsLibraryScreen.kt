@@ -52,6 +52,7 @@ import com.nextscan.app.ui.components.RecoverableDraftBanner
 import com.nextscan.app.ui.components.RenameDocumentDialog
 import com.nextscan.app.ui.components.TrashBottomSheet
 import com.nextscan.app.ui.components.VaultToolsBottomSheet
+import com.nextscan.app.ui.components.AppUpdateCheckDialog
 import com.nextscan.app.ui.components.VisualEffectsBottomSheet
 
 /**
@@ -110,6 +111,7 @@ fun DocumentsLibraryScreen(
 ) {
   var searchQuery by remember { mutableStateOf("") }
   var showChangelog by remember { mutableStateOf(false) }
+  var showUpdateDialog by remember { mutableStateOf(false) }
   var showAppearanceSheet by remember { mutableStateOf(false) }
   var showVaultToolsSheet by remember { mutableStateOf(false) }
   var showTrashSheet by remember { mutableStateOf(false) }
@@ -273,6 +275,7 @@ fun DocumentsLibraryScreen(
   }
 
   if (showChangelog) ChangelogHistoryDialog(onDismiss = { showChangelog = false })
+  if (showUpdateDialog) AppUpdateCheckDialog(onDismiss = { showUpdateDialog = false })
 
   if (showAppearanceSheet) {
     VisualEffectsBottomSheet(
@@ -287,6 +290,7 @@ fun DocumentsLibraryScreen(
       onOpenLanguagePicker = onOpenLanguagePickerFromSettings?.let { a -> { showAppearanceSheet = false; a() } },
       onOpenOcrLanguagesManager = onOpenOcrLanguagesFromSettings?.let { a -> { showAppearanceSheet = false; a() } },
       onOpenChangelog = { showChangelog = true },
+      onCheckUpdates = { showUpdateDialog = true },
     )
   }
 

@@ -104,11 +104,12 @@ class ArchitectureStandardsTest {
     val netXml = netConfig.readText()
     assertTrue("Debe prohibir tráfico HTTP sin cifrar", netXml.contains("cleartextTrafficPermitted=\"false\""))
 
-    // Prohibición de «colados» de red: ningún archivo Kotlin/Rust salvo SecureGoogleFontGateway.kt puede abrir sockets/HTTP
+    // Prohibición de «colados» de red: ningún archivo Kotlin/Rust salvo las dos pasarelas manuales puede abrir sockets/HTTP
+    val allowedNetworkFiles = setOf("SecureGoogleFontGateway.kt", "SecureAppUpdateChecker.kt")
     val networkApis = listOf("HttpsURLConnection", "HttpURLConnection", ".openConnection(", "java.net.Socket")
     val unauthorizedNetworkFiles = mutableListOf<String>()
     File(root, "app/src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
-      if (file.name != "SecureGoogleFontGateway.kt") {
+      if (file.name !in allowedNetworkFiles) {
         val content = file.readText()
         if (networkApis.any { content.contains(it) }) {
           unauthorizedNetworkFiles += file.name
@@ -116,7 +117,7 @@ class ArchitectureStandardsTest {
       }
     }
     assertTrue(
-      "Detectado acceso de red fuera de SecureGoogleFontGateway.kt: $unauthorizedNetworkFiles",
+      "Detectado acceso de red fuera de las pasarelas autorizadas $allowedNetworkFiles: $unauthorizedNetworkFiles",
       unauthorizedNetworkFiles.isEmpty(),
     )
   }

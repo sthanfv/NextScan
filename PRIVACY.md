@@ -20,14 +20,16 @@ NextScan **no**:
 
 ## 2. Uso exacto del permiso `INTERNET`
 
-NextScan declara el permiso `INTERNET` en `AndroidManifest.xml` **únicamente** para una función opcional y explícita del usuario: descargar tipografías desde **Google Fonts** (`fonts.googleapis.com` y `fonts.gstatic.com`) a través de una única pasarela aislada (`SecureGoogleFontGateway.kt`).
+NextScan declara el permiso `INTERNET` en `AndroidManifest.xml` **únicamente** para dos acciones manuales y explícitas del usuario:
+1. Descargar tipografías desde **Google Fonts** (`fonts.googleapis.com` y `fonts.gstatic.com`) a través de `SecureGoogleFontGateway.kt`.
+2. Verificar si existe una nueva versión oficial en **GitHub Releases** (`api.github.com`) cuando el usuario pulsa **«Buscar actualizaciones»** en *Ajustes → Acerca de*, a través de `SecureAppUpdateChecker.kt`.
 
-- Si nunca pulsas **«Descargar fuente»**, la aplicación realiza **cero conexiones de red**.
-- Todas las conexiones se realizan exclusivamente por **HTTPS cifrado** (`network_security_config.xml` bloquea tráfico HTTP en texto plano).
-- El binario descargado se valida localmente mediante verificación SFNT antes de guardarse en el almacenamiento privado de la app.
-- Alternativamente, puedes importar archivos `.TTF` / `.OTF` locales sin conexión a internet.
+- Si nunca pulsas esas opciones, la aplicación realiza **cero conexiones de red** (no hay comprobaciones en segundo plano).
+- Todas las conexiones se realizan exclusivamente por **HTTPS cifrado** (`network_security_config.xml` bloquea tráfico HTTP en texto plano) y sin seguir redirecciones inesperadas.
+- Al detectar una actualización, la descarga se abre en tu navegador desde la página oficial de GitHub; la app nunca descarga ni instala ejecutables por sí sola.
+- Los binarios de fuentes se validan localmente mediante verificación SFNT antes de guardarse en el almacenamiento privado, o puedes importar archivos `.TTF` / `.OTF` locales sin conexión.
 
-La ausencia de conexiones de red fuera de `SecureGoogleFontGateway.kt` se verifica automáticamente en la suite `ArchitectureStandardsTest`.
+La ausencia de conexiones de red fuera de `SecureGoogleFontGateway.kt` y `SecureAppUpdateChecker.kt` se verifica automáticamente en la suite `ArchitectureStandardsTest`.
 
 ---
 

@@ -4,6 +4,11 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.1.0] - 2026-12-28
+
+### Añadido
+- Opción manual **«Buscar actualizaciones»** en *Ajustes → Acerca de* para comparar tu versión instalada con la última publicada y abrir la descarga oficial en tu navegador (sin comprobaciones en segundo plano).
+
 ## [2.0.2] - 2026-12-28
 
 ### Añadido
@@ -227,6 +232,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 ### Añadido
 - Primera versión pública de NextScan: escáner de documentos con filtros de mejora, Modo Cédula, visor con zoom y lectura nocturna/sepia, editor básico de páginas (ordenar, rotar, duplicar, eliminar y unir) y almacenamiento 100 % local.
 
+[2.1.0]: https://github.com/sthanfv/NextScan/compare/v2.0.2...v2.1.0
 [2.0.2]: https://github.com/sthanfv/NextScan/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/sthanfv/NextScan/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/sthanfv/NextScan/compare/v1.17.2...v2.0.0
