@@ -163,7 +163,9 @@ private fun CameraPreviewSurface(
             val provider = providerFuture.get()
             val hwProfile = CameraHardwareProfile.inspectBackCamera(ctx)
             val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
-            val capture = ImageCapture.Builder().setCaptureMode(hwProfile.captureModeFor(batchModeEnabled)).build()
+            val captureBuilder = ImageCapture.Builder().setCaptureMode(hwProfile.captureModeFor(batchModeEnabled))
+            hwProfile.applyDocumentCaptureTuning(captureBuilder)
+            val capture = captureBuilder.build()
             val selector =
               when {
                 provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) -> CameraSelector.DEFAULT_BACK_CAMERA

@@ -141,15 +141,23 @@ pub fn apply_document_filter(img: &RgbImage, mode: ScanFilterMode) -> RgbImage {
 }
 
 /// Normalización de iluminación local (elimina sombras y velo gris de lentes sucias/rayadas)
-/// + estiramiento de contraste por percentiles + nitidez suave en `hard_lens_mode`.
+/// + estiramiento de contraste por percentiles + desruido preservador de bordes adaptativo.
 fn enhance_color_document(img: &RgbImage, hard_lens_mode: bool) -> RgbImage {
-    let (w, h) = img.dimensions();
+    let quality = analyze_optical_quality(img);
+    let source = if hard_lens_mode && (quality.is_low_light || estimate_paper_noise(img) > 13.5) {
+        // Sensor con ruido alto / poca luz: suavizado bilateral 3x3 antes de dividir fondo
+        apply_edge_preserving_denoise(img, 24.0)
+    } else {
+        img.clone()
+    };
+
+    let (w, h) = source.dimensions();
     let radius = ((w.min(h) / 16) as i32).clamp(12, 64);
 
     // Imagen integral por canal RGB para estimar el fondo de iluminación en O(1) por píxel
-    let int_r = build_integral_channel(img, 0);
-    let int_g = build_integral_channel(img, 1);
-    let int_b = build_integral_channel(img, 2);
+    let int_r = build_integral_channel(&source, 0);
+    let int_g = build_integral_channel(&source, 1);
+    let int_b = build_integral_channel(&source, 2);
 
     let mut stage = RgbImage::new(w, h);
     let mut hist = [0u32; 256];
@@ -157,7 +165,7 @@ fn enhance_color_document(img: &RgbImage, hard_lens_mode: bool) -> RgbImage {
 
     for y in 0..h {
         for x in 0..w {
-            let p = img.get_pixel(x, y).0;
+            let p = source.get_pixel(x, y).0;
             let bg_r = box_mean(&int_r, w, h, x, y, radius).max(20.0);
             let bg_g = box_mean(&int_g, w, h, x, y, radius).max(20.0);
             let bg_b = box_mean(&int_b, w, h, x, y, radius).max(20.0);
@@ -185,10 +193,69 @@ fn enhance_color_document(img: &RgbImage, hard_lens_mode: bool) -> RgbImage {
     }
 
     if hard_lens_mode {
-        apply_clamped_unsharp_mask(&stage, 0.75, 10)
+        // Dosificación adaptativa del enfoque: suave si hubo poca luz/ruido, firme si hubo velo/blur
+        let (amount, threshold) = if quality.is_low_light {
+            (0.42, 14)
+        } else if quality.is_hazy_or_blurry {
+            (0.78, 9)
+        } else {
+            (0.55, 11)
+        };
+        apply_clamped_unsharp_mask(&stage, amount, threshold)
     } else {
         stage
     }
+}
+
+/// Estima el nivel de ruido granuloso del sensor muestreando diferencias en zonas planas.
+fn estimate_paper_noise(img: &RgbImage) -> f32 {
+    let (w, h) = img.dimensions();
+    if w < 16 || h < 16 { return 0.0; }
+    let step = ((w.max(h)) / 180).max(2);
+    let (mut diff_sum, mut flat_samples) = (0u64, 0u64);
+    let mut y = step;
+    while y + step < h {
+        let mut x = step;
+        while x + step < w {
+            let d = (luma_u8(img.get_pixel(x, y).0) as i32 - luma_u8(img.get_pixel(x + 1, y).0) as i32).abs();
+            if d < 36 { diff_sum += d as u64; flat_samples += 1; }
+            x += step;
+        }
+        y += step;
+    }
+    if flat_samples == 0 { 0.0 } else { diff_sum as f32 / flat_samples as f32 }
+}
+
+/// Filtro bilateral rápido 3×3 preservador de bordes: aplana ruido ISO sin difuminar letras.
+fn apply_edge_preserving_denoise(img: &RgbImage, range_sigma: f32) -> RgbImage {
+    let (w, h) = img.dimensions();
+    if w < 3 || h < 3 { return img.clone(); }
+    let mut out = img.clone();
+    let inv_range = 1.0 / range_sigma.max(8.0);
+    for y in 1..(h - 1) {
+        for x in 1..(w - 1) {
+            let c = img.get_pixel(x, y).0;
+            let c_luma = luma_u8(c) as f32;
+            let mut acc = [c[0] as f32 * 2.0, c[1] as f32 * 2.0, c[2] as f32 * 2.0];
+            let mut w_sum = 2.0_f32;
+            for dy in -1i32..=1 {
+                for dx in -1i32..=1 {
+                    if dx == 0 && dy == 0 { continue; }
+                    let n = img.get_pixel((x as i32 + dx) as u32, (y as i32 + dy) as u32).0;
+                    let dl = (luma_u8(n) as f32 - c_luma).abs() * inv_range;
+                    let weight = 1.0 / (1.0 + dl * dl);
+                    acc[0] += n[0] as f32 * weight; acc[1] += n[1] as f32 * weight; acc[2] += n[2] as f32 * weight;
+                    w_sum += weight;
+                }
+            }
+            out.put_pixel(x, y, Rgb([
+                (acc[0] / w_sum).round().clamp(0.0, 255.0) as u8,
+                (acc[1] / w_sum).round().clamp(0.0, 255.0) as u8,
+                (acc[2] / w_sum).round().clamp(0.0, 255.0) as u8,
+            ]));
+        }
+    }
+    out
 }
 
 /// Binarización adaptativa local tipo Bradley (imagen integral): letras negras nítidas sobre blanco puro.

@@ -183,7 +183,7 @@ class NextScanUxPolishV116Test {
 
     composeRule.onNodeWithText("Renglones (44)").assertIsDisplayed()
     composeRule.onNodeWithText("Detectada: «Verdana» · 12 pt").assertIsDisplayed()
-    composeRule.onNodeWithText("Usando equivalente local: Arimo").assertIsDisplayed()
+    composeRule.onNodeWithText("Adaptado al PDF · Equivalente local: Arimo").assertIsDisplayed()
     composeRule.onNodeWithTag("estado_descarga_fuente_banner").assertIsDisplayed()
     composeRule.onNodeWithTag("btn_composer_send_back").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
     composeRule.onNodeWithTag("btn_composer_bring_front").assertIsDisplayed().assertHeightIsAtLeast(48.dp)

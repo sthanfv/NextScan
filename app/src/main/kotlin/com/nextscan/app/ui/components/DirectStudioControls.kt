@@ -84,10 +84,13 @@ internal fun SmartFontDiagnosisBanner(
   val secondaryLine =
     when {
       isDownloadingFont -> "Descargando y verificando tipografía de forma segura…"
-      isOpenEquivalentHint -> "Equivalente descargable: $missingExternalFont · Activa: ${activeFont.displayName}"
-      !missingExternalFont.isNullOrBlank() -> "Usando equivalente local: ${activeFont.displayName}"
-      smartProfile != null && smartProfile.detectedLineCount > 0 -> "Fuente activa: ${activeFont.displayName}"
-      else -> null
+      isOpenEquivalentHint -> "Adaptado al PDF · Equivalente: $missingExternalFont · Activa: ${activeFont.displayName}"
+      !missingExternalFont.isNullOrBlank() -> "Adaptado al PDF · Equivalente local: ${activeFont.displayName}"
+      smartProfile != null && !smartProfile.detectedHierarchyHintEs.isNullOrBlank() ->
+        "Adaptado al PDF · ${smartProfile.detectedHierarchyHintEs} · ${activeFont.displayName}"
+      smartProfile != null && smartProfile.detectedLineCount > 0 ->
+        "Adaptado al PDF · Interlineado ${String.format(Locale.US, "%.2f", smartProfile.dominantLineSpacingMult)}× · ${activeFont.displayName}"
+      else -> "Documento nuevo · Estilo libre"
     }
 
   Surface(

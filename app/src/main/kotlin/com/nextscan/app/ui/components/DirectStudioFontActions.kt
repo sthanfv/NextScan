@@ -94,4 +94,17 @@ internal object DirectStudioFontActions {
       )
     return com.nextscan.app.domain.model.AutoPaginatedTextBatch(page, tpl, chunks, linkStyle)
   }
+
+  fun applySmartProfileToTextBox(
+    box: PageComposerLayer.TextBox,
+    prof: com.nextscan.app.data.ocr.DocumentSmartProfile,
+  ): PageComposerLayer.TextBox =
+    box.copy(
+      fontId = prof.matchedFont.id,
+      familyClass = prof.matchedFont.familyClass,
+      fontSizePt = prof.dominantFontSizePt,
+      lineSpacingMult = prof.dominantLineSpacingMult,
+      charSpacingPt = prof.dominantCharSpacingPt,
+      textRgb = prof.dominantInkRgb,
+    )
 }

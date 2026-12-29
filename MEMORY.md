@@ -1164,6 +1164,31 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v2.2.3-R8-instalable.apk`: `22,706,251` bytes (`21.65 MB`) | SHA-256 `CBC48040C8271ABD583B82A8AAD24F771BADE502F060C6B9E6499C50C2C00E60`.
 
+---
+
+## Registro de Cierre — Lanzamiento `v2.3.0` (`Compilación 34`) — Inteligencia Adaptativa Documental y Óptica Nativa Rust + Camera2
+
+### Qué cambió y por qué
+1. **Óptica adaptativa en Rust (`rust/nextscan-core/src/optics.rs`, `388` líneas, `0` `.unwrap()`/`.expect()`):**
+   - Añadido `estimate_paper_noise` (estima ruido granuloso en zonas planas ignorando bordes de tinta) y `apply_edge_preserving_denoise` (filtro bilateral rápido 3×3 preservador de bordes antes de normalizar iluminación en condiciones de poca luz / ruido alto).
+   - Dosificación adaptativa del `Unsharp Mask` según calidad real (`is_low_light` → `0.42/14`, `is_hazy_or_blurry` → `0.78/9`, captura óptima → `0.55/11`).
+   - Recompilados binarios nativos `libnextscan_core.so` con `.\scripts\build_rust_android.ps1` (`arm64-v8a`: `2.02 MB`, `armeabi-v7a`: `1.29 MB`).
+2. **Perfilado de sensor y `Camera2Interop` (`core/CameraHardwareProfile.kt`, `ScannerCameraComponents.kt`):**
+   - Lee rango ISO real, apertura, nivel de hardware (`LEGACY`/`LIMITED`/`FULL`) y flash, clasificando en `CameraOpticsTier` (`PRO_SENSOR`, `STANDARD_SENSOR`, `LEGACY_LOW_LIGHT`).
+   - `applyDocumentCaptureTuning` configura `EDGE_MODE_HIGH_QUALITY`, `NOISE_REDUCTION_MODE_HIGH_QUALITY` y `CONTROL_AF_MODE_CONTINUOUS_PICTURE` vía `Camera2Interop`.
+3. **Herencia granular por bloque en PDFs existentes vs. documentos nuevos (`DocumentSmartDiagnosis.kt`, `DirectStudioControls.kt`, `DirectPageStudioDialog.kt`, `DirectStudioFontActions.kt`, `PageComposerOverlaysHost.kt`):**
+   - Extrae interlineado mediano, tinta dominante, tracking y jerarquía **Título vs. Cuerpo**.
+   - Separa **«Adaptado al PDF»** (herencia completa de estilo al abrir o añadir texto en PDFs existentes) de **«Documento nuevo · Estilo libre»**.
+4. **Suite de pruebas (`NextScanAdaptiveIntelligenceV230Test.kt`):**
+   - Valida extracción de interlineado, tinta dominante, jerarquía Título/Cuerpo y clasificación de sensores `PRO_SENSOR` / `STANDARD_SENSOR` / `LEGACY_LOW_LIGHT`.
+
+### Estado actual del sistema
+- **Versión:** `2.3.0` (`versionCode = 34`).
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `13/13` pruebas reales aprobadas, `0` warnings.
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `126/126` pruebas aprobadas, Detekt `0` incidencias, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios.
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v2.3.0-R8-instalable.apk`: `22,722,859` bytes (`21.67 MB`) | SHA-256 `2BC735A9CBA181CEA386AB08DD39AFC826F80C9FD2E8001A5613EC4C1873769D`.
+
 
 
 

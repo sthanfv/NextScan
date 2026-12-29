@@ -4,6 +4,12 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.3.0] - 2026-12-28
+
+### Añadido
+- **Adaptación granular al estilo de cada PDF existente:** al abrir o añadir texto en un documento existente, la app detecta y hereda automáticamente la fuente, el tamaño, el interlineado, la tinta dominante y la jerarquía entre títulos y cuerpo (diferenciándolo de un documento nuevo desde cero).
+- **Optimización inteligente según el sensor de cámara:** la cámara lee las capacidades reales de tu lente y sensor para priorizar nitidez en textos y reducir ruido sin difuminar letras en condiciones de poca luz.
+
 ## [2.2.3] - 2026-12-28
 
 ### Cambiado
@@ -274,6 +280,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 ### Añadido
 - Primera versión pública de NextScan: escáner de documentos con filtros de mejora, Modo Cédula, visor con zoom y lectura nocturna/sepia, editor básico de páginas (ordenar, rotar, duplicar, eliminar y unir) y almacenamiento 100 % local.
 
+[2.3.0]: https://github.com/sthanfv/NextScan/compare/v2.2.3...v2.3.0
 [2.2.3]: https://github.com/sthanfv/NextScan/compare/v2.2.2...v2.2.3
 [2.2.2]: https://github.com/sthanfv/NextScan/compare/v2.2.1...v2.2.2
 [2.2.1]: https://github.com/sthanfv/NextScan/compare/v2.2.0...v2.2.1

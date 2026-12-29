@@ -60,12 +60,9 @@ fun DirectPageStudioDialog(
   layoutAnalyzer: PageLayoutAnalyzer? = null,
   savedSignaturePng: ByteArray? = null,
   isNewBlankDocument: Boolean = false,
-  onAddBlankPage: (() -> Unit)? = null,
-  onSystemPickerLaunching: () -> Unit = {},
-  onNotice: (String, Boolean) -> Unit = { _, _ -> },
-  onDismiss: () -> Unit,
-  onConfirm: (PdfRichTextBoxSpec) -> Unit,
-  onApplyComposedLayers: ((PageCompositionBatch) -> Unit)? = null,
+  onAddBlankPage: (() -> Unit)? = null, onSystemPickerLaunching: () -> Unit = {},
+  onNotice: (String, Boolean) -> Unit = { _, _ -> }, onDismiss: () -> Unit,
+  onConfirm: (PdfRichTextBoxSpec) -> Unit, onApplyComposedLayers: ((PageCompositionBatch) -> Unit)? = null,
   onApplyAutoPaginatedText: ((AutoPaginatedTextBatch) -> Unit)? = null,
 ) {
   val context = LocalContext.current
@@ -122,12 +119,12 @@ fun DirectPageStudioDialog(
   }
   LaunchedEffect(smartProfile) {
     val prof = smartProfile ?: return@LaunchedEffect
-    if (!userManuallyPickedStyle) {
-      selectedFont = prof.matchedFont; missingExternalFont = prof.missingExternalFont
+    if (!userManuallyPickedStyle && !isNewBlankDocument) {
+      selectedFont = prof.matchedFont; missingExternalFont = prof.missingExternalFont; detectedInkRgb = prof.dominantInkRgb
       val firstTxt = activeTextLayer ?: return@LaunchedEffect
       layers = layers.map {
         if (it.id == firstTxt.id && it is PageComposerLayer.TextBox) {
-          it.copy(fontId = prof.matchedFont.id, familyClass = prof.matchedFont.familyClass, fontSizePt = prof.dominantFontSizePt)
+          DirectStudioFontActions.applySmartProfileToTextBox(it, prof)
         } else it
       }
     }
@@ -212,7 +209,9 @@ fun DirectPageStudioDialog(
             canUndoLayer = undoStack.isNotEmpty(), canRedoLayer = redoStack.isNotEmpty(), canAddBlankPage = onAddBlankPage != null,
             canBringForward = selectedLayerIdx in 0 until layers.lastIndex, canSendBackward = selectedLayerIdx > 0,
             onAddText = {
-              val newBox = createAddedTextBox(layers.size, selectedFont, activeTextLayer?.fontSizePt ?: 12f, isNewBlankDocument)
+              val sp = if (isNewBlankDocument) 1.25f else (activeTextLayer?.lineSpacingMult ?: smartProfile?.dominantLineSpacingMult ?: 1.25f)
+              val ink = if (isNewBlankDocument) 0x111114 else (activeTextLayer?.textRgb ?: smartProfile?.dominantInkRgb ?: 0x111114)
+              val newBox = createAddedTextBox(layers.size, selectedFont, activeTextLayer?.fontSizePt ?: 12f, isNewBlankDocument, sp, ink)
               commitLayers(layers + newBox, selectId = newBox.id, recordHistory = true); showTextBubble = true
             },
             onAddImage = {

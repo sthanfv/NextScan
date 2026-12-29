@@ -29,6 +29,10 @@ data class DocumentSmartProfile(
   val missingExternalFont: String?,
   val summaryBadgeEs: String,
   val suggestedAction: SmartDocumentAction?,
+  val dominantLineSpacingMult: Float = 1.25f,
+  val dominantInkRgb: Int = 0x111114,
+  val dominantCharSpacingPt: Float = 0f,
+  val detectedHierarchyHintEs: String? = null,
 )
 
 /**
@@ -77,6 +81,25 @@ object DocumentSmartDiagnosis {
     val sortedSizes = lines.map { it.fontSizePt }.sorted()
     val medianSize = sortedSizes[sortedSizes.size / 2].coerceIn(7f, 36f)
     val roundedPt = (medianSize * 2f).roundToInt() / 2f
+    val sortedSpacings = lines.map { it.lineSpacingMultiplier }.sorted()
+    val medianSpacing = sortedSpacings[sortedSpacings.size / 2].coerceIn(0.95f, 2.2f)
+    val sortedCharSp = lines.map { it.charSpacingPt }.sorted()
+    val medianCharSp = sortedCharSp[sortedCharSp.size / 2].coerceIn(-1.5f, 4f)
+    val inkWeights = LinkedHashMap<Int, Int>()
+    for (ln in lines) {
+      inkWeights[ln.colorRgb] = (inkWeights[ln.colorRgb] ?: 0) + ln.text.length.coerceAtLeast(1)
+    }
+    val dominantInkRgb = inkWeights.maxByOrNull { it.value }?.key ?: 0x111114
+    val maxPt = sortedSizes.last().coerceIn(7f, 48f)
+    val hierarchyHint =
+      if (maxPt - roundedPt >= 2.0f) {
+        val hStr = String.format(Locale.US, "%.1f", maxPt).removeSuffix(".0")
+        val bStr = String.format(Locale.US, "%.1f", roundedPt).removeSuffix(".0")
+        "Título $hStr pt · Cuerpo $bStr pt"
+      } else {
+        null
+      }
+
     val boldChars = lines.filter { it.isBold }.sumOf { it.text.length }
     val totalChars = lines.sumOf { it.text.length }.coerceAtLeast(1)
     val dominantBold = boldChars * 2 > totalChars
@@ -117,6 +140,10 @@ object DocumentSmartDiagnosis {
       missingExternalFont = missing,
       summaryBadgeEs = badge,
       suggestedAction = suggested,
+      dominantLineSpacingMult = medianSpacing,
+      dominantInkRgb = dominantInkRgb,
+      dominantCharSpacingPt = medianCharSp,
+      detectedHierarchyHintEs = hierarchyHint,
     )
   }
 }

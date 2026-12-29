@@ -164,6 +164,8 @@ internal fun createAddedTextBox(
   font: EditorFontDescriptor,
   baseFontSizePt: Float,
   isNewBlankDocument: Boolean,
+  lineSpacingMult: Float = 1.25f,
+  textRgb: Int = 0x111114,
 ): PageComposerLayer.TextBox =
   PageComposerLayer.TextBox(
     xNorm = 0.12f,
@@ -174,6 +176,8 @@ internal fun createAddedTextBox(
     fontId = font.id,
     familyClass = font.familyClass,
     fontSizePt = baseFontSizePt,
+    lineSpacingMult = lineSpacingMult,
+    textRgb = textRgb,
     coverBackground = !isNewBlankDocument,
   )
 
