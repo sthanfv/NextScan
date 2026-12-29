@@ -243,6 +243,7 @@ sealed interface PageComposerLayer {
     val strokeWidthPt: Float = 2.5f,
     val filled: Boolean = false,
     val fillAlpha: Float = 0.16f,
+    val opacity: Float = 1.0f,
   ) : PageComposerLayer {
     override fun withBounds(xNorm: Float, yNorm: Float, widthNorm: Float, heightNorm: Float): ShapeBox =
       copy(xNorm = xNorm, yNorm = yNorm, widthNorm = widthNorm, heightNorm = heightNorm)
@@ -260,6 +261,7 @@ sealed interface PageComposerLayer {
     val colorRgb: Int = QuickStampPreset.APROBADO.defaultRgb,
     val dateLabel: String? = null,
     val tilted: Boolean = true,
+    val fontId: String? = null,
   ) : PageComposerLayer {
     override fun withBounds(xNorm: Float, yNorm: Float, widthNorm: Float, heightNorm: Float): StampBox =
       copy(xNorm = xNorm, yNorm = yNorm, widthNorm = widthNorm, heightNorm = heightNorm)

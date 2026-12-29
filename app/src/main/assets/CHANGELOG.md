@@ -4,6 +4,19 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.2.1] - 2026-12-28
+
+### Añadido
+- Control de **opacidad de forma** e **intensidad de relleno** al editar formas geométricas y casillas.
+- Selector de **tipografía** para sellos rápidos usando las fuentes ya disponibles en la app.
+- Opción **«Subir sello de galería»** con validación de seguridad y límite de tamaño.
+- Botón rápido **`×`** en la esquina superior de cada elemento seleccionado para quitarlo en un toque.
+
+### Corregido
+- Al abrir «Estilo» sin un cuadro de texto seleccionado, la app selecciona automáticamente el texto activo para que todos los botones respondan siempre.
+- Las capas y sus controles (mover, estirar y quitar) permanecen siempre por encima de la hoja PDF y nunca quedan atrapados detrás de otra capa.
+- El asa azul para mover elementos ahora busca espacio disponible abajo, arriba o a los lados para no tapar el texto en pantallas pequeñas.
+
 ## [2.2.0] - 2026-12-28
 
 ### Cambiado
@@ -246,6 +259,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 ### Añadido
 - Primera versión pública de NextScan: escáner de documentos con filtros de mejora, Modo Cédula, visor con zoom y lectura nocturna/sepia, editor básico de páginas (ordenar, rotar, duplicar, eliminar y unir) y almacenamiento 100 % local.
 
+[2.2.1]: https://github.com/sthanfv/NextScan/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/sthanfv/NextScan/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/sthanfv/NextScan/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/sthanfv/NextScan/compare/v2.0.2...v2.1.0

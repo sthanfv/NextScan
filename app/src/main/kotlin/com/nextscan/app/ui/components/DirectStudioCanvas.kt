@@ -18,13 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.OpenInFull
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -48,6 +43,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.PageComposerLayer
 import kotlin.math.roundToInt
@@ -67,9 +63,11 @@ internal fun DirectPageInteractiveCanvas(
   layers: List<PageComposerLayer>,
   selectedLayerId: String?,
   resolveTextFont: (PageComposerLayer.TextBox) -> FontFamily,
+  resolveStampFont: (PageComposerLayer.StampBox) -> FontFamily = { FontFamily.Default },
   onSelectDetectedLine: (DetectedPdfTextLine) -> Unit,
   onSelectLayer: (String?) -> Unit,
   onTapSelectedLayer: (PageComposerLayer) -> Unit,
+  onDeleteSelectedLayer: (() -> Unit)? = null,
   onMoveSelectedNorm: (dxNorm: Float, dyNorm: Float) -> Unit,
   onResizeSelectedNorm: (dwNorm: Float, dhNorm: Float) -> Unit,
   onSetSelectedBoundsNorm: ((Float, Float, Float, Float) -> Unit)? = null,
@@ -213,13 +211,14 @@ internal fun DirectPageInteractiveCanvas(
           bitmap = pageBmp.asImageBitmap(),
           contentDescription = "Página $pageNumber",
           contentScale = ContentScale.Fit,
-          modifier = Modifier.fillMaxSize().padding(6.dp),
+          modifier = Modifier.fillMaxSize().padding(6.dp).zIndex(-1f),
         )
       } else if (fittedRect.width > 1f && fittedRect.height > 1f) {
-        // Hoja blanca de respaldo mientras renderiza la vista previa de la página
+        // Hoja blanca de respaldo siempre detrás de todas las capas (zIndex = -1f)
         Box(
           modifier =
             Modifier
+              .zIndex(-1f)
               .offset { IntOffset(fittedRect.left.roundToInt(), fittedRect.top.roundToInt()) }
               .size(
                 width = with(density) { fittedRect.width.toDp() },
@@ -267,7 +266,7 @@ internal fun DirectPageInteractiveCanvas(
           )
         }
 
-        layers.forEach { layer ->
+        layers.forEachIndexed { idx, layer ->
           val isSelected = layer.id == selectedLayerId
           ComposerLayerNode(
             layer = layer,
@@ -275,6 +274,8 @@ internal fun DirectPageInteractiveCanvas(
             fittedRect = fittedRect,
             primary = primary,
             resolveTextFont = resolveTextFont,
+            resolveStampFont = resolveStampFont,
+            layerZIndex = (idx + 1).toFloat(),
             onTap = {
               if (isSelected) onTapSelectedLayer(layer) else onSelectLayer(layer.id)
             },
@@ -288,75 +289,32 @@ internal fun DirectPageInteractiveCanvas(
         }
 
         if (selectedLayer != null) {
-          val leftPx = fittedRect.left + selectedLayer.xNorm * fittedRect.width
-          val topPx = fittedRect.top + selectedLayer.yNorm * fittedRect.height
-          val widthPx = (fittedRect.width * selectedLayer.widthNorm).coerceAtLeast(24f)
-          val heightPx = (fittedRect.height * selectedLayer.heightNorm).coerceAtLeast(12f)
-          val hitBoxDp = 48.dp
-          val hitHalfPx = with(density) { (hitBoxDp / 2).toPx() }
-
-          // Área táctil accesible 48x48 dp alrededor del tirador visual de 30 dp
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier =
-              Modifier
-                .offset {
-                  IntOffset(
-                    (leftPx + widthPx - hitHalfPx).roundToInt(),
-                    (topPx + heightPx - hitHalfPx).roundToInt(),
-                  )
-                }
-                .size(hitBoxDp)
-                .testTag("manija_estirar_corrector")
-                .pointerInput(selectedLayer.id, fittedRect, canvasZoom) {
-                  detectDragGestures(
-                    onDragStart = {
-                      rawResizeW = selectedLayer.widthNorm
-                      rawResizeH = selectedLayer.heightNorm
-                      activeGuideState =
-                        snapResizeToMagneticGuides(
-                          selectedLayer.xNorm,
-                          selectedLayer.yNorm,
-                          selectedLayer.widthNorm,
-                          selectedLayer.heightNorm,
-                        )
-                      isInteracting = true
-                    },
-                    onDragEnd = endInteractiveGesture,
-                    onDragCancel = endInteractiveGesture,
-                    onDrag = { change, drag ->
-                      change.consume()
-                      resizeByPx(drag.x, drag.y)
-                    },
-                  )
-                },
-          ) {
-            Surface(
-              shape = CircleShape,
-              color = Color.White,
-              contentColor = primary,
-              shadowElevation = 5.dp,
-              border = BorderStroke(1.8.dp, primary),
-              modifier = Modifier.size(30.dp),
-            ) {
-              Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.OpenInFull, contentDescription = "Estirar ancho y alto", modifier = Modifier.size(15.dp))
-              }
-            }
-          }
-
-          OffsetPlacementHandle(
-            targetLeftPx = leftPx,
-            targetTopPx = topPx,
-            targetWidthPx = widthPx,
-            targetHeightPx = heightPx,
+          ComposerSelectionOverlay(
+            selectedLayer = selectedLayer,
+            fittedRect = fittedRect,
+            containerWidthPx = previewBoxSize.width.toFloat(),
             containerHeightPx = previewBoxSize.height.toFloat(),
-            accentColor = primary,
-            onDragStateChange = { dragging ->
+            canvasZoom = canvasZoom,
+            primary = primary,
+            onDeleteSelectedLayer = onDeleteSelectedLayer,
+            onBeginResize = {
+              rawResizeW = selectedLayer.widthNorm
+              rawResizeH = selectedLayer.heightNorm
+              activeGuideState =
+                snapResizeToMagneticGuides(
+                  selectedLayer.xNorm,
+                  selectedLayer.yNorm,
+                  selectedLayer.widthNorm,
+                  selectedLayer.heightNorm,
+                )
+              isInteracting = true
+            },
+            onEndGesture = endInteractiveGesture,
+            onResizeDeltaPx = resizeByPx,
+            onMoveDragStateChange = { dragging ->
               if (dragging) beginMoveGesture(selectedLayer) else endInteractiveGesture()
             },
-            onDragDeltaPx = moveByPx,
-            testTag = "manija_corrector_pdf",
+            onMoveDeltaPx = moveByPx,
           )
         }
       }

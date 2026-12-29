@@ -57,6 +57,7 @@ internal fun PageComposerOverlaysHost(
   onSignatureCreated: (PageComposerLayer.SignatureBox) -> Unit,
   onShapeInserted: (ComposerShapeKind, Int, Boolean) -> Unit,
   onStampInserted: (String, Int, Boolean, Boolean) -> Unit,
+  onImportStampImage: (() -> Unit)? = null,
 ) {
   if (showTextBubble && activeTextLayer != null) {
     FloatingInlineTextEditorDialog(
@@ -122,6 +123,7 @@ internal fun PageComposerOverlaysHost(
     ComposerShapesAndStampsSheet(
       onInsertShape = onShapeInserted,
       onInsertStamp = onStampInserted,
+      onImportStampImage = onImportStampImage,
       onDismiss = onDismissShapesSheet,
     )
   }
@@ -129,6 +131,7 @@ internal fun PageComposerOverlaysHost(
   if (showVectorStyleSheet && (selectedLayer is PageComposerLayer.ShapeBox || selectedLayer is PageComposerLayer.StampBox)) {
     ComposerVectorStyleSheet(
       layer = selectedLayer,
+      availableFonts = availableFonts,
       onUpdateShape = { updated -> onUpdateSelectedVectorLayer(false, updated) },
       onUpdateStamp = { updated -> onUpdateSelectedVectorLayer(false, updated) },
       onDismiss = onDismissVectorStyleSheet,

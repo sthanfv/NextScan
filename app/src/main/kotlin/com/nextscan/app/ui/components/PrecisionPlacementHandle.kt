@@ -51,6 +51,7 @@ internal fun OffsetPlacementHandle(
   targetWidthPx: Float,
   targetHeightPx: Float,
   containerHeightPx: Float,
+  containerWidthPx: Float = 0f,
   accentColor: Color,
   onDragStateChange: (Boolean) -> Unit,
   onDragDeltaPx: (Float, Float) -> Unit,
@@ -60,27 +61,47 @@ internal fun OffsetPlacementHandle(
   val handleSizeDp = 42.dp
   val handleRadiusPx = with(density) { (handleSizeDp / 2).toPx() }
   val stemGapPx = with(density) { 46.dp.toPx() }
+  val edgeMarginPx = with(density) { 8.dp.toPx() }
 
   val targetCenterX = targetLeftPx + targetWidthPx * 0.5f
+  val targetCenterY = targetTopPx + targetHeightPx * 0.5f
   val targetBottom = targetTopPx + targetHeightPx
-  val placeAbove = (targetBottom + stemGapPx + handleRadiusPx) > (containerHeightPx - 6f) &&
-    (targetTopPx - stemGapPx - handleRadiusPx) > 6f
+  val targetRight = targetLeftPx + targetWidthPx
+  val maxW = if (containerWidthPx > 0f) containerWidthPx else targetRight + stemGapPx + handleRadiusPx * 2f
 
-  val anchorY = if (placeAbove) targetTopPx else targetBottom
-  val handleCenterY = if (placeAbove) targetTopPx - stemGapPx else targetBottom + stemGapPx
+  val canPlaceBelow = (targetBottom + stemGapPx + handleRadiusPx) <= (containerHeightPx - edgeMarginPx)
+  val canPlaceAbove = (targetTopPx - stemGapPx - handleRadiusPx) >= edgeMarginPx
+  val canPlaceRight = (targetRight + stemGapPx + handleRadiusPx) <= (maxW - edgeMarginPx)
+  val canPlaceLeft = (targetLeftPx - stemGapPx - handleRadiusPx) >= edgeMarginPx
+
+  val (anchorX, anchorY, rawHandleX, rawHandleY) =
+    when {
+      canPlaceBelow -> listOf(targetCenterX, targetBottom, targetCenterX, targetBottom + stemGapPx)
+      canPlaceAbove -> listOf(targetCenterX, targetTopPx, targetCenterX, targetTopPx - stemGapPx)
+      canPlaceRight -> listOf(targetRight, targetCenterY, targetRight + stemGapPx, targetCenterY)
+      canPlaceLeft -> listOf(targetLeftPx, targetCenterY, targetLeftPx - stemGapPx, targetCenterY)
+      else -> listOf(targetCenterX, targetTopPx, targetCenterX, edgeMarginPx + handleRadiusPx)
+    }
+
+  val minX = edgeMarginPx + handleRadiusPx
+  val maxX = (maxW - edgeMarginPx - handleRadiusPx).coerceAtLeast(minX)
+  val minY = edgeMarginPx + handleRadiusPx
+  val maxY = (containerHeightPx - edgeMarginPx - handleRadiusPx).coerceAtLeast(minY)
+  val handleCenterX = rawHandleX.coerceIn(minX, maxX)
+  val handleCenterY = rawHandleY.coerceIn(minY, maxY)
 
   Canvas(modifier = Modifier.fillMaxSize()) {
     drawLine(
       color = accentColor,
-      start = Offset(targetCenterX, anchorY),
-      end = Offset(targetCenterX, handleCenterY),
+      start = Offset(anchorX, anchorY),
+      end = Offset(handleCenterX, handleCenterY),
       strokeWidth = 1.8.dp.toPx(),
       pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
     )
     drawCircle(
       color = accentColor,
       radius = 3.5.dp.toPx(),
-      center = Offset(targetCenterX, anchorY),
+      center = Offset(anchorX, anchorY),
     )
   }
 
@@ -94,7 +115,7 @@ internal fun OffsetPlacementHandle(
       Modifier
         .offset {
           IntOffset(
-            (targetCenterX - handleRadiusPx).roundToInt(),
+            (handleCenterX - handleRadiusPx).roundToInt(),
             (handleCenterY - handleRadiusPx).roundToInt(),
           )
         }

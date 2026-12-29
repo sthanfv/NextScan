@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.PageComposerLayer
 import kotlin.math.roundToInt
@@ -51,6 +52,8 @@ internal fun ComposerLayerNode(
   fittedRect: Rect,
   primary: Color,
   resolveTextFont: (PageComposerLayer.TextBox) -> FontFamily,
+  resolveStampFont: (PageComposerLayer.StampBox) -> FontFamily = { FontFamily.Default },
+  layerZIndex: Float = 1f,
   onTap: () -> Unit,
   onDragStart: () -> Unit,
   onDragEnd: () -> Unit,
@@ -74,6 +77,7 @@ internal fun ComposerLayerNode(
     }
   val baseModifier =
     Modifier
+      .zIndex(layerZIndex)
       .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
       .then(sizeModifier)
       .border(borderWidth, borderColor, RoundedCornerShape(3.dp))
@@ -187,7 +191,11 @@ internal fun ComposerLayerNode(
 
     is PageComposerLayer.StampBox -> {
       Box(modifier = baseModifier) {
-        ComposerStampLayerContent(stamp = layer, boxHeightPx = heightPx)
+        ComposerStampLayerContent(
+          stamp = layer,
+          boxHeightPx = heightPx,
+          fontFamily = resolveStampFont(layer),
+        )
       }
     }
   }

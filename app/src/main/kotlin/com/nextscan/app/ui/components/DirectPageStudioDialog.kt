@@ -117,7 +117,6 @@ fun DirectPageStudioDialog(
   val activeTextLayer = remember(selectedLayer, layers) {
     (selectedLayer as? PageComposerLayer.TextBox) ?: layers.filterIsInstance<PageComposerLayer.TextBox>().lastOrNull()
   }
-
   val pageBmp by produceState<Bitmap?>(initialValue = null, document.filePath, page, document.updatedAtMs) {
     value = thumbnailLoader.loadPdfPageThumbnail(document.filePath, page - 1, document.updatedAtMs, targetWidthPx = 1360)
   }
@@ -166,7 +165,6 @@ fun DirectPageStudioDialog(
     val ok = "Fuente «${desc.displayName}» verificada y guardada en tu biblioteca privada de NextScan."
     fontStatusNotice = ok to false; reportStudioNotice(ok, false)
   }
-
   val importFontLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) {
       scope.launch {
@@ -267,6 +265,7 @@ fun DirectPageStudioDialog(
             layers = layers.map { if (it is PageComposerLayer.TextBox) it.copy(coverRgb = effectiveCoverRgb) else it },
             selectedLayerId = selectedLayerId,
             resolveTextFont = { tb -> fontCatalog.loadComposeFontFamily(availableFonts.firstOrNull { it.id == tb.fontId } ?: selectedFont, tb.isBold) },
+            resolveStampFont = { sb -> fontCatalog.loadComposeFontFamily(availableFonts.firstOrNull { it.id == sb.fontId } ?: selectedFont, true) },
             onSelectDetectedLine = { ln ->
               userManuallyPickedStyle = true
               val (matched, missing) = fontCatalog.matchDetectedPdfFont(ln.fontFamily, ln.familyClass)
@@ -287,12 +286,10 @@ fun DirectPageStudioDialog(
               if (tb != null) availableFonts.firstOrNull { it.id == tb.fontId }?.let { selectedFont = it }
             },
             onTapSelectedLayer = { layer ->
-              when (layer) {
-                is PageComposerLayer.TextBox -> showTextBubble = true
-                is PageComposerLayer.ShapeBox, is PageComposerLayer.StampBox -> showVectorStyleSheet = true
-                else -> Unit
-              }
+              if (layer is PageComposerLayer.TextBox) showTextBubble = true
+              else if (layer is PageComposerLayer.ShapeBox || layer is PageComposerLayer.StampBox) showVectorStyleSheet = true
             },
+            onDeleteSelectedLayer = { selectedLayerId?.let { id -> val r = layers.filterNot { it.id == id }; commitLayers(r, r.lastOrNull()?.id, true) } },
             onMoveSelectedNorm = { dxN, dyN -> updateSelectedLayer(false) { moveComposerLayerNorm(it, dxN, dyN) } },
             onResizeSelectedNorm = { dwN, dhN -> updateSelectedLayer(false) { resizeComposerLayerNorm(it, dwN, dhN) } },
             onSetSelectedBoundsNorm = { nx, ny, nw, nh -> updateSelectedLayer(false) { it.withBounds(nx, ny, nw, nh) } },
@@ -327,7 +324,10 @@ fun DirectPageStudioDialog(
                 if (selectedLayer !is PageComposerLayer.TextBox && activeTextLayer != null) selectedLayerId = activeTextLayer.id
                 showTextBubble = true
               },
-              onOpenStyleSheet = { showStyleSheet = true },
+              onOpenStyleSheet = {
+                if (selectedLayer !is PageComposerLayer.TextBox && activeTextLayer != null) selectedLayerId = activeTextLayer.id
+                showStyleSheet = true
+              },
               onOpenVectorStyleSheet = { showVectorStyleSheet = true },
               onConfirmApply = { applyCurrentLayers(null) },
             )
@@ -385,8 +385,12 @@ fun DirectPageStudioDialog(
     onSignatureCreated = { sig -> commitLayers(layers + sig, selectId = sig.id, recordHistory = true) },
     onShapeInserted = { kind, rgb, filled -> val s = createAddedShapeLayer(layers.size, kind, rgb, filled); commitLayers(layers + s, s.id, true) },
     onStampInserted = { lbl, rgb, incDate, tilted ->
-      val s = createAddedStampLayer(layers.size, lbl, rgb, incDate, tilted)
-      commitLayers(layers + s, s.id, true)
+      val s = createAddedStampLayer(layers.size, lbl, rgb, incDate, tilted); commitLayers(layers + s, s.id, true)
+    },
+    onImportStampImage = {
+      onSystemPickerLaunching()
+      runCatching { imagePickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        .onFailure { onNotice("No se pudo abrir la galería de imágenes.", true) }
     },
   )
 }

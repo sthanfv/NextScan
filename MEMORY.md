@@ -1108,6 +1108,22 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v2.2.0-R8-instalable.apk`: `22,705,463` bytes (`21.65 MB`) | SHA-256 `C7528A327AA72F4E9E842F704743D0A4F7C09A82CDD2FF9CE5106EBC425A7C54`.
 
+---
+
+## Registro de Cierre — Parche `v2.2.1` (`Compilación 31`) — Capas, Asa Adaptativa, Opacidad en Formas y Sellos con Tipografía
+
+### Qué cambió y por qué
+1. **Auto-selección de `activeTextLayer.id` al abrir «Estilo» (`DirectPageStudioDialog.kt`):** evita botones inactivos si no había un cuadro de texto seleccionado.
+2. **Orden estricto de capas y controles siempre encima (`DirectStudioCanvas.kt`, `ComposerLayerNode.kt`, `ComposerSelectionOverlay.kt`):** hoja PDF siempre en `zIndex = -1f`, capas en `1..N` y controles flotantes (quitar `×`, estirar, asa de arrastre) siempre en `zIndex = 1000f`.
+3. **Botón rápido `×` y asa azul adaptativa en 4 direcciones (`ComposerSelectionOverlay.kt`, `PrecisionPlacementHandle.kt`):** quitar cualquier elemento en un toque desde su esquina superior y reubicar el asa de arrastre (abajo/arriba/derecha/izquierda) según espacio real en pantalla.
+4. **Formas y sellos mejorados (`PageComposerModels.kt`, `ComposerVectorLayerRenderers.kt`, `ComposerShapeStampSheets.kt`, `ComposerVectorStyleSheet.kt`, `PageComposerOverlaysHost.kt`):** sliders de **opacidad de forma** e **intensidad de relleno**, selector de **tipografía** para sellos con las fuentes ya instaladas y botón **«Subir sello de galería (máx. 4 MB)»**.
+
+### Estado actual del sistema
+- **Versión:** `2.2.1` (`versionCode = 31`).
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 10m 57s` (Detekt `0` incidencias, `120/120` pruebas aprobadas, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v2.2.1-R8-instalable.apk`: `22,705,803` bytes (`21.65 MB`) | SHA-256 `84B63077DE3F7356BF78891DB30AB404820AFA7551C0625C99BBEC6B10F2C536`.
+
 
 
 

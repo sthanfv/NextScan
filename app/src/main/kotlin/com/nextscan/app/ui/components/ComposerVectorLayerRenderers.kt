@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,7 +43,8 @@ internal fun ComposerShapeLayerContent(
   pageHeightPx: Float,
   modifier: Modifier = Modifier,
 ) {
-  val color = Color(0xFF000000L or shape.strokeRgb.toLong())
+  val clampedOpacity = shape.opacity.coerceIn(0.10f, 1.0f)
+  val color = Color(0xFF000000L or shape.strokeRgb.toLong()).copy(alpha = clampedOpacity)
   Canvas(modifier = modifier.fillMaxSize()) {
     val strokePx = ((shape.strokeWidthPt / 842f) * pageHeightPx).coerceIn(2f, 16f)
     drawComposerShape(
@@ -50,7 +52,7 @@ internal fun ComposerShapeLayerContent(
       color = color,
       strokePx = strokePx,
       filled = shape.filled,
-      fillAlpha = shape.fillAlpha,
+      fillAlpha = shape.fillAlpha * clampedOpacity,
     )
   }
 }
@@ -78,6 +80,7 @@ internal fun ComposerShapePreviewIcon(
 internal fun ComposerStampLayerContent(
   stamp: PageComposerLayer.StampBox,
   boxHeightPx: Float,
+  fontFamily: FontFamily? = null,
   modifier: Modifier = Modifier,
 ) {
   val accent = Color(0xFF000000L or stamp.colorRgb.toLong())
@@ -116,6 +119,7 @@ internal fun ComposerStampLayerContent(
           Text(
             text = stamp.label.uppercase(),
             color = accent,
+            fontFamily = fontFamily,
             fontSize = safeTitleSp,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = 1.sp,
@@ -126,6 +130,7 @@ internal fun ComposerStampLayerContent(
             Text(
               text = stamp.dateLabel.orEmpty(),
               color = accent.copy(alpha = 0.90f),
+              fontFamily = fontFamily,
               fontSize = safeDateSp,
               fontWeight = FontWeight.SemiBold,
               maxLines = 1,
