@@ -69,8 +69,9 @@ internal fun ComposerLayerNode(
   val boxW = with(density) { widthPx.toDp() }
   val boxH = with(density) { heightPx.toDp() }
 
-  val borderColor = if (isSelected) primary else primary.copy(alpha = 0.35f)
-  val borderWidth = if (isSelected) 1.8.dp else 0.9.dp
+  val isSilentErase = layer is PageComposerLayer.TextBox && layer.isErasePatch && !isSelected
+  val borderColor = if (isSilentErase) Color.Transparent else if (isSelected) primary else primary.copy(alpha = 0.35f)
+  val borderWidth = if (isSilentErase) 0.dp else if (isSelected) 1.8.dp else 0.9.dp
   val sizeModifier =
     if (layer is PageComposerLayer.TextBox && layer.text.isNotBlank()) {
       Modifier.width(boxW).heightIn(min = boxH)

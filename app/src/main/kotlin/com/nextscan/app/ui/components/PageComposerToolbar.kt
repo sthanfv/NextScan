@@ -31,12 +31,10 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,19 +49,22 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.PageComposerLayer
 import java.util.Locale
 
-/** Cabecera compacta del Compositor Visual con título, renglones detectados y selector de página. */
+/** Cabecera compacta del Compositor Visual con título, modo de selección y selector de página. */
 @Composable
 internal fun PageComposerHeaderBar(
   documentName: String,
   detectedLineCount: Int,
-  showLineGuides: Boolean,
+  detectedParagraphCount: Int,
+  selectionMode: PageSelectionMode,
   page: Int,
   totalPages: Int,
   onDismiss: () -> Unit,
-  onToggleGuides: () -> Unit,
+  onSelectMode: (PageSelectionMode) -> Unit,
+  onSelectAllPageText: () -> Unit,
   onChangePage: (Int) -> Unit,
 ) {
   Row(
@@ -81,12 +82,12 @@ internal fun PageComposerHeaderBar(
       modifier = Modifier.weight(1f),
     )
     if (detectedLineCount > 0) {
-      FilterChip(
-        selected = showLineGuides,
-        onClick = onToggleGuides,
-        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Segment, contentDescription = null, modifier = Modifier.size(15.dp)) },
-        label = { Text("Renglones ($detectedLineCount)", maxLines = 1) },
-        modifier = Modifier.testTag("chip_guias_renglones"),
+      PageSelectionModeMenuChip(
+        selectionMode = selectionMode,
+        paragraphCount = detectedParagraphCount.coerceAtLeast(1),
+        lineCount = detectedLineCount,
+        onSelectMode = onSelectMode,
+        onSelectAllPageText = onSelectAllPageText,
       )
     }
     PageStepper(page = page, total = totalPages, onChange = onChangePage)
@@ -108,8 +109,6 @@ internal fun PageComposerLayerActionStrip(
   canAddBlankPage: Boolean,
   canBringForward: Boolean = false,
   canSendBackward: Boolean = false,
-  canSelectAllPageText: Boolean = false,
-  onSelectAllPageText: () -> Unit = {},
   onAddText: () -> Unit,
   onAddImage: () -> Unit,
   onAddSignature: () -> Unit,
@@ -135,14 +134,6 @@ internal fun PageComposerLayerActionStrip(
         label = { Text("+ Texto") },
         modifier = Modifier.testTag("btn_composer_add_text"),
       )
-      if (canSelectAllPageText) {
-        AssistChip(
-          onClick = onSelectAllPageText,
-          leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp)) },
-          label = { Text("Todo") },
-          modifier = Modifier.testTag("btn_composer_select_all"),
-        )
-      }
       AssistChip(
         onClick = onAddShapeOrStamp,
         leadingIcon = { Icon(Icons.Rounded.Category, contentDescription = null, modifier = Modifier.size(16.dp)) },
@@ -191,7 +182,7 @@ internal fun PageComposerLayerActionStrip(
           ) {
             val selectedLabel =
               when (selectedLayer) {
-                is PageComposerLayer.TextBox -> "Texto"
+                is PageComposerLayer.TextBox -> if (selectedLayer.isErasePatch) "Zona borrada" else "Texto"
                 is PageComposerLayer.ImageBox -> "Imagen"
                 is PageComposerLayer.SignatureBox -> "Firma"
                 is PageComposerLayer.HighlightBox -> "Resaltado"

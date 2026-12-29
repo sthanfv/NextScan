@@ -1209,6 +1209,28 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v2.3.1-R8-instalable.apk`: `22,723,059` bytes (`21.67 MB`) | SHA-256 `22FA66060F6A17A7A7F433F172EA14B816EE99B9734D1C8F82AFCA48BBD11BE8`.
 
+---
+
+## Registro de Cierre — Parche `v2.3.2` (`Compilación 36`) — Edición por Párrafos, Movimiento/Borrado Real sin Duplicados y Selector Intuitivo
+
+### Qué cambió y por qué
+1. **Fin de la duplicación al mover y borrado real de texto existente (`PageComposerModels.kt`, `DirectStudioFontActions.kt`, `DirectStudioCanvas.kt`, `PageComposerOverlaysHost.kt`, `ComposerLayerNode.kt`):**
+   - Añadido `PdfOriginRect` (`originBounds`) e `isErasePatch` en `PageComposerLayer.TextBox`.
+   - En el lienzo en vivo (`DirectStudioCanvas.kt`), cada bloque capturado del PDF limpia automáticamente su `originBounds` con el tono real del papel (`zIndex(0.2f)`), evitando ver el texto duplicado al arrastrarlo.
+   - Al pulsar **Aplicar**, `DirectStudioFontActions.expandOriginEraseLayers` antepone automáticamente un parche limpiador sobre `originBounds` si el bloque fue movido o achicado, garantizando cero duplicados en el PDF resultante.
+   - Al pulsar eliminar (`deleteLayerWithOriginCleanup`) sobre un párrafo/renglón/hoja capturado del PDF, se reemplaza por un parche limpiador silencioso en `originBounds` (borrado real del PDF, reversible con Deshacer).
+2. **Agrupación lógica en párrafos (`data/ocr/PageParagraphGrouper.kt`, `105` líneas):**
+   - Agrupa renglones contiguos y tipográficamente coherentes en `DetectedPdfParagraph` para poder tocar, mover, editar, cambiar fuente o borrar **un solo párrafo** sin tener que elegir entre una sola línea o toda la hoja.
+3. **UX intuitiva para usuarios nuevos (`ui/components/PageSelectionModeChip.kt`, `PageComposerToolbar.kt`, `DirectPageStudioDialog.kt`):**
+   - Eliminado el botón ambiguo `Todo` de la barra `+ Texto / + Formas / + Imagen`.
+   - Sustituido el chip `Renglones (N)` por `PageSelectionModeMenuChip` con menú desplegable claro (título + subtítulo de 1 línea): **Editar párrafos** (por defecto), **Editar renglones**, **Seleccionar toda la hoja** y **Ocultar recuadros**.
+
+### Estado actual del sistema
+- **Versión:** `2.3.2` (`versionCode = 36`).
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain` + verificación final (`ArchitectureStandardsTest`, `NextScanUxPolishV116Test`, `NextScanAdaptiveIntelligenceV230Test`, `:app:detekt`, `:app:lintDebug`, `:app:lintVitalRelease`, `:app:assembleRelease`): ✅ `128/128` pruebas aprobadas, Detekt `0` incidencias, Lint y R8 Full Mode limpios.
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v2.3.2-R8-instalable.apk`: `22,723,331` bytes (`21.67 MB`) | SHA-256 `A0ACC64FDD674A6FAA2C904AB48FA882EBB4DC45A34D0E592216EFB67A928DDF`.
+
 
 
 

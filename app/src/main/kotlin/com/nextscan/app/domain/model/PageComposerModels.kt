@@ -40,6 +40,18 @@ enum class ComposerTextAlignment(val labelEs: String) {
 }
 
 /**
+ * Región normalizada (`0..1`) que ocupa un texto original dentro del PDF antes de moverlo o
+ * eliminarlo, permitiendo cubrir automáticamente su ubicación vieja sin duplicarlo.
+ */
+@Immutable
+data class PdfOriginRect(
+  val xNorm: Float,
+  val yNorm: Float,
+  val widthNorm: Float,
+  val heightNorm: Float,
+)
+
+/**
  * Capa manipulable dentro del **Compositor Visual Multi-Capa de Página** (`v1.13.0`):
  * permite combinar libremente varios textos, correctores, imágenes, firmas y resaltados sobre
  * la misma hoja antes de aplicarlos al PDF.
@@ -77,6 +89,8 @@ sealed interface PageComposerLayer {
     val isItalic: Boolean = false,
     val alignment: ComposerTextAlignment = ComposerTextAlignment.LEFT,
     val customTtfBytes: ByteArray? = null,
+    val originBounds: PdfOriginRect? = null,
+    val isErasePatch: Boolean = false,
   ) : PageComposerLayer {
     override fun withBounds(xNorm: Float, yNorm: Float, widthNorm: Float, heightNorm: Float): TextBox =
       copy(xNorm = xNorm, yNorm = yNorm, widthNorm = widthNorm, heightNorm = heightNorm)
@@ -122,6 +136,8 @@ sealed interface PageComposerLayer {
         isBold == other.isBold &&
         isItalic == other.isItalic &&
         alignment == other.alignment &&
+        originBounds == other.originBounds &&
+        isErasePatch == other.isErasePatch &&
         ((customTtfBytes == null && other.customTtfBytes == null) ||
           (customTtfBytes != null && other.customTtfBytes != null && customTtfBytes.contentEquals(other.customTtfBytes)))
     }

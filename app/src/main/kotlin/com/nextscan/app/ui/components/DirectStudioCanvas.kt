@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.nextscan.app.data.ocr.DetectedPdfParagraph
+import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.PageComposerLayer
 import kotlin.math.roundToInt
@@ -65,6 +67,9 @@ internal fun DirectPageInteractiveCanvas(
   selectedLayerId: String?,
   resolveTextFont: (PageComposerLayer.TextBox) -> FontFamily,
   resolveStampFont: (PageComposerLayer.StampBox) -> FontFamily = { FontFamily.Default },
+  selectionMode: PageSelectionMode = PageSelectionMode.PARAGRAPHS,
+  detectedParagraphs: List<DetectedPdfParagraph> = emptyList(),
+  onSelectDetectedParagraph: ((DetectedPdfParagraph) -> Unit)? = null,
   onSelectDetectedLine: (DetectedPdfTextLine) -> Unit,
   onSelectLayer: (String?) -> Unit,
   onTapSelectedLayer: (PageComposerLayer) -> Unit,
@@ -231,22 +236,63 @@ internal fun DirectPageInteractiveCanvas(
       }
 
       if (fittedRect.width > 1f && fittedRect.height > 1f) {
-        if (showLineGuides) {
-          detectedLines.forEachIndexed { idx, ln ->
-            val lx = (fittedRect.left + ln.xNorm * fittedRect.width).roundToInt()
-            val ly = (fittedRect.top + ln.yNorm * fittedRect.height).roundToInt()
-            val lw = with(density) { (fittedRect.width * ln.widthNorm).toDp().coerceAtLeast(14.dp) }
-            val lh = with(density) { (fittedRect.height * ln.heightNorm).toDp().coerceAtLeast(8.dp) }
-            Box(
-              modifier =
-                Modifier
-                  .offset { IntOffset(lx, ly) }
-                  .size(width = lw, height = lh)
-                  .background(primary.copy(alpha = 0.08f), RoundedCornerShape(2.dp))
-                  .border(0.75.dp, primary.copy(alpha = 0.38f), RoundedCornerShape(2.dp))
-                  .clickable { onSelectDetectedLine(ln) }
-                  .testTag("linea_detectada_$idx"),
-            )
+        // Parches en vivo que limpian la posición original del texto PDF cuando el usuario lo mueve
+        layers.forEach { layer ->
+          val tb = layer as? PageComposerLayer.TextBox ?: return@forEach
+          val origin = tb.originBounds ?: return@forEach
+          if (tb.isErasePatch) return@forEach
+          val ox = (fittedRect.left + origin.xNorm * fittedRect.width).roundToInt()
+          val oy = (fittedRect.top + origin.yNorm * fittedRect.height).roundToInt()
+          val ow = with(density) { (fittedRect.width * origin.widthNorm).toDp().coerceAtLeast(16.dp) }
+          val oh = with(density) { (fittedRect.height * origin.heightNorm).toDp().coerceAtLeast(10.dp) }
+          Box(
+            modifier =
+              Modifier
+                .zIndex(0.2f)
+                .offset { IntOffset(ox, oy) }
+                .size(width = ow, height = oh)
+                .background(Color(0xFF000000L or tb.coverRgb.toLong())),
+          )
+        }
+
+        if (showLineGuides && selectionMode != PageSelectionMode.HIDDEN) {
+          val useParagraphs = selectionMode == PageSelectionMode.PARAGRAPHS && detectedParagraphs.isNotEmpty() && onSelectDetectedParagraph != null
+          if (useParagraphs) {
+            detectedParagraphs.forEachIndexed { idx, para ->
+              val lx = (fittedRect.left + para.xNorm * fittedRect.width).roundToInt()
+              val ly = (fittedRect.top + para.yNorm * fittedRect.height).roundToInt()
+              val lw = with(density) { (fittedRect.width * para.widthNorm).toDp().coerceAtLeast(18.dp) }
+              val lh = with(density) { (fittedRect.height * para.heightNorm).toDp().coerceAtLeast(12.dp) }
+              Box(
+                modifier =
+                  Modifier
+                    .zIndex(0.4f)
+                    .offset { IntOffset(lx, ly) }
+                    .size(width = lw, height = lh)
+                    .background(primary.copy(alpha = 0.06f), RoundedCornerShape(4.dp))
+                    .border(0.9.dp, primary.copy(alpha = 0.42f), RoundedCornerShape(4.dp))
+                    .clickable { onSelectDetectedParagraph(para) }
+                    .testTag("linea_detectada_$idx"),
+              )
+            }
+          } else {
+            detectedLines.forEachIndexed { idx, ln ->
+              val lx = (fittedRect.left + ln.xNorm * fittedRect.width).roundToInt()
+              val ly = (fittedRect.top + ln.yNorm * fittedRect.height).roundToInt()
+              val lw = with(density) { (fittedRect.width * ln.widthNorm).toDp().coerceAtLeast(14.dp) }
+              val lh = with(density) { (fittedRect.height * ln.heightNorm).toDp().coerceAtLeast(8.dp) }
+              Box(
+                modifier =
+                  Modifier
+                    .zIndex(0.4f)
+                    .offset { IntOffset(lx, ly) }
+                    .size(width = lw, height = lh)
+                    .background(primary.copy(alpha = 0.08f), RoundedCornerShape(2.dp))
+                    .border(0.75.dp, primary.copy(alpha = 0.38f), RoundedCornerShape(2.dp))
+                    .clickable { onSelectDetectedLine(ln) }
+                    .testTag("linea_detectada_$idx"),
+              )
+            }
           }
         }
 

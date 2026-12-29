@@ -4,6 +4,15 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.3.2] - 2026-12-29
+
+### Cambiado
+- **Edición intuitiva por párrafos en PDFs existentes:** al abrir «Editar hoja», el texto del documento ahora se agrupa automáticamente en párrafos claros. Desde el selector superior puedes elegir con explicaciones claras entre **Editar párrafos**, **Editar renglones**, **Seleccionar toda la hoja** u **Ocultar recuadros**, eliminando el botón ambiguo de la barra inferior.
+
+### Corregido
+- **Mover o eliminar texto existente ya no duplica el contenido:** al arrastrar un párrafo, renglón o toda la hoja a otra posición, el espacio original se limpia automáticamente con el tono real del papel tanto en la vista previa como en el PDF final.
+- **Eliminación real de texto del PDF:** borrar un párrafo o renglón capturado del documento lo elimina de verdad de la página (y puedes recuperarlo al instante con Deshacer).
+
 ## [2.3.1] - 2026-12-28
 
 ### Añadido
@@ -289,6 +298,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 ### Añadido
 - Primera versión pública de NextScan: escáner de documentos con filtros de mejora, Modo Cédula, visor con zoom y lectura nocturna/sepia, editor básico de páginas (ordenar, rotar, duplicar, eliminar y unir) y almacenamiento 100 % local.
 
+[2.3.2]: https://github.com/sthanfv/NextScan/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/sthanfv/NextScan/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/sthanfv/NextScan/compare/v2.2.3...v2.3.0
 [2.2.3]: https://github.com/sthanfv/NextScan/compare/v2.2.2...v2.2.3

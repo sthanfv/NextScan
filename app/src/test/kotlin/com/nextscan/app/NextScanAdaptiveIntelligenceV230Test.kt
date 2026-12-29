@@ -127,9 +127,64 @@ class NextScanAdaptiveIntelligenceV230Test {
     val box = com.nextscan.app.ui.components.DirectStudioFontActions.buildSelectAllTextLayer(lines, prof.matchedFont, prof, 0xFFFDF8)
     assertNotNull(box)
     assertEquals("Primera línea\nSegunda línea", box!!.text)
-    assertEquals(0.10f, box.xNorm, 0.001f)
-    assertEquals(0.10f, box.yNorm, 0.001f)
+    assertEquals(0.096f, box.xNorm, 0.005f)
+    assertEquals(0.096f, box.yNorm, 0.005f)
+    assertNotNull(box.originBounds)
     assertTrue(box.coverBackground)
     assertEquals(0x1E3A8A, box.textRgb)
+  }
+
+  @Test
+  fun agrupadorDeParrafosSeparaBloquesYMovimientoOBorradoNoDuplicaTextoOriginal() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val catalog = PdfFontCatalogManager(ctx)
+    val font = catalog.listAvailableFonts().first()
+    val lines =
+      listOf(
+        DetectedPdfTextLine(
+          xNorm = 0.10f, yNorm = 0.10f, widthNorm = 0.70f, heightNorm = 0.022f,
+          text = "Párrafo 1 línea 1", fontFamily = "Arial", familyClass = "sans",
+          fontSizePt = 12f, isBold = false, isItalic = false, colorRgb = 0x111114,
+          lineSpacingPt = 15f, charSpacingPt = 0f, wordSpacingPt = 0f,
+        ),
+        DetectedPdfTextLine(
+          xNorm = 0.10f, yNorm = 0.128f, widthNorm = 0.68f, heightNorm = 0.022f,
+          text = "Párrafo 1 línea 2", fontFamily = "Arial", familyClass = "sans",
+          fontSizePt = 12f, isBold = false, isItalic = false, colorRgb = 0x111114,
+          lineSpacingPt = 15f, charSpacingPt = 0f, wordSpacingPt = 0f,
+        ),
+        // Salto vertical grande -> inicia párrafo 2
+        DetectedPdfTextLine(
+          xNorm = 0.10f, yNorm = 0.24f, widthNorm = 0.72f, heightNorm = 0.022f,
+          text = "Párrafo 2 único", fontFamily = "Arial", familyClass = "sans",
+          fontSizePt = 12f, isBold = false, isItalic = false, colorRgb = 0x111114,
+          lineSpacingPt = 15f, charSpacingPt = 0f, wordSpacingPt = 0f,
+        ),
+      )
+
+    val paragraphs = com.nextscan.app.data.ocr.PageParagraphGrouper.groupIntoParagraphs(lines)
+    assertEquals(2, paragraphs.size)
+    assertEquals("Párrafo 1 línea 1\nPárrafo 1 línea 2", paragraphs[0].text)
+    assertEquals("Párrafo 2 único", paragraphs[1].text)
+
+    // Al mover el párrafo 1 hacia la derecha, expandOriginEraseLayers DEBE anteponer un parche limpiador en originBounds
+    val paraBox = com.nextscan.app.ui.components.DirectStudioFontActions.buildParagraphTextLayer(paragraphs[0], font, 0xFFFFFF)
+    val moved = paraBox.copy(xNorm = paraBox.xNorm + 0.15f)
+    val expanded = com.nextscan.app.ui.components.DirectStudioFontActions.expandOriginEraseLayers(listOf(moved))
+    assertEquals(2, expanded.size)
+    val erasePatch = expanded[0] as com.nextscan.app.domain.model.PageComposerLayer.TextBox
+    val movedOut = expanded[1] as com.nextscan.app.domain.model.PageComposerLayer.TextBox
+    assertTrue(erasePatch.isErasePatch && erasePatch.coverBackground && erasePatch.text.isEmpty())
+    assertEquals(paraBox.originBounds!!.xNorm, erasePatch.xNorm, 0.001f)
+    assertEquals(moved.xNorm, movedOut.xNorm, 0.001f)
+
+    // Al eliminar el párrafo capturado del PDF, queda un parche limpiador real sobre su posición original
+    val (afterDelete, nextSel) =
+      com.nextscan.app.ui.components.DirectStudioFontActions.deleteLayerWithOriginCleanup(listOf(paraBox), paraBox.id, 0xFFFDF8)
+    assertEquals(null, nextSel)
+    assertEquals(1, afterDelete.size)
+    val deletedPatch = afterDelete[0] as com.nextscan.app.domain.model.PageComposerLayer.TextBox
+    assertTrue(deletedPatch.isErasePatch && deletedPatch.coverBackground && deletedPatch.text.isEmpty())
+    assertEquals(0xFFFDF8, deletedPatch.coverRgb)
   }
 }

@@ -41,6 +41,72 @@ internal object DirectStudioFontActions {
       fontCatalog.registerVerifiedFont(bytes).getOrThrow()
     }
 
+  /**
+   * Expande automáticamente cualquier bloque movido o achicado desde un texto original del PDF
+   * anteponiendo un parche limpiador sobre `originBounds` para evitar duplicados al estampar.
+   */
+  fun expandOriginEraseLayers(layers: List<PageComposerLayer>): List<PageComposerLayer> =
+    layers.flatMap { l ->
+      if (l is PageComposerLayer.TextBox && l.originBounds != null && !l.isErasePatch) {
+        val o = l.originBounds
+        val movedOrShrunk =
+          kotlin.math.abs(l.xNorm - o.xNorm) > 0.002f ||
+            kotlin.math.abs(l.yNorm - o.yNorm) > 0.002f ||
+            l.widthNorm + 0.002f < o.widthNorm ||
+            l.heightNorm + 0.002f < o.heightNorm
+        if (movedOrShrunk) {
+          val erasePatch =
+            PageComposerLayer.TextBox(
+              xNorm = o.xNorm,
+              yNorm = o.yNorm,
+              widthNorm = o.widthNorm,
+              heightNorm = o.heightNorm,
+              text = "",
+              coverBackground = true,
+              coverRgb = l.coverRgb,
+              isErasePatch = true,
+            )
+          listOf(erasePatch, l)
+        } else {
+          listOf(l)
+        }
+      } else {
+        listOf(l)
+      }
+    }
+
+  /**
+   * Elimina una capa: si provenía de texto existente del PDF (`originBounds != null`), deja un
+   * parche limpiador silencioso en su posición original para borrarlo realmente del PDF (reversible
+   * con Deshacer); si era un elemento nuevo, lo quita de la lista.
+   */
+  fun deleteLayerWithOriginCleanup(
+    layers: List<PageComposerLayer>,
+    targetId: String,
+    effectiveCoverRgb: Int,
+  ): Pair<List<PageComposerLayer>, String?> {
+    val target = layers.firstOrNull { it.id == targetId } ?: return layers to null
+    if (target is PageComposerLayer.TextBox && target.originBounds != null && !target.isErasePatch) {
+      val o = target.originBounds
+      val erasePatch =
+        PageComposerLayer.TextBox(
+          xNorm = o.xNorm,
+          yNorm = o.yNorm,
+          widthNorm = o.widthNorm,
+          heightNorm = o.heightNorm,
+          text = "",
+          coverBackground = true,
+          coverRgb = effectiveCoverRgb,
+          isErasePatch = true,
+        )
+      val updated = layers.map { if (it.id == targetId) erasePatch else it }
+      return updated to null
+    }
+    val remaining = layers.filterNot { it.id == targetId }
+    val nextSelect = remaining.lastOrNull { !(it is PageComposerLayer.TextBox && it.isErasePatch) }?.id
+    return remaining to nextSelect
+  }
+
   suspend fun enrichAndApplyLayers(
     page: Int,
     applicableLayers: List<PageComposerLayer>,
@@ -50,9 +116,10 @@ internal object DirectStudioFontActions {
     onApplyComposedLayers: ((PageCompositionBatch) -> Unit)?,
     onConfirmSingle: (PdfRichTextBoxSpec) -> Unit,
   ) {
+    val expanded = expandOriginEraseLayers(applicableLayers)
     val enriched =
       withContext(Dispatchers.IO) {
-        applicableLayers.map { l ->
+        expanded.map { l ->
           if (l is PageComposerLayer.TextBox && l.text.isNotBlank()) {
             val d = availableFonts.firstOrNull { it.id == l.fontId } ?: selectedFont
             l.copy(customTtfBytes = fontCatalog.loadFontBytesForPdf(d, l.isBold), familyClass = d.familyClass)
@@ -64,7 +131,8 @@ internal object DirectStudioFontActions {
     if (onApplyComposedLayers != null) {
       onApplyComposedLayers(PageCompositionBatch(page1Based = page, layers = enriched))
     } else {
-      enriched.filterIsInstance<PageComposerLayer.TextBox>().firstOrNull()?.let { onConfirmSingle(it.toRichTextBoxSpec(page)) }
+      enriched.filterIsInstance<PageComposerLayer.TextBox>().lastOrNull { !it.isErasePatch }
+        ?.let { onConfirmSingle(it.toRichTextBoxSpec(page)) }
     }
   }
 
@@ -109,9 +177,43 @@ internal object DirectStudioFontActions {
     )
 
   /**
+   * Construye un bloque editable para un **párrafo completo** detectado del PDF, guardando su
+   * `originBounds` para que moverlo o borrarlo limpie el original sin duplicarlo.
+   */
+  fun buildParagraphTextLayer(
+    paragraph: com.nextscan.app.data.ocr.DetectedPdfParagraph,
+    matchedFont: EditorFontDescriptor,
+    coverRgb: Int,
+  ): PageComposerLayer.TextBox {
+    val bx = (paragraph.xNorm - 0.004f).coerceAtLeast(0.003f)
+    val by = (paragraph.yNorm - 0.004f).coerceAtLeast(0.003f)
+    val bw = (paragraph.widthNorm + 0.010f).coerceIn(0.06f, (0.995f - bx).coerceAtLeast(0.06f))
+    val bh = (paragraph.heightNorm + 0.008f).coerceIn(0.02f, (0.95f - by).coerceAtLeast(0.02f))
+    return PageComposerLayer.TextBox(
+      xNorm = bx,
+      yNorm = by,
+      widthNorm = bw,
+      heightNorm = bh,
+      text = paragraph.text,
+      fontId = matchedFont.id,
+      familyClass = matchedFont.familyClass,
+      fontSizePt = paragraph.fontSizePt,
+      lineSpacingMult = paragraph.lineSpacingMultiplier,
+      charSpacingPt = paragraph.charSpacingPt,
+      wordSpacingPt = paragraph.wordSpacingPt,
+      textRgb = paragraph.colorRgb,
+      coverBackground = true,
+      coverRgb = coverRgb,
+      isBold = paragraph.isBold,
+      isItalic = paragraph.isItalic,
+      originBounds = com.nextscan.app.domain.model.PdfOriginRect(bx, by, bw, bh),
+    )
+  }
+
+  /**
    * Construye un único bloque de texto editable que abarca **todos** los renglones detectados de
    * la hoja en orden de lectura, heredando el perfil editorial de la página para mover, editar o
-   * cambiar fuente/tamaño en bloque.
+   * cambiar fuente/tamaño en bloque sin duplicar el texto original.
    */
   fun buildSelectAllTextLayer(
     detectedLines: List<com.nextscan.app.domain.model.DetectedPdfTextLine>,
@@ -121,16 +223,18 @@ internal object DirectStudioFontActions {
   ): PageComposerLayer.TextBox? {
     if (detectedLines.isEmpty()) return null
     val ordered = detectedLines.sortedWith(compareBy({ it.yNorm }, { it.xNorm }))
-    val minX = ordered.minOf { it.xNorm }.coerceIn(0.02f, 0.85f)
-    val minY = ordered.minOf { it.yNorm }.coerceIn(0.02f, 0.85f)
-    val maxX = ordered.maxOf { (it.xNorm + it.widthNorm).coerceAtMost(0.98f) }
-    val maxY = ordered.maxOf { (it.yNorm + it.heightNorm).coerceAtMost(0.96f) }
+    val minX = (ordered.minOf { it.xNorm } - 0.004f).coerceIn(0.005f, 0.85f)
+    val minY = (ordered.minOf { it.yNorm } - 0.004f).coerceIn(0.005f, 0.85f)
+    val maxX = (ordered.maxOf { it.xNorm + it.widthNorm } + 0.008f).coerceAtMost(0.992f)
+    val maxY = (ordered.maxOf { it.yNorm + it.heightNorm } + 0.008f).coerceAtMost(0.975f)
+    val bw = (maxX - minX).coerceIn(0.18f, (0.992f - minX).coerceAtLeast(0.18f))
+    val bh = (maxY - minY).coerceIn(0.06f, (0.975f - minY).coerceAtLeast(0.06f))
     val font = smartProfile?.matchedFont ?: fallbackFont
     return PageComposerLayer.TextBox(
       xNorm = minX,
       yNorm = minY,
-      widthNorm = (maxX - minX).coerceIn(0.18f, (0.98f - minX).coerceAtLeast(0.18f)),
-      heightNorm = (maxY - minY).coerceIn(0.06f, (0.95f - minY).coerceAtLeast(0.06f)),
+      widthNorm = bw,
+      heightNorm = bh,
       text = ordered.joinToString("\n") { it.text },
       fontId = font.id,
       familyClass = font.familyClass,
@@ -141,6 +245,7 @@ internal object DirectStudioFontActions {
       coverBackground = true,
       coverRgb = coverRgb,
       isBold = smartProfile?.dominantIsBold ?: false,
+      originBounds = com.nextscan.app.domain.model.PdfOriginRect(minX, minY, bw, bh),
     )
   }
 

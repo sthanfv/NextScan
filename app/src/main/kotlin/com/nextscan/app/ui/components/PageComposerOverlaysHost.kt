@@ -244,7 +244,7 @@ internal fun duplicateComposerLayer(sel: PageComposerLayer): PageComposerLayer {
   val ny = (sel.yNorm + 0.03f).coerceAtMost((0.95f - sel.heightNorm).coerceAtLeast(0.01f))
   val newId = java.util.UUID.randomUUID().toString()
   return when (sel) {
-    is PageComposerLayer.TextBox -> sel.copy(id = newId, xNorm = nx, yNorm = ny)
+    is PageComposerLayer.TextBox -> sel.copy(id = newId, xNorm = nx, yNorm = ny, originBounds = null, isErasePatch = false)
     is PageComposerLayer.ImageBox -> sel.copy(id = newId, xNorm = nx, yNorm = ny)
     is PageComposerLayer.SignatureBox -> sel.copy(id = newId, xNorm = nx, yNorm = ny)
     is PageComposerLayer.HighlightBox -> sel.copy(id = newId, xNorm = nx, yNorm = ny)
@@ -258,13 +258,17 @@ internal fun buildDetectedLineTextBox(
   ln: com.nextscan.app.domain.model.DetectedPdfTextLine,
   matched: EditorFontDescriptor,
   effectiveCoverRgb: Int,
-): PageComposerLayer.TextBox =
-  PageComposerLayer.TextBox(
+): PageComposerLayer.TextBox {
+  val bx = (ln.xNorm - 0.003f).coerceAtLeast(0.003f)
+  val by = (ln.yNorm - 0.003f).coerceAtLeast(0.003f)
+  val bw = (ln.widthNorm + 0.008f).coerceIn(0.04f, (0.995f - bx).coerceAtLeast(0.04f))
+  val bh = (ln.heightNorm + 0.006f).coerceIn(0.016f, (0.94f - by).coerceAtLeast(0.016f))
+  return PageComposerLayer.TextBox(
     id = targetId ?: java.util.UUID.randomUUID().toString(),
-    xNorm = (ln.xNorm - 0.002f).coerceAtLeast(0.003f),
-    yNorm = (ln.yNorm - 0.002f).coerceAtLeast(0.003f),
-    widthNorm = (ln.widthNorm + 0.006f).coerceIn(0.04f, (0.995f - ln.xNorm).coerceAtLeast(0.04f)),
-    heightNorm = (ln.heightNorm + 0.004f).coerceIn(0.014f, (0.94f - ln.yNorm).coerceAtLeast(0.014f)),
+    xNorm = bx,
+    yNorm = by,
+    widthNorm = bw,
+    heightNorm = bh,
     text = ln.text,
     fontId = matched.id,
     familyClass = matched.familyClass,
@@ -277,7 +281,9 @@ internal fun buildDetectedLineTextBox(
     coverRgb = effectiveCoverRgb,
     isBold = ln.isBold,
     isItalic = ln.isItalic,
+    originBounds = com.nextscan.app.domain.model.PdfOriginRect(bx, by, bw, bh),
   )
+}
 
 internal fun moveComposerLayerNorm(layer: PageComposerLayer, dxN: Float, dyN: Float): PageComposerLayer {
   val nx = (layer.xNorm + dxN).coerceIn(0.003f, (0.995f - layer.widthNorm).coerceAtLeast(0.003f))

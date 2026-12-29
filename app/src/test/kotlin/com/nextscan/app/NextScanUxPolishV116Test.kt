@@ -141,11 +141,13 @@ class NextScanUxPolishV116Test {
           PageComposerHeaderBar(
             documentName = "014_fallo",
             detectedLineCount = 44,
-            showLineGuides = true,
+            detectedParagraphCount = 7,
+            selectionMode = com.nextscan.app.data.ocr.PageSelectionMode.PARAGRAPHS,
             page = 1,
             totalPages = 8,
             onDismiss = {},
-            onToggleGuides = {},
+            onSelectMode = {},
+            onSelectAllPageText = {},
             onChangePage = {},
           )
           SmartFontDiagnosisBanner(
@@ -181,7 +183,7 @@ class NextScanUxPolishV116Test {
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithText("Renglones (44)").assertIsDisplayed()
+    composeRule.onNodeWithText("Párrafos (7)").assertIsDisplayed()
     composeRule.onNodeWithText("Detectada: «Verdana» · 12 pt").assertIsDisplayed()
     composeRule.onNodeWithText("Adaptado al PDF · Equivalente local: Arimo").assertIsDisplayed()
     composeRule.onNodeWithTag("estado_descarga_fuente_banner").assertIsDisplayed()
