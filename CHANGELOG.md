@@ -4,18 +4,38 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
-## [2.3.4] - 2026-12-29
+## [2.4.1] - 2026-12-29
+
+### Añadido
+- **Interfaz completa en Español e Inglés:** todas las pantallas, menús y diálogos ahora están traducidos al 100 % y adaptados a pantallas compactas y tamaños de letra grandes sin textos cortados.
+- **Indicadores claros de progreso y tareas en espera:** en equipos modestos ahora se muestra cuándo se está preparando una página o cuántas acciones quedan en cola.
+
+### Cambiado
+- **Mayor compatibilidad de tus PDFs en otros programas:** mejorada la compresión de imágenes y el soporte de símbolos especiales (tildes, flechas, marcas de verificación y signos matemáticos) para que los documentos se vean idénticos en computadoras, navegadores y móviles.
+- **Ahorro automático de espacio:** la aplicación limpia por sí sola archivos temporales antiguos al iniciarse y mantiene acotado el espacio usado por el historial de deshacer, sin procesos en segundo plano ni gasto extra de batería.
 
 ### Seguridad
-- **Blindaje de sesión biométrica y ventana de selectores:** el estado desbloqueado de la bóveda ya no se persiste en `savedInstanceState` (muere automáticamente si el proceso se cierra), la ventana efímera de gracia de `45 s` para selectores del sistema ahora se exige también al regresar en `onResume()`, y al bloquearse la bóveda se borran inmediatamente en RAM las contraseñas pendientes (`SafExportStagingHolder`) y solicitudes activas.
-- **Validación estricta de URIs y lectura acotada en OCR y fuentes:** las importaciones locales de diccionarios `.traineddata` y archivos tipográficos `.ttf`/`.otf` ahora validan esquema/autoridad de la URI, se ejecutan en `Dispatchers.IO` y aplican lectura acotada en bytes para evitar cierres por memoria (`OOM`).
-- **Endurecimiento OOXML y hOCR:** la exportación `.docx` valida el color hexadecimal (`^[0-9A-Fa-f]{6}$`) y filtra caracteres Unicode ilegales en XML 1.0 por punto de código; el analizador hOCR ahora opera en tiempo lineal `O(n)` acotado y decodifica entidades HTML en una única pasada (sin doble decodificación).
-- **Escaneo PDF *streaming* y verificación de actualizaciones *fail-closed*:** el escáner *streaming* de archivos grandes propaga referencias indirectas de `/OpenAction` y `/AA` (regla *fail-closed* si coexiste `/URI`), el verificador de actualizaciones exige `author.login` oficial sin excepciones y las tareas `assembleRelease`/`bundleRelease` verifican automáticamente la presencia de las librerías nativas Rust.
-- **Purga inmediata de copias temporales compartidas:** reducida la retención efímera en `cacheDir/shared_docs/` a `30` minutos con escritura atómica y sufijo aleatorio único; al enviar a la papelera, vaciarla o eliminar un documento se purgan al instante sus copias residuales de compartición.
+- **Bloqueo biométrico más estricto:** la sesión desbloqueada nunca se guarda en disco, se vuelve a bloquear puntualmente si pasas más de 45 segundos fuera al elegir un archivo, borra de inmediato las contraseñas temporales de la memoria al cerrarse y elimina al instante cualquier copia temporal compartida cuando envías un documento a la papelera.
+- **Protección frente a archivos dañados o demasiado pesados:** reforzada la verificación al importar fuentes, idiomas de reconocimiento de texto y documentos externos, así como la comprobación de autoría oficial al buscar actualizaciones.
 
 ### Corregido
-- **Prevención de condiciones de carrera y doble envío en la interfaz:** serializados el borrado a papelera, movimiento de carpeta y descarte de borrador en la cola del `ViewModel`; bloqueados clics duplicados en el bloqueo biométrico, desbloqueo de PDFs protegidos, renombrado de documentos (con tope visible de `72` caracteres), descargas de fuentes, conversiones SAF y compilación en el Redactor Multipágina (que además avisa al alcanzar el límite de `120` bloques).
-- **Clasificación estricta de intents entrantes y flujo de compartición OCR:** `IncomingIntentParser` valida el tipo MIME antes de clasificar `ACTION_VIEW` como PDF sin mutar intents rechazados, y compartir texto desde el diálogo OCR ahora respeta la ventana controlada del candado biométrico.
+- **Acciones protegidas contra toques dobles:** evitados los envíos duplicados al renombrar archivos (con contador visible de hasta 72 caracteres), desbloquear PDFs con contraseña, activar la huella, descargar fuentes o exportar documentos.
+
+## [2.4.0] - 2026-12-29
+
+### Añadido
+- **Tema oscuro, claro y color dinámico Material 3:** ahora puedes cambiar al instante entre modo **Sistema**, **Claro** u **Oscuro** (y activar el color dinámico en Android 12+) desde la biblioteca, el escáner, la vista previa de página y los ajustes visuales.
+- **Compatibilidad con PDFs modernos cifrados con AES-256:** apertura y desbloqueo de documentos protegidos con estándares recientes sin perder compatibilidad con contraseñas existentes.
+- **Impresión en segundo plano y recorte de rango real:** el diálogo de impresión ya no congela la pantalla y permite imprimir rangos específicos de páginas sin fallos.
+
+### Cambiado
+- **Escaneo Blanco y Negro adaptativo en interiores:** el filtro ahora se ajusta por zonas de la hoja para conservar letras finas y evitar que los bloques oscuros se empasten o se oscurezcan de más.
+- **Fidelidad tipográfica y de formas en el editor:** las letras, sellos, opacidad y rellenos se ven exactamente del mismo tamaño y proporción en pantalla y en el PDF exportado, conservando márgenes y rotación real de cada página.
+
+### Corregido
+- **Cero falsos bloqueos en PDFs con enlaces web:** los documentos con enlaces clicables normales ya abren sin alertas falsas, manteniendo bloqueadas las acciones automáticas ocultas.
+- **Guardado seguro sin duplicados `_2` ni pérdidas de páginas:** sobrescribir un PDF editado valida primero el archivo nuevo antes de reemplazar el anterior, y limpiar el lote del escáner evita que aparezcan capturas rezagadas.
+- **Estabilidad de cámara y rotación:** al girar la pantalla ya no se vuelve a pedir el desbloqueo biométrico ni se pierde la posición del recorte al rotar páginas.
 
 ## [2.3.3] - 2026-12-29
 
@@ -324,7 +344,8 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 ### Añadido
 - Primera versión pública de NextScan: escáner de documentos con filtros de mejora, Modo Cédula, visor con zoom y lectura nocturna/sepia, editor básico de páginas (ordenar, rotar, duplicar, eliminar y unir) y almacenamiento 100 % local.
 
-[2.3.4]: https://github.com/sthanfv/NextScan/compare/v2.3.3...v2.3.4
+[2.4.1]: https://github.com/sthanfv/NextScan/compare/v2.4.0...v2.4.1
+[2.4.0]: https://github.com/sthanfv/NextScan/compare/v2.3.3...v2.4.0
 [2.3.3]: https://github.com/sthanfv/NextScan/compare/v2.3.2...v2.3.3
 [2.3.2]: https://github.com/sthanfv/NextScan/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/sthanfv/NextScan/compare/v2.3.0...v2.3.1

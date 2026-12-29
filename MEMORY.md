@@ -1419,6 +1419,28 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - **Pendiente en equipo local / CI antes de publicar el APK Release `v2.3.4`:**
   - Recompilar los `.so` con `./scripts/build_rust_android.sh` (o `.\scripts\build_rust_android.ps1`) y ejecutar `./gradlew :app:verifyNativeLibsPresentForRelease :app:assembleRelease` (que ahora exige automáticamente la presencia no vacía de `libnextscan_core.so` en `arm64-v8a` y `armeabi-v7a` con caché de configuración limpia).
 
+---
+
+## Registro de Cierre — Lanzamiento `v2.4.1` (`Compilación 39`) — Remediación Post-Merge AI Studio, Binarios Nativos `.so` y Release Público Limpio
+
+### Qué cambió y por qué
+1. **Continuidad SemVer y `versionCode` creciente sobre `v2.4.0` (`version.properties`, `rust/nextscan-core/Cargo.toml`, `README.md`):**
+   - Al resolver conflictos en AI Studio (`29799b2`), la versión había retrocedido a `2.3.4` (`versionCode = 38`), lo que bloqueaba la detección de actualización OTA (`SecureAppUpdateChecker`: `2.3.4 < 2.4.0`) y la actualización sobre `v2.4.0` (`versionCode = 38`). Se restauró la progresión monotónica subiendo a **`2.4.1` (`versionCode = 39`)**.
+2. **Restauración y limpieza de `CHANGELOG.md` orientado al usuario (`CHANGELOG.md` y `app/src/main/assets/CHANGELOG.md`):**
+   - Restaurada la sección `[2.4.0]` sobrescrita en el merge y reescrita `[2.4.1]` en estricto formato *Keep a Changelog 1.1.0* para público general (cero nombres de clases, métodos, constantes o archivos internos), sincronizada byte a byte con `app/src/main/assets/CHANGELOG.md`.
+3. **Limpieza del repositorio (`public/`):**
+   - Eliminada la captura temporal `public/assets/aistudio/Screenshot_20261229-104304_Brave_f565cd13.png` filtrada durante la edición externa.
+4. **Compilación nativa Rust y validación integral Android Release:**
+   - Validada la suite ampliada de Rust (`17/17` pruebas reales incluyendo rotación/CropBox, formas estilizadas + sello TTF y compresión sin envolver `/DCTDecode` en `/FlateDecode`) con `0` warnings en Clippy.
+   - Recompilados binarios nativos `libnextscan_core.so` en Release (`arm64-v8a`: `2,139,912` bytes / `2.04 MB`, `armeabi-v7a`: `1,368,460` bytes / `1.31 MB`) verificados automáticamente por `:app:verifyNativeLibsPresentForRelease`.
+
+### Estado actual del sistema
+- **Versión:** `2.4.1` (`versionCode = 39`).
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ **`17/17` pruebas reales aprobadas**, `0` warnings.
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ **`BUILD SUCCESSFUL in 15m 9s`** (**`152/152` pruebas aprobadas**, `:app:verifyNativeLibsPresentForRelease` OK, Detekt `0` incidencias, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v2.4.1-R8-instalable.apk`: `22,836,011` bytes (`21.78 MB`) | SHA-256 `D3A8403ACA47D1B15E2D5B2EA45FBAB5AF1B2A352DDB276E185B121AB44670B4`.
+
 
 
 
