@@ -1231,6 +1231,30 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v2.3.2-R8-instalable.apk`: `22,723,331` bytes (`21.67 MB`) | SHA-256 `A0ACC64FDD674A6FAA2C904AB48FA882EBB4DC45A34D0E592216EFB67A928DDF`.
 
+---
+
+## Registro de Cierre — Parche `v2.3.3` (`Compilación 37`) — Purga Estructural Real en Rust, Manijas Estándar y Cápsula Flotante Inteligente
+
+### Qué cambió y por qué
+1. **Purga física de operadores de texto PDF en Rust (`pdf_searchable_redact.rs`, `pdf_direct_edit.rs`, `engine_real_tests.rs`):**
+   - Extraído `purge_text_ops_in_rects` e invocado automáticamente en `apply_rich_text_box_on_pdf` siempre que `cover_background == true` (margen exacto `3.0 pt`).
+   - Elimina físicamente los comandos `Tj`/`TJ`/`'`/`"` del stream PDF original antes de pintar el fondo/texto nuevo, erradicando el «efecto cebolla» (texto viejo oculto que reaparecía al borrar o se mezclaba al re-editar).
+   - Recompilados binarios nativos `.so` (`arm64-v8a`: `2.02 MB`, `armeabi-v7a`: `1.29 MB`) con `.\scripts\build_rust_android.ps1` y validado con prueba real `editar_o_borrar_texto_con_corrector_purga_texto_viejo_sin_efecto_cebolla` (`14/14` pruebas Rust).
+2. **Zonas borradas bloqueadas e intocables (`ComposerLayerNode.kt`, `DirectStudioCanvas.kt`, `DirectStudioFontActions.kt`):**
+   - Las capas `isErasePatch` ya no son seleccionables ni arrastrables (`zIndex(0.25f)`, sin `clickable`/`detectDragGestures`), se ocultan del contador visible de capas y `isGuideCoveredByLayers` oculta automáticamente las guías azules sobre párrafos ya borrados o capturados (siempre reversible con Deshacer).
+3. **Manijas de selección estándar + Cápsula Flotante Contextual Inteligente (`ComposerSelectionOverlay.kt`, `ComposerFloatingActionPill.kt`, `PageComposerModels.kt`, `DirectPageStudioDialog.kt`):**
+   - Eliminados los iconos duplicados de 4 puntas y la `×` roja de la esquina; ahora usa 4 nodos circulares limpios en las esquinas y 2 píldoras verticales laterales para ajustar el ancho de párrafo sin deformar la altura (y el asa de precisión solo aparece en bloques pequeños `< 120×52 dp`).
+   - Nueva `ComposerFloatingActionPill`: se oculta automáticamente mientras arrastras/redimensionas y reaparece suavemente tras `180 ms` en el espacio libre con **Editar**, **Estilo**, **Alcance (`Párrafos / Renglones / Toda la hoja`)**, **Duplicar**, **Eliminar** y **Más (`Bloquear posición`, `Traer al frente`, `Enviar atrás`, `Guías`)**.
+4. **Barra de formato fija en escritura larga (`DirectStudioDialogs.kt`):**
+   - Los botones de alineación, negrita y cursiva permanecen fijos en la parte superior del diálogo al hacer scroll en textos largos.
+
+### Estado actual del sistema
+- **Versión:** `2.3.3` (`versionCode = 37`).
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `14/14` pruebas reales aprobadas, `0` warnings.
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 8m 26s` (`128/128` pruebas aprobadas, Detekt `0` incidencias, `0` warnings Kotlin, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v2.3.3-R8-instalable.apk`: `22,740,263` bytes (`21.69 MB`) | SHA-256 `84F51E8EBA9CE3609AEE4E930CFC6764732F53B6137E7A309451BA09BA7BCD56`.
+
 
 
 

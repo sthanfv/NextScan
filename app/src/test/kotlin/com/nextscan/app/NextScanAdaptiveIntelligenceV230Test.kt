@@ -10,6 +10,7 @@ import com.nextscan.app.data.ocr.DocumentSmartDiagnosis
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -186,5 +187,24 @@ class NextScanAdaptiveIntelligenceV230Test {
     val deletedPatch = afterDelete[0] as com.nextscan.app.domain.model.PageComposerLayer.TextBox
     assertTrue(deletedPatch.isErasePatch && deletedPatch.coverBackground && deletedPatch.text.isEmpty())
     assertEquals(0xFFFDF8, deletedPatch.coverRgb)
+    // La guía del párrafo borrado debe ocultarse automáticamente para dejar la hoja limpia
+    assertTrue(
+      com.nextscan.app.ui.components.DirectStudioFontActions.isGuideCoveredByLayers(
+        paragraphs[0].xNorm,
+        paragraphs[0].yNorm,
+        paragraphs[0].widthNorm,
+        paragraphs[0].heightNorm,
+        afterDelete,
+      ),
+    )
+    assertFalse(
+      com.nextscan.app.ui.components.DirectStudioFontActions.isGuideCoveredByLayers(
+        paragraphs[1].xNorm,
+        paragraphs[1].yNorm,
+        paragraphs[1].widthNorm,
+        paragraphs[1].heightNorm,
+        afterDelete,
+      ),
+    )
   }
 }

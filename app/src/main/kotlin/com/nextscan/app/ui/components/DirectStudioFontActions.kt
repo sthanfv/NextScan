@@ -107,6 +107,31 @@ internal object DirectStudioFontActions {
     return remaining to nextSelect
   }
 
+  /** Comprueba si el centro de una guía de texto ya fue borrado o capturado por una capa activa. */
+  fun isGuideCoveredByLayers(
+    gx: Float,
+    gy: Float,
+    gw: Float,
+    gh: Float,
+    layers: List<PageComposerLayer>,
+  ): Boolean {
+    val cx = gx + gw * 0.5f
+    val cy = gy + gh * 0.5f
+    return layers.any { layer ->
+      val tb = layer as? PageComposerLayer.TextBox ?: return@any false
+      val rect =
+        when {
+          tb.isErasePatch -> com.nextscan.app.domain.model.PdfOriginRect(tb.xNorm, tb.yNorm, tb.widthNorm, tb.heightNorm)
+          tb.originBounds != null -> tb.originBounds
+          else -> null
+        } ?: return@any false
+      cx >= rect.xNorm - 0.005f &&
+        cx <= rect.xNorm + rect.widthNorm + 0.005f &&
+        cy >= rect.yNorm - 0.005f &&
+        cy <= rect.yNorm + rect.heightNorm + 0.005f
+    }
+  }
+
   suspend fun enrichAndApplyLayers(
     page: Int,
     applicableLayers: List<PageComposerLayer>,

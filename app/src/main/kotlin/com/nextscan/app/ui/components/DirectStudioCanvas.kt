@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.nextscan.app.data.ocr.DetectedPdfParagraph
 import com.nextscan.app.data.ocr.PageSelectionMode
+import com.nextscan.app.domain.model.ComposerFloatingActions
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.PageComposerLayer
 import kotlin.math.roundToInt
@@ -73,7 +74,7 @@ internal fun DirectPageInteractiveCanvas(
   onSelectDetectedLine: (DetectedPdfTextLine) -> Unit,
   onSelectLayer: (String?) -> Unit,
   onTapSelectedLayer: (PageComposerLayer) -> Unit,
-  onDeleteSelectedLayer: (() -> Unit)? = null,
+  floatingActions: ComposerFloatingActions = ComposerFloatingActions(),
   onMoveSelectedNorm: (dxNorm: Float, dyNorm: Float) -> Unit,
   onResizeSelectedNorm: (dwNorm: Float, dhNorm: Float) -> Unit,
   onSetSelectedBoundsNorm: ((Float, Float, Float, Float) -> Unit)? = null,
@@ -127,19 +128,21 @@ internal fun DirectPageInteractiveCanvas(
   }
 
   val moveByPx: (Float, Float) -> Unit = { dx, dy ->
-    val w = (fittedRect.width * canvasZoom).coerceAtLeast(1f)
-    val h = (fittedRect.height * canvasZoom).coerceAtLeast(1f)
-    val dxN = dx / w
-    val dyN = dy / h
-    val active = latestSelectedLayer
-    if (onSetSelectedBoundsNorm != null && active != null) {
-      rawMoveX += dxN
-      rawMoveY += dyN
-      val snapped = snapMoveToMagneticGuides(rawMoveX, rawMoveY, active.widthNorm, active.heightNorm)
-      activeGuideState = snapped
-      onSetSelectedBoundsNorm(snapped.xNorm, snapped.yNorm, snapped.widthNorm, snapped.heightNorm)
-    } else {
-      onMoveSelectedNorm(dxN, dyN)
+    if (!floatingActions.isLocked) {
+      val w = (fittedRect.width * canvasZoom).coerceAtLeast(1f)
+      val h = (fittedRect.height * canvasZoom).coerceAtLeast(1f)
+      val dxN = dx / w
+      val dyN = dy / h
+      val active = latestSelectedLayer
+      if (onSetSelectedBoundsNorm != null && active != null) {
+        rawMoveX += dxN
+        rawMoveY += dyN
+        val snapped = snapMoveToMagneticGuides(rawMoveX, rawMoveY, active.widthNorm, active.heightNorm)
+        activeGuideState = snapped
+        onSetSelectedBoundsNorm(snapped.xNorm, snapped.yNorm, snapped.widthNorm, snapped.heightNorm)
+      } else {
+        onMoveSelectedNorm(dxN, dyN)
+      }
     }
   }
 
@@ -259,6 +262,7 @@ internal fun DirectPageInteractiveCanvas(
           val useParagraphs = selectionMode == PageSelectionMode.PARAGRAPHS && detectedParagraphs.isNotEmpty() && onSelectDetectedParagraph != null
           if (useParagraphs) {
             detectedParagraphs.forEachIndexed { idx, para ->
+              if (DirectStudioFontActions.isGuideCoveredByLayers(para.xNorm, para.yNorm, para.widthNorm, para.heightNorm, layers)) return@forEachIndexed
               val lx = (fittedRect.left + para.xNorm * fittedRect.width).roundToInt()
               val ly = (fittedRect.top + para.yNorm * fittedRect.height).roundToInt()
               val lw = with(density) { (fittedRect.width * para.widthNorm).toDp().coerceAtLeast(18.dp) }
@@ -277,6 +281,7 @@ internal fun DirectPageInteractiveCanvas(
             }
           } else {
             detectedLines.forEachIndexed { idx, ln ->
+              if (DirectStudioFontActions.isGuideCoveredByLayers(ln.xNorm, ln.yNorm, ln.widthNorm, ln.heightNorm, layers)) return@forEachIndexed
               val lx = (fittedRect.left + ln.xNorm * fittedRect.width).roundToInt()
               val ly = (fittedRect.top + ln.yNorm * fittedRect.height).roundToInt()
               val lw = with(density) { (fittedRect.width * ln.widthNorm).toDp().coerceAtLeast(14.dp) }
@@ -344,7 +349,10 @@ internal fun DirectPageInteractiveCanvas(
             containerHeightPx = previewBoxSize.height.toFloat(),
             canvasZoom = canvasZoom,
             primary = primary,
-            onDeleteSelectedLayer = onDeleteSelectedLayer,
+            isInteracting = isInteracting,
+            hasDetectedText = detectedLines.isNotEmpty(),
+            selectionMode = selectionMode,
+            floatingActions = floatingActions,
             onBeginResize = {
               rawResizeW = selectedLayer.widthNorm
               rawResizeH = selectedLayer.heightNorm

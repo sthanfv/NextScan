@@ -153,9 +153,10 @@ internal fun FloatingInlineTextEditorDialog(
     title = { Text("Contenido y alineación", fontWeight = FontWeight.Bold) },
     text = {
       Column(
-        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
+        // Barra fija de alineación y estilo (siempre visible incluso al hacer scroll en textos largos)
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -196,6 +197,10 @@ internal fun FloatingInlineTextEditorDialog(
             }
           }
         }
+        Column(
+          modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
         OutlinedTextField(
           value = draft,
           onValueChange = { draft = it },
@@ -273,6 +278,7 @@ internal fun FloatingInlineTextEditorDialog(
           TextButton(onClick = { draft = "" }) {
             Text("Vaciar texto (dejar solo parche corrector)")
           }
+        }
         }
       }
     },

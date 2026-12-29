@@ -158,7 +158,21 @@ pub fn redact_regions_destructively_on_pdf(
         ));
     }
 
-    // Reconstruye el flujo de contenido rastreando la pila gráfica q/Q/cm y eliminando texto dentro de cajas redactadas
+    purge_text_ops_in_rects(&mut doc, page_id, &pdf_rects, true);
+    doc.compress();
+    save_pdf_bytes(&mut doc)
+}
+
+/// Elimina físicamente del flujo de contenido PDF los operadores de texto (`Tj`/`TJ`/`'`/`"`)
+/// cuyas coordenadas caen dentro de `pdf_rects`, evitando que texto borrado o movido reaparezca
+/// oculto bajo capas blancas o se mezcle al re-editar la hoja.
+pub(crate) fn purge_text_ops_in_rects(
+    doc: &mut Document,
+    page_id: ObjectId,
+    pdf_rects: &[(f32, f32, f32, f32)],
+    append_black_box: bool,
+) {
+    let margin = if append_black_box { 6.0_f32 } else { 3.0_f32 };
     if let Ok(raw_content) = doc.get_page_content(page_id) {
         if let Ok(parsed) = Content::decode(&raw_content) {
             let mut filtered_ops = Vec::with_capacity(parsed.operations.len() + pdf_rects.len() * 5);
@@ -234,10 +248,10 @@ pub fn redact_regions_destructively_on_pdf(
                         let wx = ctm[0] * tx + ctm[2] * ty + ctm[4];
                         let wy = ctm[1] * tx + ctm[3] * ty + ctm[5];
                         let inside = pdf_rects.iter().any(|&(rx0, ry0, rx1, ry1)| {
-                            wx >= (rx0 - 6.0)
-                                && wx <= (rx1 + 6.0)
-                                && wy >= (ry0 - 6.0)
-                                && wy <= (ry1 + 6.0)
+                            wx >= (rx0 - margin)
+                                && wx <= (rx1 + margin)
+                                && wy >= (ry0 - margin)
+                                && wy <= (ry1 + margin)
                         });
                         if !inside {
                             filtered_ops.push(op);
@@ -247,7 +261,9 @@ pub fn redact_regions_destructively_on_pdf(
                 }
             }
 
-            append_black_redaction_ops(&mut filtered_ops, &pdf_rects);
+            if append_black_box {
+                append_black_redaction_ops(&mut filtered_ops, pdf_rects);
+            }
             if let Ok(reencoded) = (Content { operations: filtered_ops }).encode() {
                 let new_stream_id = doc.add_object(Stream::new(dictionary! {}, reencoded));
                 if let Ok(Object::Dictionary(page_dict)) = doc.get_object_mut(page_id) {
@@ -256,9 +272,6 @@ pub fn redact_regions_destructively_on_pdf(
             }
         }
     }
-
-    doc.compress();
-    save_pdf_bytes(&mut doc)
 }
 
 /// Neutraliza acciones activas (`/JS`, `/JavaScript`, `/AA`, `/OpenAction`, `/XFA`, `/RichMedia`,

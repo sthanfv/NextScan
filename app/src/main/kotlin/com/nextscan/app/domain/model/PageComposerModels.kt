@@ -51,6 +51,23 @@ data class PdfOriginRect(
   val heightNorm: Float,
 )
 
+/** Estado y acciones contextuales de la cápsula flotante del Compositor Visual. */
+@Immutable
+data class ComposerFloatingActions(
+  val isLocked: Boolean = false,
+  val canBringForward: Boolean = false,
+  val canSendBackward: Boolean = false,
+  val onEditText: () -> Unit = {},
+  val onOpenStyle: () -> Unit = {},
+  val onSelectMode: (com.nextscan.app.data.ocr.PageSelectionMode) -> Unit = {},
+  val onSelectAllPageText: () -> Unit = {},
+  val onDuplicate: () -> Unit = {},
+  val onDelete: () -> Unit = {},
+  val onToggleLock: () -> Unit = {},
+  val onBringForward: () -> Unit = {},
+  val onSendBackward: () -> Unit = {},
+)
+
 /**
  * Capa manipulable dentro del **Compositor Visual Multi-Capa de Página** (`v1.13.0`):
  * permite combinar libremente varios textos, correctores, imágenes, firmas y resaltados sobre

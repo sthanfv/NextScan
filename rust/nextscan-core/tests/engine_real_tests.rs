@@ -670,3 +670,93 @@ fn v200_sobel_ocr_invisible_censura_destructiva_alineacion_y_saneamiento_funcion
     assert!(safe_cat.get(b"OpenAction").is_err(), "/OpenAction debe quedar eliminado");
 }
 
+#[test]
+fn editar_o_borrar_texto_con_corrector_purga_texto_viejo_sin_efecto_cebolla() {
+    let base = nextscan_core::build_blank_a4_pdf().expect("PDF A4 en blanco");
+    let with_p1 = nextscan_core::apply_rich_text_box_on_pdf(
+        &base,
+        nextscan_core::RichTextBoxRequest {
+            page_1based: 1,
+            x_norm: 0.10,
+            y_norm: 0.12,
+            width_norm: 0.78,
+            height_norm: 0.10,
+            font_size_pt: 12.0,
+            line_spacing_mult: 1.25,
+            char_spacing_pt: 0.0,
+            word_spacing_pt: 0.0,
+            text_rgb: [17, 17, 20],
+            cover_background: false,
+            cover_rgb: [255, 255, 255],
+            family_class: "sans".to_string(),
+            is_bold: false,
+            is_italic: false,
+            alignment_code: 0,
+            custom_ttf_bytes: None,
+            text: "PARRAFO_VIEJO_BORRABLE".to_string(),
+        },
+    )
+    .expect("Estampar párrafo 1");
+
+    let with_both = nextscan_core::apply_rich_text_box_on_pdf(
+        &with_p1,
+        nextscan_core::RichTextBoxRequest {
+            page_1based: 1,
+            x_norm: 0.10,
+            y_norm: 0.50,
+            width_norm: 0.78,
+            height_norm: 0.10,
+            font_size_pt: 12.0,
+            line_spacing_mult: 1.25,
+            char_spacing_pt: 0.0,
+            word_spacing_pt: 0.0,
+            text_rgb: [17, 17, 20],
+            cover_background: false,
+            cover_rgb: [255, 255, 255],
+            family_class: "sans".to_string(),
+            is_bold: false,
+            is_italic: false,
+            alignment_code: 0,
+            custom_ttf_bytes: None,
+            text: "PARRAFO_CONSERVADO_INTACTO".to_string(),
+        },
+    )
+    .expect("Estampar párrafo 2");
+
+    // Borrado estructural de párrafo 1 con cover_background=true y texto vacío
+    let after_erase = nextscan_core::apply_rich_text_box_on_pdf(
+        &with_both,
+        nextscan_core::RichTextBoxRequest {
+            page_1based: 1,
+            x_norm: 0.09,
+            y_norm: 0.11,
+            width_norm: 0.80,
+            height_norm: 0.12,
+            font_size_pt: 12.0,
+            line_spacing_mult: 1.25,
+            char_spacing_pt: 0.0,
+            word_spacing_pt: 0.0,
+            text_rgb: [17, 17, 20],
+            cover_background: true,
+            cover_rgb: [255, 255, 255],
+            family_class: "sans".to_string(),
+            is_bold: false,
+            is_italic: false,
+            alignment_code: 0,
+            custom_ttf_bytes: None,
+            text: String::new(),
+        },
+    )
+    .expect("Borrar párrafo 1");
+
+    let extracted = extract_pdf_page_text(&after_erase, 1).expect("Extraer texto tras borrar");
+    assert!(
+        !extracted.contains("PARRAFO_VIEJO_BORRABLE"),
+        "El texto borrado debe purgarse físicamente del stream PDF y no quedar debajo: {extracted}"
+    );
+    assert!(
+        extracted.contains("PARRAFO_CONSERVADO_INTACTO"),
+        "El resto de la hoja debe conservarse intacto: {extracted}"
+    );
+}
+

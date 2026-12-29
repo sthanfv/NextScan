@@ -4,6 +4,19 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.3.3] - 2026-12-29
+
+### Añadido
+- **Cápsula flotante contextual inteligente:** al seleccionar un bloque de texto, forma, imagen o sello, aparece automáticamente junto al elemento una cápsula con acceso directo a **Editar**, **Estilo**, **Alcance (`Párrafos / Renglones / Toda la hoja`)**, **Duplicar**, **Eliminar** y **Más (`Bloquear posición`, `Traer al frente`, `Enviar atrás`, `Guías`)**. Se oculta al instante mientras arrastras o redimensionas y reaparece suavemente al detenerte.
+
+### Cambiado
+- **Manijas de selección estándar y limpias:** eliminados los iconos repetidos y la `×` roja de la esquina; ahora el cuadro usa 4 nodos circulares limpios en las esquinas y píldoras verticales laterales para ajustar el ancho de un párrafo sin deformar su altura.
+- **Barra de formato fija en escritura larga:** los controles de alineación, negrita y cursiva permanecen siempre visibles arriba mientras desplazas textos extensos.
+
+### Corregido
+- **Purga real del texto borrado o movido dentro del PDF:** al borrar o reubicar un párrafo en un PDF digital, el texto anterior se elimina físicamente del documento en vez de quedar oculto bajo capas blancas, evitando que reaparezca debajo o se mezcle al volver a editar la hoja.
+- **Zonas borradas bloqueadas e intocables:** al eliminar un párrafo, la hoja queda limpia al instante (sin recuadros blancos arrastrables ni guías azules fantasma), conservando siempre la posibilidad de recuperarlo con **Deshacer**.
+
 ## [2.3.2] - 2026-12-29
 
 ### Cambiado
@@ -298,6 +311,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 ### Añadido
 - Primera versión pública de NextScan: escáner de documentos con filtros de mejora, Modo Cédula, visor con zoom y lectura nocturna/sepia, editor básico de páginas (ordenar, rotar, duplicar, eliminar y unir) y almacenamiento 100 % local.
 
+[2.3.3]: https://github.com/sthanfv/NextScan/compare/v2.3.2...v2.3.3
 [2.3.2]: https://github.com/sthanfv/NextScan/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/sthanfv/NextScan/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/sthanfv/NextScan/compare/v2.2.3...v2.3.0

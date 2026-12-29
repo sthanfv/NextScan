@@ -89,6 +89,13 @@ pub fn apply_rich_text_box_on_pdf(
 
     let mut ops = Vec::new();
     if req.cover_background {
+        // Purga físicamente operadores de texto PDF subyacentes en la región para evitar efecto cebolla/duplicados
+        crate::pdf_searchable_redact::purge_text_ops_in_rects(
+            &mut doc,
+            page_id,
+            &[(box_x, box_bottom_y, box_x + box_w, box_top_y)],
+            false,
+        );
         let (cr, cg, cb) = (req.cover_rgb[0] as f32 / 255.0, req.cover_rgb[1] as f32 / 255.0, req.cover_rgb[2] as f32 / 255.0);
         ops.push(Operation::new("q", vec![]));
         ops.push(Operation::new("rg", vec![cr.into(), cg.into(), cb.into()]));
