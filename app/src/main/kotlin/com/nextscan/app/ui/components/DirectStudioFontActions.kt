@@ -1,6 +1,7 @@
 package com.nextscan.app.ui.components
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.net.Uri
 import com.nextscan.app.core.DocumentSecurityValidator
 import com.nextscan.app.core.ExifNormalizer
@@ -28,9 +29,54 @@ internal object DirectStudioFontActions {
       withContext(Dispatchers.Default) { ExifNormalizer.normalizeIfNeeded(raw) }
     }
 
-  fun createPickedImageBox(layerCount: Int, imageBytes: ByteArray): PageComposerLayer.ImageBox {
-    val y = (0.16f + (layerCount * 0.05f) % 0.45f).coerceAtMost(0.62f)
-    return PageComposerLayer.ImageBox(xNorm = 0.18f, yNorm = y, widthNorm = 0.48f, heightNorm = 0.28f, imageBytes = imageBytes)
+  fun createPickedImageBox(
+    layerCount: Int,
+    imageBytes: ByteArray,
+    pageHeightPt: Float = 842f,
+  ): PageComposerLayer.ImageBox {
+    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, opts)
+    val imgAspect =
+      if (opts.outWidth > 0 && opts.outHeight > 0) {
+        (opts.outWidth.toFloat() / opts.outHeight.toFloat()).coerceIn(0.15f, 6.5f)
+      } else {
+        1.0f
+      }
+    val pageAspectWOverH = (595f / pageHeightPt.coerceIn(200f, 2000f)).coerceIn(0.30f, 3.0f)
+    val normWOverH = (imgAspect / pageAspectWOverH).coerceIn(0.15f, 6.5f)
+    val (boxW, boxH) =
+      if (normWOverH >= 1f) {
+        val w0 = 0.50f
+        val h0 = (w0 / normWOverH).coerceIn(0.06f, 0.72f)
+        (h0 * normWOverH).coerceIn(0.06f, 0.88f) to h0
+      } else {
+        val h0 = 0.36f
+        val w0 = (h0 * normWOverH).coerceIn(0.06f, 0.86f)
+        w0 to (w0 / normWOverH).coerceIn(0.06f, 0.76f)
+      }
+    val x = ((1f - boxW) * 0.5f).coerceIn(0.02f, (0.99f - boxW).coerceAtLeast(0.02f))
+    val y = (0.14f + (layerCount * 0.05f) % 0.40f).coerceAtMost((0.94f - boxH).coerceAtLeast(0.04f))
+    return PageComposerLayer.ImageBox(xNorm = x, yNorm = y, widthNorm = boxW, heightNorm = boxH, imageBytes = imageBytes)
+  }
+
+  /** Redimensiona una imagen conservando su proporción exacta sin dejar aire vacío alrededor. */
+  fun computeAspectLockedImageResize(
+    active: PageComposerLayer.ImageBox,
+    rawResizeW: Float,
+    dwN: Float,
+    dhN: Float,
+  ): Pair<Float, Float> {
+    val ratioHOverW = (active.heightNorm / active.widthNorm.coerceAtLeast(0.01f)).coerceIn(0.12f, 8.0f)
+    val maxW = (0.995f - active.xNorm).coerceAtLeast(0.04f)
+    val maxH = (0.992f - active.yNorm).coerceAtLeast(0.04f)
+    val deltaDriver = if (kotlin.math.abs(dwN) >= kotlin.math.abs(dhN)) dwN else (dhN / ratioHOverW)
+    var nextW = (rawResizeW + deltaDriver).coerceIn(0.04f, maxW)
+    var nextH = nextW * ratioHOverW
+    if (nextH > maxH) {
+      nextH = maxH
+      nextW = (nextH / ratioHOverW).coerceIn(0.04f, maxW)
+    }
+    return nextW to nextH
   }
 
   suspend fun importLocalFontBytes(

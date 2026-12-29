@@ -1,0 +1,171 @@
+package com.nextscan.app.ui.components
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.BorderColor
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Title
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.tr
+
+/**
+ * Única barra inferior limpia del Compositor Visual (`v2.4.2`):
+ * conserva los colores, bordes y estética Material 3 actuales de NextScan, reuniendo las
+ * herramientas de inserción y formato rápido en una sola tira inferior para despejar la hoja.
+ */
+@Composable
+internal fun PageComposerUnifiedBottomDock(
+  selectedTextLayer: PageComposerLayer.TextBox?,
+  selectedLayer: PageComposerLayer?,
+  canAddBlankPage: Boolean,
+  onAddText: () -> Unit,
+  onAddImage: () -> Unit,
+  onAddSignature: () -> Unit,
+  onAddShapeOrStamp: () -> Unit,
+  onAddHighlight: () -> Unit,
+  onAddBlankPage: () -> Unit,
+  onOpenTextBubble: () -> Unit,
+  onOpenStylePanel: () -> Unit,
+) {
+  val isVectorSelected = selectedLayer is PageComposerLayer.ShapeBox || selectedLayer is PageComposerLayer.StampBox
+  Surface(
+    shape = RoundedCornerShape(18.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    tonalElevation = 2.dp,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .horizontalScroll(rememberScrollState())
+          .padding(horizontal = 6.dp, vertical = 5.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      DockToolButton(
+        icon = Icons.Rounded.Title,
+        label = tr("Texto", "Text"),
+        highlighted = false,
+        onClick = onAddText,
+        modifier = Modifier.testTag("btn_composer_add_text"),
+      )
+      DockToolButton(
+        icon = Icons.Rounded.Edit,
+        label = tr("Escribir", "Write"),
+        highlighted = selectedTextLayer != null,
+        onClick = onOpenTextBubble,
+        modifier = Modifier.testTag("btn_abrir_burbuja_texto"),
+      )
+      DockToolButton(
+        icon = if (isVectorSelected) Icons.Rounded.Palette else Icons.Rounded.FormatSize,
+        label = if (isVectorSelected) tr("Color", "Color") else tr("Estilo", "Style"),
+        highlighted = selectedTextLayer != null || isVectorSelected,
+        onClick = onOpenStylePanel,
+        modifier = Modifier.testTag("btn_abrir_panel_estilo"),
+      )
+      DockToolButton(
+        icon = Icons.Rounded.Category,
+        label = tr("Formas", "Shapes"),
+        highlighted = false,
+        onClick = onAddShapeOrStamp,
+        modifier = Modifier.testTag("btn_composer_add_shape"),
+      )
+      DockToolButton(
+        icon = Icons.Rounded.BorderColor,
+        label = tr("Resaltar", "Highlight"),
+        highlighted = false,
+        onClick = onAddHighlight,
+        modifier = Modifier.testTag("btn_composer_add_highlight"),
+      )
+      DockToolButton(
+        icon = Icons.Rounded.AddPhotoAlternate,
+        label = tr("Imagen", "Image"),
+        highlighted = false,
+        onClick = onAddImage,
+        modifier = Modifier.testTag("btn_composer_add_image"),
+      )
+      DockToolButton(
+        icon = Icons.Rounded.Draw,
+        label = tr("Firma", "Sign"),
+        highlighted = false,
+        onClick = onAddSignature,
+        modifier = Modifier.testTag("btn_composer_add_signature"),
+      )
+      if (canAddBlankPage) {
+        DockToolButton(
+          icon = Icons.AutoMirrored.Rounded.NoteAdd,
+          label = tr("+ Hoja", "+ Page"),
+          highlighted = false,
+          onClick = onAddBlankPage,
+          modifier = Modifier.testTag("btn_composer_add_page"),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun DockToolButton(
+  icon: ImageVector,
+  label: String,
+  highlighted: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val containerColor =
+    if (highlighted) MaterialTheme.colorScheme.secondaryContainer
+    else MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
+  val contentColor =
+    if (highlighted) MaterialTheme.colorScheme.onSecondaryContainer
+    else MaterialTheme.colorScheme.onSurface
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(14.dp),
+    color = containerColor,
+    contentColor = contentColor,
+    modifier = modifier.heightIn(min = 48.dp),
+  ) {
+    Column(
+      modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      Icon(icon, contentDescription = label, modifier = Modifier.size(19.dp))
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+  }
+}

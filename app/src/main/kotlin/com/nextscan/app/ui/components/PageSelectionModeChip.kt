@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.data.ocr.PageSelectionMode
+import com.nextscan.app.ui.theme.tr
 
 /**
  * Selector intuitivo de edición directa sobre PDF existente:
@@ -44,9 +45,9 @@ internal fun PageSelectionModeMenuChip(
   var expanded by remember { mutableStateOf(false) }
   val chipLabel =
     when (selectionMode) {
-      PageSelectionMode.PARAGRAPHS -> "Párrafos ($paragraphCount)"
-      PageSelectionMode.LINES -> "Renglones ($lineCount)"
-      PageSelectionMode.HIDDEN -> "Sin guías"
+      PageSelectionMode.PARAGRAPHS -> tr("Párrafos ($paragraphCount)", "Paragraphs ($paragraphCount)")
+      PageSelectionMode.LINES -> tr("Renglones ($lineCount)", "Lines ($lineCount)")
+      PageSelectionMode.HIDDEN -> tr("Sin guías", "No guides")
     }
 
   Box {
@@ -66,9 +67,9 @@ internal fun PageSelectionModeMenuChip(
       DropdownMenuItem(
         text = {
           Column {
-            Text("Editar párrafos ($paragraphCount)", fontWeight = FontWeight.SemiBold)
+            Text(tr("Editar párrafos ($paragraphCount)", "Edit paragraphs ($paragraphCount)"), fontWeight = FontWeight.SemiBold)
             Text(
-              "Toca un párrafo para moverlo, editarlo o borrarlo",
+              tr("Toca un párrafo para moverlo, editarlo o borrarlo", "Tap a paragraph to move, edit or delete it"),
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -89,9 +90,9 @@ internal fun PageSelectionModeMenuChip(
       DropdownMenuItem(
         text = {
           Column {
-            Text("Editar renglones ($lineCount)", fontWeight = FontWeight.SemiBold)
+            Text(tr("Editar renglones ($lineCount)", "Edit lines ($lineCount)"), fontWeight = FontWeight.SemiBold)
             Text(
-              "Toca una línea suelta para cambios puntuales",
+              tr("Toca una línea suelta para cambios puntuales", "Tap a single line for spot edits"),
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -113,9 +114,9 @@ internal fun PageSelectionModeMenuChip(
       DropdownMenuItem(
         text = {
           Column {
-            Text("Seleccionar toda la hoja", fontWeight = FontWeight.SemiBold)
+            Text(tr("Seleccionar toda la hoja", "Select entire page"), fontWeight = FontWeight.SemiBold)
             Text(
-              "Mueve o cambia fuente y tamaño de todo el texto",
+              tr("Mueve o cambia fuente y tamaño de todo el texto", "Move or restyle all text on this page"),
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -131,9 +132,9 @@ internal fun PageSelectionModeMenuChip(
       DropdownMenuItem(
         text = {
           Column {
-            Text("Ocultar recuadros", fontWeight = FontWeight.SemiBold)
+            Text(tr("Ocultar recuadros", "Hide guides"), fontWeight = FontWeight.SemiBold)
             Text(
-              "Ver la hoja limpia sin guías azules",
+              tr("Ver la hoja limpia sin guías azules", "View clean page without blue boxes"),
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

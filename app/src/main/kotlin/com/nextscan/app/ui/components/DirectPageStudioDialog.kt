@@ -47,6 +47,7 @@ import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.domain.model.PageCompositionBatch
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfRichTextBoxSpec
+import com.nextscan.app.ui.theme.nextScanStrings
 import kotlinx.coroutines.launch
 /** Compositor Visual Multi-Capa y Estudio Directo de Página (`v2.3.3`). */
 @Composable
@@ -66,6 +67,7 @@ fun DirectPageStudioDialog(
   onApplyComposedLayersKeepOpen: ((PageCompositionBatch) -> Unit)? = null,
 ) {
   val context = LocalContext.current
+  val s = nextScanStrings()
   val scope = rememberCoroutineScope()
   var page by remember { mutableIntStateOf(initialPage1Based.coerceIn(1, document.pageCount.coerceAtLeast(1))) }
   var availableFonts by remember { mutableStateOf(fontCatalog.listAvailableFonts()) }; var selectedFont by remember { mutableStateOf(availableFonts.first()) }
@@ -131,10 +133,11 @@ fun DirectPageStudioDialog(
       scope.launch {
         DirectStudioFontActions.loadAndValidatePickedImage(context, u).fold(
           onSuccess = { norm ->
-            val img = DirectStudioFontActions.createPickedImageBox(layers.size, norm)
+            val imgH = pageBmp?.let { if (it.width > 0) (595f * it.height / it.width).coerceIn(280f, 1684f) else 842f } ?: 842f
+            val img = DirectStudioFontActions.createPickedImageBox(layers.size, norm, imgH)
             commitLayers(layers + img, selectId = img.id, recordHistory = true)
           },
-          onFailure = { e -> reportStudioNotice(e.message ?: "Imagen no válida.", true) },
+          onFailure = { e -> reportStudioNotice(e.message ?: s.tr("Imagen no válida.", "Invalid image."), true) },
         )
       }
     }
@@ -142,7 +145,7 @@ fun DirectPageStudioDialog(
   val onFontRegistered: (EditorFontDescriptor) -> Unit = { desc ->
     availableFonts = fontCatalog.listAvailableFonts(); selectedFont = desc; missingExternalFont = null; userManuallyPickedStyle = true
     updateSelectedLayer(true) { l -> if (l is PageComposerLayer.TextBox) l.copy(fontId = desc.id, familyClass = desc.familyClass) else l }
-    val ok = "Fuente «${desc.displayName}» verificada y guardada en tu biblioteca privada de NextScan."
+    val ok = s.tr("Fuente «${desc.displayName}» verificada y guardada en NextScan.", "Font \"${desc.displayName}\" verified and saved in NextScan.")
     fontStatusNotice = ok to false; reportStudioNotice(ok, false)
   }
   val importFontLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -150,7 +153,9 @@ fun DirectPageStudioDialog(
       scope.launch {
         DirectStudioFontActions.importLocalFontBytes(context, u, fontCatalog).fold(
           onSuccess = onFontRegistered,
-          onFailure = { e -> val err = e.message ?: "Archivo de fuente inválido."; fontStatusNotice = err to true; reportStudioNotice(err, true) },
+          onFailure = { e ->
+            val err = e.message ?: s.tr("Archivo de fuente inválido.", "Invalid font file."); fontStatusNotice = err to true; reportStudioNotice(err, true)
+          },
         )
       }
     }
@@ -160,7 +165,7 @@ fun DirectPageStudioDialog(
     scope.launch {
       fontGateway.downloadAndVerifyFontFamily(fam, selectedFont.familyClass).fold(
         onSuccess = onFontRegistered,
-        onFailure = { e -> fontStatusNotice = (e.message ?: "No se pudo descargar la fuente «$fam».") to true },
+        onFailure = { e -> fontStatusNotice = (e.message ?: s.tr("No se pudo descargar la fuente «$fam».", "Could not download font \"$fam\".")) to true },
       )
       isDownloadingFont = false; downloadingFontName = null
     }
@@ -196,7 +201,6 @@ fun DirectPageStudioDialog(
       commitLayers(listOf(allBox), selectId = allBox.id, recordHistory = true)
     }
   }
-  val visibleLayerCount = remember(layers) { layers.count { !(it is PageComposerLayer.TextBox && it.isErasePatch) } }
   val canBringForward = selectedLayerIdx in 0 until layers.lastIndex
   val canSendBackward = selectedLayerIdx > 0
   val floatingActions =
@@ -237,37 +241,17 @@ fun DirectPageStudioDialog(
             page = page, totalPages = document.pageCount, onDismiss = onDismiss,
             onSelectMode = { selectionMode = it }, onSelectAllPageText = selectAllPageText,
             onChangePage = { next -> if (next != page && hasUnappliedPageWork) pendingTargetPage = next else page = next },
+            canUndo = undoStack.isNotEmpty(), canRedo = redoStack.isNotEmpty(), onUndo = undoLayer, onRedo = redoLayer,
+            applicableCount = applicableLayers.size, isBusyApplying = isDownloadingFont || isApplying,
+            onConfirmApply = { applyCurrentLayers(false, null) },
           )
-          SmartFontDiagnosisBanner(
-            smartProfile = smartProfile, activeFont = selectedFont, activeFontSizePt = activeTextLayer?.fontSizePt ?: 11.5f,
-            missingExternalFont = missingExternalFont, isDownloadingFont = isDownloadingFont,
-            fontStatusNotice = fontStatusNotice, onDownloadMissingFont = triggerFontDownload,
-          )
-          PageComposerLayerActionStrip(
-            layerCount = visibleLayerCount, selectedLayer = selectedLayer,
-            selectedLayerPosition1Based = if (selectedLayerIdx >= 0) selectedLayerIdx + 1 else 0,
-            canUndoLayer = undoStack.isNotEmpty(), canRedoLayer = redoStack.isNotEmpty(), canAddBlankPage = onAddBlankPage != null,
-            canBringForward = canBringForward, canSendBackward = canSendBackward,
-            onAddText = {
-              val b = DirectStudioFontActions.createAdaptedTextBox(layers.size, selectedFont, activeTextLayer, smartProfile, isNewBlankDocument)
-              commitLayers(layers + b, selectId = b.id, recordHistory = true); showTextBubble = true
-            },
-            onAddImage = {
-              onSystemPickerLaunching()
-              runCatching { imagePickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                .onFailure { onNotice("No se pudo abrir la galería.", true) }
-            },
-            onAddSignature = { showSignaturePad = true }, onAddShapeOrStamp = { showShapesSheet = true },
-            onAddHighlight = {
-              val y = (0.20f + (layers.size * 0.06f) % 0.58f).coerceAtMost(0.84f)
-              val hi = PageComposerLayer.HighlightBox(xNorm = 0.12f, yNorm = y, widthNorm = 0.56f, heightNorm = 0.036f)
-              commitLayers(layers + hi, selectId = hi.id, recordHistory = true)
-            },
-            onAddBlankPage = { onAddBlankPage?.invoke() },
-            onBringForward = floatingActions.onBringForward, onSendBackward = floatingActions.onSendBackward,
-            onDuplicateSelected = floatingActions.onDuplicate, onDeleteSelected = deleteSelectedLayer,
-            onUndoLayer = undoLayer, onRedoLayer = redoLayer,
-          )
+          if (smartProfile != null || missingExternalFont != null || fontStatusNotice != null) {
+            SmartFontDiagnosisBanner(
+              smartProfile = smartProfile, activeFont = selectedFont, activeFontSizePt = activeTextLayer?.fontSizePt ?: 11.5f,
+              missingExternalFont = missingExternalFont, isDownloadingFont = isDownloadingFont,
+              fontStatusNotice = fontStatusNotice, onDownloadMissingFont = triggerFontDownload,
+            )
+          }
           DirectPageInteractiveCanvas(
             pageNumber = page, pageBmp = pageBmp, detectedLines = detectedLines, showLineGuides = selectionMode != PageSelectionMode.HIDDEN,
             layers = layers, selectedLayerId = selectedLayerId, pageHeightPt = estPageHeightPt,
@@ -327,11 +311,26 @@ fun DirectPageStudioDialog(
               onDismiss = { showStyleSheet = false },
             )
           } else {
-            PageComposerBottomBar(
-              selectedTextLayer = activeTextLayer, selectedLayer = selectedLayer, applicableLayerCount = applicableLayers.size,
-              fontSizePt = activeTextLayer?.fontSizePt ?: 11.5f, isDownloadingFont = isDownloadingFont || isApplying,
-              onOpenTextBubble = floatingActions.onEditText, onOpenStyleSheet = floatingActions.onOpenStyle,
-              onOpenVectorStyleSheet = { showVectorStyleSheet = true }, onConfirmApply = { applyCurrentLayers(false, null) },
+            PageComposerUnifiedBottomDock(
+              selectedTextLayer = activeTextLayer, selectedLayer = selectedLayer, canAddBlankPage = onAddBlankPage != null,
+              onAddText = {
+                val b = DirectStudioFontActions.createAdaptedTextBox(layers.size, selectedFont, activeTextLayer, smartProfile, isNewBlankDocument)
+                commitLayers(layers + b, selectId = b.id, recordHistory = true); showTextBubble = true
+              },
+              onAddImage = {
+                onSystemPickerLaunching()
+                runCatching { imagePickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                  .onFailure { onNotice(s.tr("No se pudo abrir la galería.", "Could not open gallery."), true) }
+              },
+              onAddSignature = { showSignaturePad = true }, onAddShapeOrStamp = { showShapesSheet = true },
+              onAddHighlight = {
+                val y = (0.20f + (layers.size * 0.06f) % 0.58f).coerceAtMost(0.84f)
+                val hi = PageComposerLayer.HighlightBox(xNorm = 0.12f, yNorm = y, widthNorm = 0.56f, heightNorm = 0.036f)
+                commitLayers(layers + hi, selectId = hi.id, recordHistory = true)
+              },
+              onAddBlankPage = { onAddBlankPage?.invoke() },
+              onOpenTextBubble = floatingActions.onEditText,
+              onOpenStylePanel = floatingActions.onOpenStyle,
             )
           }
         }
@@ -376,16 +375,17 @@ fun DirectPageStudioDialog(
       }
     },
     onImportLocalFontFile = {
-      onSystemPickerLaunching(); runCatching { importFontLauncher.launch(arrayOf("font/*", "*/*")) }.onFailure { onNotice("No se pudo abrir archivos.", true) }
+      onSystemPickerLaunching()
+      runCatching { importFontLauncher.launch(arrayOf("font/*", "*/*")) }.onFailure { onNotice(s.tr("Error al abrir.", "Open failed."), true) }
     },
     onDownloadFontFamily = triggerFontDownload, onSystemPickerLaunching = onSystemPickerLaunching,
     onSignatureCreated = { sig -> commitLayers(layers + sig, selectId = sig.id, recordHistory = true) },
-    onShapeInserted = { k, r, f -> val s = createAddedShapeLayer(layers.size, k, r, f); commitLayers(layers + s, s.id, true) },
-    onStampInserted = { l, r, d, t -> val s = createAddedStampLayer(layers.size, l, r, d, t); commitLayers(layers + s, s.id, true) },
+    onShapeInserted = { k, r, f -> val sh = createAddedShapeLayer(layers.size, k, r, f); commitLayers(layers + sh, sh.id, true) },
+    onStampInserted = { l, r, d, t -> val st = createAddedStampLayer(layers.size, l, r, d, t); commitLayers(layers + st, st.id, true) },
     onImportStampImage = {
       onSystemPickerLaunching()
       runCatching { imagePickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-        .onFailure { onNotice("No se pudo abrir la galería.", true) }
+        .onFailure { onNotice(s.tr("No se pudo abrir la galería.", "Could not open gallery."), true) }
     },
     onApplyAutoPaginatedText = onApplyAutoPaginatedText?.let { h ->
       { p, a, b, i, lk ->

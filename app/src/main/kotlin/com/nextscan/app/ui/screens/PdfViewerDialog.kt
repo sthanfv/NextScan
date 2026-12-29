@@ -216,7 +216,7 @@ fun PdfViewerDialog(
               pageBitmaps[pageIdx] = bmp
               pageErrors.remove(pageIdx)
             },
-            onFailure = { err -> pageErrors[pageIdx] = err.message ?: "Error al dibujar la página." },
+            onFailure = { err -> pageErrors[pageIdx] = err.message ?: strings.tr("Error al dibujar la página.", "Error rendering page.") },
           )
         }
 
@@ -230,7 +230,7 @@ fun PdfViewerDialog(
             bmp != null ->
               Image(
                 bitmap = bmp.asImageBitmap(),
-                contentDescription = "Página ${pageIdx + 1}",
+                contentDescription = strings.tr("Página ${pageIdx + 1}", "Page ${pageIdx + 1}"),
                 contentScale = ContentScale.Fit,
                 colorFilter = colorFilter,
                 modifier =

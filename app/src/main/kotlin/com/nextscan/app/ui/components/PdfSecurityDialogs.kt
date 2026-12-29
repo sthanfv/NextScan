@@ -59,6 +59,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.nextscan.app.domain.model.PdfRedactionRect
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
 import com.nextscan.app.ui.theme.nextScanStrings
+import com.nextscan.app.ui.theme.tr
 import kotlin.math.roundToInt
 
 /**
@@ -105,7 +106,7 @@ fun PdfPasswordUnlockDialog(
             ) {
               Icon(
                 imageVector = if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                contentDescription = if (visible) "Ocultar contraseña" else "Mostrar contraseña",
+                contentDescription = if (visible) tr("Ocultar contraseña", "Hide password") else tr("Mostrar contraseña", "Show password"),
               )
             }
           },

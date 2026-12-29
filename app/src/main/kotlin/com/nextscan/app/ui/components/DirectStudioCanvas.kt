@@ -146,19 +146,27 @@ internal fun DirectPageInteractiveCanvas(
   }
 
   val resizeByPx: (Float, Float) -> Unit = { dx, dy ->
-    val w = (fittedRect.width * canvasZoom).coerceAtLeast(1f)
-    val h = (fittedRect.height * canvasZoom).coerceAtLeast(1f)
-    val dwN = dx / w
-    val dhN = dy / h
-    val active = latestSelectedLayer
-    if (onSetSelectedBoundsNorm != null && active != null) {
-      rawResizeW += dwN
-      rawResizeH += dhN
-      val snapped = snapResizeToMagneticGuides(active.xNorm, active.yNorm, rawResizeW, rawResizeH)
-      activeGuideState = snapped
-      onSetSelectedBoundsNorm(snapped.xNorm, snapped.yNorm, snapped.widthNorm, snapped.heightNorm)
-    } else {
-      onResizeSelectedNorm(dwN, dhN)
+    if (!floatingActions.isLocked) {
+      val w = (fittedRect.width * canvasZoom).coerceAtLeast(1f)
+      val h = (fittedRect.height * canvasZoom).coerceAtLeast(1f)
+      val dwN = dx / w
+      val dhN = dy / h
+      val active = latestSelectedLayer
+      if (onSetSelectedBoundsNorm != null && active != null) {
+        if (active is PageComposerLayer.ImageBox && active.keepAspectRatio) {
+          val (nextW, nextH) = DirectStudioFontActions.computeAspectLockedImageResize(active, rawResizeW, dwN, dhN)
+          rawResizeW = nextW; rawResizeH = nextH
+          onSetSelectedBoundsNorm(active.xNorm, active.yNorm, nextW, nextH)
+        } else {
+          rawResizeW += dwN
+          rawResizeH += dhN
+          val snapped = snapResizeToMagneticGuides(active.xNorm, active.yNorm, rawResizeW, rawResizeH)
+          activeGuideState = snapped
+          onSetSelectedBoundsNorm(snapped.xNorm, snapped.yNorm, snapped.widthNorm, snapped.heightNorm)
+        }
+      } else {
+        onResizeSelectedNorm(dwN, dhN)
+      }
     }
   }
 
@@ -206,19 +214,14 @@ internal fun DirectPageInteractiveCanvas(
   ) {
     Box(
       modifier =
-        Modifier
-          .fillMaxSize()
-          .graphicsLayer {
-            scaleX = canvasZoom
-            scaleY = canvasZoom
-            translationX = panX
-            translationY = panY
-          },
+        Modifier.fillMaxSize().graphicsLayer {
+          scaleX = canvasZoom; scaleY = canvasZoom; translationX = panX; translationY = panY
+        },
     ) {
       if (pageBmp != null) {
         Image(
           bitmap = pageBmp.asImageBitmap(),
-          contentDescription = "Página $pageNumber",
+          contentDescription = strings.tr("Página $pageNumber", "Page $pageNumber"),
           contentScale = ContentScale.Fit,
           modifier = Modifier.fillMaxSize().padding(6.dp).zIndex(-1f),
         )
@@ -310,18 +313,10 @@ internal fun DirectPageInteractiveCanvas(
         // Marco azul suave de márgenes seguros de impresión + guías magnéticas centrales
         if (isInteracting && selectedLayer != null) {
           val guideSnapshot =
-            activeGuideState
-              ?: snapMoveToMagneticGuides(
-                selectedLayer.xNorm,
-                selectedLayer.yNorm,
-                selectedLayer.widthNorm,
-                selectedLayer.heightNorm,
-              )
+            activeGuideState ?: snapMoveToMagneticGuides(selectedLayer.xNorm, selectedLayer.yNorm, selectedLayer.widthNorm, selectedLayer.heightNorm)
           ComposerMagneticGuidesOverlay(
-            fittedRect = fittedRect,
-            guideState = guideSnapshot,
-            guideBlueColor = MaterialTheme.colorScheme.primary,
-            centerGuideColor = MaterialTheme.colorScheme.tertiary,
+            fittedRect = fittedRect, guideState = guideSnapshot,
+            guideBlueColor = MaterialTheme.colorScheme.primary, centerGuideColor = MaterialTheme.colorScheme.tertiary,
           )
         }
 

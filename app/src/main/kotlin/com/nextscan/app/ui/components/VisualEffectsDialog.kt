@@ -124,7 +124,7 @@ fun VisualEffectsBottomSheet(
       ) {
         Text(
           text =
-            if (strings.isEnglish) "Active status: ${activeDecision.effectiveTier.shortLabel}"
+            if (strings.isEnglish) "Active status: ${activeDecision.effectiveTier.shortLabelEn}"
             else "Estado actual: ${activeDecision.effectiveTier.shortLabel} — ${activeDecision.reasonEs}",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -155,11 +155,11 @@ fun VisualEffectsBottomSheet(
         ) {
           RadioButton(selected = selectedPreference == option, onClick = null)
           Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(option.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(strings.tr(option.label, option.labelEn), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
               Surface(shape = RoundedCornerShape(8.dp), color = badgeBg) {
                 Text(
-                  text = "${impact.cpuLabelEs} • ${impact.gpuLabelEs}",
+                  text = strings.tr("${impact.cpuLabelEs} • ${impact.gpuLabelEs}", "${impact.cpuLabelEn} • ${impact.gpuLabelEn}"),
                   style = MaterialTheme.typography.labelSmall,
                   fontWeight = FontWeight.Medium,
                   color = badgeFg,
@@ -168,12 +168,12 @@ fun VisualEffectsBottomSheet(
               }
             }
             Text(
-              text = option.description,
+              text = strings.tr(option.description, option.descriptionEn),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-              text = impact.guidanceEs,
+              text = strings.tr(impact.guidanceEs, impact.guidanceEn),
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f),
             )

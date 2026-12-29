@@ -14,6 +14,7 @@ import com.nextscan.app.domain.model.ComposerShapeKind
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.domain.model.PdfDocumentEntry
+import com.nextscan.app.ui.theme.tr
 
 /**
  * Anfitrión de hojas y diálogos secundarios del **Compositor Visual Multi-Capa**:
@@ -292,6 +293,18 @@ internal fun moveComposerLayerNorm(layer: PageComposerLayer, dxN: Float, dyN: Fl
 }
 
 internal fun resizeComposerLayerNorm(layer: PageComposerLayer, dwN: Float, dhN: Float): PageComposerLayer {
+  if (layer is PageComposerLayer.ImageBox && layer.keepAspectRatio) {
+    val ratioHOverW = (layer.heightNorm / layer.widthNorm.coerceAtLeast(0.01f)).coerceIn(0.12f, 8.0f)
+    val maxW = (0.995f - layer.xNorm).coerceAtLeast(0.04f)
+    val maxH = (0.992f - layer.yNorm).coerceAtLeast(0.04f)
+    var nw = (layer.widthNorm + dwN).coerceIn(0.04f, maxW)
+    var nh = nw * ratioHOverW
+    if (nh > maxH) {
+      nh = maxH
+      nw = (nh / ratioHOverW).coerceIn(0.04f, maxW)
+    }
+    return layer.withBounds(layer.xNorm, layer.yNorm, nw, nh)
+  }
   val nw = (layer.widthNorm + dwN).coerceIn(0.03f, (0.995f - layer.xNorm).coerceAtLeast(0.03f))
   val nh = (layer.heightNorm + dhN).coerceIn(0.012f, (0.94f - layer.yNorm).coerceAtLeast(0.012f))
   return layer.withBounds(layer.xNorm, layer.yNorm, nw, nh)
@@ -336,18 +349,23 @@ internal fun UnsavedComposerPageSwitchDialog(
 ) {
   AlertDialog(
     onDismissRequest = onCancel,
-    title = { Text("Cambios sin aplicar en pág. $currentPage", fontWeight = FontWeight.Bold) },
+    title = { Text(tr("Cambios sin aplicar en pág. $currentPage", "Unapplied changes on page $currentPage"), fontWeight = FontWeight.Bold) },
     text = {
-      Text("Tienes textos, firmas o elementos sin aplicar en esta hoja. ¿Quieres aplicarlos antes de pasar a la página $targetPage?")
+      Text(
+        tr(
+          "Tienes textos, firmas o elementos sin aplicar en esta hoja. ¿Quieres aplicarlos antes de pasar a la página $targetPage?",
+          "You have unapplied text, signatures, or elements on this page. Apply them before moving to page $targetPage?",
+        ),
+      )
     },
     confirmButton = {
       TextButton(onClick = onApplyAndSwitch, modifier = Modifier.testTag("btn_aplicar_y_cambiar_hoja")) {
-        Text("Aplicar y cambiar")
+        Text(tr("Aplicar y cambiar", "Apply & switch"))
       }
     },
     dismissButton = {
       TextButton(onClick = onDiscardAndSwitch, modifier = Modifier.testTag("btn_descartar_y_cambiar_hoja")) {
-        Text("Descartar")
+        Text(tr("Descartar", "Discard"))
       }
     },
   )

@@ -1446,3 +1446,37 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 
 
 
+---
+
+## Registro de Cierre — Parche Unificado `v2.4.2` (`Compilación 40`) — Estudio de Hoja Limpio, Marco Exacto de Imagen, Ruta Explícita en Descargas e Inglés 100 %
+
+### Qué cambió y por qué
+1. **Recuadro de selección ajustado al contorno real de las imágenes y ventana amplia de texto en vivo (`DirectStudioFontActions.kt`, `DirectStudioCanvas.kt`, `PageComposerOverlaysHost.kt`, `ComposerLayerNode.kt`, `AutoTextPaginator.kt`, `DirectStudioDialogs.kt`):**
+   - `createPickedImageBox` inspecciona las dimensiones reales de la foto (`inJustDecodeBounds`) y calcula la relación de aspecto normalizada respecto a la hoja PDF para que las fotos verticales, cuadradas u horizontales nazcan sin aire vacío a los lados y puedan acercarse limpiamente hasta los bordes; `computeAspectLockedImageResize` + `resizeComposerLayerNorm` mantienen la proporción bloqueada al redimensionar.
+   - `FloatingInlineTextEditorDialog` ampliado (`minLines = 6`, `maxLines = 11`) con vista previa en vivo de alineación (`Izquierda / Centro / Derecha / Justificado`), **Negrita** y **Cursiva** dentro del cuadro de escritura, contador inteligente de capacidad estimada en la hoja actual (`En esta hoja: N / ~M caracteres`) y **tope duro estricto en `60 000` caracteres** con aviso inmediato.
+2. **Reorganización de «Editar hoja» en 1 barra superior + 1 barra inferior conservando la estética Material 3 / Mica (`PageComposerToolbar.kt`, `PageComposerUnifiedDock.kt`, `DirectPageStudioDialog.kt`):**
+   - Unificados `Deshacer`, `Rehacer`, selector de páginas y el botón principal **`Guardar` / `Save`** en `PageComposerHeaderBar`.
+   - Creado `PageComposerUnifiedBottomDock` con acceso directo en `360 dp` a **`Texto`, `Escribir`, `Estilo`, `Formas`, `Resaltar`, `Imagen`, `Firma` y `+ Hoja`**, ocultando `SmartFontDiagnosisBanner` en PDFs nuevos en blanco para maximizar el área visible de la hoja.
+3. **Ubicación explícita de archivos guardados y copia en 1 toque a `Descargas/NextScan` (`DocumentActionsBottomSheet.kt`, `DocumentLibraryComponents.kt`, `SaveAndConvertSheets.kt`):**
+   - Añadida la tarjeta `ficha_ubicacion_documento` en el menú `⋮` de cada PDF explicando que vive protegido en la **Bóveda privada de NextScan** junto al botón directo `accion_doc_guardar_descargas` que exporta una copia visible a **`Almacenamiento interno / Descargas / NextScan / <nombre>.pdf`** y muestra la ruta exacta en pantalla.
+4. **Cobertura bilingüe `ES/EN` al 100 % con guardia arquitectónica automática (`NextScanI18n.kt`, `GlassTier.kt`, `PageComposerModels.kt` y `32+` componentes UI + `ArchitectureStandardsTest.kt`):**
+   - Añadido helper composable `tr(es, en)` y traducidos todos los textos, etiquetas, subtítulos y `contentDescription` pendientes en `ui/components/` y `ui/screens/`.
+   - Añadida la prueba automática `interfazUsuarioMantieneCoberturaBilingueSinLiteralesEspanolesSueltos` en `ArchitectureStandardsTest.kt` y la suite de regresión `NextScanPolishV242Test.kt` (`5` pruebas nuevas en total, subiendo de `152` a `157`).
+
+### Archivos afectados
+- **Versión y compilación:** `version.properties` (`2.4.2` / `VERSION_CODE=40`), `rust/nextscan-core/Cargo.toml` (`2.4.2`), `app/src/main/jniLibs/arm64-v8a/libnextscan_core.so`, `app/src/main/jniLibs/armeabi-v7a/libnextscan_core.so`.
+- **Producción Kotlin:** `NextScanRootScreen.kt`, `core/GlassTier.kt`, `domain/model/PageComposerModels.kt`, `data/pdf/AutoTextPaginator.kt`, `ui/theme/NextScanI18n.kt`, `ui/components/PageComposerUnifiedDock.kt` (nuevo), `ui/components/DocumentActionsBottomSheet.kt` (nuevo), `ui/components/DirectPageStudioDialog.kt`, `ui/components/DirectStudioCanvas.kt`, `ui/components/DirectStudioControls.kt`, `ui/components/DirectStudioDialogs.kt`, `ui/components/DirectStudioFontActions.kt`, `ui/components/DirectStudioFontDialog.kt`, `ui/components/DirectStudioStylePanel.kt`, `ui/components/PageComposerToolbar.kt`, `ui/components/PageComposerOverlaysHost.kt`, `ui/components/ComposerLayerNode.kt`, `ui/components/ComposerSelectionOverlay.kt`, `ui/components/ComposerFloatingActionPill.kt`, `ui/components/ComposerShapeStampSheets.kt`, `ui/components/ComposerVectorStyleSheet.kt`, `ui/components/PageSelectionModeChip.kt`, `ui/components/DocumentLibraryComponents.kt`, `ui/components/SaveAndConvertSheets.kt`, `ui/components/AppendPagesDialog.kt`, `ui/components/AppUpdateDialog.kt`, `ui/components/ChangelogHistoryDialog.kt`, `ui/components/CropQuadOverlay.kt`, `ui/components/LanguageAndOcrSheets.kt`, `ui/components/PdfAnnotateDialogs.kt`, `ui/components/PdfEditorDialogsHost.kt`, `ui/components/PdfHighlightDialog.kt`, `ui/components/PdfImageOverlayDialog.kt`, `ui/components/PdfRangeDialog.kt`, `ui/components/PdfSecurityDialogs.kt`, `ui/components/PrecisionPlacementHandle.kt`, `ui/components/RichDocPageSetupSheet.kt`, `ui/components/RichDocumentBlockEditorSheet.kt`, `ui/components/RichDocumentBlockEditors.kt`, `ui/components/ScannedPagePreviewDialog.kt`, `ui/components/ScannerBatchFilmstripBar.kt`, `ui/components/ScannerCameraComponents.kt`, `ui/components/SignaturePadDialog.kt`, `ui/components/SignaturePlacementStep.kt`, `ui/components/VisualEffectsDialog.kt`, `ui/screens/PdfViewerDialog.kt`, `ui/screens/ScannerScreen.kt`.
+- **Pruebas:** `app/src/test/kotlin/com/nextscan/app/ArchitectureStandardsTest.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanPolishV242Test.kt` (nuevo).
+- **Documentación:** `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` (idéntico byte a byte), `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- En `PageComposerUnifiedBottomDock`, los controles **`Texto`, `Escribir`, `Estilo`, `Formas` y `Resaltar`** se colocaron en primer plano con espaciado compacto (`heightIn(min = 48.dp)`) para que quepan sin desplazamiento horizontal en pantallas estrechas de `360 dp` y estén disponibles incluso antes de seleccionar un párrafo.
+- En `DirectPageStudioDialog`, `SmartFontDiagnosisBanner` se oculta en documentos nuevos en blanco (`smartProfile == null && missingExternalFont == null`) y se muestra únicamente cuando un PDF existente aporta diagnóstico tipográfico real o requiere descargar una fuente externa.
+
+### Estado actual del sistema
+- **Versión:** `2.4.2` (`versionCode = 40`).
+- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ **`17/17` pruebas reales aprobadas**, `0` warnings.
+- `.\scripts\build_rust_android.ps1`: ✅ `libnextscan_core.so` compilados en Release (`arm64-v8a`: `2,139,912` bytes, `armeabi-v7a`: `1,368,476` bytes).
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ **`BUILD SUCCESSFUL in 12m 10s`** (**`157/157` pruebas aprobadas**, `:app:verifyNativeLibsPresentForRelease` OK, Detekt `0` incidencias, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado listo localmente (`CN=sthanfv`, pendiente confirmación final del usuario para push/release en GitHub):**
+  - `NextScan-v2.4.2-R8-instalable.apk`: `22,836,607` bytes (`21.78 MB`) | SHA-256 `3E15D65BE71AC4480BAF87E41451EA8675DAFD70D887DF38795BF3583210DB9B`.

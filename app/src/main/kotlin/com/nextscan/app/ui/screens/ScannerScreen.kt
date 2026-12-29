@@ -57,6 +57,8 @@ import com.nextscan.app.ui.components.ScannedPagePreviewDialog
 import com.nextscan.app.ui.components.ScannerBatchReviewDialog
 import com.nextscan.app.ui.components.ScannerBottomControlBar
 import com.nextscan.app.ui.components.ScannerTopFloatingBar
+import com.nextscan.app.ui.theme.nextScanStrings
+import com.nextscan.app.ui.theme.tr
 import com.nextscan.app.ui.viewmodel.BatchScanAction
 import com.nextscan.app.ui.viewmodel.ScanBatchQueueCoordinator
 import androidx.compose.ui.unit.dp
@@ -112,6 +114,7 @@ fun ScannerScreen(
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
+  val s = nextScanStrings()
   val lifecycleOwner = LocalLifecycleOwner.current
   val haptics = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
@@ -138,7 +141,13 @@ fun ScannerScreen(
   val permissionLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
       hasCameraPermission = granted
-      if (!granted) onCameraError("Sin permiso de cámara. Puedes seguir escaneando fotos desde «Galería».")
+      if (!granted) {
+        val msg = s.tr(
+          "Sin permiso de cámara. Puedes seguir escaneando fotos desde «Galería».",
+          "Camera permission denied. You can still scan photos from \"Gallery\".",
+        )
+        onCameraError(msg)
+      }
     }
 
   LaunchedEffect(focusPointNorm) {
@@ -181,7 +190,9 @@ fun ScannerScreen(
   val onCaptureClick: () -> Unit = {
     val cap = imageCapture
     if (cap == null) {
-      onCameraError("La cámara aún no está lista. Usa «Galería» o reintenta en un segundo.")
+      onCameraError(
+        s.tr("La cámara aún no está lista. Usa «Galería» o reintenta en un segundo.", "Camera is not ready yet. Use \"Gallery\" or retry in a second."),
+      )
     } else if (canCaptureNow) {
       isSensorShooting = true
       shutterFlashVisible = true
@@ -204,14 +215,14 @@ fun ScannerScreen(
                   try { runCatching { tempFile.readBytes() }.getOrNull() } finally { runCatching { tempFile.delete() } }
                 }
               if (bytes != null && bytes.isNotEmpty()) onCapturedImageBytes(bytes)
-              else onCameraError("La foto capturada quedó vacía; intenta nuevamente.")
+              else onCameraError(s.tr("La foto capturada quedó vacía; intenta nuevamente.", "Captured photo was empty; please try again."))
             }
           }
 
           override fun onError(exception: ImageCaptureException) {
-            isSensorShooting = false
-            runCatching { tempFile.delete() }
-            onCameraError("Fallo al capturar (${exception.message ?: "error de cámara"}). Usa «Galería».")
+            isSensorShooting = false; runCatching { tempFile.delete() }
+            val errTxt = exception.message ?: s.tr("error de cámara", "camera error")
+            onCameraError(s.tr("Fallo al capturar ($errTxt). Usa «Galería».", "Capture failed ($errTxt). Use \"Gallery\"."))
           }
         },
       )
@@ -261,12 +272,8 @@ fun ScannerScreen(
 
     if (hasCameraPermission) {
       LiveQuadOverlay(
-        quad = detectedLiveQuad,
-        bookModeEnabled = bookModeEnabled,
-        autoCaptureEnabled = autoCaptureEnabled,
-        stabilityProgress = stabilityProgress,
-        waitingForNextPage = waitingForNextPage,
-        focusPointNorm = focusPointNorm,
+        quad = detectedLiveQuad, bookModeEnabled = bookModeEnabled, autoCaptureEnabled = autoCaptureEnabled,
+        stabilityProgress = stabilityProgress, waitingForNextPage = waitingForNextPage, focusPointNorm = focusPointNorm,
         modifier = Modifier.fillMaxSize(),
       )
     }
@@ -276,17 +283,9 @@ fun ScannerScreen(
     }
 
     ScannerTopFloatingBar(
-      opticalAdvice = opticalAdvice,
-      torchEnabled = torchEnabled,
-      onBack = handleExitScanner,
-      onToggleTorch = {
-        val next = !torchEnabled
-        torchEnabled = next
-        runCatching { activeCamera?.cameraControl?.enableTorch(next) }
-      },
-      batchModeEnabled = batchModeEnabled,
-      bookModeEnabled = bookModeEnabled,
-      autoCaptureEnabled = autoCaptureEnabled,
+      opticalAdvice = opticalAdvice, torchEnabled = torchEnabled, onBack = handleExitScanner,
+      onToggleTorch = { val next = !torchEnabled; torchEnabled = next; runCatching { activeCamera?.cameraControl?.enableTorch(next) } },
+      batchModeEnabled = batchModeEnabled, bookModeEnabled = bookModeEnabled, autoCaptureEnabled = autoCaptureEnabled,
       retakingPageNumber1Based = retakingPageNumber,
       onToggleBatchMode = { stabilityTracker.reset(); onToggleBatchMode() },
       onToggleBookMode = { stabilityTracker.reset(); onToggleBookMode() },
@@ -296,21 +295,12 @@ fun ScannerScreen(
     )
 
     ScannerBottomControlBar(
-      activeFilter = activeFilter,
-      scannedPages = scannedPages,
-      pendingCaptures = pendingBatchCaptures,
-      lastThumb = lastThumb,
-      hasCameraPermission = hasCameraPermission,
-      canCaptureNow = canCaptureNow,
-      isBusy = isBusy && pendingBatchCaptures == 0,
-      isWideLayout = isWideLayout,
-      thumbnailLoader = thumbnailLoader,
-      onSelectFilter = onSelectFilter,
-      onImportFromGallery = onImportFromGallery,
-      onCaptureClick = onCaptureClick,
+      activeFilter = activeFilter, scannedPages = scannedPages, pendingCaptures = pendingBatchCaptures, lastThumb = lastThumb,
+      hasCameraPermission = hasCameraPermission, canCaptureNow = canCaptureNow, isBusy = isBusy && pendingBatchCaptures == 0,
+      isWideLayout = isWideLayout, thumbnailLoader = thumbnailLoader, onSelectFilter = onSelectFilter,
+      onImportFromGallery = onImportFromGallery, onCaptureClick = onCaptureClick,
       onInspectPage = { pageId -> returnToBatchAfterInspect = false; inspectingPageId = pageId },
-      onOpenBatchReview = { showBatchDialog = true },
-      modifier = Modifier.align(Alignment.BottomCenter),
+      onOpenBatchReview = { showBatchDialog = true }, modifier = Modifier.align(Alignment.BottomCenter),
     )
   }
 
@@ -364,28 +354,29 @@ fun ScannerScreen(
   if (showExitBatchConfirm) {
     AlertDialog(
       onDismissRequest = { showExitBatchConfirm = false },
-      title = { Text("Lote con ${scannedPages.size} páginas sin guardar") },
-      text = { Text("Puedes revisar y crear el PDF ahora, conservar el lote para volver luego o descartarlo.") },
+      title = { Text(tr("Lote con ${scannedPages.size} páginas sin guardar", "Batch with ${scannedPages.size} unsaved pages")) },
+      text = {
+        Text(
+          tr(
+            "Puedes revisar y crear el PDF ahora, conservar el lote para volver luego o descartarlo.",
+            "You can review and create the PDF now, keep the batch for later, or discard it.",
+          ),
+        )
+      },
       confirmButton = {
-        Button(
-          onClick = { showExitBatchConfirm = false; showBatchDialog = true },
-          modifier = Modifier.testTag("btn_salir_revisar_lote"),
-        ) { Text("Revisar y guardar") }
+        Button(onClick = { showExitBatchConfirm = false; showBatchDialog = true }, modifier = Modifier.testTag("btn_salir_revisar_lote")) {
+          Text(tr("Revisar y guardar", "Review & save"))
+        }
       },
       dismissButton = {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
           TextButton(
-            onClick = {
-              showExitBatchConfirm = false
-              onBatchAction(BatchScanAction.ClearBatch)
-              onBack()
-            },
+            onClick = { showExitBatchConfirm = false; onBatchAction(BatchScanAction.ClearBatch); onBack() },
             modifier = Modifier.testTag("btn_salir_descartar_lote"),
-          ) { Text("Descartar", color = MaterialTheme.colorScheme.error) }
-          TextButton(
-            onClick = { showExitBatchConfirm = false; onBack() },
-            modifier = Modifier.testTag("btn_salir_conservar_lote"),
-          ) { Text("Salir sin borrar") }
+          ) { Text(tr("Descartar", "Discard"), color = MaterialTheme.colorScheme.error) }
+          TextButton(onClick = { showExitBatchConfirm = false; onBack() }, modifier = Modifier.testTag("btn_salir_conservar_lote")) {
+            Text(tr("Salir sin borrar", "Exit & keep"))
+          }
         }
       },
     )

@@ -164,8 +164,17 @@ fun SaveOrExportDraftBottomSheet(
           if (isNewDocument) s.tr("Guardar «$documentDisplayName» en Documentos", "Save \"$documentDisplayName\" to Documents")
           else s.tr("Guardar sobre «$documentDisplayName»", "Save over \"$documentDisplayName\""),
         subtitle =
-          if (isNewDocument) s.tr("Guarda este nuevo PDF directamente en tu bóveda local", "Save this new PDF directly in your local vault")
-          else s.tr("Actualiza este archivo y conserva el anterior 30 días en Papelera", "Update this file and keep the previous version in Trash for 30 days"),
+          if (isNewDocument) {
+            s.tr(
+              "Se guarda en tu Bóveda privada interna (usa el menú ⋮ del documento para dejar copia visible en Descargas/NextScan)",
+              "Saved in your private internal Vault (use the document ⋮ menu to save a visible copy in Downloads/NextScan)",
+            )
+          } else {
+            s.tr(
+              "Actualiza en tu Bóveda privada y conserva el anterior 30 días en Papelera",
+              "Updates in your private Vault and keeps the previous version in Trash for 30 days",
+            )
+          },
         modifier = Modifier.testTag("btn_guardar_reemplazar_original"),
       ) { onDismiss(); onOverwriteOriginal() }
 

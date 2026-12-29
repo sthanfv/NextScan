@@ -111,10 +111,13 @@ fun NextScanRootScreen(
   var showRichWriterDialog by remember { mutableStateOf(false) }
   var converterTargetDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
   val strings = remember(appLanguage, LocalConfiguration.current) { provideNextScanStrings(appLanguage) }
-  val fontsSummary = remember(fontCountVersion, activeFontCatalog) {
+  val fontsSummary = remember(fontCountVersion, activeFontCatalog, strings.isEnglish) {
     val n = activeFontCatalog.listAvailableFonts().count { !it.isBundled }
-    if (n == 0) "4 familias métricas de oficina incluidas de fábrica"
-    else "4 familias de fábrica + $n ${if (n == 1) "fuente instalada" else "fuentes instaladas"}"
+    when {
+      n == 0 -> strings.tr("4 familias métricas de oficina incluidas de fábrica", "4 built-in office font families")
+      strings.isEnglish -> "4 built-in families + $n installed ${if (n == 1) "font" else "fonts"}"
+      else -> "4 familias de fábrica + $n ${if (n == 1) "fuente instalada" else "fuentes instaladas"}"
+    }
   }
 
   BackHandler(

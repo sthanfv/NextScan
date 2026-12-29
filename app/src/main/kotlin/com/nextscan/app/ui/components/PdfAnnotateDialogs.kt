@@ -60,6 +60,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfTextAnnotation
+import com.nextscan.app.ui.theme.tr
 import kotlin.math.roundToInt
 
 /**
@@ -120,9 +121,9 @@ fun PdfTextAnnotateDialog(
     ) {
       Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-          IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Cerrar") }
+          IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar", "Close")) }
           Text(
-            "Escribir / Corrector en PDF",
+            tr("Escribir / Corrector en PDF", "Write / Whiteout on PDF"),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
@@ -134,8 +135,8 @@ fun PdfTextAnnotateDialog(
           value = text,
           onValueChange = { text = it.take(180) },
           singleLine = true,
-          label = { Text("Texto a escribir") },
-          placeholder = { Text("Ej. Corregido / Nombre / Fecha") },
+          label = { Text(tr("Texto a escribir", "Text to write")) },
+          placeholder = { Text(tr("Ej. Corregido / Nombre / Fecha", "e.g. Corrected / Name / Date")) },
           modifier = Modifier.fillMaxWidth().testTag("input_texto_pdf"),
         )
 
@@ -145,8 +146,12 @@ fun PdfTextAnnotateDialog(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           Checkbox(checked = coverBg, onCheckedChange = { coverBg = it })
-          Text("Corrector blanco", style = MaterialTheme.typography.bodySmall)
-          listOf("Negro" to 0x111114, "Azul" to 0x0A84FF, "Rojo" to 0xD92D20).forEach { (lbl, rgb) ->
+          Text(tr("Corrector blanco", "Whiteout cover"), style = MaterialTheme.typography.bodySmall)
+          listOf(
+            tr("Negro", "Black") to 0x111114,
+            tr("Azul", "Blue") to 0x0A84FF,
+            tr("Rojo", "Red") to 0xD92D20,
+          ).forEach { (lbl, rgb) ->
             FilterChip(selected = colorRgb == rgb, onClick = { colorRgb = rgb }, label = { Text(lbl) })
           }
           listOf(10f to "10pt", 12f to "12pt", 16f to "16pt", 22f to "22pt").forEach { (sz, lbl) ->
@@ -176,7 +181,7 @@ fun PdfTextAnnotateDialog(
           pageBmp?.let { bmp ->
             Image(
               bitmap = bmp.asImageBitmap(),
-              contentDescription = "Vista previa página $page",
+              contentDescription = tr("Vista previa página $page", "Page $page preview"),
               contentScale = ContentScale.Fit,
               modifier = Modifier.fillMaxSize().padding(8.dp),
             )
@@ -196,7 +201,7 @@ fun PdfTextAnnotateDialog(
                   .border(1.5.dp, primary, RoundedCornerShape(4.dp)),
             ) {
               Text(
-                text = text.ifBlank { "Vista previa" },
+                text = text.ifBlank { tr("Vista previa", "Preview") },
                 color = Color(0xFF000000L or colorRgb.toLong()),
                 fontSize = if (previewFontSp.value >= 8f) previewFontSp else 10.sp,
                 fontWeight = FontWeight.Medium,
@@ -230,7 +235,10 @@ fun PdfTextAnnotateDialog(
         }
 
         Text(
-          text = "Agarra el botón circular azul de abajo para cuadrar el corrector sin taparlo con tu dedo",
+          text = tr(
+            "Agarra el botón circular azul de abajo para cuadrar el corrector sin taparlo con tu dedo",
+            "Drag the blue handle below to position the text without covering it with your finger",
+          ),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -251,7 +259,7 @@ fun PdfTextAnnotateDialog(
           },
           enabled = text.isNotBlank(),
           modifier = Modifier.fillMaxWidth().testTag("btn_aplicar_texto_pdf"),
-        ) { Text("Aplicar texto en página $page") }
+        ) { Text(tr("Aplicar texto en página $page", "Apply text on page $page")) }
       }
     }
   }
@@ -263,31 +271,36 @@ fun PdfWatermarkDialog(
   onDismiss: () -> Unit,
   onConfirm: (String) -> Unit,
 ) {
-  var watermarkText by remember { mutableStateOf("CONFIDENCIAL") }
+  val defaultWatermark = tr("CONFIDENCIAL", "CONFIDENTIAL")
+  var watermarkText by remember { mutableStateOf(defaultWatermark) }
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Marca de agua") },
+    title = { Text(tr("Marca de agua", "Watermark")) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
           value = watermarkText,
           onValueChange = { watermarkText = it.take(36) },
           singleLine = true,
-          label = { Text("Texto diagonal en todas las hojas") },
+          label = { Text(tr("Texto diagonal en todas las hojas", "Diagonal text across all pages")) },
           modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          listOf("CONFIDENCIAL", "COPIA", "BORRADOR").forEach { preset ->
+          listOf(
+            tr("CONFIDENCIAL", "CONFIDENTIAL"),
+            tr("COPIA", "COPY"),
+            tr("BORRADOR", "DRAFT"),
+          ).forEach { preset ->
             FilterChip(selected = watermarkText == preset, onClick = { watermarkText = preset }, label = { Text(preset) })
           }
         }
       }
     },
     confirmButton = {
-      TextButton(onClick = { onConfirm(watermarkText.trim()) }, enabled = watermarkText.isNotBlank()) { Text("Aplicar") }
+      TextButton(onClick = { onConfirm(watermarkText.trim()) }, enabled = watermarkText.isNotBlank()) { Text(tr("Aplicar", "Apply")) }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) { Text("Cancelar") }
+      TextButton(onClick = onDismiss) { Text(tr("Cancelar", "Cancel")) }
     },
   )
 }

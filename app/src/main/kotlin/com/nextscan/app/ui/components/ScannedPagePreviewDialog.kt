@@ -47,6 +47,7 @@ import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.domain.model.ScannedPageItem
+import com.nextscan.app.ui.theme.tr
 
 /**
  * Diálogo de vista previa ampliada para una página escaneada del lote:
@@ -93,17 +94,30 @@ fun ScannedPagePreviewDialog(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             IconButton(onClick = onDismiss) {
-              Icon(Icons.Rounded.Close, contentDescription = "Cerrar vista previa")
+              Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar vista previa", "Close preview"))
             }
             Column(modifier = Modifier.weight(1f)) {
+              val filterLabel = when (page.filterMode) {
+                ScanFilterMode.MODO_LENTE_DIFICIL -> tr(page.filterMode.label, "Pro Enhance")
+                ScanFilterMode.DOCUMENTO_BLANCO_NEGRO -> tr(page.filterMode.label, "Black & White")
+                ScanFilterMode.ESCALA_GRISES -> tr(page.filterMode.label, "Grayscale")
+                else -> page.filterMode.label
+              }
+              val filterHint = when (page.filterMode) {
+                ScanFilterMode.MODO_LENTE_DIFICIL -> tr(page.filterMode.hint, "Removes shadows, boosts contrast and sharpness")
+                ScanFilterMode.DOCUMENTO_BLANCO_NEGRO -> tr(page.filterMode.hint, "Crisp ink on white paper")
+                ScanFilterMode.DOCUMENTO_COLOR -> tr(page.filterMode.hint, "Preserves stamps and color signatures")
+                ScanFilterMode.ESCALA_GRISES -> tr(page.filterMode.hint, "Soft gray tones without color")
+                ScanFilterMode.ORIGINAL -> tr(page.filterMode.hint, "No optical enhancement")
+              }
               Text(
-                text = "Página $pageNumber1Based • ${page.filterMode.label}",
+                text = tr("Página $pageNumber1Based • $filterLabel", "Page $pageNumber1Based • $filterLabel"),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
               )
               Text(
-                text = page.filterMode.hint,
+                text = filterHint,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -111,10 +125,10 @@ fun ScannedPagePreviewDialog(
             }
             ThemeModeQuickToggleButton(testTag = "btn_tema_preview_pagina")
             IconButton(onClick = onRotate90, enabled = !isBusy, modifier = Modifier.testTag("btn_preview_rotar_90")) {
-              Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotar página 90°")
+              Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = tr("Rotar página 90°", "Rotate page 90°"))
             }
             IconButton(onClick = onRetakePage, enabled = !isBusy, modifier = Modifier.testTag("btn_preview_retomar")) {
-              Icon(Icons.Rounded.CameraAlt, contentDescription = "Retomar foto de esta página")
+              Icon(Icons.Rounded.CameraAlt, contentDescription = tr("Retomar foto de esta página", "Retake photo of this page"))
             }
             Button(
               onClick = { editingCrop = true },
@@ -123,7 +137,7 @@ fun ScannedPagePreviewDialog(
             ) {
               Icon(Icons.Rounded.Crop, contentDescription = null, modifier = Modifier.size(18.dp))
               Spacer(modifier = Modifier.width(4.dp))
-              Text("Recortar", maxLines = 1)
+              Text(tr("Recortar", "Crop"), maxLines = 1)
             }
           }
 
@@ -135,7 +149,7 @@ fun ScannedPagePreviewDialog(
             if (bmp != null) {
               Image(
                 bitmap = bmp.asImageBitmap(),
-                contentDescription = "Vista previa página $pageNumber1Based",
+                contentDescription = tr("Vista previa página $pageNumber1Based", "Page $pageNumber1Based preview"),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize().padding(8.dp),
               )
@@ -149,17 +163,23 @@ fun ScannedPagePreviewDialog(
             verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             Text(
-              text = "Cambiar filtro de esta página",
+              text = tr("Cambiar filtro de esta página", "Change filter for this page"),
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               items(ScanFilterMode.entries.size) { idx ->
                 val mode = ScanFilterMode.entries[idx]
+                val modeLabel = when (mode) {
+                  ScanFilterMode.MODO_LENTE_DIFICIL -> tr(mode.label, "Pro Enhance")
+                  ScanFilterMode.DOCUMENTO_BLANCO_NEGRO -> tr(mode.label, "Black & White")
+                  ScanFilterMode.ESCALA_GRISES -> tr(mode.label, "Grayscale")
+                  else -> mode.label
+                }
                 FilterChip(
                   selected = page.filterMode == mode,
                   onClick = { if (!isBusy && page.filterMode != mode) onChangeFilter(mode) },
-                  label = { Text(mode.label, maxLines = 1) },
+                  label = { Text(modeLabel, maxLines = 1) },
                 )
               }
             }

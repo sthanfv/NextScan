@@ -142,4 +142,34 @@ class ArchitectureStandardsTest {
     val proguard = File(root, "app/proguard-rules.pro").readText()
     assertTrue("proguard-rules.pro debe eliminar logs de depuración en release", proguard.contains("-assumenosideeffects class android.util.Log"))
   }
+
+  @Test
+  fun interfazUsuarioMantieneCoberturaBilingueSinLiteralesEspanolesSueltos() {
+    val root = projectRoot()
+    val uiDir = File(root, "app/src/main/kotlin/com/nextscan/app/ui")
+    // Palabras claramente en español que jamás deben aparecer como Text("...") crudo sin tr(...) o strings.*
+    val spanishOnlyMarker =
+      Regex(
+        "(?i)\\b(página|guardar|cerrar|cancelar|aplicar|eliminar|descartar|" +
+          "carpeta|documento|firmar|recortar|descargar|fuente|tamaño|bóveda|idioma|ajustes)\\b",
+      )
+    val literalCallRegex = Regex("""(?:Text\(\s*|text\s*=\s*|contentDescription\s*=\s*)"([^"]+)"""")
+    val violations = mutableListOf<String>()
+
+    uiDir.walkTopDown()
+      .filter { it.isFile && it.extension == "kt" && !it.name.startsWith("NextScanStrings") && it.name != "NextScanI18n.kt" }
+      .forEach { file ->
+        file.readLines().forEachIndexed { idx, line ->
+          if (!line.contains("tr(")) {
+            literalCallRegex.findAll(line).forEach { m ->
+              val literal = m.groupValues[1]
+              if (spanishOnlyMarker.containsMatchIn(literal)) {
+                violations += "${file.name}:${idx + 1} -> \"$literal\""
+              }
+            }
+          }
+        }
+      }
+    assertTrue("Literales UI en español sin traducción ES/EN:\n${violations.joinToString("\n")}", violations.isEmpty())
+  }
 }

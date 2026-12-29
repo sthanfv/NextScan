@@ -28,6 +28,7 @@ import androidx.compose.ui.zIndex
 import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.ComposerFloatingActions
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.tr
 import kotlin.math.roundToInt
 
 /**
@@ -87,7 +88,7 @@ internal fun ComposerSelectionOverlay(
             .size(24.dp),
       ) {
         Box(contentAlignment = Alignment.Center) {
-          Icon(Icons.Rounded.Lock, contentDescription = "Elemento bloqueado", modifier = Modifier.size(13.dp))
+          Icon(Icons.Rounded.Lock, contentDescription = tr("Elemento bloqueado", "Locked item"), modifier = Modifier.size(13.dp))
         }
       }
     } else {

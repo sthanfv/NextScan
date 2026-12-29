@@ -66,7 +66,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nextscan.app.core.CameraHardwareProfile
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
+import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.domain.model.ScannedPageItem
+import com.nextscan.app.ui.theme.tr
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -104,13 +106,13 @@ fun CameraViewportCard(
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         Text(
-          text = "Activa la cámara para escanear documentos",
+          text = tr("Activa la cámara para escanear documentos", "Enable camera to scan documents"),
           style = MaterialTheme.typography.titleSmall,
           color = MaterialTheme.colorScheme.onBackground,
         )
         Spacer(modifier = Modifier.height(10.dp))
         Button(onClick = onRequestPermission, modifier = Modifier.testTag("btn_permitir_camara")) {
-          Text("Permitir cámara")
+          Text(tr("Permitir cámara", "Allow camera"))
         }
       }
     }
@@ -336,7 +338,7 @@ fun ScannedBatchThumbCard(
         if (bmp != null) {
           Image(
             bitmap = bmp.asImageBitmap(),
-            contentDescription = "Miniatura página escaneada ${index + 1}",
+            contentDescription = tr("Miniatura página escaneada ${index + 1}", "Scanned page ${index + 1} thumbnail"),
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
           )
@@ -344,26 +346,32 @@ fun ScannedBatchThumbCard(
           Icon(Icons.Rounded.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
       }
-      Text("Pág. ${index + 1} • ${page.filterMode.label}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+      val filterLabel = when (page.filterMode) {
+        ScanFilterMode.MODO_LENTE_DIFICIL -> tr(page.filterMode.label, "Pro Enhance")
+        ScanFilterMode.DOCUMENTO_BLANCO_NEGRO -> tr(page.filterMode.label, "B&W")
+        ScanFilterMode.ESCALA_GRISES -> tr(page.filterMode.label, "Grayscale")
+        else -> page.filterMode.label
+      }
+      Text(tr("Pág. ${index + 1} • $filterLabel", "P. ${index + 1} • $filterLabel"), style = MaterialTheme.typography.labelSmall, maxLines = 1)
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
         IconButton(onClick = { onMove(-1) }, enabled = index > 0, modifier = Modifier.testTag("btn_lote_izq_${page.id}")) {
-          Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Mover atrás", modifier = Modifier.size(18.dp))
+          Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Mover atrás", "Move earlier"), modifier = Modifier.size(18.dp))
         }
         IconButton(onClick = onRotate, modifier = Modifier.testTag("btn_lote_rotar_${page.id}")) {
-          Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotar 90°", modifier = Modifier.size(18.dp))
+          Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = tr("Rotar 90°", "Rotate 90°"), modifier = Modifier.size(18.dp))
         }
         IconButton(onClick = { onMove(1) }, enabled = index < total - 1, modifier = Modifier.testTag("btn_lote_der_${page.id}")) {
-          Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Mover adelante", modifier = Modifier.size(18.dp))
+          Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = tr("Mover adelante", "Move later"), modifier = Modifier.size(18.dp))
         }
       }
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
         IconButton(onClick = onRetake, modifier = Modifier.testTag("btn_lote_retomar_${page.id}")) {
-          Icon(Icons.Rounded.CameraAlt, contentDescription = "Retomar página ${index + 1}", modifier = Modifier.size(18.dp))
+          Icon(Icons.Rounded.CameraAlt, contentDescription = tr("Retomar página ${index + 1}", "Retake page ${index + 1}"), modifier = Modifier.size(18.dp))
         }
         IconButton(onClick = onRemove, modifier = Modifier.testTag("btn_lote_quitar_${page.id}")) {
           Icon(
             Icons.Rounded.DeleteOutline,
-            contentDescription = "Quitar página ${index + 1}",
+            contentDescription = tr("Quitar página ${index + 1}", "Remove page ${index + 1}"),
             tint = MaterialTheme.colorScheme.error,
             modifier = Modifier.size(18.dp),
           )

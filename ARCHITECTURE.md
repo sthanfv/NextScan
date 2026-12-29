@@ -38,7 +38,7 @@ NextScan/
 │       ├── jni_v2.rs                    # Frontera JNI segura v2.0.0 para detección Sobel, PDF buscable (3 Tr) y censura destructiva
 │       ├── jni_annotate.rs              # Frontera JNI segura para anotaciones, multi-resaltado, PDFs en blanco con tamaño, compresión PDF y visión
 │       └── jni_bridge.rs                # Frontera JNI segura (panic=unwind, catch_unwind, JSON escapado)
-├── version.properties                   # Fuente única aislada de versión SemVer 2.0.0 (v2.3.4 / versionCode = 38)
+├── version.properties                   # Fuente única aislada de versión SemVer 2.0.0 (v2.4.2 / versionCode = 40)
 ├── app/
 │   ├── build.gradle.kts                 # AGP 9.1.1, Kotlin 2.3.20, Compose BOM 2026.12.00, Haze 1.7.3, localeFilters (es, en), verifyNativeLibsPresentForRelease enlazado a assembleRelease/bundleRelease, minSdk 26, targetSdk 37
 │   ├── proguard-rules.pro               # Reglas R8 (Full Mode) con includedescriptorclasses para Rust JNI (31 métodos), eliminación de Log.v/d/i y Tesseract4Android/Leptonica

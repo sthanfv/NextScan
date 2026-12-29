@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.tr
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -75,18 +76,21 @@ internal fun ComposerVectorStyleSheet(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        val title = if (layer is PageComposerLayer.StampBox) "Estilo del sello (en vivo)" else "Estilo de forma (en vivo)"
+        val title =
+          if (layer is PageComposerLayer.StampBox) tr("Estilo del sello (en vivo)", "Stamp style (live)")
+          else tr("Estilo de forma (en vivo)", "Shape style (live)")
         Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         IconButton(onClick = onDismiss, modifier = Modifier.testTag("btn_cerrar_estilo_vector")) {
-          Icon(Icons.Rounded.Close, contentDescription = "Cerrar estilo", modifier = Modifier.size(20.dp))
+          Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar estilo", "Close style"), modifier = Modifier.size(20.dp))
         }
       }
 
       when (layer) {
         is PageComposerLayer.ShapeBox -> {
           VectorColorPaletteRow(selectedRgb = layer.strokeRgb, onSelect = { onUpdateShape(layer.copy(strokeRgb = it)) })
+          val strokeStr = String.format(Locale.US, "%.1f", layer.strokeWidthPt)
           Text(
-            text = "Grosor: ${String.format(Locale.US, "%.1f", layer.strokeWidthPt)} pt",
+            text = tr("Grosor: $strokeStr pt", "Thickness: $strokeStr pt"),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
           )
@@ -97,8 +101,9 @@ internal fun ComposerVectorStyleSheet(
             valueRange = 1.5f..6.0f,
             modifier = Modifier.fillMaxWidth().height(26.dp),
           )
+          val opPct = (layer.opacity * 100f).roundToInt()
           Text(
-            text = "Opacidad: ${(layer.opacity * 100f).roundToInt()} %",
+            text = tr("Opacidad: $opPct %", "Opacity: $opPct %"),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
           )
@@ -118,7 +123,7 @@ internal fun ComposerVectorStyleSheet(
                 checked = layer.filled,
                 onCheckedChange = { onUpdateShape(layer.copy(filled = it, fillAlpha = 0.24f)) },
               )
-              Text("Relleno suave translúcido", style = MaterialTheme.typography.bodySmall)
+              Text(tr("Relleno suave translúcido", "Soft translucent fill"), style = MaterialTheme.typography.bodySmall)
             }
           }
         }
@@ -131,7 +136,7 @@ internal fun ComposerVectorStyleSheet(
               editableLabel = next.take(24)
               if (editableLabel.isNotBlank()) onUpdateStamp(layer.copy(label = editableLabel.trim().uppercase()))
             },
-            label = { Text("Texto del sello") },
+            label = { Text(tr("Texto del sello", "Stamp text")) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
           )
@@ -143,16 +148,16 @@ internal fun ComposerVectorStyleSheet(
                 val nextDate = if (layer.dateLabel.isNullOrBlank()) formatTodayStampDate() else null
                 onUpdateStamp(layer.copy(dateLabel = nextDate))
               },
-              label = { Text("Mostrar fecha") },
+              label = { Text(tr("Mostrar fecha", "Show date")) },
             )
             FilterChip(
               selected = layer.tilted,
               onClick = { onUpdateStamp(layer.copy(tilted = !layer.tilted)) },
-              label = { Text(if (layer.tilted) "Inclinado (-12°)" else "Recto (0°)") },
+              label = { Text(if (layer.tilted) tr("Inclinado (-12°)", "Tilted (-12°)") else tr("Recto (0°)", "Straight (0°)")) },
             )
           }
           if (availableFonts.isNotEmpty()) {
-            Text("Tipografía del sello", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(tr("Tipografía del sello", "Stamp font"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             FlowRow(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(6.dp),

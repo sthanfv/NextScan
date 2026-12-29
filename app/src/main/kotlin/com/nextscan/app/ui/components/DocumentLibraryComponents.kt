@@ -202,10 +202,11 @@ fun DocumentRowCard(
         contentAlignment = Alignment.Center,
       ) {
         val bmp = coverBitmap
+        val sCard = nextScanStrings()
         if (bmp != null) {
           Image(
             bitmap = bmp.asImageBitmap(),
-            contentDescription = "Portada de ${entry.displayName}",
+            contentDescription = sCard.tr("Portada de ${entry.displayName}", "Cover of ${entry.displayName}"),
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
           )
@@ -220,7 +221,7 @@ fun DocumentRowCard(
         if (isSelectedForMerge) {
           Icon(
             Icons.Rounded.CheckCircle,
-            contentDescription = "Seleccionado",
+            contentDescription = sCard.tr("Seleccionado", "Selected"),
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).size(16.dp),
           )
@@ -239,11 +240,11 @@ fun DocumentRowCard(
         )
         val s = nextScanStrings()
         val timeLabel = DocumentTimeFormatter.formatActivityTimestamp(entry.updatedAtMs)
-        val folderSuffix = if (entry.folder.isNotBlank()) " • ${entry.folder}" else ""
+        val vaultTag = if (entry.folder.isNotBlank()) " • ${entry.folder}" else " • ${s.tr("Bóveda", "Vault")}"
         val ocrSuffix = if (isOcrIndexed && ocrMatch == null) " • OCR" else ""
         val pageUnit = if (entry.pageCount == 1) s.tr("pág.", "p.") else s.tr("págs.", "pp.")
         Text(
-          text = "$timeLabel • ${entry.pageCount} $pageUnit • ${MemoryGuard.formatSizeHuman(entry.sizeBytes)}$folderSuffix$ocrSuffix",
+          text = "$timeLabel • ${entry.pageCount} $pageUnit • ${MemoryGuard.formatSizeHuman(entry.sizeBytes)}$vaultTag$ocrSuffix",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
@@ -287,88 +288,5 @@ fun DocumentRowCard(
       onShare = onShare,
       onRequestDelete = onRequestDelete,
     )
-  }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DocumentActionsBottomSheet(
-  entry: PdfDocumentEntry,
-  isSelectedForMerge: Boolean,
-  isOcrIndexed: Boolean,
-  onDismiss: () -> Unit,
-  onOpenEditor: () -> Unit,
-  onToggleMerge: () -> Unit,
-  onRequestRename: () -> Unit,
-  onRequestMoveFolder: () -> Unit,
-  onCompressPdf: () -> Unit,
-  onIndexOcr: () -> Unit,
-  onOpenConverter: () -> Unit,
-  onMakeSearchableOcr: () -> Unit,
-  onProtectWithPassword: () -> Unit,
-  onExportSaf: () -> Unit,
-  onShare: () -> Unit,
-  onRequestDelete: () -> Unit,
-) {
-  @Suppress("DEPRECATION")
-  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-  ModalBottomSheet(
-    onDismissRequest = onDismiss,
-    sheetState = sheetState,
-    containerColor = nextScanSheetContainerColor(),
-    contentColor = MaterialTheme.colorScheme.onSurface,
-    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-  ) {
-    Column(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState())
-          .padding(horizontal = 18.dp, vertical = 6.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Text(entry.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      val timestamp = DocumentTimeFormatter.formatActivityTimestamp(entry.updatedAtMs)
-      val strings = nextScanStrings()
-      val pageUnit = if (entry.pageCount == 1) strings.pageSingular else strings.pagePlural
-      Text(
-        text = "$timestamp • ${entry.pageCount} $pageUnit • ${MemoryGuard.formatSizeHuman(entry.sizeBytes)}",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = 8.dp),
-      )
-      SheetActionRow(Icons.Rounded.EditNote, strings.actionEditPdf) { onDismiss(); onOpenEditor() }
-      SheetActionRow(Icons.Rounded.Transform, strings.actionConvert) {
-        onDismiss(); onOpenConverter()
-      }
-      SheetActionRow(
-        Icons.Rounded.FindInPage,
-        if (isOcrIndexed) strings.tr("Re-indexar texto OCR", "Re-index OCR text") else strings.tr("Indexar texto OCR", "Index OCR text"),
-      ) {
-        onDismiss(); onIndexOcr()
-      }
-      SheetActionRow(Icons.Rounded.FindInPage, strings.toolMakeSearchableTitle, modifier = Modifier.testTag("accion_doc_pdf_buscable")) {
-        onDismiss(); onMakeSearchableOcr()
-      }
-      SheetActionRow(Icons.Rounded.Lock, strings.toolProtectPdfTitle, modifier = Modifier.testTag("accion_doc_proteger_clave")) {
-        onDismiss(); onProtectWithPassword()
-      }
-      SheetActionRow(
-        Icons.AutoMirrored.Rounded.CallMerge,
-        if (isSelectedForMerge) strings.tr("Quitar de unión", "Remove from merge") else strings.tr("Seleccionar para unir", "Select to merge"),
-      ) {
-        onDismiss(); onToggleMerge()
-      }
-      SheetActionRow(Icons.Rounded.DriveFileRenameOutline, strings.actionRename) { onDismiss(); onRequestRename() }
-      SheetActionRow(Icons.AutoMirrored.Rounded.DriveFileMove, strings.actionMoveFolder) { onDismiss(); onRequestMoveFolder() }
-      SheetActionRow(Icons.Rounded.Compress, strings.actionCompress) { onDismiss(); onCompressPdf() }
-      SheetActionRow(Icons.Rounded.FileDownload, strings.actionSaveCopy) { onDismiss(); onExportSaf() }
-      SheetActionRow(Icons.Rounded.Share, strings.actionShare) { onDismiss(); onShare() }
-      SheetActionRow(Icons.Rounded.DeleteOutline, strings.actionMoveToTrash, tint = MaterialTheme.colorScheme.error) {
-        onDismiss(); onRequestDelete()
-      }
-      Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
-      Spacer(modifier = Modifier.height(24.dp))
-    }
   }
 }

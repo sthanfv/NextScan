@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.ui.theme.tr
 
 /**
  * Diálogo completo de «Añadir páginas al PDF»: permite insertar una **Imagen de Galería** eligiendo
@@ -54,16 +55,16 @@ fun AppendPagesDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Añadir páginas al PDF", fontWeight = FontWeight.SemiBold) },
+    title = { Text(tr("Añadir páginas al PDF", "Add pages to PDF"), fontWeight = FontWeight.SemiBold) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-          text = "1. Insertar imagen como nueva página",
+          text = tr("1. Insertar imagen como nueva página", "1. Insert image as new page"),
           style = MaterialTheme.typography.labelLarge,
           color = MaterialTheme.colorScheme.primary,
         )
         Text(
-          text = "Tamaño de la imagen dentro de la hoja A4:",
+          text = tr("Tamaño de la imagen dentro de la hoja A4:", "Image size inside A4 page:"),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -72,10 +73,10 @@ fun AppendPagesDialog(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           listOf(
-            "Con margen" to 0.94f,
-            "Completa (100%)" to 1.00f,
-            "Mediana (68%)" to 0.68f,
-            "Compacta (45%)" to 0.45f,
+            tr("Con margen", "With margin") to 0.94f,
+            tr("Completa (100%)", "Full (100%)") to 1.00f,
+            tr("Mediana (68%)", "Medium (68%)") to 0.68f,
+            tr("Compacta (45%)", "Compact (45%)") to 0.45f,
           ).forEach { (label, frac) ->
             FilterChip(
               selected = scaleFraction == frac,
@@ -89,18 +90,27 @@ fun AppendPagesDialog(
           FilterChip(
             selected = preserveOriginal,
             onClick = { preserveOriginal = true },
-            label = { Text("Original sin pérdida") },
+            label = { Text(tr("Original sin pérdida", "Lossless original")) },
           )
           FilterChip(
             selected = !preserveOriginal,
             onClick = { preserveOriginal = false },
-            label = { Text("Ligera A4") },
+            label = { Text(tr("Ligera A4", "Lightweight A4")) },
           )
         }
         Text(
           text =
-            if (preserveOriginal) "Incrusta tu foto original (hasta 4096 px) sin bajar resolución ni recomprimir JPEGs."
-            else "Optimiza dimensiones a 2000 px para reducir el peso del PDF.",
+            if (preserveOriginal) {
+              tr(
+                "Incrusta tu foto original (hasta 4096 px) sin bajar resolución ni recomprimir JPEGs.",
+                "Embeds your original photo (up to 4096 px) without downscaling or recompressing JPEGs.",
+              )
+            } else {
+              tr(
+                "Optimiza dimensiones a 2000 px para reducir el peso del PDF.",
+                "Optimizes dimensions to 2000 px to reduce PDF file size.",
+              )
+            },
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -111,13 +121,13 @@ fun AppendPagesDialog(
         ) {
           Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(6.dp))
-          Text("Elegir imagen de Galería")
+          Text(tr("Elegir imagen de Galería", "Pick image from Gallery"))
         }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
 
         Text(
-          text = "2. Otras fuentes de páginas",
+          text = tr("2. Otras fuentes de páginas", "2. Other page sources"),
           style = MaterialTheme.typography.labelLarge,
           color = MaterialTheme.colorScheme.primary,
         )
@@ -126,12 +136,12 @@ fun AppendPagesDialog(
           OutlinedButton(onClick = onAppendExternalPdf, modifier = Modifier.weight(1f)) {
             Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(17.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text("Otro PDF")
+            Text(tr("Otro PDF", "Another PDF"))
           }
           OutlinedButton(onClick = onAppendBlankPage, modifier = Modifier.weight(1f)) {
             Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(17.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text("Hoja blanca")
+            Text(tr("Hoja blanca", "Blank page"))
           }
         }
 
@@ -139,14 +149,14 @@ fun AppendPagesDialog(
           OutlinedButton(onClick = onAppendScanBatch, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(17.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Añadir lote actual del escáner")
+            Text(tr("Añadir lote actual del escáner", "Append current scanner batch"))
           }
         }
       }
     },
     confirmButton = {},
     dismissButton = {
-      TextButton(onClick = onDismiss) { Text("Cancelar") }
+      TextButton(onClick = onDismiss) { Text(tr("Cancelar", "Cancel")) }
     },
   )
 }

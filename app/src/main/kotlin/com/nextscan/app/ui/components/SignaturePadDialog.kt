@@ -58,6 +58,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfSignaturePlacement
+import com.nextscan.app.ui.theme.nextScanStrings
+import com.nextscan.app.ui.theme.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -83,6 +85,7 @@ fun SignaturePadDialog(
   onSystemPickerLaunching: () -> Unit = {},
 ) {
   val context = LocalContext.current
+  val s = nextScanStrings()
   val scope = rememberCoroutineScope()
   var step by remember { mutableIntStateOf(0) }
   val strokes = remember { mutableStateListOf<List<Offset>>() }
@@ -98,9 +101,8 @@ fun SignaturePadDialog(
   var posY by remember { mutableFloatStateOf(0.76f) }
   var sigWidth by remember { mutableFloatStateOf(0.34f) }
 
-  val todayText = remember {
-    "Firmado ${SimpleDateFormat("dd/MM/yyyy", Locale.forLanguageTag("es")).format(Date())}"
-  }
+  val formattedDate = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date()) }
+  val todayText = tr("Firmado $formattedDate", "Signed $formattedDate")
 
   val handlePickedSignatureUri: (android.net.Uri?) -> Unit = { uri ->
     if (uri != null) {
@@ -110,7 +112,7 @@ fun SignaturePadDialog(
             runCatching {
               val bytes =
                 context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                  ?: throw IllegalArgumentException("No se pudo leer la imagen seleccionada.")
+                  ?: throw IllegalArgumentException(s.tr("No se pudo leer la imagen seleccionada.", "Could not read selected image."))
               SignatureInkProcessor.extractSignaturePngFromPhoto(bytes, inkColor.toArgb()).getOrThrow()
             }
           }
@@ -120,7 +122,7 @@ fun SignaturePadDialog(
             activeSignaturePng = png
             step = 1
           },
-          onFailure = { err -> photoError = err.message ?: "No se pudo extraer la firma de la imagen." },
+          onFailure = { err -> photoError = err.message ?: s.tr("No se pudo extraer la firma de la imagen.", "Could not extract signature from image.") },
         )
       }
     }
@@ -140,10 +142,12 @@ fun SignaturePadDialog(
       ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
           IconButton(onClick = onDismiss) {
-            Icon(Icons.Rounded.Close, contentDescription = "Cerrar firma")
+            Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar firma", "Close signature"))
           }
           Text(
-            text = if (step == 0) "Paso 1: Crear o importar tu firma" else "Paso 2: Ubicar firma sobre la hoja",
+            text =
+              if (step == 0) tr("Paso 1: Crear o importar tu firma", "Step 1: Create or import your signature")
+              else tr("Paso 2: Ubicar firma sobre la hoja", "Step 2: Position signature on page"),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
@@ -156,11 +160,11 @@ fun SignaturePadDialog(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            FilterChip(selected = inkColor == INK_BLACK, onClick = { inkColor = INK_BLACK }, label = { Text("Tinta negra") })
-            FilterChip(selected = inkColor == INK_BLUE, onClick = { inkColor = INK_BLUE }, label = { Text("Tinta azul") })
+            FilterChip(selected = inkColor == INK_BLACK, onClick = { inkColor = INK_BLACK }, label = { Text(tr("Tinta negra", "Black ink")) })
+            FilterChip(selected = inkColor == INK_BLUE, onClick = { inkColor = INK_BLUE }, label = { Text(tr("Tinta azul", "Blue ink")) })
             if (strokes.isNotEmpty()) {
               IconButton(onClick = { strokes.removeAt(strokes.lastIndex) }) {
-                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Deshacer último trazo")
+                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("Deshacer último trazo", "Undo last stroke"))
               }
             }
           }
@@ -223,33 +227,38 @@ fun SignaturePadDialog(
           }
 
           Text(
-            text = photoError ?: "¿Tu pantalla falla o prefieres tu firma en papel? Usa «Foto de firma» para quitarle el fondo blanco automáticamente.",
+            text =
+              photoError
+                ?: tr(
+                  "¿Tu pantalla falla o prefieres tu firma en papel? Usa «Foto de firma» para quitarle el fondo blanco automáticamente.",
+                  "Prefer signing on paper? Use \"Signature photo\" to remove the white background automatically.",
+                ),
             style = MaterialTheme.typography.bodySmall,
             color = if (photoError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
           )
 
           Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = includeDate, onCheckedChange = { includeDate = it })
-            Text("Añadir sello debajo: $todayText", style = MaterialTheme.typography.bodySmall)
+            Text(tr("Añadir sello debajo: $todayText", "Add date stamp below: $todayText"), style = MaterialTheme.typography.bodySmall)
           }
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
               onClick = { strokes.clear(); currentStroke = emptyList(); photoError = null },
               modifier = Modifier.weight(1f),
-            ) { Text("Limpiar") }
+            ) { Text(tr("Limpiar", "Clear")) }
 
             OutlinedButton(
               onClick = {
                 onSystemPickerLaunching()
                 runCatching { pickPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                   .recoverCatching { pickPhotoFallback.launch("image/*") }
-                  .onFailure { photoError = "No se pudo abrir la galería en este teléfono." }
+                  .onFailure { photoError = s.tr("No se pudo abrir la galería en este teléfono.", "Could not open gallery on this device.") }
               },
               modifier = Modifier.weight(1.3f).testTag("btn_importar_foto_firma"),
             ) {
               Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(17.dp))
-              Text(" Foto de firma")
+              Text(tr(" Foto de firma", " Signature photo"))
             }
 
             if (savedSignaturePng != null) {
@@ -259,7 +268,7 @@ fun SignaturePadDialog(
                   step = 1
                 },
                 modifier = Modifier.weight(1.1f),
-              ) { Text("Guardada") }
+              ) { Text(tr("Guardada", "Saved")) }
             }
           }
 
@@ -273,7 +282,7 @@ fun SignaturePadDialog(
             },
             enabled = strokes.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().testTag("btn_continuar_ubicacion_firma"),
-          ) { Text("Siguiente: ubicar firma en la hoja →") }
+          ) { Text(tr("Siguiente: ubicar firma en la hoja →", "Next: position signature on page →")) }
         } else {
           SignaturePlacementStep(
             document = document,

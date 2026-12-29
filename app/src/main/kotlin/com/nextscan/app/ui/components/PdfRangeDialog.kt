@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.ui.theme.tr
 
 /**
  * Diálogo sencillo y accesible para seleccionar un rango inclusivo `[desde..hasta]`
@@ -40,16 +41,19 @@ fun PdfRangeDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Extraer rango de páginas") },
+    title = { Text(tr("Extraer rango de páginas", "Extract page range")) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-          text = "Elige el rango de páginas a extraer en un nuevo PDF sin perder calidad (1 a $safeMax).",
+          text = tr(
+            "Elige el rango de páginas a extraer en un nuevo PDF sin perder calidad (1 a $safeMax).",
+            "Choose the page range to extract into a new lossless PDF (1 to $safeMax).",
+          ),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         RangeStepperRow(
-          label = "Desde página",
+          label = tr("Desde página", "From page"),
           value = fromPage,
           canDecrease = fromPage > 1,
           canIncrease = fromPage < safeMax,
@@ -60,7 +64,7 @@ fun PdfRangeDialog(
           },
         )
         RangeStepperRow(
-          label = "Hasta página",
+          label = tr("Hasta página", "To page"),
           value = toPage,
           canDecrease = toPage > fromPage,
           canIncrease = toPage < safeMax,
@@ -68,7 +72,10 @@ fun PdfRangeDialog(
           onIncrease = { toPage++ },
         )
         Text(
-          text = "Se creará un PDF con ${toPage - fromPage + 1} página(s).",
+          text = tr(
+            "Se creará un PDF con ${toPage - fromPage + 1} página(s).",
+            "A new PDF with ${toPage - fromPage + 1} page(s) will be created.",
+          ),
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.primary,
           fontWeight = FontWeight.SemiBold,
@@ -80,11 +87,11 @@ fun PdfRangeDialog(
         onClick = { onConfirmRange(fromPage, toPage) },
         modifier = Modifier.testTag("btn_confirmar_extraer_rango"),
       ) {
-        Text("Extraer PDF")
+        Text(tr("Extraer PDF", "Extract PDF"))
       }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) { Text("Cancelar") }
+      TextButton(onClick = onDismiss) { Text(tr("Cancelar", "Cancel")) }
     },
   )
 }
@@ -106,7 +113,7 @@ private fun RangeStepperRow(
     Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
     Row(verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onDecrease, enabled = canDecrease) {
-        Icon(Icons.Rounded.Remove, contentDescription = "Disminuir $label")
+        Icon(Icons.Rounded.Remove, contentDescription = tr("Disminuir $label", "Decrease $label"))
       }
       Text(
         text = "$value",
@@ -114,7 +121,7 @@ private fun RangeStepperRow(
         fontWeight = FontWeight.Bold,
       )
       IconButton(onClick = onIncrease, enabled = canIncrease) {
-        Icon(Icons.Rounded.Add, contentDescription = "Aumentar $label")
+        Icon(Icons.Rounded.Add, contentDescription = tr("Aumentar $label", "Increase $label"))
       }
     }
   }

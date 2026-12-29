@@ -23,6 +23,7 @@ import com.nextscan.app.domain.model.PdfImageOverlaySpec
 import com.nextscan.app.domain.model.PdfRichTextBoxSpec
 import com.nextscan.app.domain.model.PdfSignaturePlacement
 import com.nextscan.app.domain.model.PdfTextAnnotation
+import com.nextscan.app.ui.theme.tr
 
 /** Estado de visibilidad de los diálogos y hojas modales del Editor PDF. */
 data class PdfEditorDialogVisibility(
@@ -199,9 +200,14 @@ fun PdfEditorDialogsHost(
   if (visibility.showExitGuardDialog) {
     AlertDialog(
       onDismissRequest = { onVisibilityChange(visibility.copy(showExitGuardDialog = false)) },
-      title = { Text("Cambios sin guardar", fontWeight = FontWeight.Bold) },
+      title = { Text(tr("Cambios sin guardar", "Unsaved changes"), fontWeight = FontWeight.Bold) },
       text = {
-        Text("«${document.displayName}» tiene cambios pendientes en el borrador. ¿Cómo deseas continuar?")
+        Text(
+          tr(
+            "«${document.displayName}» tiene cambios pendientes en el borrador. ¿Cómo deseas continuar?",
+            "\"${document.displayName}\" has pending draft changes. How would you like to proceed?",
+          ),
+        )
       },
       confirmButton = {
         TextButton(
@@ -214,15 +220,15 @@ fun PdfEditorDialogsHost(
             }
           },
           modifier = Modifier.testTag("btn_guardar_al_salir"),
-        ) { Text("Guardar ahora") }
+        ) { Text(tr("Guardar ahora", "Save now")) }
       },
       dismissButton = {
         TextButton(
           onClick = { onVisibilityChange(visibility.copy(showExitGuardDialog = false)); onDiscardSession() },
           modifier = Modifier.testTag("btn_descartar_al_salir"),
-        ) { Text("Descartar", color = MaterialTheme.colorScheme.error) }
+        ) { Text(tr("Descartar", "Discard"), color = MaterialTheme.colorScheme.error) }
         TextButton(onClick = { onVisibilityChange(visibility.copy(showExitGuardDialog = false)); onGoToLibrary() }) {
-          Text("Salir sin guardar")
+          Text(tr("Salir sin guardar", "Exit without saving"))
         }
       },
     )

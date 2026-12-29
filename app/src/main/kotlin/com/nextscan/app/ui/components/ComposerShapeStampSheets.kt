@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.nextscan.app.domain.model.ComposerShapeKind
 import com.nextscan.app.domain.model.QuickStampPreset
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
+import com.nextscan.app.ui.theme.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -115,21 +116,21 @@ internal fun ComposerShapesAndStampsSheet(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Text("Formas, casillas y sellos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Cerrar formas y sellos") }
+        Text(tr("Formas, casillas y sellos", "Shapes, checkboxes & stamps"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar formas y sellos", "Close shapes & stamps")) }
       }
 
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
           selected = activeTab == 0,
           onClick = { activeTab = 0 },
-          label = { Text("Formas y casillas") },
+          label = { Text(tr("Formas y casillas", "Shapes & checkboxes")) },
           modifier = Modifier.testTag("tab_galeria_formas"),
         )
         FilterChip(
           selected = activeTab == 1,
           onClick = { activeTab = 1 },
-          label = { Text("Sellos rápidos") },
+          label = { Text(tr("Sellos rápidos", "Quick stamps")) },
           modifier = Modifier.testTag("tab_galeria_sellos"),
         )
       }
@@ -138,7 +139,7 @@ internal fun ComposerShapesAndStampsSheet(
         VectorColorPaletteRow(selectedRgb = pickedColorRgb, onSelect = { pickedColorRgb = it })
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           Checkbox(checked = shapeFilled, onCheckedChange = { shapeFilled = it }, modifier = Modifier.testTag("chk_forma_relleno"))
-          Text("Usar relleno suave translúcido", style = MaterialTheme.typography.bodyMedium)
+          Text(tr("Usar relleno suave translúcido", "Use soft translucent fill"), style = MaterialTheme.typography.bodyMedium)
         }
         FlowRow(
           modifier = Modifier.fillMaxWidth(),
@@ -163,23 +164,24 @@ internal fun ComposerShapesAndStampsSheet(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
               ) {
                 ComposerShapePreviewIcon(kind = kind, color = previewColor, modifier = Modifier.size(24.dp))
-                Text(kind.labelEs, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+                Text(tr(kind.labelEs, kind.labelEn), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
               }
             }
           }
         }
       } else {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          val today = formatTodayStampDate()
           FilterChip(
             selected = stampIncludeDate,
             onClick = { stampIncludeDate = !stampIncludeDate },
-            label = { Text("Con fecha (${formatTodayStampDate()})") },
+            label = { Text(tr("Con fecha ($today)", "With date ($today)")) },
             modifier = Modifier.testTag("chip_sello_con_fecha"),
           )
           FilterChip(
             selected = stampTilted,
             onClick = { stampTilted = !stampTilted },
-            label = { Text(if (stampTilted) "Inclinado (-12°)" else "Recto (0°)") },
+            label = { Text(if (stampTilted) tr("Inclinado (-12°)", "Tilted (-12°)") else tr("Recto (0°)", "Straight (0°)")) },
             modifier = Modifier.testTag("chip_sello_inclinado"),
           )
         }
@@ -191,9 +193,10 @@ internal fun ComposerShapesAndStampsSheet(
         ) {
           QuickStampPreset.entries.forEach { preset ->
             val accent = Color(0xFF000000L or preset.defaultRgb.toLong())
+            val stampText = tr(preset.labelEs, preset.labelEn)
             Surface(
               onClick = {
-                onInsertStamp(preset.labelEs, preset.defaultRgb, stampIncludeDate, stampTilted)
+                onInsertStamp(stampText, preset.defaultRgb, stampIncludeDate, stampTilted)
                 onDismiss()
               },
               shape = RoundedCornerShape(12.dp),
@@ -202,7 +205,7 @@ internal fun ComposerShapesAndStampsSheet(
               modifier = Modifier.testTag("btn_add_stamp_${preset.name.lowercase()}"),
             ) {
               Text(
-                text = preset.labelEs,
+                text = stampText,
                 color = accent,
                 fontWeight = FontWeight.ExtraBold,
                 style = MaterialTheme.typography.labelLarge,
@@ -213,12 +216,12 @@ internal fun ComposerShapesAndStampsSheet(
         }
 
         HorizontalDivider()
-        Text("Sello personalizado", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(tr("Sello personalizado", "Custom stamp"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         VectorColorPaletteRow(selectedRgb = pickedColorRgb, onSelect = { pickedColorRgb = it })
         OutlinedTextField(
           value = customStampText,
           onValueChange = { customStampText = it.take(24) },
-          label = { Text("Texto corto (ej. URGENTE, COPIA FIEL)") },
+          label = { Text(tr("Texto corto (ej. URGENTE, COPIA FIEL)", "Short text (e.g. URGENT, COPY)")) },
           singleLine = true,
           modifier = Modifier.fillMaxWidth().testTag("input_sello_personalizado"),
         )
@@ -231,7 +234,7 @@ internal fun ComposerShapesAndStampsSheet(
           shape = RoundedCornerShape(14.dp),
           modifier = Modifier.fillMaxWidth().testTag("btn_insertar_sello_personalizado"),
         ) {
-          Text("Insertar sello personalizado", fontWeight = FontWeight.SemiBold)
+          Text(tr("Insertar sello personalizado", "Insert custom stamp"), fontWeight = FontWeight.SemiBold)
         }
 
         if (onImportStampImage != null) {
@@ -245,7 +248,7 @@ internal fun ComposerShapesAndStampsSheet(
           ) {
             Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.size(6.dp))
-            Text("Subir sello de galería (máx. 4 MB)")
+            Text(tr("Subir sello de galería (máx. 4 MB)", "Upload stamp from gallery (max 4 MB)"))
           }
         }
       }

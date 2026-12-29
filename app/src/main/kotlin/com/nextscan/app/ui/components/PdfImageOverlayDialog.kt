@@ -65,6 +65,7 @@ import com.nextscan.app.data.pdf.LocalMultiPagePdfCompiler
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfImageOverlaySpec
+import com.nextscan.app.ui.theme.tr
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -159,9 +160,9 @@ fun PdfImageOverlayDialog(
     Surface(modifier = Modifier.fillMaxSize().systemBarsPadding(), color = MaterialTheme.colorScheme.background) {
       Column(modifier = Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-          IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Cerrar") }
+          IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar", "Close")) }
           Text(
-            "Insertar y redimensionar imagen",
+            tr("Insertar y redimensionar imagen", "Insert and resize image"),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
@@ -180,12 +181,12 @@ fun PdfImageOverlayDialog(
               onCheckedChange = { keepAspect = it },
               modifier = Modifier.testTag("chk_proporcion_imagen"),
             )
-            Text("Mantener proporción", style = MaterialTheme.typography.bodySmall)
+            Text(tr("Mantener proporción", "Keep aspect ratio"), style = MaterialTheme.typography.bodySmall)
           }
           listOf(
-            Triple("Sello (22%)", 0.22f, 0.14f),
-            Triple("Mediana (46%)", 0.46f, 0.28f),
-            Triple("Grande (78%)", 0.78f, 0.46f),
+            Triple(tr("Sello (22%)", "Stamp (22%)"), 0.22f, 0.14f),
+            Triple(tr("Mediana (46%)", "Medium (46%)"), 0.46f, 0.28f),
+            Triple(tr("Grande (78%)", "Large (78%)"), 0.78f, 0.46f),
           ).forEach { (lbl, pw, ph) ->
             FilterChip(
               selected = false,
@@ -196,7 +197,7 @@ fun PdfImageOverlayDialog(
               label = { Text(lbl) },
             )
           }
-          TextButton(onClick = onPickAnotherImage) { Text("Cambiar imagen") }
+          TextButton(onClick = onPickAnotherImage) { Text(tr("Cambiar imagen", "Change image")) }
         }
 
         Box(
@@ -221,7 +222,7 @@ fun PdfImageOverlayDialog(
           pageBmp?.let { bmp ->
             Image(
               bitmap = bmp.asImageBitmap(),
-              contentDescription = "Página $page",
+              contentDescription = tr("Página $page", "Page $page"),
               contentScale = ContentScale.Fit,
               modifier = Modifier.fillMaxSize().padding(8.dp),
             )
@@ -246,7 +247,7 @@ fun PdfImageOverlayDialog(
               overlayBmp?.let { img ->
                 Image(
                   bitmap = img.asImageBitmap(),
-                  contentDescription = "Imagen a insertar",
+                  contentDescription = tr("Imagen a insertar", "Image to insert"),
                   contentScale = if (keepAspect) ContentScale.Fit else ContentScale.FillBounds,
                   modifier = Modifier.fillMaxSize(),
                 )
@@ -288,7 +289,7 @@ fun PdfImageOverlayDialog(
                 modifier = Modifier.size(30.dp),
               ) {
                 Box(contentAlignment = Alignment.Center) {
-                  Icon(Icons.Rounded.OpenInFull, contentDescription = "Redimensionar imagen", modifier = Modifier.size(15.dp))
+                  Icon(Icons.Rounded.OpenInFull, contentDescription = tr("Redimensionar imagen", "Resize image"), modifier = Modifier.size(15.dp))
                 }
               }
             }
@@ -331,7 +332,7 @@ fun PdfImageOverlayDialog(
             )
           },
           modifier = Modifier.fillMaxWidth().testTag("btn_confirmar_imagen_en_pagina"),
-        ) { Text("Incrustar imagen en página $page (sin perder calidad)") }
+        ) { Text(tr("Incrustar imagen en página $page (sin perder calidad)", "Embed image on page $page (lossless)")) }
       }
     }
   }

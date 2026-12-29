@@ -43,6 +43,7 @@ import androidx.compose.ui.zIndex
 import com.nextscan.app.data.pdf.LocalMultiPagePdfCompiler
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.tr
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -177,8 +178,8 @@ internal fun ComposerLayerNode(
         bmp?.let { decoded ->
           Image(
             bitmap = decoded.asImageBitmap(),
-            contentDescription = "Imagen insertada en la hoja",
-            contentScale = if (layer.keepAspectRatio) ContentScale.Fit else ContentScale.FillBounds,
+            contentDescription = tr("Imagen insertada en la hoja", "Image inserted on page"),
+            contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize(),
           )
         }
@@ -193,7 +194,7 @@ internal fun ComposerLayerNode(
         sigBmp?.let { decoded ->
           Image(
             bitmap = decoded.asImageBitmap(),
-            contentDescription = "Firma manuscrita en la hoja",
+            contentDescription = tr("Firma manuscrita en la hoja", "Handwritten signature on page"),
             contentScale = ContentScale.Fit,
             modifier = Modifier.weight(1f).fillMaxWidth(),
           )

@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.tr
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -161,7 +162,7 @@ internal fun ComposerFloatingActionPill(
               onClick = onEditText,
               modifier = Modifier.size(38.dp).testTag("btn_pill_editar"),
             ) {
-              Icon(Icons.Rounded.Edit, contentDescription = "Editar texto", modifier = Modifier.size(19.dp))
+              Icon(Icons.Rounded.Edit, contentDescription = tr("Editar texto", "Edit text"), modifier = Modifier.size(19.dp))
             }
           }
           if (isText || isVector) {
@@ -171,7 +172,7 @@ internal fun ComposerFloatingActionPill(
             ) {
               Icon(
                 if (isText) Icons.Rounded.FormatSize else Icons.Rounded.Palette,
-                contentDescription = "Estilo",
+                contentDescription = tr("Estilo", "Style"),
                 modifier = Modifier.size(19.dp),
               )
             }
@@ -182,14 +183,14 @@ internal fun ComposerFloatingActionPill(
                 onClick = { showScopeMenu = true },
                 modifier = Modifier.size(38.dp).testTag("btn_pill_alcance"),
               ) {
-                Icon(Icons.AutoMirrored.Rounded.Segment, contentDescription = "Alcance de selección", modifier = Modifier.size(19.dp))
+                Icon(Icons.AutoMirrored.Rounded.Segment, contentDescription = tr("Alcance de selección", "Selection scope"), modifier = Modifier.size(19.dp))
               }
               DropdownMenu(expanded = showScopeMenu, onDismissRequest = { showScopeMenu = false }) {
                 DropdownMenuItem(
                   text = {
                     Column {
-                      Text("Editar párrafos", fontWeight = FontWeight.SemiBold)
-                      Text("Toca un párrafo para moverlo o borrarlo", style = MaterialTheme.typography.labelSmall)
+                      Text(tr("Editar párrafos", "Edit paragraphs"), fontWeight = FontWeight.SemiBold)
+                      Text(tr("Toca un párrafo para moverlo o borrarlo", "Tap a paragraph to move or delete it"), style = MaterialTheme.typography.labelSmall)
                     }
                   },
                   leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Segment, contentDescription = null, modifier = Modifier.size(18.dp)) },
@@ -199,8 +200,8 @@ internal fun ComposerFloatingActionPill(
                 DropdownMenuItem(
                   text = {
                     Column {
-                      Text("Editar renglones", fontWeight = FontWeight.SemiBold)
-                      Text("Toca una línea suelta para precisión", style = MaterialTheme.typography.labelSmall)
+                      Text(tr("Editar renglones", "Edit lines"), fontWeight = FontWeight.SemiBold)
+                      Text(tr("Toca una línea suelta para precisión", "Tap a single line for precision"), style = MaterialTheme.typography.labelSmall)
                     }
                   },
                   leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ShortText, contentDescription = null, modifier = Modifier.size(18.dp)) },
@@ -211,8 +212,8 @@ internal fun ComposerFloatingActionPill(
                 DropdownMenuItem(
                   text = {
                     Column {
-                      Text("Seleccionar toda la hoja", fontWeight = FontWeight.SemiBold)
-                      Text("Mueve o cambia estilo de todo el texto", style = MaterialTheme.typography.labelSmall)
+                      Text(tr("Seleccionar toda la hoja", "Select entire page"), fontWeight = FontWeight.SemiBold)
+                      Text(tr("Mueve o cambia estilo de todo el texto", "Move or restyle all page text"), style = MaterialTheme.typography.labelSmall)
                     }
                   },
                   leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp)) },
@@ -225,7 +226,7 @@ internal fun ComposerFloatingActionPill(
             onClick = onDuplicate,
             modifier = Modifier.size(38.dp).testTag("btn_pill_duplicar"),
           ) {
-            Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicar", modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.ContentCopy, contentDescription = tr("Duplicar", "Duplicate"), modifier = Modifier.size(18.dp))
           }
           IconButton(
             onClick = onDelete,
@@ -233,7 +234,7 @@ internal fun ComposerFloatingActionPill(
           ) {
             Icon(
               Icons.Rounded.DeleteOutline,
-              contentDescription = "Eliminar elemento",
+              contentDescription = tr("Eliminar elemento", "Delete item"),
               tint = Color(0xFFFF6B6B),
               modifier = Modifier.size(20.dp),
             )
@@ -243,11 +244,11 @@ internal fun ComposerFloatingActionPill(
               onClick = { showMoreMenu = true },
               modifier = Modifier.size(38.dp).testTag("btn_pill_mas"),
             ) {
-              Icon(Icons.Rounded.MoreHoriz, contentDescription = "Más opciones", modifier = Modifier.size(19.dp))
+              Icon(Icons.Rounded.MoreHoriz, contentDescription = tr("Más opciones", "More options"), modifier = Modifier.size(19.dp))
             }
             DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
               DropdownMenuItem(
-                text = { Text(if (isLocked) "Desbloquear posición" else "Bloquear posición") },
+                text = { Text(if (isLocked) tr("Desbloquear posición", "Unlock position") else tr("Bloquear posición", "Lock position")) },
                 leadingIcon = {
                   Icon(if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
@@ -256,14 +257,14 @@ internal fun ComposerFloatingActionPill(
               )
               if (canBringForward) {
                 DropdownMenuItem(
-                  text = { Text("Traer al frente") },
+                  text = { Text(tr("Traer al frente", "Bring forward")) },
                   leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null, modifier = Modifier.size(18.dp)) },
                   onClick = { showMoreMenu = false; onBringForward() },
                 )
               }
               if (canSendBackward) {
                 DropdownMenuItem(
-                  text = { Text("Enviar atrás") },
+                  text = { Text(tr("Enviar atrás", "Send backward")) },
                   leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null, modifier = Modifier.size(18.dp)) },
                   onClick = { showMoreMenu = false; onSendBackward() },
                 )
@@ -271,7 +272,7 @@ internal fun ComposerFloatingActionPill(
               if (hasDetectedText) {
                 val hidden = selectionMode == PageSelectionMode.HIDDEN
                 DropdownMenuItem(
-                  text = { Text(if (hidden) "Mostrar guías de texto" else "Ocultar guías de texto") },
+                  text = { Text(if (hidden) tr("Mostrar guías de texto", "Show text guides") else tr("Ocultar guías de texto", "Hide text guides")) },
                   leadingIcon = {
                     Icon(if (hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(18.dp))
                   },

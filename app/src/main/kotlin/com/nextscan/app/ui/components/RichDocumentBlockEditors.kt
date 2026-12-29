@@ -53,6 +53,7 @@ import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.OFFICE_INK_PALETTE
 import com.nextscan.app.domain.model.RichDocBlock
 import com.nextscan.app.domain.model.RichDocFontFamily
+import com.nextscan.app.ui.theme.tr
 
 /** Mapea la alineación del documento a `TextAlign` de Compose para vista previa fiel tipo hoja. */
 internal fun ComposerTextAlignment.toComposeAlign(): TextAlign =
@@ -80,10 +81,10 @@ internal fun AlignmentSelectorBar(
   Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
     val items =
       listOf(
-        Triple(ComposerTextAlignment.LEFT, Icons.AutoMirrored.Rounded.FormatAlignLeft, "Izquierda"),
-        Triple(ComposerTextAlignment.CENTER, Icons.Rounded.FormatAlignCenter, "Centrado"),
-        Triple(ComposerTextAlignment.RIGHT, Icons.AutoMirrored.Rounded.FormatAlignRight, "Derecha"),
-        Triple(ComposerTextAlignment.JUSTIFY, Icons.Rounded.FormatAlignJustify, "Justificado"),
+        Triple(ComposerTextAlignment.LEFT, Icons.AutoMirrored.Rounded.FormatAlignLeft, tr("Izquierda", "Left")),
+        Triple(ComposerTextAlignment.CENTER, Icons.Rounded.FormatAlignCenter, tr("Centrado", "Center")),
+        Triple(ComposerTextAlignment.RIGHT, Icons.AutoMirrored.Rounded.FormatAlignRight, tr("Derecha", "Right")),
+        Triple(ComposerTextAlignment.JUSTIFY, Icons.Rounded.FormatAlignJustify, tr("Justificado", "Justify")),
       )
     items.forEach { (align, icon, label) ->
       FilledTonalIconToggleButton(
@@ -117,7 +118,7 @@ internal fun OfficeColorSwatchRow(
           modifier = Modifier.size(28.dp).background(Color(0xFF000000 or rgb.toLong()), CircleShape),
         ) {
           if (isSelected) {
-            Icon(Icons.Rounded.Check, "$label (seleccionado)", tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(Icons.Rounded.Check, tr("$label (seleccionado)", "$label (selected)"), tint = Color.White, modifier = Modifier.size(16.dp))
           }
         }
       }
@@ -206,20 +207,20 @@ internal fun RichDocBlockPreviewCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
           if (isEditable) {
             IconButton(onClick = onEdit, modifier = Modifier.testTag("btn_editar_bloque_$index")) {
-              Icon(Icons.Rounded.Edit, "Editar bloque", modifier = Modifier.size(18.dp), tint = cs.primary)
+              Icon(Icons.Rounded.Edit, tr("Editar bloque", "Edit block"), modifier = Modifier.size(18.dp), tint = cs.primary)
             }
           }
           IconButton(onClick = onMoveUp, enabled = index > 0) {
-            Icon(Icons.Rounded.ArrowUpward, "Subir bloque", modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.ArrowUpward, tr("Subir bloque", "Move block up"), modifier = Modifier.size(18.dp))
           }
           IconButton(onClick = onMoveDown, enabled = index < total - 1) {
-            Icon(Icons.Rounded.ArrowDownward, "Bajar bloque", modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.ArrowDownward, tr("Bajar bloque", "Move block down"), modifier = Modifier.size(18.dp))
           }
           IconButton(onClick = onDuplicate) {
-            Icon(Icons.Rounded.ContentCopy, "Duplicar bloque", modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.ContentCopy, tr("Duplicar bloque", "Duplicate block"), modifier = Modifier.size(18.dp))
           }
           IconButton(onClick = onDelete, enabled = total > 1) {
-            Icon(Icons.Rounded.DeleteOutline, "Eliminar bloque", modifier = Modifier.size(18.dp), tint = cs.error)
+            Icon(Icons.Rounded.DeleteOutline, tr("Eliminar bloque", "Delete block"), modifier = Modifier.size(18.dp), tint = cs.error)
           }
         }
       }
@@ -228,16 +229,19 @@ internal fun RichDocBlockPreviewCard(
   }
 }
 
+@Composable
 private fun blockBadgeLabel(block: RichDocBlock): String =
   when (block) {
-    is RichDocBlock.Heading -> "Título H${block.level} · ${block.alignment.labelEs}"
-    is RichDocBlock.Paragraph -> "Párrafo · ${block.alignment.labelEs}"
-    is RichDocBlock.BulletList -> if (block.ordered) "Lista numerada (${block.items.size})" else "Viñetas (${block.items.size})"
-    is RichDocBlock.Table -> "Tabla · ${block.headers.size} col. × ${block.rows.size} filas"
-    is RichDocBlock.Callout -> "Recuadro destacado"
-    is RichDocBlock.Divider -> "Línea divisoria"
-    is RichDocBlock.PageBreak -> "Salto de página manual"
-    is RichDocBlock.SignatureBlock -> "Bloque de firma · ${block.alignment.labelEs}"
+    is RichDocBlock.Heading -> tr("Título H${block.level} · ${block.alignment.labelEs}", "Heading H${block.level} · ${block.alignment.labelEn}")
+    is RichDocBlock.Paragraph -> tr("Párrafo · ${block.alignment.labelEs}", "Paragraph · ${block.alignment.labelEn}")
+    is RichDocBlock.BulletList ->
+      if (block.ordered) tr("Lista numerada (${block.items.size})", "Numbered list (${block.items.size})")
+      else tr("Viñetas (${block.items.size})", "Bullet list (${block.items.size})")
+    is RichDocBlock.Table -> tr("Tabla · ${block.headers.size} col. × ${block.rows.size} filas", "Table · ${block.headers.size} cols × ${block.rows.size} rows")
+    is RichDocBlock.Callout -> tr("Recuadro destacado", "Callout box")
+    is RichDocBlock.Divider -> tr("Línea divisoria", "Divider line")
+    is RichDocBlock.PageBreak -> tr("Salto de página manual", "Manual page break")
+    is RichDocBlock.SignatureBlock -> tr("Bloque de firma · ${block.alignment.labelEs}", "Signature block · ${block.alignment.labelEn}")
   }
 
 @Composable
@@ -246,7 +250,7 @@ private fun RichDocBlockVisualBody(block: RichDocBlock, composeFont: FontFamily)
     is RichDocBlock.Heading -> {
       val sz = when (block.level) { 1 -> 18.sp; 2 -> 15.sp; else -> 13.5.sp }
       Text(
-        text = block.text.ifBlank { "(Título vacío — toca para escribir)" },
+        text = block.text.ifBlank { tr("(Título vacío — toca para escribir)", "(Empty heading — tap to write)") },
         fontFamily = composeFont,
         fontSize = sz,
         fontWeight = FontWeight.Bold,
@@ -257,7 +261,7 @@ private fun RichDocBlockVisualBody(block: RichDocBlock, composeFont: FontFamily)
     }
     is RichDocBlock.Paragraph -> {
       Text(
-        text = block.text.ifBlank { "(Párrafo vacío — toca para escribir)" },
+        text = block.text.ifBlank { tr("(Párrafo vacío — toca para escribir)", "(Empty paragraph — tap to write)") },
         fontFamily = composeFont,
         fontSize = (block.fontSizePt + 1.5f).coerceIn(11f, 22f).sp,
         lineHeight = ((block.fontSizePt + 1.5f) * block.lineSpacingMult).coerceIn(15f, 36f).sp,
@@ -317,7 +321,7 @@ private fun RichDocBlockVisualBody(block: RichDocBlock, composeFont: FontFamily)
         }
         if (block.rows.size > 5) {
           Text(
-            "… y ${block.rows.size - 5} filas más (se imprimen completas en el PDF)",
+            tr("… y ${block.rows.size - 5} filas más (se imprimen completas en el PDF)", "… and ${block.rows.size - 5} more rows (printed in full in PDF)"),
             style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B), modifier = Modifier.padding(top = 4.dp),
           )
         }
@@ -349,7 +353,7 @@ private fun RichDocBlockVisualBody(block: RichDocBlock, composeFont: FontFamily)
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
       ) {
         Text(
-          text = "── Salto de página: inicia una nueva hoja aquí ──",
+          text = tr("── Salto de página: inicia una nueva hoja aquí ──", "── Page break: starts a new page here ──"),
           style = MaterialTheme.typography.labelSmall,
           textAlign = TextAlign.Center,
           color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -369,7 +373,11 @@ private fun RichDocBlockVisualBody(block: RichDocBlock, composeFont: FontFamily)
         if (block.signaturePng != null) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(Icons.Rounded.Draw, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-            Text("Firma manuscrita incluida", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            Text(
+              text = tr("Firma manuscrita incluida", "Handwritten signature included"),
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.primary,
+            )
           }
         }
         HorizontalDivider(modifier = Modifier.fillMaxWidth(0.55f).padding(vertical = 4.dp), color = Color(0xFF334155))

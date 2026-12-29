@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.ui.theme.tr
 import kotlin.math.roundToInt
 
 /**
@@ -141,7 +142,7 @@ internal fun OffsetPlacementHandle(
     Box(contentAlignment = Alignment.Center) {
       Icon(
         imageVector = Icons.Rounded.OpenWith,
-        contentDescription = "Arrastrar desde aquí sin tapar la hoja",
+        contentDescription = tr("Arrastrar desde aquí sin tapar la hoja", "Drag from here without covering the page"),
         modifier = Modifier.size(21.dp),
       )
     }
@@ -202,11 +203,11 @@ internal fun PrecisionPageMagnifier(
 internal fun PageStepper(page: Int, total: Int, onChange: (Int) -> Unit) {
   Row(verticalAlignment = Alignment.CenterVertically) {
     IconButton(onClick = { onChange((page - 1).coerceAtLeast(1)) }, enabled = page > 1) {
-      Icon(Icons.Rounded.Remove, contentDescription = "Página anterior")
+      Icon(Icons.Rounded.Remove, contentDescription = tr("Página anterior", "Previous page"))
     }
     Text("$page/$total", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
     IconButton(onClick = { onChange((page + 1).coerceAtMost(total)) }, enabled = page < total) {
-      Icon(Icons.Rounded.Add, contentDescription = "Página siguiente")
+      Icon(Icons.Rounded.Add, contentDescription = tr("Página siguiente", "Next page"))
     }
   }
 }

@@ -40,26 +40,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.nextscan.app.ui.theme.tr
 
 /** Sugerencia curada de tipografía popular verificable en Google Fonts. */
 internal data class SuggestedGoogleFont(
   val familyName: String,
   val styleTagEs: String,
+  val styleTagEn: String,
 )
 
 /** 10 familias populares de Google Fonts listas para descarga segura en un toque. */
 internal val POPULAR_GOOGLE_FONTS: List<SuggestedGoogleFont> =
   listOf(
-    SuggestedGoogleFont("Montserrat", "Moderna"),
-    SuggestedGoogleFont("Roboto", "Estándar"),
-    SuggestedGoogleFont("Open Sans", "Legible"),
-    SuggestedGoogleFont("Lato", "Corporativa"),
-    SuggestedGoogleFont("Poppins", "Geométrica"),
-    SuggestedGoogleFont("Inter", "Digital"),
-    SuggestedGoogleFont("Merriweather", "Editorial"),
-    SuggestedGoogleFont("Lora", "Clásica"),
-    SuggestedGoogleFont("Playfair Display", "Elegante"),
-    SuggestedGoogleFont("Roboto Mono", "Código"),
+    SuggestedGoogleFont("Montserrat", "Moderna", "Modern"),
+    SuggestedGoogleFont("Roboto", "Estándar", "Standard"),
+    SuggestedGoogleFont("Open Sans", "Legible", "Readable"),
+    SuggestedGoogleFont("Lato", "Corporativa", "Corporate"),
+    SuggestedGoogleFont("Poppins", "Geométrica", "Geometric"),
+    SuggestedGoogleFont("Inter", "Digital", "Digital"),
+    SuggestedGoogleFont("Merriweather", "Editorial", "Editorial"),
+    SuggestedGoogleFont("Lora", "Clásica", "Classic"),
+    SuggestedGoogleFont("Playfair Display", "Elegante", "Elegant"),
+    SuggestedGoogleFont("Roboto Mono", "Código", "Monospace"),
   )
 
 /** Diálogo explícito y seguro para elegir fuentes sugeridas, buscar en Google Fonts o importar `.ttf`/`.otf` local. */
@@ -82,7 +84,7 @@ internal fun AddFontChoiceDialog(
     onDismissRequest = { if (!isDownloading) onDismiss() },
     properties = DialogProperties(usePlatformDefaultWidth = false),
     modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 480.dp),
-    title = { Text("Añadir fuente tipográfica", fontWeight = FontWeight.Bold) },
+    title = { Text(tr("Añadir fuente tipográfica", "Add font family"), fontWeight = FontWeight.Bold) },
     text = {
       Column(
         modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
@@ -90,14 +92,18 @@ internal fun AddFontChoiceDialog(
       ) {
         Text(
           text =
-            "NextScan nunca sube tus documentos. La red solo se usa si pulsas Descargar fuente " +
-              "(Google Fonts por HTTPS + auditoría SFNT); también puedes importar un archivo .TTF sin conexión.",
+            tr(
+              "NextScan nunca sube tus documentos. La red solo se usa si pulsas Descargar fuente " +
+                "(Google Fonts por HTTPS + auditoría SFNT); también puedes importar un archivo .TTF sin conexión.",
+              "NextScan never uploads your documents. Network is only used if you tap Download font " +
+                "(Google Fonts over HTTPS + SFNT audit); you can also import a local .TTF file offline.",
+            ),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         Text(
-          text = "Sugerencias populares (1 toque)",
+          text = tr("Sugerencias populares (1 toque)", "Popular suggestions (1 tap)"),
           style = MaterialTheme.typography.labelMedium,
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.primary,
@@ -145,7 +151,7 @@ internal fun AddFontChoiceDialog(
                         overflow = TextOverflow.Ellipsis,
                       )
                       Text(
-                        text = if (alreadyInstalled) "Instalada" else font.styleTagEs,
+                        text = if (alreadyInstalled) tr("Instalada", "Installed") else tr(font.styleTagEs, font.styleTagEn),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -172,7 +178,10 @@ internal fun AddFontChoiceDialog(
             ) {
               CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.2.dp)
               Text(
-                text = "Descargando y verificando «${downloadingFamily ?: familyQuery.trim()}»…",
+                text = tr(
+                  "Descargando y verificando «${downloadingFamily ?: familyQuery.trim()}»…",
+                  "Downloading and verifying \"${downloadingFamily ?: familyQuery.trim()}\"…",
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
               )
@@ -203,8 +212,8 @@ internal fun AddFontChoiceDialog(
           onValueChange = { familyQuery = it.take(44) },
           enabled = !isDownloading,
           singleLine = true,
-          label = { Text("Buscar otra fuente en Google Fonts") },
-          placeholder = { Text("Ej. Nunito, Raleway, Oswald, Ubuntu") },
+          label = { Text(tr("Buscar otra fuente en Google Fonts", "Search another font on Google Fonts")) },
+          placeholder = { Text(tr("Ej. Nunito, Raleway, Oswald, Ubuntu", "e.g. Nunito, Raleway, Oswald, Ubuntu")) },
           modifier = Modifier.fillMaxWidth().testTag("input_buscar_google_font"),
         )
         OutlinedButton(
@@ -214,7 +223,7 @@ internal fun AddFontChoiceDialog(
         ) {
           Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(6.dp))
-          Text("Importar archivo .TTF / .OTF del teléfono")
+          Text(tr("Importar archivo .TTF / .OTF del teléfono", "Import .TTF / .OTF file from device"))
         }
       }
     },
@@ -223,10 +232,10 @@ internal fun AddFontChoiceDialog(
         enabled = !isDownloading && familyQuery.trim().length >= 2,
         onClick = { onDownloadFromGoogleFonts(familyQuery.trim()) },
         modifier = Modifier.testTag("btn_confirmar_descarga_fuente"),
-      ) { Text(if (isDownloading) "Verificando…" else "Descargar y verificar") }
+      ) { Text(if (isDownloading) tr("Verificando…", "Verifying…") else tr("Descargar y verificar", "Download & verify")) }
     },
     dismissButton = {
-      TextButton(enabled = !isDownloading, onClick = onDismiss) { Text("Cerrar") }
+      TextButton(enabled = !isDownloading, onClick = onDismiss) { Text(tr("Cerrar", "Close")) }
     },
   )
 }

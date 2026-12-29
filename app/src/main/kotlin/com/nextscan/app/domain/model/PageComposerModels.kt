@@ -32,11 +32,11 @@ data class BlankPdfCreationSpec(
 }
 
 /** Alineación horizontal de los bloques de texto en el Compositor Visual y Redactor de Documentos. */
-enum class ComposerTextAlignment(val labelEs: String) {
-  LEFT("Izquierda"),
-  CENTER("Centro"),
-  RIGHT("Derecha"),
-  JUSTIFY("Justificado"),
+enum class ComposerTextAlignment(val labelEs: String, val labelEn: String) {
+  LEFT("Izquierda", "Left"),
+  CENTER("Centro", "Center"),
+  RIGHT("Derecha", "Right"),
+  JUSTIFY("Justificado", "Justify"),
 }
 
 /**
@@ -339,29 +339,31 @@ sealed interface PageComposerLayer {
 enum class ComposerShapeKind(
   val nativeCode: Int,
   val labelEs: String,
+  val labelEn: String,
   val defaultWidthNorm: Float,
   val defaultHeightNorm: Float,
   val supportsFill: Boolean,
 ) {
-  RECTANGLE(0, "Rectángulo", 0.34f, 0.12f, true),
-  ELLIPSE(1, "Círculo / Óvalo", 0.24f, 0.16f, true),
-  LINE(2, "Línea recta", 0.42f, 0.04f, false),
-  ARROW(3, "Flecha", 0.36f, 0.07f, false),
-  CHECK_MARK(4, "Palomita ✓", 0.09f, 0.065f, false),
-  CROSS_MARK(5, "Tache ✗", 0.09f, 0.065f, false),
-  CHECKBOX_CHECKED(6, "Casilla ☑", 0.10f, 0.072f, true),
+  RECTANGLE(0, "Rectángulo", "Rectangle", 0.34f, 0.12f, true),
+  ELLIPSE(1, "Círculo / Óvalo", "Circle / Oval", 0.24f, 0.16f, true),
+  LINE(2, "Línea recta", "Straight line", 0.42f, 0.04f, false),
+  ARROW(3, "Flecha", "Arrow", 0.36f, 0.07f, false),
+  CHECK_MARK(4, "Palomita ✓", "Check ✓", 0.09f, 0.065f, false),
+  CROSS_MARK(5, "Tache ✗", "Cross ✗", 0.09f, 0.065f, false),
+  CHECKBOX_CHECKED(6, "Casilla ☑", "Checkbox ☑", 0.10f, 0.072f, true),
 }
 
-/** Plantillas de sellos rápidos profesionales en español con color calibrado. */
+/** Plantillas de sellos rápidos profesionales en español e inglés con color calibrado. */
 enum class QuickStampPreset(
   val labelEs: String,
+  val labelEn: String,
   val defaultRgb: Int,
 ) {
-  APROBADO("APROBADO", 0x15803D),
-  CONFIDENCIAL("CONFIDENCIAL", 0xDC2626),
-  PAGADO("PAGADO", 0x0A84FF),
-  REVISADO("REVISADO", 0xB45309),
-  BORRADOR("BORRADOR", 0x475569),
+  APROBADO("APROBADO", "APPROVED", 0x15803D),
+  CONFIDENCIAL("CONFIDENCIAL", "CONFIDENTIAL", 0xDC2626),
+  PAGADO("PAGADO", "PAID", 0x0A84FF),
+  REVISADO("REVISADO", "REVIEWED", 0xB45309),
+  BORRADOR("BORRADOR", "DRAFT", 0x475569),
 }
 
 /** Lote atómico de capas a estampar sobre una página concreta (`1-indexada`) del documento PDF. */

@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.PdfDocumentEntry
+import com.nextscan.app.ui.theme.tr
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -123,7 +124,7 @@ internal fun SignaturePlacementStep(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Text("Página donde irá la firma", style = MaterialTheme.typography.labelLarge)
+      Text(tr("Página donde irá la firma", "Page for signature"), style = MaterialTheme.typography.labelLarge)
       PageStepper(page = targetPage, total = document.pageCount, onChange = onChangePage)
     }
 
@@ -151,7 +152,7 @@ internal fun SignaturePlacementStep(
       if (currentPageBmp != null && !currentPageBmp.isRecycled) {
         Image(
           bitmap = currentPageBmp.asImageBitmap(),
-          contentDescription = "Vista previa página $targetPage",
+          contentDescription = tr("Vista previa página $targetPage", "Page $targetPage preview"),
           contentScale = ContentScale.Fit,
           modifier = Modifier.fillMaxSize().padding(8.dp),
         )
@@ -202,24 +203,33 @@ internal fun SignaturePlacementStep(
     }
 
     val hintText =
-      if (dateText != null) "Agarra el botón azul inferior para ubicar sin tapar • $dateText"
-      else "Agarra el botón azul inferior para mover la firma sin taparla"
+      if (dateText != null) {
+        tr(
+          "Agarra el botón azul inferior para ubicar sin tapar • $dateText",
+          "Drag the blue handle below to place without covering • $dateText",
+        )
+      } else {
+        tr(
+          "Agarra el botón azul inferior para mover la firma sin taparla",
+          "Drag the blue handle below to move the signature without covering it",
+        )
+      }
     Text(
       text = hintText,
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      Text("Tamaño", style = MaterialTheme.typography.labelMedium)
+      Text(tr("Tamaño", "Size"), style = MaterialTheme.typography.labelMedium)
       @Suppress("DEPRECATION")
       Slider(value = sigWidth, onValueChange = onChangeWidth, valueRange = 0.14f..0.60f, modifier = Modifier.weight(1f))
     }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Cambiar firma") }
+      OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text(tr("Cambiar firma", "Change signature")) }
       Button(
         onClick = { onConfirm(sigAspect) },
         modifier = Modifier.weight(1.2f).testTag("btn_estampar_firma"),
-      ) { Text("Estampar firma") }
+      ) { Text(tr("Estampar firma", "Stamp signature")) }
     }
   }
 }

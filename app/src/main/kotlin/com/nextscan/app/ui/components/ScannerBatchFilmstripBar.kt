@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.ScannedPageItem
+import com.nextscan.app.ui.theme.tr
 
 /**
  * Tira viva de miniaturas del **Modo Lote** sobre el visor de cámara:
@@ -157,7 +158,7 @@ private fun FilmstripMiniTile(
     if (bmp != null) {
       Image(
         bitmap = bmp.asImageBitmap(),
-        contentDescription = "Página $pageNumber del lote",
+        contentDescription = tr("Página $pageNumber del lote", "Batch page $pageNumber"),
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
       )

@@ -2,6 +2,7 @@ package com.nextscan.app.ui.components
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -51,9 +52,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.tr
 import java.util.Locale
 
-/** Cabecera compacta del Compositor Visual con título, modo de selección y selector de página. */
+/** Cabecera compacta única del Compositor Visual con cierre, deshacer/rehacer, páginas y botón Guardar/Aplicar. */
 @Composable
 internal fun PageComposerHeaderBar(
   documentName: String,
@@ -66,31 +68,73 @@ internal fun PageComposerHeaderBar(
   onSelectMode: (PageSelectionMode) -> Unit,
   onSelectAllPageText: () -> Unit,
   onChangePage: (Int) -> Unit,
+  canUndo: Boolean = false,
+  canRedo: Boolean = false,
+  onUndo: (() -> Unit)? = null,
+  onRedo: (() -> Unit)? = null,
+  applicableCount: Int = 0,
+  isBusyApplying: Boolean = false,
+  onConfirmApply: (() -> Unit)? = null,
 ) {
   Row(
     modifier = Modifier.fillMaxWidth(),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    horizontalArrangement = Arrangement.spacedBy(2.dp),
   ) {
-    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Cerrar compositor") }
-    Text(
-      text = documentName,
-      style = MaterialTheme.typography.titleSmall,
-      fontWeight = FontWeight.Bold,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.weight(1f),
-    )
+    IconButton(onClick = onDismiss) {
+      Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar compositor", "Close editor"))
+    }
+    if (onUndo != null && onRedo != null) {
+      IconButton(
+        enabled = canUndo,
+        onClick = onUndo,
+        modifier = Modifier.size(38.dp).testTag("btn_composer_undo"),
+      ) {
+        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("Deshacer cambio", "Undo"), modifier = Modifier.size(19.dp))
+      }
+      IconButton(
+        enabled = canRedo,
+        onClick = onRedo,
+        modifier = Modifier.size(38.dp).testTag("btn_composer_redo"),
+      ) {
+        Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = tr("Rehacer cambio", "Redo"), modifier = Modifier.size(19.dp))
+      }
+    }
     if (detectedLineCount > 0) {
-      PageSelectionModeMenuChip(
-        selectionMode = selectionMode,
-        paragraphCount = detectedParagraphCount.coerceAtLeast(1),
-        lineCount = detectedLineCount,
-        onSelectMode = onSelectMode,
-        onSelectAllPageText = onSelectAllPageText,
+      Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        PageSelectionModeMenuChip(
+          selectionMode = selectionMode,
+          paragraphCount = detectedParagraphCount.coerceAtLeast(1),
+          lineCount = detectedLineCount,
+          onSelectMode = onSelectMode,
+          onSelectAllPageText = onSelectAllPageText,
+        )
+      }
+    } else {
+      Text(
+        text = documentName,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f),
       )
     }
     PageStepper(page = page, total = totalPages, onChange = onChangePage)
+    if (onConfirmApply != null) {
+      Button(
+        enabled = applicableCount > 0 && !isBusyApplying,
+        onClick = onConfirmApply,
+        shape = RoundedCornerShape(12.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_aplicar_texto_pdf"),
+      ) {
+        val label =
+          if (applicableCount > 1) tr("Guardar ($applicableCount)", "Save ($applicableCount)")
+          else tr("Guardar", "Save")
+        Text(text = label, fontWeight = FontWeight.SemiBold, maxLines = 1)
+      }
+    }
   }
 }
 
@@ -131,38 +175,38 @@ internal fun PageComposerLayerActionStrip(
       AssistChip(
         onClick = onAddText,
         leadingIcon = { Icon(Icons.Rounded.Title, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text("+ Texto") },
+        label = { Text(tr("+ Texto", "+ Text")) },
         modifier = Modifier.testTag("btn_composer_add_text"),
       )
       AssistChip(
         onClick = onAddShapeOrStamp,
         leadingIcon = { Icon(Icons.Rounded.Category, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text("+ Formas") },
+        label = { Text(tr("+ Formas", "+ Shapes")) },
         modifier = Modifier.testTag("btn_composer_add_shape"),
       )
       AssistChip(
         onClick = onAddImage,
         leadingIcon = { Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text("+ Imagen") },
+        label = { Text(tr("+ Imagen", "+ Image")) },
         modifier = Modifier.testTag("btn_composer_add_image"),
       )
       AssistChip(
         onClick = onAddSignature,
         leadingIcon = { Icon(Icons.Rounded.Draw, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text("+ Firma") },
+        label = { Text(tr("+ Firma", "+ Sign")) },
         modifier = Modifier.testTag("btn_composer_add_signature"),
       )
       AssistChip(
         onClick = onAddHighlight,
         leadingIcon = { Icon(Icons.Rounded.BorderColor, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text("+ Resaltar") },
+        label = { Text(tr("+ Resaltar", "+ Highlight")) },
         modifier = Modifier.testTag("btn_composer_add_highlight"),
       )
       if (canAddBlankPage) {
         AssistChip(
           onClick = onAddBlankPage,
           leadingIcon = { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(16.dp)) },
-          label = { Text("+ Hoja") },
+          label = { Text(tr("+ Hoja", "+ Page")) },
           modifier = Modifier.testTag("btn_composer_add_page"),
         )
       }
@@ -182,17 +226,17 @@ internal fun PageComposerLayerActionStrip(
           ) {
             val selectedLabel =
               when (selectedLayer) {
-                is PageComposerLayer.TextBox -> if (selectedLayer.isErasePatch) "Zona borrada" else "Texto"
-                is PageComposerLayer.ImageBox -> "Imagen"
-                is PageComposerLayer.SignatureBox -> "Firma"
-                is PageComposerLayer.HighlightBox -> "Resaltado"
-                is PageComposerLayer.ShapeBox -> selectedLayer.kind.labelEs
-                is PageComposerLayer.StampBox -> "Sello «${selectedLayer.label}»"
-                null -> "$layerCount elemento(s)"
+                is PageComposerLayer.TextBox -> if (selectedLayer.isErasePatch) tr("Zona borrada", "Erased area") else tr("Texto", "Text")
+                is PageComposerLayer.ImageBox -> tr("Imagen", "Image")
+                is PageComposerLayer.SignatureBox -> tr("Firma", "Signature")
+                is PageComposerLayer.HighlightBox -> tr("Resaltado", "Highlight")
+                is PageComposerLayer.ShapeBox -> tr(selectedLayer.kind.labelEs, selectedLayer.kind.labelEn)
+                is PageComposerLayer.StampBox -> tr("Sello «${selectedLayer.label}»", "Stamp \"${selectedLayer.label}\"")
+                null -> tr("$layerCount elemento(s)", "$layerCount item(s)")
               }
             val depthSuffix =
               if (selectedLayer != null && layerCount > 1 && selectedLayerPosition1Based > 0) {
-                " • Capa $selectedLayerPosition1Based/$layerCount"
+                tr(" • Capa $selectedLayerPosition1Based/$layerCount", " • Layer $selectedLayerPosition1Based/$layerCount")
               } else if (selectedLayer != null) {
                 " ($layerCount)"
               } else {
@@ -212,21 +256,21 @@ internal fun PageComposerLayerActionStrip(
                 onClick = onUndoLayer,
                 modifier = Modifier.testTag("btn_composer_undo"),
               ) {
-                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Deshacer cambio", modifier = Modifier.size(20.dp))
+                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("Deshacer cambio", "Undo"), modifier = Modifier.size(20.dp))
               }
               IconButton(
                 enabled = canRedoLayer,
                 onClick = onRedoLayer,
                 modifier = Modifier.testTag("btn_composer_redo"),
               ) {
-                Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "Rehacer cambio", modifier = Modifier.size(20.dp))
+                Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = tr("Rehacer cambio", "Redo"), modifier = Modifier.size(20.dp))
               }
               if (selectedLayer != null) {
                 IconButton(
                   onClick = onDuplicateSelected,
                   modifier = Modifier.testTag("btn_composer_duplicate"),
                 ) {
-                  Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicar elemento", modifier = Modifier.size(19.dp))
+                  Icon(Icons.Rounded.ContentCopy, contentDescription = tr("Duplicar elemento", "Duplicate item"), modifier = Modifier.size(19.dp))
                 }
                 IconButton(
                   enabled = true,
@@ -235,7 +279,7 @@ internal fun PageComposerLayerActionStrip(
                 ) {
                   Icon(
                     Icons.Rounded.DeleteOutline,
-                    contentDescription = "Quitar elemento",
+                    contentDescription = tr("Quitar elemento", "Remove item"),
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(20.dp),
                   )
@@ -257,7 +301,7 @@ internal fun PageComposerLayerActionStrip(
                 modifier = Modifier.size(15.dp),
               )
               Text(
-                text = "Orden de capa:",
+                text = tr("Orden de capa:", "Layer order:"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
@@ -270,7 +314,7 @@ internal fun PageComposerLayerActionStrip(
               ) {
                 Icon(Icons.Rounded.ArrowDownward, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(3.dp))
-                Text("Atrás", maxLines = 1)
+                Text(tr("Atrás", "Send back"), maxLines = 1)
               }
               TextButton(
                 enabled = canBringForward,
@@ -280,87 +324,12 @@ internal fun PageComposerLayerActionStrip(
               ) {
                 Icon(Icons.Rounded.ArrowUpward, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(3.dp))
-                Text("Al frente", maxLines = 1)
+                Text(tr("Al frente", "Bring front"), maxLines = 1)
               }
             }
           }
         }
       }
-    }
-  }
-}
-
-/** Barra inferior Material 3 del Compositor de Página con botones contextuales accesibles (`>= 48 dp`). */
-@Composable
-internal fun PageComposerBottomBar(
-  selectedTextLayer: PageComposerLayer.TextBox?,
-  selectedLayer: PageComposerLayer? = selectedTextLayer,
-  applicableLayerCount: Int,
-  fontSizePt: Float,
-  isDownloadingFont: Boolean,
-  onOpenTextBubble: () -> Unit,
-  onOpenStyleSheet: () -> Unit,
-  onOpenVectorStyleSheet: () -> Unit = {},
-  onConfirmApply: () -> Unit,
-) {
-  val hasText = selectedTextLayer?.text?.isNotBlank() == true
-  val coverBg = selectedTextLayer?.coverBackground == true
-  val isVectorSelected = selectedLayer is PageComposerLayer.ShapeBox || selectedLayer is PageComposerLayer.StampBox
-
-  Row(
-    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    OutlinedButton(
-      onClick = onOpenTextBubble,
-      shape = RoundedCornerShape(14.dp),
-      contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
-      modifier = Modifier.testTag("btn_abrir_burbuja_texto"),
-    ) {
-      Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-      Spacer(modifier = Modifier.width(5.dp))
-      Text(if (!hasText) "Escribir" else "Editar texto", maxLines = 1)
-    }
-
-    FilledTonalButton(
-      onClick = if (isVectorSelected) onOpenVectorStyleSheet else onOpenStyleSheet,
-      shape = RoundedCornerShape(14.dp),
-      contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
-      modifier = Modifier.testTag("btn_abrir_panel_estilo"),
-    ) {
-      Icon(
-        imageVector = if (isVectorSelected) Icons.Rounded.Palette else Icons.Rounded.FormatSize,
-        contentDescription = null,
-        modifier = Modifier.size(16.dp),
-      )
-      Spacer(modifier = Modifier.width(4.dp))
-      val styleLabel =
-        when (selectedLayer) {
-          is PageComposerLayer.ShapeBox -> "Forma"
-          is PageComposerLayer.StampBox -> "Sello"
-          else -> {
-            val ptShort = String.format(Locale.US, "%.1f", fontSizePt).removeSuffix(".0")
-            "Estilo (${ptShort}pt)"
-          }
-        }
-      Text(styleLabel, maxLines = 1)
-    }
-
-    Button(
-      enabled = applicableLayerCount > 0 && !isDownloadingFont,
-      shape = RoundedCornerShape(14.dp),
-      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-      onClick = onConfirmApply,
-      modifier = Modifier.weight(1f).testTag("btn_aplicar_texto_pdf"),
-    ) {
-      val label =
-        when {
-          applicableLayerCount > 1 -> "Aplicar ($applicableLayerCount)"
-          !hasText && coverBg -> "Aplicar corrector"
-          else -> "Aplicar"
-        }
-      Text(text = label, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
   }
 }

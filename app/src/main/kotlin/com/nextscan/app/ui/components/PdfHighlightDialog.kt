@@ -62,6 +62,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfHighlightPlacement
+import com.nextscan.app.ui.theme.tr
 import kotlin.math.roundToInt
 
 /**
@@ -139,9 +140,9 @@ fun PdfHighlightDialog(
     Surface(modifier = Modifier.fillMaxSize().systemBarsPadding(), color = MaterialTheme.colorScheme.background) {
       Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-          IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Cerrar") }
+          IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar", "Close")) }
           Text(
-            "Resaltar texto en PDF",
+            tr("Resaltar texto en PDF", "Highlight text on PDF"),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
@@ -154,14 +155,19 @@ fun PdfHighlightDialog(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          listOf("Amarillo" to 0xFFEB3B, "Verde" to 0x4ADE80, "Cian" to 0x38BDF8, "Rosa" to 0xFB7185).forEach { (lbl, rgb) ->
+          listOf(
+            tr("Amarillo", "Yellow") to 0xFFEB3B,
+            tr("Verde", "Green") to 0x4ADE80,
+            tr("Cian", "Cyan") to 0x38BDF8,
+            tr("Rosa", "Pink") to 0xFB7185,
+          ).forEach { (lbl, rgb) ->
             FilterChip(selected = colorRgb == rgb, onClick = { colorRgb = rgb }, label = { Text(lbl) })
           }
           listOf(
-            Triple("Palabra", 0.18f, 0.018f),
-            Triple("1 línea", 0.76f, 0.019f),
-            Triple("3 líneas", 0.76f, 0.055f),
-            Triple("Párrafo", 0.78f, 0.12f),
+            Triple(tr("Palabra", "Word"), 0.18f, 0.018f),
+            Triple(tr("1 línea", "1 line"), 0.76f, 0.019f),
+            Triple(tr("3 líneas", "3 lines"), 0.76f, 0.055f),
+            Triple(tr("Párrafo", "Paragraph"), 0.78f, 0.12f),
           ).forEach { (lbl, presetW, presetH) ->
             FilterChip(
               selected = false,
@@ -196,7 +202,7 @@ fun PdfHighlightDialog(
           pageBmp?.let { bmp ->
             Image(
               bitmap = bmp.asImageBitmap(),
-              contentDescription = "Vista previa página $page",
+              contentDescription = tr("Vista previa página $page", "Page $page preview"),
               contentScale = ContentScale.Fit,
               modifier = Modifier.fillMaxSize().padding(8.dp),
             )
@@ -266,7 +272,11 @@ fun PdfHighlightDialog(
                   },
             ) {
               Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.OpenInFull, contentDescription = "Estirar ancho y alto del resaltado", modifier = Modifier.size(16.dp))
+                Icon(
+                  Icons.Rounded.OpenInFull,
+                  contentDescription = tr("Estirar ancho y alto del resaltado", "Resize highlight width and height"),
+                  modifier = Modifier.size(16.dp),
+                )
               }
             }
 
@@ -295,7 +305,10 @@ fun PdfHighlightDialog(
         }
 
         Text(
-          text = "Mueve desde el botón azul inferior • Estira ancho/alto desde el círculo blanco de la esquina",
+          text = tr(
+            "Mueve desde el botón azul inferior • Estira ancho/alto desde el círculo blanco de la esquina",
+            "Move using the blue handle below • Resize width/height from the white corner circle",
+          ),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -309,14 +322,18 @@ fun PdfHighlightDialog(
             modifier = Modifier.weight(1f).testTag("btn_fijar_otro_resaltado"),
           ) {
             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(" Fijar y otro")
+            Text(tr(" Fijar y otro", " Pin & add another"))
           }
           if (pinnedHighlights.isNotEmpty()) {
             OutlinedButton(
               onClick = { pinnedHighlights.removeAt(pinnedHighlights.lastIndex) },
               modifier = Modifier.testTag("btn_deshacer_resaltado_fijado"),
             ) {
-              Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Quitar último resaltado", modifier = Modifier.size(18.dp))
+              Icon(
+                Icons.AutoMirrored.Rounded.Undo,
+                contentDescription = tr("Quitar último resaltado", "Remove last highlight"),
+                modifier = Modifier.size(18.dp),
+              )
               Text(" (${pinnedHighlights.size})")
             }
           }
@@ -328,8 +345,8 @@ fun PdfHighlightDialog(
           modifier = Modifier.fillMaxWidth().testTag("btn_aplicar_resaltado_pdf"),
         ) {
           Text(
-            if (totalCount == 1) "Aplicar resaltado en página $page"
-            else "Aplicar $totalCount resaltados al PDF",
+            if (totalCount == 1) tr("Aplicar resaltado en página $page", "Apply highlight on page $page")
+            else tr("Aplicar $totalCount resaltados al PDF", "Apply $totalCount highlights to PDF"),
           )
         }
       }

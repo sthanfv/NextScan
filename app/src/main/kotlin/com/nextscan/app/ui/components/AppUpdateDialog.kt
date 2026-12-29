@@ -40,6 +40,7 @@ import com.nextscan.app.BuildConfig
 import com.nextscan.app.core.runCancelSafeCatching
 import com.nextscan.app.data.updates.AppUpdateCheckResult
 import com.nextscan.app.data.updates.SecureAppUpdateChecker
+import com.nextscan.app.ui.theme.tr
 
 /**
  * Diálogo manual de verificación de actualizaciones contra GitHub Releases.
@@ -66,7 +67,7 @@ fun AppUpdateCheckDialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false),
     modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp).testTag("dialog_buscar_actualizaciones"),
-    title = { Text("Buscar actualizaciones", fontWeight = FontWeight.Bold) },
+    title = { Text(tr("Buscar actualizaciones", "Check for updates"), fontWeight = FontWeight.Bold) },
     text = {
       Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (isChecking) {
@@ -77,7 +78,7 @@ fun AppUpdateCheckDialog(
           ) {
             CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.4.dp)
             Text(
-              text = "Consultando la última versión oficial en GitHub…",
+              text = tr("Consultando la última versión oficial en GitHub…", "Checking the latest official release on GitHub…"),
               style = MaterialTheme.typography.bodyMedium,
             )
           }
@@ -97,13 +98,13 @@ fun AppUpdateCheckDialog(
                   Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                   Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                      text = "Nueva versión disponible: v${state.latestVersion}",
+                      text = tr("Nueva versión disponible: v${state.latestVersion}", "New version available: v${state.latestVersion}"),
                       style = MaterialTheme.typography.titleSmall,
                       fontWeight = FontWeight.SemiBold,
                       color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                     Text(
-                      text = "Versión instalada: v${state.currentVersion}",
+                      text = tr("Versión instalada: v${state.currentVersion}", "Installed version: v${state.currentVersion}"),
                       style = MaterialTheme.typography.bodySmall,
                       color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
@@ -111,7 +112,7 @@ fun AppUpdateCheckDialog(
                 }
               }
               Text(
-                text = "Novedades de esta versión",
+                text = tr("Novedades de esta versión", "What's new in this release"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
@@ -129,7 +130,7 @@ fun AppUpdateCheckDialog(
                 ) {
                   val shortHash = "${state.expectedApkSha256.take(12)}…${state.expectedApkSha256.takeLast(12)}"
                   Text(
-                    text = "Firma verificada · SHA-256: $shortHash",
+                    text = tr("Firma verificada · SHA-256: $shortHash", "Verified signature · SHA-256: $shortHash"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -137,7 +138,10 @@ fun AppUpdateCheckDialog(
                 }
               }
               Text(
-                text = "Por seguridad, la descarga se abre en tu navegador desde la página oficial de GitHub.",
+                text = tr(
+                  "Por seguridad, la descarga se abre en tu navegador desde la página oficial de GitHub.",
+                  "For security, the download opens in your browser from the official GitHub page.",
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -151,12 +155,15 @@ fun AppUpdateCheckDialog(
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                   Text(
-                    text = "Tienes la versión más reciente",
+                    text = tr("Tienes la versión más reciente", "You have the latest version"),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                   )
                   Text(
-                    text = "Versión actual: v${state.currentVersion} (última publicada: v${state.latestVersion})",
+                    text = tr(
+                      "Versión actual: v${state.currentVersion} (última publicada: v${state.latestVersion})",
+                      "Current version: v${state.currentVersion} (latest release: v${state.latestVersion})",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
@@ -198,19 +205,19 @@ fun AppUpdateCheckDialog(
             onDismiss()
           },
           modifier = Modifier.heightIn(min = 48.dp).testTag("btn_descargar_actualizacion_github"),
-        ) { Text("Abrir en GitHub") }
+        ) { Text(tr("Abrir en GitHub", "Open on GitHub")) }
       } else if (!isChecking && state is AppUpdateCheckResult.Error) {
         TextButton(
           onClick = { retryToken++ },
           modifier = Modifier.heightIn(min = 48.dp).testTag("btn_reintentar_actualizacion"),
-        ) { Text("Reintentar") }
+        ) { Text(tr("Reintentar", "Retry")) }
       }
     },
     dismissButton = {
       TextButton(
         onClick = onDismiss,
         modifier = Modifier.heightIn(min = 48.dp).testTag("btn_cerrar_actualizacion"),
-      ) { Text("Cerrar") }
+      ) { Text(tr("Cerrar", "Close")) }
     },
   )
 }

@@ -108,3 +108,7 @@ fun provideNextScanStrings(option: AppLanguageOption): NextScanStrings =
 /** Acceso rápido al diccionario bilingüe activo dentro de composables. */
 @Composable
 fun nextScanStrings(): NextScanStrings = LocalNextScanStrings.current
+
+/** Atajo reactivo bilingüe directo para cualquier composable de la interfaz. */
+@Composable
+fun tr(es: String, en: String): String = LocalNextScanStrings.current.tr(es, en)

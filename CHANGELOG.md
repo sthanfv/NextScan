@@ -4,6 +4,19 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.4.2] - 2026-12-29
+
+### Añadido
+- **Ubicación clara de tus PDFs y copia en 1 toque a `Descargas/NextScan`:** el menú de opciones (`⋮`) de cada documento ahora explica que tus archivos viven protegidos en la **Bóveda privada de NextScan** e incluye un botón directo para guardar una copia visible en **`Almacenamiento interno / Descargas / NextScan /`** mostrando la ruta exacta.
+
+### Cambiado
+- **Pantalla «Editar hoja» más limpia y cómoda:** reorganizada en **una sola barra superior** (cerrar, deshacer/rehacer, páginas y botón **Guardar**) y **una sola barra inferior** con todas las herramientas a mano (**Texto, Imagen, Firma, Formas, Resaltar y + Hoja**), dejando mucho más espacio libre para ver tu documento.
+- **Ventana para escribir texto con vista previa real y límite estricto:** ahora es más amplia, muestra en vivo cómo queda el texto alineado (izquierda, centro, derecha o justificado), en negrita o cursiva mientras escribes, indica cuántos caracteres caben aproximadamente en la hoja actual y frena de forma estricta al llegar al tope de 60 000 caracteres.
+- **Traducción al inglés revisada al 100 %:** completados todos los botones, avisos, menús emergentes y paneles secundarios que aún aparecían en español al elegir el idioma Inglés.
+
+### Corregido
+- **Recuadro de imágenes ajustado al contorno real de la foto:** al insertar fotos verticales, cuadradas u horizontales, el marco azul de selección ahora abraza la imagen exacta sin dejar espacio vacío a los lados, permitiendo pegarla sin estorbos hasta la orilla de la hoja.
+
 ## [2.4.1] - 2026-12-29
 
 ### Añadido
@@ -344,6 +357,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 ### Añadido
 - Primera versión pública de NextScan: escáner de documentos con filtros de mejora, Modo Cédula, visor con zoom y lectura nocturna/sepia, editor básico de páginas (ordenar, rotar, duplicar, eliminar y unir) y almacenamiento 100 % local.
 
+[2.4.2]: https://github.com/sthanfv/NextScan/compare/v2.4.1...v2.4.2
 [2.4.1]: https://github.com/sthanfv/NextScan/compare/v2.4.0...v2.4.1
 [2.4.0]: https://github.com/sthanfv/NextScan/compare/v2.3.3...v2.4.0
 [2.3.3]: https://github.com/sthanfv/NextScan/compare/v2.3.2...v2.3.3

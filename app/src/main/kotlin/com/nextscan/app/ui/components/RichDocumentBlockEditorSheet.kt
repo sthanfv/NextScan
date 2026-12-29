@@ -49,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.domain.model.RichDocBlock
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
+import com.nextscan.app.ui.theme.nextScanStrings
+import com.nextscan.app.ui.theme.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -93,11 +95,11 @@ internal fun RichDocBlockEditorSheet(
       }
 
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        TextButton(onClick = onDismiss) { Text("Cancelar") }
+        TextButton(onClick = onDismiss) { Text(tr("Cancelar", "Cancel")) }
         Button(
           onClick = { onSave(edited); onDismiss() },
           modifier = Modifier.testTag("btn_guardar_bloque_doc"),
-        ) { Text("Guardar bloque") }
+        ) { Text(tr("Guardar bloque", "Save block")) }
       }
       Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
       Spacer(modifier = Modifier.height(10.dp))
@@ -107,19 +109,23 @@ internal fun RichDocBlockEditorSheet(
 
 @Composable
 private fun HeadingEditorForm(b: RichDocBlock.Heading, onChange: (RichDocBlock.Heading) -> Unit) {
-  Text("Editar título", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+  Text(tr("Editar título", "Edit heading"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    listOf(1 to "Título 1 (Grande)", 2 to "Subtítulo 2", 3 to "Sección 3").forEach { (lvl, lbl) ->
+    listOf(
+      1 to tr("Título 1 (Grande)", "Heading 1 (Large)"),
+      2 to tr("Subtítulo 2", "Subheading 2"),
+      3 to tr("Sección 3", "Section 3"),
+    ).forEach { (lvl, lbl) ->
       FilterChip(selected = b.level == lvl, onClick = { onChange(b.copy(level = lvl)) }, label = { Text(lbl) })
     }
   }
   AlignmentSelectorBar(selected = b.alignment, onSelect = { onChange(b.copy(alignment = it)) }, tagPrefix = "btn_doc_heading_align")
-  Text("Color del título", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+  Text(tr("Color del título", "Heading color"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
   OfficeColorSwatchRow(selectedRgb = b.colorRgb, onSelect = { onChange(b.copy(colorRgb = it)) }, tagPrefix = "color_doc_heading")
   OutlinedTextField(
     value = b.text,
     onValueChange = { onChange(b.copy(text = it.take(300))) },
-    label = { Text("Texto del título") },
+    label = { Text(tr("Texto del título", "Heading text")) },
     minLines = 2,
     modifier = Modifier.fillMaxWidth().testTag("input_doc_heading"),
   )
@@ -127,7 +133,8 @@ private fun HeadingEditorForm(b: RichDocBlock.Heading, onChange: (RichDocBlock.H
 
 @Composable
 private fun ParagraphEditorForm(b: RichDocBlock.Paragraph, onChange: (RichDocBlock.Paragraph) -> Unit) {
-  Text("Editar párrafo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+  val isEn = nextScanStrings().isEnglish
+  Text(tr("Editar párrafo", "Edit paragraph"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
   Row(
     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -135,13 +142,13 @@ private fun ParagraphEditorForm(b: RichDocBlock.Paragraph, onChange: (RichDocBlo
   ) {
     AlignmentSelectorBar(selected = b.alignment, onSelect = { onChange(b.copy(alignment = it)) }, tagPrefix = "btn_doc_para_align")
     FilledTonalIconToggleButton(checked = b.isBold, onCheckedChange = { onChange(b.copy(isBold = it)) }) {
-      Icon(Icons.Rounded.FormatBold, contentDescription = "Negrita")
+      Icon(Icons.Rounded.FormatBold, contentDescription = tr("Negrita", "Bold"))
     }
     FilledTonalIconToggleButton(checked = b.isItalic, onCheckedChange = { onChange(b.copy(isItalic = it)) }) {
-      Icon(Icons.Rounded.FormatItalic, contentDescription = "Cursiva")
+      Icon(Icons.Rounded.FormatItalic, contentDescription = tr("Cursiva", "Italic"))
     }
     FilledTonalIconToggleButton(checked = b.isUnderline, onCheckedChange = { onChange(b.copy(isUnderline = it)) }) {
-      Icon(Icons.Rounded.FormatUnderlined, contentDescription = "Subrayado")
+      Icon(Icons.Rounded.FormatUnderlined, contentDescription = tr("Subrayado", "Underline"))
     }
   }
   Row(
@@ -150,20 +157,20 @@ private fun ParagraphEditorForm(b: RichDocBlock.Paragraph, onChange: (RichDocBlo
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-      Text("Tamaño:", style = MaterialTheme.typography.labelMedium)
+      Text(tr("Tamaño:", "Size:"), style = MaterialTheme.typography.labelMedium)
       IconButton(onClick = { onChange(b.copy(fontSizePt = (b.fontSizePt - 1f).coerceAtLeast(8.5f))) }) {
-        Icon(Icons.Rounded.Remove, contentDescription = "Reducir tamaño")
+        Icon(Icons.Rounded.Remove, contentDescription = tr("Reducir tamaño", "Decrease size"))
       }
       Text("${b.fontSizePt.roundToInt()} pt", fontWeight = FontWeight.Bold)
       IconButton(onClick = { onChange(b.copy(fontSizePt = (b.fontSizePt + 1f).coerceAtMost(24f))) }) {
-        Icon(Icons.Rounded.Add, contentDescription = "Aumentar tamaño")
+        Icon(Icons.Rounded.Add, contentDescription = tr("Aumentar tamaño", "Increase size"))
       }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       FilterChip(
         selected = b.firstLineIndentPt > 0f,
         onClick = { onChange(b.copy(firstLineIndentPt = if (b.firstLineIndentPt > 0f) 0f else 18f)) },
-        label = { Text("Sangría") },
+        label = { Text(tr("Sangría", "Indent")) },
       )
       FilterChip(
         selected = b.lineSpacingMult >= 1.55f,
@@ -173,11 +180,13 @@ private fun ParagraphEditorForm(b: RichDocBlock.Paragraph, onChange: (RichDocBlo
       FilterChip(
         selected = false,
         onClick = {
-          val today = SimpleDateFormat("d 'de' MMMM 'de' yyyy", Locale.forLanguageTag("es")).format(Date())
+          val today =
+            if (isEn) SimpleDateFormat("MMMM d, yyyy", Locale.ENGLISH).format(Date())
+            else SimpleDateFormat("d 'de' MMMM 'de' yyyy", Locale.forLanguageTag("es")).format(Date())
           val sep = if (b.text.isBlank() || b.text.endsWith(" ") || b.text.endsWith("\n")) "" else " "
           onChange(b.copy(text = (b.text + sep + today).take(4000)))
         },
-        label = { Text("+ Fecha") },
+        label = { Text(tr("+ Fecha", "+ Date")) },
         modifier = Modifier.testTag("btn_doc_insert_today"),
       )
     }
@@ -186,7 +195,7 @@ private fun ParagraphEditorForm(b: RichDocBlock.Paragraph, onChange: (RichDocBlo
   OutlinedTextField(
     value = b.text,
     onValueChange = { onChange(b.copy(text = it.take(4000))) },
-    label = { Text("Contenido del párrafo") },
+    label = { Text(tr("Contenido del párrafo", "Paragraph content")) },
     minLines = 4,
     maxLines = 10,
     modifier = Modifier.fillMaxWidth().testTag("input_doc_paragraph"),
@@ -195,10 +204,10 @@ private fun ParagraphEditorForm(b: RichDocBlock.Paragraph, onChange: (RichDocBlo
 
 @Composable
 private fun BulletListEditorForm(b: RichDocBlock.BulletList, onChange: (RichDocBlock.BulletList) -> Unit) {
-  Text("Editar lista", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+  Text(tr("Editar lista", "Edit list"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    FilterChip(selected = !b.ordered, onClick = { onChange(b.copy(ordered = false)) }, label = { Text("Viñetas (•)") })
-    FilterChip(selected = b.ordered, onClick = { onChange(b.copy(ordered = true)) }, label = { Text("Numerada (1. 2.)") })
+    FilterChip(selected = !b.ordered, onClick = { onChange(b.copy(ordered = false)) }, label = { Text(tr("Viñetas (•)", "Bullets (•)")) })
+    FilterChip(selected = b.ordered, onClick = { onChange(b.copy(ordered = true)) }, label = { Text(tr("Numerada (1. 2.)", "Numbered (1. 2.)")) })
   }
   AlignmentSelectorBar(selected = b.alignment, onSelect = { onChange(b.copy(alignment = it)) }, tagPrefix = "btn_doc_list_align")
   b.items.forEachIndexed { idx, item ->
@@ -209,24 +218,24 @@ private fun BulletListEditorForm(b: RichDocBlock.BulletList, onChange: (RichDocB
           val next = b.items.toMutableList().apply { this[idx] = v.take(500) }
           onChange(b.copy(items = next))
         },
-        label = { Text(if (b.ordered) "Punto ${idx + 1}" else "Elemento ${idx + 1}") },
+        label = { Text(if (b.ordered) tr("Punto ${idx + 1}", "Point ${idx + 1}") else tr("Elemento ${idx + 1}", "Item ${idx + 1}")) },
         modifier = Modifier.weight(1f),
       )
       IconButton(
         enabled = b.items.size > 1,
         onClick = { onChange(b.copy(items = b.items.filterIndexed { i, _ -> i != idx })) },
-      ) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Quitar punto") }
+      ) { Icon(Icons.Rounded.DeleteOutline, contentDescription = tr("Quitar punto", "Remove item")) }
     }
   }
   OutlinedButton(
     onClick = { onChange(b.copy(items = b.items + "")) },
     modifier = Modifier.fillMaxWidth(),
-  ) { Text("+ Añadir otro punto") }
+  ) { Text(tr("+ Añadir otro punto", "+ Add another item")) }
 }
 
 @Composable
 private fun TableEditorForm(b: RichDocBlock.Table, onChange: (RichDocBlock.Table) -> Unit) {
-  Text("Editar tabla", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+  Text(tr("Editar tabla", "Edit table"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     OutlinedButton(
       enabled = b.headers.size < 6,
@@ -235,18 +244,18 @@ private fun TableEditorForm(b: RichDocBlock.Table, onChange: (RichDocBlock.Table
         val nextR = b.rows.map { it + "" }
         onChange(b.copy(headers = nextH, rows = nextR))
       },
-    ) { Text("+ Columna") }
+    ) { Text(tr("+ Columna", "+ Column")) }
     OutlinedButton(
       enabled = b.headers.size > 2,
       onClick = {
         onChange(b.copy(headers = b.headers.dropLast(1), rows = b.rows.map { it.dropLast(1) }))
       },
-    ) { Text("- Columna") }
+    ) { Text(tr("- Columna", "- Column")) }
     OutlinedButton(
       onClick = { onChange(b.copy(rows = b.rows + listOf(List(b.headers.size) { "" }))) },
-    ) { Text("+ Fila") }
+    ) { Text(tr("+ Fila", "+ Row")) }
   }
-  Text("Encabezados de columna", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+  Text(tr("Encabezados de columna", "Column headers"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
   Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
     b.headers.forEachIndexed { cIdx, h ->
       OutlinedTextField(
@@ -261,16 +270,24 @@ private fun TableEditorForm(b: RichDocBlock.Table, onChange: (RichDocBlock.Table
       )
     }
   }
-  Text("Color del encabezado de tabla", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+  Text(tr("Color del encabezado de tabla", "Table header color"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
   OfficeColorSwatchRow(selectedRgb = b.accentRgb, onSelect = { onChange(b.copy(accentRgb = it)) }, tagPrefix = "color_doc_table")
   Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-    Text("Filas alternas sombreadas (estilo ejecutivo)", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+    Text(
+      text = tr("Filas alternas sombreadas (estilo ejecutivo)", "Striped alternating rows"),
+      style = MaterialTheme.typography.bodySmall,
+      modifier = Modifier.weight(1f),
+    )
     Switch(checked = b.stripedRows, onCheckedChange = { onChange(b.copy(stripedRows = it)) })
   }
   HorizontalDivider()
-  Text("Filas de datos (${b.rows.size})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+  Text(
+    text = tr("Filas de datos (${b.rows.size})", "Data rows (${b.rows.size})"),
+    style = MaterialTheme.typography.labelMedium,
+    color = MaterialTheme.colorScheme.primary,
+  )
   b.rows.forEachIndexed { rIdx, row ->
-    Text("Fila ${rIdx + 1}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(tr("Fila ${rIdx + 1}", "Row ${rIdx + 1}"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
       b.headers.indices.forEach { cIdx ->
         OutlinedTextField(
@@ -287,28 +304,28 @@ private fun TableEditorForm(b: RichDocBlock.Table, onChange: (RichDocBlock.Table
       IconButton(
         enabled = b.rows.size > 1,
         onClick = { onChange(b.copy(rows = b.rows.filterIndexed { i, _ -> i != rIdx })) },
-      ) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Quitar fila") }
+      ) { Icon(Icons.Rounded.DeleteOutline, contentDescription = tr("Quitar fila", "Remove row")) }
     }
   }
 }
 
 @Composable
 private fun CalloutEditorForm(b: RichDocBlock.Callout, onChange: (RichDocBlock.Callout) -> Unit) {
-  Text("Editar recuadro destacado", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-  Text("Color del recuadro", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+  Text(tr("Editar recuadro destacado", "Edit callout box"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+  Text(tr("Color del recuadro", "Callout color"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
   OfficeColorSwatchRow(selectedRgb = b.accentRgb, onSelect = { onChange(b.copy(accentRgb = it)) }, tagPrefix = "color_doc_callout")
   OutlinedTextField(
     value = b.title,
     onValueChange = { onChange(b.copy(title = it.take(120))) },
     singleLine = true,
-    label = { Text("Título del recuadro") },
+    label = { Text(tr("Título del recuadro", "Callout title")) },
     modifier = Modifier.fillMaxWidth(),
   )
   OutlinedTextField(
     value = b.body,
     onValueChange = { onChange(b.copy(body = it.take(1200))) },
     minLines = 3,
-    label = { Text("Contenido destacado") },
+    label = { Text(tr("Contenido destacado", "Callout body")) },
     modifier = Modifier.fillMaxWidth(),
   )
 }
@@ -319,29 +336,33 @@ private fun SignatureEditorForm(
   savedSignaturePng: ByteArray?,
   onChange: (RichDocBlock.SignatureBlock) -> Unit,
 ) {
-  Text("Editar bloque de firma", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+  Text(tr("Editar bloque de firma", "Edit signature block"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
   AlignmentSelectorBar(selected = b.alignment, onSelect = { onChange(b.copy(alignment = it)) }, tagPrefix = "btn_doc_sig_align")
   OutlinedTextField(
     value = b.signerName,
     onValueChange = { onChange(b.copy(signerName = it.take(120))) },
     singleLine = true,
-    label = { Text("Nombre del firmante") },
+    label = { Text(tr("Nombre del firmante", "Signer name")) },
     modifier = Modifier.fillMaxWidth(),
   )
   OutlinedTextField(
     value = b.signerRole,
     onValueChange = { onChange(b.copy(signerRole = it.take(140))) },
     singleLine = true,
-    label = { Text("Cargo, cédula o tarjeta profesional") },
+    label = { Text(tr("Cargo, cédula o tarjeta profesional", "Role, title, or ID number")) },
     modifier = Modifier.fillMaxWidth(),
   )
   Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-    Text("Incluir fecha actual debajo", style = MaterialTheme.typography.bodyMedium)
+    Text(tr("Incluir fecha actual debajo", "Include current date below"), style = MaterialTheme.typography.bodyMedium)
     Switch(checked = b.includeDate, onCheckedChange = { onChange(b.copy(includeDate = it)) })
   }
   if (savedSignaturePng != null) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-      Text("Incrustar mi firma manuscrita guardada", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+      Text(
+        text = tr("Incrustar mi firma manuscrita guardada", "Embed my saved handwritten signature"),
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.weight(1f),
+      )
       Switch(
         checked = b.signaturePng != null,
         onCheckedChange = { on -> onChange(b.copy(signaturePng = if (on) savedSignaturePng else null)) },
@@ -358,11 +379,18 @@ internal fun RichDocResetConfirmDialog(
 ) {
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("¿Reiniciar borrador?") },
-    text = { Text("Se reemplazará el contenido actual por un documento limpio en blanco. Puedes deshacer si cambias de opinión.") },
-    confirmButton = {
-      Button(onClick = onConfirm, modifier = Modifier.testTag("btn_confirmar_limpiar_borrador")) { Text("Reiniciar") }
+    title = { Text(tr("¿Reiniciar borrador?", "Reset draft?")) },
+    text = {
+      Text(
+        tr(
+          "Se reemplazará el contenido actual por un documento limpio en blanco. Puedes deshacer si cambias de opinión.",
+          "Current content will be replaced with a clean blank document. You can undo if you change your mind.",
+        ),
+      )
     },
-    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    confirmButton = {
+      Button(onClick = onConfirm, modifier = Modifier.testTag("btn_confirmar_limpiar_borrador")) { Text(tr("Reiniciar", "Reset")) }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancelar", "Cancel")) } },
   )
 }

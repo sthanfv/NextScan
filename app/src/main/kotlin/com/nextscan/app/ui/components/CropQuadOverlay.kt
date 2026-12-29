@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.NormalizedCorner
+import com.nextscan.app.ui.theme.tr
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -90,13 +91,13 @@ fun CropQuadOverlay(
     ) {
       Column(modifier = Modifier.weight(1f)) {
         Text(
-          text = "Ajustar 4 esquinas",
+          text = tr("Ajustar 4 esquinas", "Adjust 4 corners"),
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
-          text = "Arrastra cada círculo hasta las puntas del documento",
+          text = tr("Arrastra cada círculo hasta las puntas del documento", "Drag each circle to the document corners"),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -110,7 +111,7 @@ fun CropQuadOverlay(
             DocumentQuadModel.FULL_FRAME.bottomLeft,
           )
         },
-      ) { Text("Marco completo") }
+      ) { Text(tr("Marco completo", "Full frame")) }
     }
 
     Box(
@@ -187,7 +188,7 @@ fun CropQuadOverlay(
 
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
-        Text("Cancelar")
+        Text(tr("Cancelar", "Cancel"))
       }
       Button(
         onClick = {
@@ -202,7 +203,7 @@ fun CropQuadOverlay(
         },
         modifier = Modifier.weight(1f).testTag("btn_aplicar_recorte"),
       ) {
-        Text("Aplicar recorte")
+        Text(tr("Aplicar recorte", "Apply crop"))
       }
     }
   }

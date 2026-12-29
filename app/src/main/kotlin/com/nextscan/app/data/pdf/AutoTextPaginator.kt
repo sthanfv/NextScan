@@ -98,4 +98,27 @@ object AutoTextPaginator {
       totalChars = clean.length,
     )
   }
+
+  /** Estima cuántos caracteres caben en la hoja actual según el tamaño de fuente, ancho e interlineado. */
+  fun estimateFirstPageCharCapacity(
+    fontSizePt: Float,
+    lineSpacingMult: Float = 1.25f,
+    isBold: Boolean = false,
+    widthNorm: Float = 0.86f,
+    firstPageStartYNorm: Float = 0.08f,
+    pageWidthPt: Float = A4_WIDTH_PT,
+    pageHeightPt: Float = A4_HEIGHT_PT,
+  ): Int {
+    val safeFontPt = fontSizePt.coerceIn(6f, AutoPaginationLimits.MAX_FONT_SIZE_PT)
+    val safeWidthPt = (pageWidthPt * widthNorm.coerceIn(0.20f, 0.92f) - BOX_HORIZONTAL_PADDING_PT)
+      .coerceAtLeast(safeFontPt * 1.1f)
+    val boldFactor = if (isBold) 0.88f else 0.92f
+    val avgCharWidthPt = (safeFontPt * 0.52f).coerceAtLeast(2.5f)
+    val charsPerLine = floor((safeWidthPt * boldFactor) / avgCharWidthPt).toInt().coerceAtLeast(1)
+    val leadingPt = (safeFontPt * lineSpacingMult.coerceIn(0.9f, 2.5f)).coerceAtLeast(safeFontPt * 0.95f)
+    val firstAvailPt = (pageHeightPt * (0.94f - firstPageStartYNorm.coerceIn(0.04f, 0.80f)))
+      .coerceAtLeast(FIRST_PAGE_MIN_HEIGHT_PT)
+    val linesFirstPage = floor(firstAvailPt / leadingPt).toInt().coerceAtLeast(1)
+    return (charsPerLine * linesFirstPage).coerceIn(10, AutoPaginationLimits.MAX_TOTAL_CHARS)
+  }
 }

@@ -50,6 +50,7 @@ import com.nextscan.app.data.ocr.DocumentSmartProfile
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
+import com.nextscan.app.ui.theme.tr
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -76,21 +77,34 @@ internal fun SmartFontDiagnosisBanner(
       !detectedName.equals(missingExternalFont, ignoreCase = true)
   val primaryLine =
     when {
-      isOpenEquivalentHint -> "Detectada: «$detectedName» · $ptFormatted pt"
-      !missingExternalFont.isNullOrBlank() -> "Detectada: «$missingExternalFont» · $ptFormatted pt"
+      isOpenEquivalentHint -> tr("Detectada: «$detectedName» · $ptFormatted pt", "Detected: \"$detectedName\" · $ptFormatted pt")
+      !missingExternalFont.isNullOrBlank() -> tr("Detectada: «$missingExternalFont» · $ptFormatted pt", "Detected: \"$missingExternalFont\" · $ptFormatted pt")
       smartProfile != null && smartProfile.detectedLineCount > 0 -> smartProfile.summaryBadgeEs
-      else -> "Estilo activo: ${activeFont.displayName} · $ptFormatted pt"
+      else -> tr("Estilo activo: ${activeFont.displayName} · $ptFormatted pt", "Active style: ${activeFont.displayName} · $ptFormatted pt")
     }
   val secondaryLine =
     when {
-      isDownloadingFont -> "Descargando y verificando tipografía de forma segura…"
-      isOpenEquivalentHint -> "Adaptado al PDF · Equivalente: $missingExternalFont · Activa: ${activeFont.displayName}"
-      !missingExternalFont.isNullOrBlank() -> "Adaptado al PDF · Equivalente local: ${activeFont.displayName}"
+      isDownloadingFont -> tr("Descargando y verificando tipografía de forma segura…", "Downloading and verifying font securely…")
+      isOpenEquivalentHint ->
+        tr(
+          "Adaptado al PDF · Equivalente: $missingExternalFont · Activa: ${activeFont.displayName}",
+          "Adapted to PDF · Equivalent: $missingExternalFont · Active: ${activeFont.displayName}",
+        )
+      !missingExternalFont.isNullOrBlank() ->
+        tr(
+          "Adaptado al PDF · Equivalente local: ${activeFont.displayName}",
+          "Adapted to PDF · Local equivalent: ${activeFont.displayName}",
+        )
       smartProfile != null && !smartProfile.detectedHierarchyHintEs.isNullOrBlank() ->
-        "Adaptado al PDF · ${smartProfile.detectedHierarchyHintEs} · ${activeFont.displayName}"
-      smartProfile != null && smartProfile.detectedLineCount > 0 ->
-        "Adaptado al PDF · Interlineado ${String.format(Locale.US, "%.2f", smartProfile.dominantLineSpacingMult)}× · ${activeFont.displayName}"
-      else -> "Documento nuevo · Estilo libre"
+        tr(
+          "Adaptado al PDF · ${smartProfile.detectedHierarchyHintEs} · ${activeFont.displayName}",
+          "Adapted to PDF · ${smartProfile.detectedHierarchyHintEs} · ${activeFont.displayName}",
+        )
+      smartProfile != null && smartProfile.detectedLineCount > 0 -> {
+        val ls = String.format(Locale.US, "%.2f", smartProfile.dominantLineSpacingMult)
+        tr("Adaptado al PDF · Interlineado ${ls}× · ${activeFont.displayName}", "Adapted to PDF · Line spacing ${ls}× · ${activeFont.displayName}")
+      }
+      else -> tr("Documento nuevo · Estilo libre", "New document · Free style")
     }
 
   Surface(
@@ -104,27 +118,13 @@ internal fun SmartFontDiagnosisBanner(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Icon(
-          Icons.Rounded.AutoAwesome,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.size(18.dp),
-        )
+        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-          Text(
-            text = primaryLine,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
+          Text(primaryLine, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
           if (!secondaryLine.isNullOrBlank()) {
             Text(
-              text = secondaryLine,
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
+              text = secondaryLine, style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
           }
         }
@@ -140,11 +140,11 @@ internal fun SmartFontDiagnosisBanner(
                 strokeWidth = 2.dp,
               )
               Spacer(modifier = Modifier.width(5.dp))
-              Text("Buscando…", maxLines = 1)
+              Text(tr("Buscando…", "Searching…"), maxLines = 1)
             } else {
               Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
               Spacer(modifier = Modifier.width(4.dp))
-              Text("Descargar", maxLines = 1)
+              Text(tr("Descargar", "Download"), maxLines = 1)
             }
           }
         }
@@ -214,11 +214,7 @@ internal fun DirectStudioStyleBottomSheet(
     modifier = Modifier.testTag("sheet_estilo_tipografico"),
   ) {
     Column(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState())
-          .padding(horizontal = 18.dp, vertical = 6.dp),
+      modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 6.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Row(
@@ -226,11 +222,11 @@ internal fun DirectStudioStyleBottomSheet(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Text("Fuente, tamaño y corrector", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Cerrar panel de estilo") }
+        Text(tr("Fuente, tamaño y corrector", "Font, size & cover"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar panel de estilo", "Close style panel")) }
       }
 
-      Text("1. Familia tipográfica", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+      Text(tr("1. Familia tipográfica", "1. Font family"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
       FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -248,7 +244,7 @@ internal fun DirectStudioStyleBottomSheet(
           selected = false,
           onClick = onOpenAddFontDialog,
           leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
-          label = { Text("Más fuentes") },
+          label = { Text(tr("Más fuentes", "More fonts")) },
           modifier = Modifier.testTag("btn_mas_fuentes_estudio"),
         )
       }
@@ -260,27 +256,27 @@ internal fun DirectStudioStyleBottomSheet(
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         Text(
-          text = "2. Tamaño: ${String.format(Locale.US, "%.1f", fontSizePt)} pt",
+          text = tr("2. Tamaño: ${String.format(Locale.US, "%.1f", fontSizePt)} pt", "2. Size: ${String.format(Locale.US, "%.1f", fontSizePt)} pt"),
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.primary,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
           IconButton(onClick = { onChangeFontSizePt((fontSizePt - 0.5f).coerceAtLeast(6.5f)) }) {
-            Icon(Icons.Rounded.Remove, contentDescription = "Reducir tamaño", modifier = Modifier.size(20.dp))
+            Icon(Icons.Rounded.Remove, contentDescription = tr("Reducir tamaño", "Decrease size"), modifier = Modifier.size(20.dp))
           }
           IconButton(onClick = { onChangeFontSizePt((fontSizePt + 0.5f).coerceAtMost(36f)) }) {
-            Icon(Icons.Rounded.Add, contentDescription = "Aumentar tamaño", modifier = Modifier.size(20.dp))
+            Icon(Icons.Rounded.Add, contentDescription = tr("Aumentar tamaño", "Increase size"), modifier = Modifier.size(20.dp))
           }
           FilterChip(
             selected = isBold,
             onClick = onToggleBold,
-            label = { Text("Negrita", fontWeight = FontWeight.Bold) },
+            label = { Text(tr("Negrita", "Bold"), fontWeight = FontWeight.Bold) },
             modifier = Modifier.testTag("chip_negrita_estudio"),
           )
           FilterChip(
             selected = isItalic,
             onClick = onToggleItalic,
-            label = { Text("Cursiva", fontStyle = FontStyle.Italic) },
+            label = { Text(tr("Cursiva", "Italic"), fontStyle = FontStyle.Italic) },
             modifier = Modifier.testTag("chip_cursiva_estudio"),
           )
         }
@@ -293,19 +289,27 @@ internal fun DirectStudioStyleBottomSheet(
         modifier = Modifier.fillMaxWidth().height(30.dp),
       )
 
-      Text("3. Alineación e interlineado", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+      Text(
+        text = tr("3. Alineación e interlineado", "3. Alignment & line spacing"),
+        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+      )
       FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ComposerTextAlignment.entries.forEach { align ->
           FilterChip(
             selected = textAlignment == align,
             onClick = { onSelectAlignment(align) },
-            label = { Text(align.labelEs) },
+            label = { Text(tr(align.labelEs, align.labelEn)) },
             modifier = Modifier.testTag("chip_alineacion_${align.name.lowercase()}"),
           )
         }
       }
       FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        listOf(1.05f to "Compacto 1.0×", 1.22f to "Normal 1.2×", 1.45f to "Amplio 1.45×", 1.70f to "Doble 1.7×").forEach { (mult, lbl) ->
+        listOf(
+          1.05f to tr("Compacto 1.0×", "Compact 1.0×"),
+          1.22f to tr("Normal 1.2×", "Normal 1.2×"),
+          1.45f to tr("Amplio 1.45×", "Wide 1.45×"),
+          1.70f to tr("Doble 1.7×", "Double 1.7×"),
+        ).forEach { (mult, lbl) ->
           FilterChip(
             selected = abs(lineSpacingMult - mult) < 0.08f,
             onClick = { onSelectLineSpacing(mult) },
@@ -315,27 +319,30 @@ internal fun DirectStudioStyleBottomSheet(
       }
 
       HorizontalDivider()
-      Text("4. Corrector de fondo, tinta y tamaño rápido de caja", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+      Text(
+        text = tr("4. Corrector de fondo, tinta y tamaño rápido de caja", "4. Background cover, ink & quick box size"),
+        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+      )
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Checkbox(
           checked = coverBackground,
           onCheckedChange = onToggleCoverBackground,
           modifier = Modifier.testTag("chk_corrector_fondo"),
         )
-        Text("Cubrir fondo anterior (corrector)", style = MaterialTheme.typography.bodyMedium)
+        Text(tr("Cubrir fondo anterior (corrector)", "Cover previous background (whiteout)"), style = MaterialTheme.typography.bodyMedium)
       }
       if (coverBackground) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           FilterChip(
             selected = useSampledPaperColor,
             onClick = { onToggleUseSampledPaper(true) },
-            label = { Text("Tono real del papel (automático)") },
+            label = { Text(tr("Tono real del papel (automático)", "Real paper tone (auto)")) },
             modifier = Modifier.testTag("chip_tono_papel"),
           )
           FilterChip(
             selected = !useSampledPaperColor,
             onClick = { onToggleUseSampledPaper(false) },
-            label = { Text("Blanco puro") },
+            label = { Text(tr("Blanco puro", "Pure white")) },
             modifier = Modifier.testTag("chip_blanco_puro"),
           )
         }
@@ -345,12 +352,12 @@ internal fun DirectStudioStyleBottomSheet(
         val standardInks = listOf(0x111114, 0x1E3A8A, 0x0A84FF, 0x15803D, 0xD92D20)
         val inkOptions =
           buildList {
-            if (detectedInkRgb !in standardInks) add("Tinta detectada" to detectedInkRgb)
-            add("Negro" to 0x111114)
-            add("Azul marino" to 0x1E3A8A)
-            add("Azul" to 0x0A84FF)
-            add("Verde" to 0x15803D)
-            add("Rojo" to 0xD92D20)
+            if (detectedInkRgb !in standardInks) add(tr("Tinta detectada", "Detected ink") to detectedInkRgb)
+            add(tr("Negro", "Black") to 0x111114)
+            add(tr("Azul marino", "Navy") to 0x1E3A8A)
+            add(tr("Azul", "Blue") to 0x0A84FF)
+            add(tr("Verde", "Green") to 0x15803D)
+            add(tr("Rojo", "Red") to 0xD92D20)
           }
         inkOptions.forEach { (lbl, rgb) ->
           FilterChip(selected = textRgb == rgb, onClick = { onSelectTextRgb(rgb) }, label = { Text(lbl) })
@@ -359,16 +366,16 @@ internal fun DirectStudioStyleBottomSheet(
 
       FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf(
-          Triple("Palabra", 0.20f, 0.024f),
-          Triple("1 línea", 0.74f, 0.025f),
-          Triple("3 líneas", 0.76f, 0.068f),
-          Triple("Párrafo", 0.80f, 0.14f),
-        ).forEach { (lbl, pw, ph) ->
+          Triple("palabra", tr("Palabra", "Word"), 0.20f to 0.024f),
+          Triple("1_línea", tr("1 línea", "1 line"), 0.74f to 0.025f),
+          Triple("3_líneas", tr("3 líneas", "3 lines"), 0.76f to 0.068f),
+          Triple("párrafo", tr("Párrafo", "Paragraph"), 0.80f to 0.14f),
+        ).forEach { (tagSuffix, lbl, dims) ->
           FilterChip(
             selected = false,
-            onClick = { onApplyBoxPreset(pw, ph) },
-            label = { Text("Caja: $lbl") },
-            modifier = Modifier.testTag("preset_caja_${lbl.lowercase().replace(' ', '_')}"),
+            onClick = { onApplyBoxPreset(dims.first, dims.second) },
+            label = { Text(tr("Caja: $lbl", "Box: $lbl")) },
+            modifier = Modifier.testTag("preset_caja_$tagSuffix"),
           )
         }
       }

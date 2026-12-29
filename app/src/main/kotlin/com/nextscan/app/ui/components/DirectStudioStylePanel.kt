@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.EditorFontDescriptor
+import com.nextscan.app.ui.theme.tr
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -85,7 +86,13 @@ internal fun DirectStudioInlineStylePanel(
   onDismiss: () -> Unit,
 ) {
   var selectedTab by remember { mutableIntStateOf(0) }
-  val tabs = listOf("Fuente", "Tamaño", "Párrafo", "Corrector")
+  val tabs =
+    listOf(
+      "fuente" to tr("Fuente", "Font"),
+      "tamaño" to tr("Tamaño", "Size"),
+      "párrafo" to tr("Párrafo", "Paragraph"),
+      "corrector" to tr("Corrector", "Whiteout"),
+    )
   val chipColors =
     FilterChipDefaults.filterChipColors(
       selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -108,12 +115,12 @@ internal fun DirectStudioInlineStylePanel(
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         Text(
-          text = "Estilo en vivo",
+          text = tr("Estilo en vivo", "Live style"),
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.Bold,
         )
         IconButton(onClick = onDismiss, modifier = Modifier.testTag("btn_cerrar_panel_estilo")) {
-          Icon(Icons.Rounded.Close, contentDescription = "Cerrar panel de estilo", modifier = Modifier.size(20.dp))
+          Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar panel de estilo", "Close style panel"), modifier = Modifier.size(20.dp))
         }
       }
 
@@ -123,11 +130,11 @@ internal fun DirectStudioInlineStylePanel(
         contentColor = MaterialTheme.colorScheme.primary,
         modifier = Modifier.fillMaxWidth(),
       ) {
-        tabs.forEachIndexed { idx, title ->
+        tabs.forEachIndexed { idx, (tagKey, title) ->
           Tab(
             selected = selectedTab == idx,
             onClick = { selectedTab = idx },
-            modifier = Modifier.heightIn(min = 42.dp).testTag("tab_estilo_${title.lowercase()}"),
+            modifier = Modifier.heightIn(min = 42.dp).testTag("tab_estilo_$tagKey"),
             text = {
               Text(
                 text = title,
@@ -163,7 +170,7 @@ internal fun DirectStudioInlineStylePanel(
                       selected = false,
                       onClick = onOpenAddFontDialog,
                       leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                      label = { Text("Más fuentes", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                      label = { Text(tr("Más fuentes", "More fonts"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                       modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("btn_mas_fuentes_estudio"),
                     )
                   } else {
@@ -188,18 +195,19 @@ internal fun DirectStudioInlineStylePanel(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.SpaceBetween,
             ) {
+              val sizeStr = String.format(Locale.US, "%.1f", fontSizePt)
               Text(
-                text = "Tamaño: ${String.format(Locale.US, "%.1f", fontSizePt)} pt",
+                text = tr("Tamaño: $sizeStr pt", "Size: $sizeStr pt"),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
               )
               Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { onChangeFontSizePt((fontSizePt - 0.5f).coerceAtLeast(6.5f)) }) {
-                  Icon(Icons.Rounded.Remove, contentDescription = "Reducir tamaño", modifier = Modifier.size(20.dp))
+                  Icon(Icons.Rounded.Remove, contentDescription = tr("Reducir tamaño", "Decrease size"), modifier = Modifier.size(20.dp))
                 }
                 IconButton(onClick = { onChangeFontSizePt((fontSizePt + 0.5f).coerceAtMost(36f)) }) {
-                  Icon(Icons.Rounded.Add, contentDescription = "Aumentar tamaño", modifier = Modifier.size(20.dp))
+                  Icon(Icons.Rounded.Add, contentDescription = tr("Aumentar tamaño", "Increase size"), modifier = Modifier.size(20.dp))
                 }
               }
             }
@@ -215,14 +223,14 @@ internal fun DirectStudioInlineStylePanel(
                 selected = isBold,
                 onClick = onToggleBold,
                 colors = chipColors,
-                label = { Text("Negrita", fontWeight = FontWeight.Bold) },
+                label = { Text(tr("Negrita", "Bold"), fontWeight = FontWeight.Bold) },
                 modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("chip_negrita_estudio"),
               )
               FilterChip(
                 selected = isItalic,
                 onClick = onToggleItalic,
                 colors = chipColors,
-                label = { Text("Cursiva", fontStyle = FontStyle.Italic) },
+                label = { Text(tr("Cursiva", "Italic"), fontStyle = FontStyle.Italic) },
                 modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("chip_cursiva_estudio"),
               )
             }
@@ -233,17 +241,30 @@ internal fun DirectStudioInlineStylePanel(
             ComposerTextAlignment.entries.chunked(2).forEach { pair ->
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { align ->
+                  val alignLabel =
+                    when (align) {
+                      ComposerTextAlignment.LEFT -> tr("Izquierda", "Left")
+                      ComposerTextAlignment.CENTER -> tr("Centro", "Center")
+                      ComposerTextAlignment.RIGHT -> tr("Derecha", "Right")
+                      ComposerTextAlignment.JUSTIFY -> tr("Justificado", "Justify")
+                    }
                   FilterChip(
                     selected = textAlignment == align,
                     onClick = { onSelectAlignment(align) },
                     colors = chipColors,
-                    label = { Text(align.labelEs, maxLines = 1) },
+                    label = { Text(alignLabel, maxLines = 1) },
                     modifier = Modifier.weight(1f).heightIn(min = 40.dp).testTag("chip_alineacion_${align.name.lowercase()}"),
                   )
                 }
               }
             }
-            val spacingOpts = listOf(1.05f to "Compacto 1.0×", 1.22f to "Normal 1.2×", 1.45f to "Amplio 1.45×", 1.70f to "Doble 1.7×")
+            val spacingOpts =
+              listOf(
+                1.05f to tr("Compacto 1.0×", "Compact 1.0×"),
+                1.22f to tr("Normal 1.2×", "Normal 1.2×"),
+                1.45f to tr("Amplio 1.45×", "Wide 1.45×"),
+                1.70f to tr("Doble 1.7×", "Double 1.7×"),
+              )
             spacingOpts.chunked(2).forEach { pair ->
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { (mult, lbl) ->
@@ -271,7 +292,7 @@ internal fun DirectStudioInlineStylePanel(
                 onCheckedChange = onToggleCoverBackground,
                 modifier = Modifier.testTag("chk_corrector_fondo"),
               )
-              Text("Cubrir fondo anterior", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+              Text(tr("Cubrir fondo anterior", "Cover previous background"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             }
             if (coverBackground) {
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -279,14 +300,14 @@ internal fun DirectStudioInlineStylePanel(
                   selected = useSampledPaperColor,
                   onClick = { onToggleUseSampledPaper(true) },
                   colors = chipColors,
-                  label = { Text("Tono del papel", maxLines = 1) },
+                  label = { Text(tr("Tono del papel", "Paper tone"), maxLines = 1) },
                   modifier = Modifier.weight(1f).heightIn(min = 40.dp).testTag("chip_tono_papel"),
                 )
                 FilterChip(
                   selected = !useSampledPaperColor,
                   onClick = { onToggleUseSampledPaper(false) },
                   colors = chipColors,
-                  label = { Text("Blanco puro", maxLines = 1) },
+                  label = { Text(tr("Blanco puro", "Pure white"), maxLines = 1) },
                   modifier = Modifier.weight(1f).heightIn(min = 40.dp).testTag("chip_blanco_puro"),
                 )
               }
@@ -296,7 +317,7 @@ internal fun DirectStudioInlineStylePanel(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-              Text("Tinta:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(tr("Tinta:", "Ink:"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
               val standardInks = listOf(0x111114, 0x1E3A8A, 0x0A84FF, 0x15803D, 0xD92D20)
               val inkList = if (detectedInkRgb !in standardInks) listOf(detectedInkRgb) + standardInks else standardInks
               inkList.forEach { rgb ->
@@ -321,19 +342,20 @@ internal fun DirectStudioInlineStylePanel(
             }
             val presets =
               listOf(
-                Triple("Palabra", 0.20f, 0.024f),
-                Triple("1 línea", 0.74f, 0.025f),
-                Triple("3 líneas", 0.76f, 0.068f),
-                Triple("Párrafo", 0.80f, 0.14f),
+                Triple("palabra" to tr("Palabra", "Word"), 0.20f, 0.024f),
+                Triple("1_línea" to tr("1 línea", "1 line"), 0.74f, 0.025f),
+                Triple("3_líneas" to tr("3 líneas", "3 lines"), 0.76f, 0.068f),
+                Triple("párrafo" to tr("Párrafo", "Paragraph"), 0.80f, 0.14f),
               )
             presets.chunked(2).forEach { pair ->
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { (lbl, pw, ph) ->
+                pair.forEach { (keyAndLbl, pw, ph) ->
+                  val (key, lbl) = keyAndLbl
                   FilterChip(
                     selected = false,
                     onClick = { onApplyBoxPreset(pw, ph) },
-                    label = { Text("Caja: $lbl", maxLines = 1) },
-                    modifier = Modifier.weight(1f).heightIn(min = 40.dp).testTag("preset_caja_${lbl.lowercase().replace(' ', '_')}"),
+                    label = { Text(tr("Caja: $lbl", "Box: $lbl"), maxLines = 1) },
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp).testTag("preset_caja_$key"),
                   )
                 }
               }

@@ -45,18 +45,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.ui.theme.tr
 
 /** Categorías semánticas orientadas al usuario para presentar las notas de versión en Material 3. */
 internal enum class ReleaseNoteCategory(
   val labelEs: String,
+  val labelEn: String,
   val tagKey: String,
   val icon: ImageVector,
 ) {
-  NOVEDADES("Novedades", "novedades", Icons.Rounded.AutoAwesome),
-  DISENO("Diseño y experiencia", "diseno", Icons.Rounded.Palette),
-  SEGURIDAD("Seguridad y privacidad", "seguridad", Icons.Rounded.Shield),
-  RENDIMIENTO("Rendimiento", "rendimiento", Icons.Rounded.Speed),
-  ESTABILIDAD("Estabilidad y correcciones", "estabilidad", Icons.Rounded.BuildCircle),
+  NOVEDADES("Novedades", "What's new", "novedades", Icons.Rounded.AutoAwesome),
+  DISENO("Diseño y experiencia", "Design & UX", "diseno", Icons.Rounded.Palette),
+  SEGURIDAD("Seguridad y privacidad", "Security & privacy", "seguridad", Icons.Rounded.Shield),
+  RENDIMIENTO("Rendimiento", "Performance", "rendimiento", Icons.Rounded.Speed),
+  ESTABILIDAD("Estabilidad y correcciones", "Stability & fixes", "estabilidad", Icons.Rounded.BuildCircle),
 }
 
 /** Elemento individual limpio para presentar en tarjeta sin ruido de nombres internos de archivo. */
@@ -225,19 +227,19 @@ fun ChangelogHistoryDialog(
       ) {
         Column(modifier = Modifier.weight(1f)) {
           Text(
-            text = "Historial de versiones",
+            text = tr("Historial de versiones", "Release history"),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.testTag("titulo_historial_versiones"),
           )
           Text(
-            text = "Novedades, diseño, seguridad y estabilidad en cada versión.",
+            text = tr("Novedades, diseño, seguridad y estabilidad en cada versión.", "Features, design, security and stability in each release."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
         IconButton(onClick = onDismiss) {
-          Icon(Icons.Rounded.Close, contentDescription = "Cerrar historial de versiones")
+          Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar historial de versiones", "Close release history"))
         }
       }
 
@@ -246,10 +248,11 @@ fun ChangelogHistoryDialog(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         entries.forEachIndexed { idx, item ->
+          val chipText = if (idx == 0) tr("v${item.version} · Actual", "v${item.version} · Current") else "v${item.version}"
           FilterChip(
             selected = idx == selectedIdx,
             onClick = { selectedIdx = idx },
-            label = { Text(if (idx == 0) "v${item.version} · Actual" else "v${item.version}") },
+            label = { Text(chipText) },
             modifier = Modifier.testTag("chip_version_${item.version}"),
           )
         }
@@ -268,11 +271,11 @@ fun ChangelogHistoryDialog(
               horizontalArrangement = Arrangement.SpaceBetween,
             ) {
               Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Versión ${active.version}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(tr("Versión ${active.version}", "Version ${active.version}"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 if (selectedIdx == 0) {
                   Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primary) {
                     Text(
-                      text = "Actual",
+                      text = tr("Actual", "Current"),
                       style = MaterialTheme.typography.labelSmall,
                       color = MaterialTheme.colorScheme.onPrimary,
                       fontWeight = FontWeight.SemiBold,
@@ -325,7 +328,7 @@ private fun ReleaseCategoryCard(
         ) {
           Icon(category.icon, contentDescription = null, tint = badgeFg, modifier = Modifier.size(16.dp))
           Text(
-            text = "${category.labelEs} (${items.size})",
+            text = "${tr(category.labelEs, category.labelEn)} (${items.size})",
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = badgeFg,

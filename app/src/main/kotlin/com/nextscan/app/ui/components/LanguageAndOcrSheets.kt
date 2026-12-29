@@ -192,7 +192,11 @@ fun OcrLanguagesManagerSheet(
                 onClick = { onDeletePack(pack.code) },
                 modifier = Modifier.testTag("btn_borrar_ocr_${pack.code}"),
               ) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar idioma ${pack.displayName}", tint = MaterialTheme.colorScheme.error)
+                Icon(
+                  Icons.Rounded.DeleteOutline,
+                  contentDescription = strings.tr("Eliminar idioma ${pack.displayName}", "Remove language ${pack.displayName}"),
+                  tint = MaterialTheme.colorScheme.error,
+                )
               }
             }
           }
