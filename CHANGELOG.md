@@ -8,7 +8,8 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 
 | Versión | Compilación | Fecha | Tipo | Enlaces en GitHub |
 | :--- | :---: | :---: | :--- | :--- |
-| **[2.0.1](#201---2026-12-28)** | `26` | `2026-12-28` | Parche (Actual) | [Release v2.0.1](https://github.com/sthanfv/NextScan/releases/tag/v2.0.1) · [Cambios vs v2.0.0][2.0.1] |
+| **[2.0.2](#202---2026-12-28)** | `27` | `2026-12-28` | Parche (Actual) | [Release v2.0.2](https://github.com/sthanfv/NextScan/releases/tag/v2.0.2) · [Cambios vs v2.0.1][2.0.2] |
+| **[2.0.1](#201---2026-12-28)** | `26` | `2026-12-28` | Parche | [Release v2.0.1](https://github.com/sthanfv/NextScan/releases/tag/v2.0.1) · [Cambios vs v2.0.0][2.0.1] |
 | **[2.0.0](#200---2026-12-28)** | `25` | `2026-12-28` | Mayor | [Release v2.0.0](https://github.com/sthanfv/NextScan/releases/tag/v2.0.0) · [Cambios vs v1.17.2][2.0.0] |
 | **[1.17.2](#1172---2026-12-28)** | `24` | `2026-12-28` | Parche | [Release v1.17.2](https://github.com/sthanfv/NextScan/releases/tag/v1.17.2) · [Cambios vs v1.17.1][1.17.2] |
 | **[1.17.1](#1171---2026-12-28)** | `23` | `2026-12-28` | Parche | [Release v1.17.1](https://github.com/sthanfv/NextScan/releases/tag/v1.17.1) · [Cambios vs v1.17.0][1.17.1] |
@@ -34,6 +35,23 @@ El formato sigue el estándar oficial **[Keep a Changelog 1.1.0](https://keepach
 | **[1.2.0](#120---2026-12-26)** | `3` | `2026-12-26` | Menor | [Release v1.2.0](https://github.com/sthanfv/NextScan/releases/tag/v1.2.0) · [Cambios vs v1.1.0][1.2.0] |
 | **[1.1.0](#110---2026-12-26)** | `2` | `2026-12-26` | Menor | [Release v1.1.0](https://github.com/sthanfv/NextScan/releases/tag/v1.1.0) · [Cambios vs v1.0.0][1.1.0] |
 | **[1.0.0](#100---2026-12-26)** | `1` | `2026-12-26` | Inicial | [Release v1.0.0][1.0.0] |
+
+---
+
+## [2.0.2] - 2026-12-28
+
+Compilación `27` — Remediación de Estabilización Pre-Release (`P0`–`P2`), Modularización, `SafeSuspend` y Smoke Test en Hardware Real.
+
+### Añadido
+- **Infraestructura open-source y CI/CD (`P0-3`, `P0-4`):** `.github/workflows/ci.yml` (`cargo clippy --all-targets -- -D warnings && cargo test` + `./gradlew verifyAll`), `.github/ISSUE_TEMPLATE/bug_report.yml`, `PRIVACY.md`, `SECURITY.md`, `CONTRIBUTING.md`, `scripts/build_rust_android.sh` y `scripts/build_rust_android.ps1`.
+- **Contador `N / 2400` y salto al Redactor multipágina (`P1-3`):** `FloatingInlineTextEditorDialog` muestra el conteo en vivo, alerta desde `1800` caracteres y ofrece **«Continuar en Redactor multipágina»** guardando el borrador en `RichDocumentDraftStore`.
+- **Cancelación cooperativa (`P1-2`):** creado `core/SafeSuspend.kt` (`runSuspendCatching` y `runCancelSafeCatching` relanzando `CancellationException`) y aplicado en rutas críticas de repositorio y E/S.
+- **Pruebas instrumentadas en hardware real (`P0-1`):** creado `app/src/androidTest/kotlin/com/nextscan/app/NextScanHardwareSmokeTest.kt` (carga JNI `libnextscan_core.so`, `PdfRenderer` nativo y `Tesseract4Android`). Verificado `3/3` en `SM-G610F` (Android 9).
+
+### Cambiado
+- **Modularización `P1-1`:** refactorizados los 6 archivos en `394–400` líneas (`RichDocumentWriterDialog.kt`, `NextScanViewModel.kt`, `DocumentVaultRepository.kt`, `PdfDocumentOperations.kt`, `DirectPageStudioDialog.kt`, `DirectStudioDialogs.kt`) extrayendo 6 helpers dedicados.
+- **Transparencia i18n, red y alcance (`P0-2`, `P1-4`, `P2-3`):** idioma inglés etiquetado honestamente como *«English (en progreso)»* en `NextScanI18n.kt`; aviso reforzado sobre `INTERNET` / Google Fonts vs `.TTF` offline en `AddFontChoiceDialog` y `README.md`; añadida sección **«Alcance actual y limitaciones conocidas»** y ABIs publicadas en `README.md`.
+- **Higiene Gradle y pruebas (`P2-2`):** eliminado `envReleaseStorePath!!` en `app/build.gradle.kts` (`requireNotNull`) y migradas las `16` importaciones deprecadas en `app/src/test/` a `androidx.compose.ui.test.junit4.v2.createComposeRule`.
 
 ---
 
@@ -429,6 +447,7 @@ Compilación `1` — Lanzamiento Inicial Open-Source (`GPL-3.0`).
 - **Motor óptico y estructural PDF 100 % local en Rust (`nextscan-core`, `lopdf`)**: homografía de 4 puntos, filtro *Realce Pro*, binarización *Sauvola*, Modo Cédula A4, unión, rotación, reordenamiento y limpieza de metadatos.
 - **Aplicación Android nativa en Kotlin + Jetpack Compose Material 3** sin permisos de red ni rastreadores.
 
+[2.0.2]: https://github.com/sthanfv/NextScan/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/sthanfv/NextScan/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/sthanfv/NextScan/compare/v1.17.2...v2.0.0
 [1.17.2]: https://github.com/sthanfv/NextScan/compare/v1.17.1...v1.17.2

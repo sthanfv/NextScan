@@ -1035,10 +1035,12 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
    - Ejecutado en dispositivo físico **`SM-G610F` (Android 9)**: **`3/3` pruebas aprobadas (`0` fallos, `0` omitidas)**. En `M2101K6R` (Android 17) no se instaló el APK `debug` por incompatibilidad de firma frente al Release instalado (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`).
 
 ### Estado actual del sistema
-- **Versión:** `2.0.1` (`versionCode = 26`, sin bump de versión ni nuevo release hasta completar la matriz física `P0-1` en el segundo dispositivo).
+- **Versión:** `2.0.2` (`versionCode = 27`).
 - `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `13/13` pruebas reales aprobadas, `0` warnings.
-- `.\gradlew.bat verifyAll --console=plain`: ✅ `BUILD SUCCESSFUL in 7m 13s` (Detekt `0` incidencias, pruebas unitarias/Robolectric/Compose con `v2.createComposeRule` y `lintDebug` aprobados).
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 15m 33s` (Detekt `0` incidencias, pruebas unitarias/Robolectric/Compose con `v2.createComposeRule`, `lintDebug`, `lintVitalRelease` y R8 Full Mode limpios).
 - `.\gradlew.bat :app:connectedDebugAndroidTest --console=plain`: ✅ `3/3` en **`SM-G610F`** (Android 9). Pendiente ejecutar en `M2101K6R` tras desinstalar la versión release o probar la matriz manual sobre el APK release.
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v2.0.2-R8-instalable.apk`: `22,706,011` bytes (`21.65 MB`) | SHA-256 `DA3C6D66C31D4966A794969DD4CE80679B9787100F8E3D8D0AAF13658830DAA8`.
 
 
 
