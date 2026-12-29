@@ -1042,6 +1042,19 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v2.0.2-R8-instalable.apk`: `22,706,011` bytes (`21.65 MB`) | SHA-256 `DA3C6D66C31D4966A794969DD4CE80679B9787100F8E3D8D0AAF13658830DAA8`.
 
+---
+
+## Registro de Cierre — Reescritura Profesional de `CHANGELOG.md` (Keep a Changelog 1.1.0)
+
+### Qué cambió y por qué
+- Reescrito por completo [CHANGELOG.md](CHANGELOG.md) y sincronizado byte a byte en `app/src/main/assets/CHANGELOG.md` bajo el estándar público **Keep a Changelog 1.1.0** (solo lenguaje claro orientado al usuario final, cero nombres de archivos `.kt`/`.rs`/`.xml`, cero códigos internos `P0`/`P1`/`P2`/`H-01`–`H-12` y cero jerga de implementación).
+- **Reducción real medida:** de `59,754` bytes (`58.4 KB`, `476` líneas, `~7,026` palabras, `288` referencias técnicas) a **`11,979` bytes (`11.7 KB`, `256` líneas, `~1,592` palabras, `0` referencias técnicas)**.
+- Los detalles técnicos internos continúan preservados exclusivamente en `MEMORY.md`, `ARCHITECTURE.md` y el historial de Git.
+
+### Estado actual del sistema
+- `ArchitectureStandardsTest`, `NextScanPrecisionAndChangelogV18Test` y `NextScanUxPolishV116Test`: ✅ `BUILD SUCCESSFUL in 53s`.
+- Pendiente: el APK `v2.0.2` ya publicado conserva la copia previa hasta la próxima compilación de release (`v2.0.3` o siguiente).
+
 
 
 
