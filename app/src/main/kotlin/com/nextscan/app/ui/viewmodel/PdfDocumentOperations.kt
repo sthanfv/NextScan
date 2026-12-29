@@ -8,7 +8,9 @@ import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.pdf.LocalMultiPagePdfCompiler
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.data.storage.EditorWorkingDraftManager
+import com.nextscan.app.domain.model.AutoPaginatedTextBatch
 import com.nextscan.app.domain.model.BlankPdfCreationSpec
+import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PageCompositionBatch
 import com.nextscan.app.domain.model.PdfDocumentEntry
@@ -72,6 +74,50 @@ internal class PdfDocumentOperations(
     pendingPages: List<EditablePdfPage> = emptyList(),
   ): Result<PdfDocumentEntry> =
     mutateBytes(doc, sourceDoc, stepCount, pendingPages, "compuesto") { engine.composePageLayersOnPdf(it, batch) }
+
+  /**
+   * Paginación automática multipágina en un solo paso atómico:
+   * crea las páginas en blanco adicionales necesarias y estampa cada trozo de texto
+   * heredando exactamente el estilo (`fontId`, tamaño, alineación, color, fondo).
+   */
+  suspend fun applyAutoPaginatedText(
+    doc: PdfDocumentEntry,
+    batch: AutoPaginatedTextBatch,
+    sourceDoc: PdfDocumentEntry? = null,
+    stepCount: Int = 0,
+    pendingPages: List<EditablePdfPage> = emptyList(),
+  ): Result<PdfDocumentEntry> =
+    mutateBytes(doc, sourceDoc, stepCount, pendingPages, "paginado") { initialBytes ->
+      if (batch.chunks.isEmpty()) return@mutateBytes Result.success(initialBytes)
+      val extraPages = (batch.chunks.size - 1).coerceAtLeast(0)
+      var working = initialBytes
+      if (extraPages > 0) {
+        val blankExtra = engine.buildBlankPdf(595f, 842f, extraPages).getOrElse { return@mutateBytes Result.failure(it) }
+        working = engine.mergePdfs(listOf(working, blankExtra)).getOrElse { return@mutateBytes Result.failure(it) }
+      }
+      val start = batch.startPage1Based.coerceAtLeast(1)
+      val totalPagesAfter = doc.pageCount + extraPages
+      val template = batch.templateTextBox
+      for ((idx, chunkText) in batch.chunks.withIndex()) {
+        val targetPage = if (idx == 0) start else (doc.pageCount + idx).coerceAtMost(totalPagesAfter)
+        val layer: PageComposerLayer.TextBox =
+          if (idx == 0) {
+            template.copy(text = chunkText)
+          } else {
+            template.copy(
+              id = java.util.UUID.randomUUID().toString(),
+              xNorm = 0.07f,
+              yNorm = 0.065f,
+              widthNorm = 0.86f,
+              heightNorm = 0.87f,
+              text = chunkText,
+            )
+          }
+        working = engine.composePageLayersOnPdf(working, PageCompositionBatch(targetPage, listOf(layer)))
+          .getOrElse { return@mutateBytes Result.failure(it) }
+      }
+      Result.success(working)
+    }
 
   /** Consolida el borrador vivo (y cualquier reordenamiento pendiente) guardando el documento final. */
   suspend fun commitEditorSessionOverwrite(

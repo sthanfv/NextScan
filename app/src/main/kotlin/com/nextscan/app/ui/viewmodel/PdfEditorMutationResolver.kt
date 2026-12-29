@@ -99,6 +99,14 @@ internal object PdfEditorMutationResolver {
         ) {
           pdfOps.composePageLayers(doc, action.batch, src, step, pages)
         }
+      is PdfEditorToolAction.ApplyAutoPaginatedText ->
+        Spec(
+          "Creando ${(action.batch.chunks.size - 1).coerceAtLeast(0)} pág. y distribuyendo texto…",
+          "No se pudo paginar el texto automáticamente.",
+          reloadEditor = true,
+        ) {
+          pdfOps.applyAutoPaginatedText(doc, action.batch, src, step, pages)
+        }
       is PdfEditorToolAction.StampImageOverlay ->
         Spec("Incrustando imagen en página ${action.spec.page1Based}…", "No se pudo insertar la imagen.", reloadEditor = true) {
           pdfOps.stampImageOverlay(doc, action.uri, action.spec, src, step, pages)

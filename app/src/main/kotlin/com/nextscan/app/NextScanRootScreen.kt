@@ -310,6 +310,7 @@ fun NextScanRootScreen(
                       autoOpenPageComposer = state.autoOpenPageComposer,
                       onConsumeAutoOpenComposer = { viewModel.performEditorTool(PdfEditorToolAction.ConsumeAutoOpenComposer) },
                       onApplyPageComposition = { batch -> viewModel.performEditorTool(PdfEditorToolAction.ApplyPageComposition(batch)) },
+                      onApplyAutoPaginatedText = { batch -> viewModel.performEditorTool(PdfEditorToolAction.ApplyAutoPaginatedText(batch)) },
                       onCommitDraftOverwrite = { viewModel.performEditorTool(PdfEditorToolAction.CommitDraftOverwrite) },
                       onCommitDraftAsCopy = { name -> viewModel.performEditorTool(PdfEditorToolAction.CommitDraftAsCopy(name)) },
                       onDiscardSession = { viewModel.performEditorTool(PdfEditorToolAction.DiscardEditorSession) },

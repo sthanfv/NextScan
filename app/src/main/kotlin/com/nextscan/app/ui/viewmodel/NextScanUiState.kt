@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import com.nextscan.app.data.storage.IndexedDocumentText
 import com.nextscan.app.data.storage.RecoverableDraftInfo
 import com.nextscan.app.data.storage.VaultOcrIndexStore
+import com.nextscan.app.domain.model.AutoPaginatedTextBatch
 import com.nextscan.app.domain.model.BlankPdfCreationSpec
 import com.nextscan.app.domain.model.DocumentSortOrder
 import com.nextscan.app.domain.model.EditablePdfPage
@@ -237,6 +238,7 @@ sealed interface PdfEditorToolAction {
   data class AddTextAnnotation(val annotation: PdfTextAnnotation) : PdfEditorToolAction
   data class ApplyRichTextBox(val spec: PdfRichTextBoxSpec) : PdfEditorToolAction
   data class ApplyPageComposition(val batch: PageCompositionBatch) : PdfEditorToolAction
+  data class ApplyAutoPaginatedText(val batch: AutoPaginatedTextBatch) : PdfEditorToolAction
   data class StampImageOverlay(val uri: Uri, val spec: PdfImageOverlaySpec) : PdfEditorToolAction
   data class AddHighlight(val highlight: PdfHighlightPlacement) : PdfEditorToolAction
   data class AddHighlightsBatch(val highlights: List<PdfHighlightPlacement>) : PdfEditorToolAction

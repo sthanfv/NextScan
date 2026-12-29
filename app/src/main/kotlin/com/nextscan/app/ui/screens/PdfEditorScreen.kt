@@ -40,6 +40,7 @@ import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.fonts.SecureGoogleFontGateway
 import com.nextscan.app.data.ocr.PageLayoutAnalyzer
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
+import com.nextscan.app.domain.model.AutoPaginatedTextBatch
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PageCompositionBatch
 import com.nextscan.app.domain.model.PdfDocumentEntry
@@ -115,6 +116,7 @@ fun PdfEditorScreen(
   autoOpenPageComposer: Boolean = false,
   onConsumeAutoOpenComposer: () -> Unit = {},
   onApplyPageComposition: ((PageCompositionBatch) -> Unit)? = null,
+  onApplyAutoPaginatedText: ((AutoPaginatedTextBatch) -> Unit)? = null,
   onCommitDraftOverwrite: () -> Unit = onSaveEdited,
   onCommitDraftAsCopy: (String) -> Unit = { onSaveEdited() },
   onDiscardSession: () -> Unit = onGoToLibrary,
@@ -380,6 +382,7 @@ fun PdfEditorScreen(
     onAddTextAnnotation = onAddTextAnnotation,
     onApplyRichTextBox = onApplyRichTextBox,
     onApplyPageComposition = onApplyPageComposition,
+    onApplyAutoPaginatedText = onApplyAutoPaginatedText,
     onStampImageOverlay = onStampImageOverlay,
     onAddHighlightsBatch = onAddHighlightsBatch,
     onAddWatermark = onAddWatermark,

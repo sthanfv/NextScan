@@ -15,6 +15,7 @@ import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.fonts.SecureGoogleFontGateway
 import com.nextscan.app.data.ocr.PageLayoutAnalyzer
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
+import com.nextscan.app.domain.model.AutoPaginatedTextBatch
 import com.nextscan.app.domain.model.PageCompositionBatch
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfHighlightPlacement
@@ -66,6 +67,7 @@ fun PdfEditorDialogsHost(
   onAddTextAnnotation: (PdfTextAnnotation) -> Unit,
   onApplyRichTextBox: ((PdfRichTextBoxSpec) -> Unit)?,
   onApplyPageComposition: ((PageCompositionBatch) -> Unit)?,
+  onApplyAutoPaginatedText: ((AutoPaginatedTextBatch) -> Unit)? = null,
   onStampImageOverlay: (Uri, PdfImageOverlaySpec) -> Unit,
   onAddHighlightsBatch: (List<PdfHighlightPlacement>) -> Unit,
   onAddWatermark: (String) -> Unit,
@@ -130,6 +132,10 @@ fun PdfEditorDialogsHost(
         },
         onApplyComposedLayers =
           onApplyPageComposition?.let { handler ->
+            { batch -> onVisibilityChange(visibility.copy(showDirectStudio = false)); handler(batch) }
+          },
+        onApplyAutoPaginatedText =
+          onApplyAutoPaginatedText?.let { handler ->
             { batch -> onVisibilityChange(visibility.copy(showDirectStudio = false)); handler(batch) }
           },
       )

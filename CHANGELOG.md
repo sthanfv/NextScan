@@ -4,6 +4,12 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.2.2] - 2026-12-28
+
+### Añadido
+- **Paginación automática de textos largos en «Editar hoja»:** al escribir o pegar un texto que excede una hoja, la app calcula cuántas páginas nuevas se necesitan según la fuente y el tamaño (incluido tamaño grande hasta `200 pt`), muestra el aviso antes de crearlas, hereda el estilo en todas las hojas e incluye la opción de **vincular el estilo**.
+- Límites de seguridad claros (**`60 000` caracteres** y **`40` páginas nuevas** por operación) con mensaje profesional cuando se exceden para cuidar la memoria del teléfono.
+
 ## [2.2.1] - 2026-12-28
 
 ### Añadido
@@ -259,6 +265,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 ### Añadido
 - Primera versión pública de NextScan: escáner de documentos con filtros de mejora, Modo Cédula, visor con zoom y lectura nocturna/sepia, editor básico de páginas (ordenar, rotar, duplicar, eliminar y unir) y almacenamiento 100 % local.
 
+[2.2.2]: https://github.com/sthanfv/NextScan/compare/v2.2.1...v2.2.2
 [2.2.1]: https://github.com/sthanfv/NextScan/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/sthanfv/NextScan/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/sthanfv/NextScan/compare/v2.1.0...v2.1.1

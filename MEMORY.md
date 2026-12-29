@@ -1124,6 +1124,27 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v2.2.1-R8-instalable.apk`: `22,705,803` bytes (`21.65 MB`) | SHA-256 `84B63077DE3F7356BF78891DB30AB404820AFA7551C0625C99BBEC6B10F2C536`.
 
+---
+
+## Registro de Cierre — Parche `v2.2.2` (`Compilación 32`) — Paginación Automática de Textos Largos
+
+### Qué cambió y por qué
+1. **Planificador de paginación automática (`domain/model/AutoPaginationModels.kt`, `data/pdf/AutoTextPaginator.kt`):**
+   - Divide textos largos usando la misma medición exacta `LocalPdfStreamBuilder.wrapText` según tamaño (`6–200 pt`), interlineado, negrita y ancho real de caja.
+   - Límites de seguridad: **`60 000` caracteres** y **`40` páginas nuevas** por operación con mensaje profesional claro.
+2. **UI con scroll y confirmación previa (`ui/components/DirectStudioDialogs.kt`, `PageComposerOverlaysHost.kt`, `DirectPageStudioDialog.kt`, `DirectStudioFontActions.kt`):**
+   - `FloatingInlineTextEditorDialog` ahora incluye `verticalScroll`, contador `N / 60000`, aviso exacto de páginas nuevas, checkbox **«Vincular estilo en las páginas creadas»** y botón **«Crear N pág. y aplicar»**.
+3. **Creación atómica multipágina real (`PdfDocumentOperations.kt`, `PdfEditorMutationResolver.kt`, `NextScanUiState.kt`, `PdfEditorDialogsHost.kt`, `PdfEditorScreen.kt`, `NextScanRootScreen.kt`):**
+   - `applyAutoPaginatedText` agrega las hojas en blanco adicionales y estampa cada trozo heredando todo el estilo en un solo paso.
+4. **Suite de pruebas (`app/src/test/kotlin/com/nextscan/app/NextScanAutoPaginationV222Test.kt`):**
+   - `4/4` pruebas aprobadas (división sin perder palabras, tamaño gigante `200 pt`, límites `60 000`/`40`, integración PDF multipágina y flujo E2E Compose en `360 dp`).
+
+### Estado actual del sistema
+- **Versión:** `2.2.2` (`versionCode = 32`).
+- `.\gradlew.bat :app:testDebugUnitTest --tests "com.nextscan.app.NextScanAutoPaginationV222Test" :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 7m 22s` (`124/124` pruebas aprobadas, Detekt `0` incidencias, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v2.2.2-R8-instalable.apk`: `22,706,047` bytes (`21.65 MB`) | SHA-256 `D20D526104D8CECD33F55B9AAA6F43C759DC6D13EA480D0FD459E9677459ADB5`.
+
 
 
 

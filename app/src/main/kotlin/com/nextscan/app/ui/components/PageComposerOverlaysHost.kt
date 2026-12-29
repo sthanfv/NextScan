@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import com.nextscan.app.data.pdf.LocalPdfStreamBuilder
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
+import com.nextscan.app.domain.model.AutoPaginationPlan
 import com.nextscan.app.domain.model.ComposerShapeKind
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.domain.model.PageComposerLayer
@@ -58,6 +59,7 @@ internal fun PageComposerOverlaysHost(
   onShapeInserted: (ComposerShapeKind, Int, Boolean) -> Unit,
   onStampInserted: (String, Int, Boolean, Boolean) -> Unit,
   onImportStampImage: (() -> Unit)? = null,
+  onApplyAutoPaginatedText: ((AutoPaginationPlan, com.nextscan.app.domain.model.ComposerTextAlignment, Boolean, Boolean, Boolean) -> Unit)? = null,
 ) {
   if (showTextBubble && activeTextLayer != null) {
     FloatingInlineTextEditorDialog(
@@ -66,6 +68,10 @@ internal fun PageComposerOverlaysHost(
       initialAlignment = activeTextLayer.alignment,
       initialBold = activeTextLayer.isBold,
       initialItalic = activeTextLayer.isItalic,
+      fontSizePt = activeTextLayer.fontSizePt,
+      lineSpacingMult = activeTextLayer.lineSpacingMult,
+      widthNorm = activeTextLayer.widthNorm,
+      startYNorm = activeTextLayer.yNorm,
       onDismiss = onDismissTextBubble,
       onApplyText = { updated ->
         onUpdateActiveTextLayer(true) { autoFitTextBoxToContent(it.copy(text = updated)) }
@@ -77,6 +83,13 @@ internal fun PageComposerOverlaysHost(
         }
         onDismissTextBubble()
       },
+      onApplyAutoPaginated =
+        onApplyAutoPaginatedText?.let { handler ->
+          { plan, align, bold, italic, link ->
+            onDismissTextBubble()
+            handler(plan, align, bold, italic, link)
+          }
+        },
     )
   }
 

@@ -67,4 +67,31 @@ internal object DirectStudioFontActions {
       enriched.filterIsInstance<PageComposerLayer.TextBox>().firstOrNull()?.let { onConfirmSingle(it.toRichTextBoxSpec(page)) }
     }
   }
+
+  suspend fun buildAutoPaginatedBatch(
+    page: Int,
+    base: PageComposerLayer.TextBox,
+    availableFonts: List<EditorFontDescriptor>,
+    selectedFont: EditorFontDescriptor,
+    fontCatalog: PdfFontCatalogManager,
+    alignment: com.nextscan.app.domain.model.ComposerTextAlignment,
+    isBold: Boolean,
+    isItalic: Boolean,
+    coverRgb: Int,
+    chunks: List<String>,
+    linkStyle: Boolean,
+  ): com.nextscan.app.domain.model.AutoPaginatedTextBatch {
+    val desc = availableFonts.firstOrNull { it.id == base.fontId } ?: selectedFont
+    val ttf = withContext(Dispatchers.IO) { fontCatalog.loadFontBytesForPdf(desc, isBold) }
+    val tpl =
+      base.copy(
+        alignment = alignment,
+        isBold = isBold,
+        isItalic = isItalic,
+        coverRgb = coverRgb,
+        customTtfBytes = ttf,
+        familyClass = desc.familyClass,
+      )
+    return com.nextscan.app.domain.model.AutoPaginatedTextBatch(page, tpl, chunks, linkStyle)
+  }
 }
