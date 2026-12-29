@@ -102,4 +102,34 @@ class NextScanAdaptiveIntelligenceV230Test {
       )
     assertEquals(CameraOpticsTier.STANDARD_SENSOR, standard.opticsTier)
   }
+
+  @Test
+  fun seleccionarTodoUnificaRenglonesEnOrdenDeLecturaYHeredaEstilo() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val catalog = PdfFontCatalogManager(ctx)
+    val doc = PdfDocumentEntry("hoja.pdf", "Hoja", "/tmp/hoja.pdf", 1, 80_000L, 1L)
+    val lines =
+      listOf(
+        DetectedPdfTextLine(
+          xNorm = 0.10f, yNorm = 0.25f, widthNorm = 0.70f, heightNorm = 0.03f,
+          text = "Segunda línea", fontFamily = "Verdana", familyClass = "sans",
+          fontSizePt = 11f, isBold = false, isItalic = false, colorRgb = 0x1E3A8A,
+          lineSpacingPt = 15.4f, charSpacingPt = 0f, wordSpacingPt = 0f,
+        ),
+        DetectedPdfTextLine(
+          xNorm = 0.10f, yNorm = 0.10f, widthNorm = 0.60f, heightNorm = 0.04f,
+          text = "Primera línea", fontFamily = "Verdana", familyClass = "sans",
+          fontSizePt = 14f, isBold = true, isItalic = false, colorRgb = 0x1E3A8A,
+          lineSpacingPt = 18.0f, charSpacingPt = 0f, wordSpacingPt = 0f,
+        ),
+      )
+    val prof = DocumentSmartDiagnosis.analyzePage(doc, lines, true, catalog)
+    val box = com.nextscan.app.ui.components.DirectStudioFontActions.buildSelectAllTextLayer(lines, prof.matchedFont, prof, 0xFFFDF8)
+    assertNotNull(box)
+    assertEquals("Primera línea\nSegunda línea", box!!.text)
+    assertEquals(0.10f, box.xNorm, 0.001f)
+    assertEquals(0.10f, box.yNorm, 0.001f)
+    assertTrue(box.coverBackground)
+    assertEquals(0x1E3A8A, box.textRgb)
+  }
 }

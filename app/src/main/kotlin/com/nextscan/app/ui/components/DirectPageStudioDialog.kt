@@ -86,9 +86,9 @@ fun DirectPageStudioDialog(
   var useSampledPaper by remember { mutableStateOf(!isNewBlankDocument) }
   var sampledPaperRgb by remember { mutableIntStateOf(0xFFFFFF) }
   var detectedInkRgb by remember { mutableIntStateOf(0x111114) }
-  val initialLayer = remember(page, isNewBlankDocument) { createInitialComposerTextBox(availableFonts.first(), isNewBlankDocument) }
-  var layers by remember(page) { mutableStateOf<List<PageComposerLayer>>(listOf(initialLayer)) }
-  var selectedLayerId by remember(page) { mutableStateOf<String?>(initialLayer.id) }
+  // Hoja limpia al abrir o cambiar de página: no crea un corrector fantasma automático
+  var layers by remember(page) { mutableStateOf<List<PageComposerLayer>>(emptyList()) }
+  var selectedLayerId by remember(page) { mutableStateOf<String?>(null) }
   var undoStack by remember(page) { mutableStateOf<List<List<PageComposerLayer>>>(emptyList()) }
   var redoStack by remember(page) { mutableStateOf<List<List<PageComposerLayer>>>(emptyList()) }
   var showLineGuides by remember { mutableStateOf(true) }
@@ -181,7 +181,11 @@ fun DirectPageStudioDialog(
       else null
     }
   }
-  val hasUnappliedPageWork = undoStack.isNotEmpty() || layers.size > 1 || layers.any { it is PageComposerLayer.TextBox && it.text.isNotBlank() }
+  val ensureActiveTextBox: () -> PageComposerLayer.TextBox = {
+    activeTextLayer ?: DirectStudioFontActions.createAdaptedTextBox(layers.size, selectedFont, null, smartProfile, isNewBlankDocument)
+      .also { commitLayers(layers + it, selectId = it.id, recordHistory = true) }
+  }
+  val hasUnappliedPageWork = undoStack.isNotEmpty() || layers.isNotEmpty()
   val applyCurrentLayers: ((() -> Unit)?) -> Unit = { afterApply ->
     scope.launch {
       DirectStudioFontActions.enrichAndApplyLayers(page, applicableLayers, availableFonts, selectedFont, fontCatalog, onApplyComposedLayers, onConfirm)
@@ -208,11 +212,16 @@ fun DirectPageStudioDialog(
             selectedLayerPosition1Based = if (selectedLayerIdx >= 0) selectedLayerIdx + 1 else 0,
             canUndoLayer = undoStack.isNotEmpty(), canRedoLayer = redoStack.isNotEmpty(), canAddBlankPage = onAddBlankPage != null,
             canBringForward = selectedLayerIdx in 0 until layers.lastIndex, canSendBackward = selectedLayerIdx > 0,
+            canSelectAllPageText = detectedLines.isNotEmpty(),
+            onSelectAllPageText = {
+              DirectStudioFontActions.buildSelectAllTextLayer(detectedLines, selectedFont, smartProfile, effectiveCoverRgb)?.let { allBox ->
+                userManuallyPickedStyle = true
+                commitLayers(listOf(allBox), selectId = allBox.id, recordHistory = true)
+              }
+            },
             onAddText = {
-              val sp = if (isNewBlankDocument) 1.25f else (activeTextLayer?.lineSpacingMult ?: smartProfile?.dominantLineSpacingMult ?: 1.25f)
-              val ink = if (isNewBlankDocument) 0x111114 else (activeTextLayer?.textRgb ?: smartProfile?.dominantInkRgb ?: 0x111114)
-              val newBox = createAddedTextBox(layers.size, selectedFont, activeTextLayer?.fontSizePt ?: 12f, isNewBlankDocument, sp, ink)
-              commitLayers(layers + newBox, selectId = newBox.id, recordHistory = true); showTextBubble = true
+              val b = DirectStudioFontActions.createAdaptedTextBox(layers.size, selectedFont, activeTextLayer, smartProfile, isNewBlankDocument)
+              commitLayers(layers + b, selectId = b.id, recordHistory = true); showTextBubble = true
             },
             onAddImage = {
               onSystemPickerLaunching()
@@ -283,19 +292,15 @@ fun DirectPageStudioDialog(
           )
           if (showVectorStyleSheet && (selectedLayer is PageComposerLayer.ShapeBox || selectedLayer is PageComposerLayer.StampBox)) {
             ComposerVectorStyleSheet(
-              layer = selectedLayer,
-              availableFonts = availableFonts,
+              layer = selectedLayer, availableFonts = availableFonts,
               onUpdateShape = { u -> commitLayers(layers.map { if (it.id == u.id) u else it }, u.id, false) },
               onUpdateStamp = { u -> commitLayers(layers.map { if (it.id == u.id) u else it }, u.id, false) },
               onDismiss = { showVectorStyleSheet = false },
             )
           } else if (showStyleSheet && activeTextLayer != null) {
             DirectStudioInlineStyleHost(
-              availableFonts = availableFonts,
-              selectedFont = selectedFont,
-              activeTextLayer = activeTextLayer,
-              detectedInkRgb = detectedInkRgb,
-              useSampledPaper = useSampledPaper,
+              availableFonts = availableFonts, selectedFont = selectedFont, activeTextLayer = activeTextLayer,
+              detectedInkRgb = detectedInkRgb, useSampledPaper = useSampledPaper,
               onSelectFontDescriptor = { desc -> userManuallyPickedStyle = true; selectedFont = desc },
               onUpdateTextBox = { rec, fn ->
                 userManuallyPickedStyle = true
@@ -314,14 +319,8 @@ fun DirectPageStudioDialog(
             PageComposerBottomBar(
               selectedTextLayer = activeTextLayer, selectedLayer = selectedLayer, applicableLayerCount = applicableLayers.size,
               fontSizePt = activeTextLayer?.fontSizePt ?: 11.5f, isDownloadingFont = isDownloadingFont,
-              onOpenTextBubble = {
-                if (selectedLayer !is PageComposerLayer.TextBox && activeTextLayer != null) selectedLayerId = activeTextLayer.id
-                showTextBubble = true
-              },
-              onOpenStyleSheet = {
-                if (selectedLayer !is PageComposerLayer.TextBox && activeTextLayer != null) selectedLayerId = activeTextLayer.id
-                showStyleSheet = true
-              },
+              onOpenTextBubble = { selectedLayerId = ensureActiveTextBox().id; showTextBubble = true },
+              onOpenStyleSheet = { selectedLayerId = ensureActiveTextBox().id; showStyleSheet = true },
               onOpenVectorStyleSheet = { showVectorStyleSheet = true },
               onConfirmApply = { applyCurrentLayers(null) },
             )

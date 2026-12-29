@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -107,6 +108,8 @@ internal fun PageComposerLayerActionStrip(
   canAddBlankPage: Boolean,
   canBringForward: Boolean = false,
   canSendBackward: Boolean = false,
+  canSelectAllPageText: Boolean = false,
+  onSelectAllPageText: () -> Unit = {},
   onAddText: () -> Unit,
   onAddImage: () -> Unit,
   onAddSignature: () -> Unit,
@@ -132,6 +135,14 @@ internal fun PageComposerLayerActionStrip(
         label = { Text("+ Texto") },
         modifier = Modifier.testTag("btn_composer_add_text"),
       )
+      if (canSelectAllPageText) {
+        AssistChip(
+          onClick = onSelectAllPageText,
+          leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp)) },
+          label = { Text("Todo") },
+          modifier = Modifier.testTag("btn_composer_select_all"),
+        )
+      }
       AssistChip(
         onClick = onAddShapeOrStamp,
         leadingIcon = { Icon(Icons.Rounded.Category, contentDescription = null, modifier = Modifier.size(16.dp)) },
@@ -227,7 +238,7 @@ internal fun PageComposerLayerActionStrip(
                   Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicar elemento", modifier = Modifier.size(19.dp))
                 }
                 IconButton(
-                  enabled = layerCount > 1 || selectedLayer !is PageComposerLayer.TextBox,
+                  enabled = true,
                   onClick = onDeleteSelected,
                   modifier = Modifier.testTag("btn_composer_delete"),
                 ) {

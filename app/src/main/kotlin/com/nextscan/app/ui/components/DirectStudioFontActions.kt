@@ -107,4 +107,54 @@ internal object DirectStudioFontActions {
       charSpacingPt = prof.dominantCharSpacingPt,
       textRgb = prof.dominantInkRgb,
     )
+
+  /**
+   * Construye un único bloque de texto editable que abarca **todos** los renglones detectados de
+   * la hoja en orden de lectura, heredando el perfil editorial de la página para mover, editar o
+   * cambiar fuente/tamaño en bloque.
+   */
+  fun buildSelectAllTextLayer(
+    detectedLines: List<com.nextscan.app.domain.model.DetectedPdfTextLine>,
+    fallbackFont: EditorFontDescriptor,
+    smartProfile: com.nextscan.app.data.ocr.DocumentSmartProfile?,
+    coverRgb: Int,
+  ): PageComposerLayer.TextBox? {
+    if (detectedLines.isEmpty()) return null
+    val ordered = detectedLines.sortedWith(compareBy({ it.yNorm }, { it.xNorm }))
+    val minX = ordered.minOf { it.xNorm }.coerceIn(0.02f, 0.85f)
+    val minY = ordered.minOf { it.yNorm }.coerceIn(0.02f, 0.85f)
+    val maxX = ordered.maxOf { (it.xNorm + it.widthNorm).coerceAtMost(0.98f) }
+    val maxY = ordered.maxOf { (it.yNorm + it.heightNorm).coerceAtMost(0.96f) }
+    val font = smartProfile?.matchedFont ?: fallbackFont
+    return PageComposerLayer.TextBox(
+      xNorm = minX,
+      yNorm = minY,
+      widthNorm = (maxX - minX).coerceIn(0.18f, (0.98f - minX).coerceAtLeast(0.18f)),
+      heightNorm = (maxY - minY).coerceIn(0.06f, (0.95f - minY).coerceAtLeast(0.06f)),
+      text = ordered.joinToString("\n") { it.text },
+      fontId = font.id,
+      familyClass = font.familyClass,
+      fontSizePt = smartProfile?.dominantFontSizePt ?: ordered.first().fontSizePt,
+      lineSpacingMult = smartProfile?.dominantLineSpacingMult ?: 1.25f,
+      charSpacingPt = smartProfile?.dominantCharSpacingPt ?: 0f,
+      textRgb = smartProfile?.dominantInkRgb ?: ordered.first().colorRgb,
+      coverBackground = true,
+      coverRgb = coverRgb,
+      isBold = smartProfile?.dominantIsBold ?: false,
+    )
+  }
+
+  /** Crea un nuevo cuadro de texto adaptado al perfil del PDF existente o limpio en documento nuevo. */
+  fun createAdaptedTextBox(
+    layerCount: Int,
+    selectedFont: EditorFontDescriptor,
+    activeTextLayer: PageComposerLayer.TextBox?,
+    smartProfile: com.nextscan.app.data.ocr.DocumentSmartProfile?,
+    isNewBlankDocument: Boolean,
+  ): PageComposerLayer.TextBox {
+    val sp = if (isNewBlankDocument) 1.25f else (activeTextLayer?.lineSpacingMult ?: smartProfile?.dominantLineSpacingMult ?: 1.25f)
+    val ink = if (isNewBlankDocument) 0x111114 else (activeTextLayer?.textRgb ?: smartProfile?.dominantInkRgb ?: 0x111114)
+    val pt = if (isNewBlankDocument) 12f else (activeTextLayer?.fontSizePt ?: smartProfile?.dominantFontSizePt ?: 11.5f)
+    return createAddedTextBox(layerCount, selectedFont, pt, isNewBlankDocument, sp, ink)
+  }
 }

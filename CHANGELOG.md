@@ -4,6 +4,15 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.3.1] - 2026-12-28
+
+### Añadido
+- Botón **«Todo»** en «Editar hoja» para seleccionar todos los renglones detectados de la página en un solo bloque editable y poder moverlos, redimensionarlos o cambiar fuente y tamaño en conjunto.
+
+### Corregido
+- Eliminado el parche corrector vacío que aparecía automáticamente al abrir «Editar hoja» o al cambiar de una página a otra; la hoja ahora se mantiene limpia hasta que decides añadir o tocar un texto.
+- Ahora también puedes eliminar el último bloque de texto de una hoja sin restricciones.
+
 ## [2.3.0] - 2026-12-28
 
 ### Añadido
@@ -280,6 +289,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 ### Añadido
 - Primera versión pública de NextScan: escáner de documentos con filtros de mejora, Modo Cédula, visor con zoom y lectura nocturna/sepia, editor básico de páginas (ordenar, rotar, duplicar, eliminar y unir) y almacenamiento 100 % local.
 
+[2.3.1]: https://github.com/sthanfv/NextScan/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/sthanfv/NextScan/compare/v2.2.3...v2.3.0
 [2.2.3]: https://github.com/sthanfv/NextScan/compare/v2.2.2...v2.2.3
 [2.2.2]: https://github.com/sthanfv/NextScan/compare/v2.2.1...v2.2.2

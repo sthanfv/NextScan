@@ -1189,6 +1189,26 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v2.3.0-R8-instalable.apk`: `22,722,859` bytes (`21.67 MB`) | SHA-256 `2BC735A9CBA181CEA386AB08DD39AFC826F80C9FD2E8001A5613EC4C1873769D`.
 
+---
+
+## Registro de Cierre — Parche `v2.3.1` (`Compilación 35`) — Eliminación del Corrector Automático entre Páginas y «Seleccionar todo»
+
+### Qué cambió y por qué
+1. **Fin del parche corrector fantasma al abrir o cambiar de página (`DirectPageStudioDialog.kt`, `397` líneas):**
+   - `layers` ahora inicia vacío (`emptyList()`) y `selectedLayerId = null` tanto al abrir «Editar hoja» como al cambiar de página, evitando que aparezca un parche corrector vacío automático sobre el documento.
+   - Al tocar **Escribir** o **Estilo** sin bloque activo, `ensureActiveTextBox` crea un cuadro de texto adaptado al PDF solo bajo demanda.
+   - Permitida la eliminación incluso del último bloque de texto de la hoja (`PageComposerToolbar.kt`: botón eliminar habilitado).
+2. **Botón «Todo» (`Seleccionar todo`) para edición masiva de la página (`PageComposerToolbar.kt`, `DirectStudioFontActions.kt`, `DirectPageStudioDialog.kt`):**
+   - Nuevo chip **«Todo»** (`btn_composer_select_all`) que unifica todos los renglones detectados de la página en un único bloque editable en orden de lectura, heredando fuente, tamaño, interlineado y tinta de la hoja para mover, redimensionar, reescribir o cambiar tipografía en bloque.
+3. **Pruebas y sincronización de versión (`NextScanAdaptiveIntelligenceV230Test.kt`, `NextScanDirectStudioAndFontsV111Test.kt`, `version.properties`, `Cargo.toml`, `README.md`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md`):**
+   - Añadida `seleccionarTodoUnificaRenglonesEnOrdenDeLecturaYHeredaEstilo` y actualizada `estudioDirectoPermiteCorrectorPuroSinTextoYTapToEditCopiaFuenteTamanoYMenuVisorJpg` para comprobar que la hoja arranca limpia y el corrector se añade bajo demanda.
+
+### Estado actual del sistema
+- **Versión:** `2.3.1` (`versionCode = 35`).
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain` + re-verificación de `NextScanDirectStudioAndFontsV111Test`, `ArchitectureStandardsTest`, `NextScanAdaptiveIntelligenceV230Test`, `:app:detekt`, `:app:lintDebug`, `:app:lintVitalRelease`, `:app:assembleRelease`: ✅ `127/127` pruebas aprobadas, Detekt `0` incidencias, Lint y R8 Full Mode limpios.
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v2.3.1-R8-instalable.apk`: `22,723,059` bytes (`21.67 MB`) | SHA-256 `22FA66060F6A17A7A7F433F172EA14B816EE99B9734D1C8F82AFCA48BBD11BE8`.
+
 
 
 

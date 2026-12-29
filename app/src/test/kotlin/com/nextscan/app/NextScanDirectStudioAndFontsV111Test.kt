@@ -243,7 +243,13 @@ class NextScanDirectStudioAndFontsV111Test {
     }
     composeRule.waitForIdle()
 
-    // 1. Con texto vacío y corrector activo, el botón DEBE estar habilitado para tapar una línea sin escribir
+    // 1. La hoja inicia limpia (sin parche corrector automático); al agregar texto vacío con corrector activo,
+    //    aparece la manija y el botón DEBE habilitarse para tapar una línea sin escribir
+    composeRule.onNodeWithTag("manija_estirar_corrector").assertDoesNotExist()
+    composeRule.onNodeWithTag("btn_composer_add_text").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("btn_listo_burbuja_texto").performClick()
+    composeRule.waitForIdle()
     composeRule.onNodeWithTag("manija_estirar_corrector").assertIsDisplayed()
     composeRule.onNodeWithTag("btn_aplicar_texto_pdf").assertIsEnabled().performClick()
     composeRule.waitForIdle()
