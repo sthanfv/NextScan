@@ -111,6 +111,12 @@ fun AppUpdateCheckDialog(
                 }
               }
               Text(
+                text = "Novedades de esta versión",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+              )
+              Text(
                 text = state.releaseNotesSummary,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

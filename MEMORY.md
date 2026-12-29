@@ -1075,6 +1075,20 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v2.1.0-R8-instalable.apk`: `22,688,723` bytes (`21.64 MB`) | SHA-256 `87E2BDFDF3214BD1C70D55BF2F1624977FFFF65F3C0880301660D7C1CA872102`.
 
+---
+
+## Registro de Cierre — Lanzamiento `v2.1.1` (`Compilación 29`) — Verificación de Flujo Completo de Actualización
+
+### Qué cambió y por qué
+- `ui/components/AppUpdateDialog.kt`: añadida la etiqueta **«Novedades de esta versión»** sobre el resumen de cambios en el estado `UpdateAvailable` para facilitar la lectura antes de abrir GitHub.
+- Publicado para validar de extremo a extremo el flujo `v2.1.0` → detecta `v2.1.1` → abre Release en el navegador → instala.
+
+### Estado actual del sistema
+- **Versión:** `2.1.1` (`versionCode = 29`).
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 19m 4s`.
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextScan-v2.1.1-R8-instalable.apk`: `22,688,795` bytes (`21.64 MB`) | SHA-256 `AB90CE967BB854C56B81B4CDAD1352EC6E32996151C78E4BAC21913F18706DAD`.
+
 
 
 
