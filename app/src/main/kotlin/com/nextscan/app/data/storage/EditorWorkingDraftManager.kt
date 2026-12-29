@@ -55,6 +55,8 @@ data class RecoverableDraftInfo(
  */
 class EditorWorkingDraftManager(
   private val context: Context,
+  private val isLowRamTier: Boolean = false,
+  private val maxSnapshotBudgetBytes: Long = if (isLowRamTier) LOW_RAM_BUDGET_BYTES else STANDARD_BUDGET_BYTES,
   private val pageCounter: (ByteArray) -> Int,
 ) {
   private val mutex = Mutex()
@@ -77,6 +79,10 @@ class EditorWorkingDraftManager(
 
   val canRedoBinary: Boolean
     get() = redoHistory.isNotEmpty()
+
+  /** Devuelve el espacio total real ocupado por el borrador activo y sus instantáneas en disco. */
+  fun currentDraftDiskUsageBytes(): Long =
+    draftDir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
 
   /** Inicia una sesión limpia sobre un documento existente de la bóveda sin crear copias visibles. */
   suspend fun startSession(source: PdfDocumentEntry): Result<PdfDocumentEntry> =
@@ -145,22 +151,15 @@ class EditorWorkingDraftManager(
       mutex.withLock {
         runCatching {
           val pages = pageCounter(newPdfBytes).coerceAtLeast(1)
-          // Guardar instantánea previa para Deshacer binario real
           if (activePdfFile.exists() && activePdfFile.length() > 0L) {
             val snap = File(draftDir, "undo_${System.nanoTime()}_${UUID.randomUUID()}.pdf")
             copyAtomic(activePdfFile, snap)
             undoHistory.addLast(snap)
-            while (undoHistory.size > MAX_BINARY_SNAPSHOTS) {
-              runCatching { undoHistory.removeFirst().delete() }
-            }
           }
           clearQueueFiles(redoHistory)
-
           writeBytesAtomic(activePdfFile, newPdfBytes)
-          DocumentSecurityValidator.validateOutputPdfFile(
-            activePdfFile,
-            expectedSizeBytes = newPdfBytes.size.toLong(),
-          ).getOrThrow()
+          DocumentSecurityValidator.validateOutputPdfFile(activePdfFile, newPdfBytes.size.toLong()).getOrThrow()
+          enforceSnapshotBudget()
 
           val nextSteps = currentStepCount + 1
           val isNew = source.filePath.isBlank() || source.id == NEW_DRAFT_SOURCE_ID
@@ -229,6 +228,7 @@ class EditorWorkingDraftManager(
           }
           copyAtomic(prevSnap, activePdfFile)
           runCatching { prevSnap.delete() }
+          enforceSnapshotBudget()
           val pages = countActivePdfPagesLightweight()
           val steps = (currentStepCount - 1).coerceAtLeast(0)
           val isNew = source.filePath.isBlank() || source.id == NEW_DRAFT_SOURCE_ID
@@ -252,6 +252,7 @@ class EditorWorkingDraftManager(
           }
           copyAtomic(nextSnap, activePdfFile)
           runCatching { nextSnap.delete() }
+          enforceSnapshotBudget()
           val pages = countActivePdfPagesLightweight()
           val steps = currentStepCount + 1
           val isNew = source.filePath.isBlank() || source.id == NEW_DRAFT_SOURCE_ID
@@ -321,66 +322,61 @@ class EditorWorkingDraftManager(
     )
 
   private fun writeSessionMeta(
-    sourceDocId: String,
-    sourceDisplayName: String,
-    sourceFilePath: String,
-    sourceFolder: String,
-    pageCount: Int,
-    dirty: Boolean,
-    editSteps: Int,
-    isNewDocument: Boolean,
+    sourceDocId: String, sourceDisplayName: String, sourceFilePath: String, sourceFolder: String,
+    pageCount: Int, dirty: Boolean, editSteps: Int, isNewDocument: Boolean,
   ) {
     val json =
       JSONObject()
-        .put("sourceId", sourceDocId)
-        .put("displayName", sourceDisplayName)
-        .put("sourcePath", sourceFilePath)
-        .put("folder", sourceFolder)
-        .put("pages", pageCount)
-        .put("dirty", dirty)
-        .put("steps", editSteps)
-        .put("isNewDocument", isNewDocument)
+        .put("sourceId", sourceDocId).put("displayName", sourceDisplayName)
+        .put("sourcePath", sourceFilePath).put("folder", sourceFolder)
+        .put("pages", pageCount).put("dirty", dirty)
+        .put("steps", editSteps).put("isNewDocument", isNewDocument)
         .put("savedAt", System.currentTimeMillis())
     val tmp = File(draftDir, "$META_FILE_NAME.tmp")
     tmp.writeText(json.toString())
-    if (!tmp.renameTo(metaFile)) {
-      tmp.copyTo(metaFile, overwrite = true)
-      tmp.delete()
+    if (!tmp.renameTo(metaFile)) { tmp.copyTo(metaFile, overwrite = true); tmp.delete() }
+  }
+
+  /** Poda instantáneas antiguas por cantidad y presupuesto máximo de bytes en disco. */
+  private fun enforceSnapshotBudget() {
+    val activeLen = activePdfFile.length().coerceAtLeast(0L)
+    val maxCount = if (isLowRamTier || activeLen >= HEAVY_PDF_BYTES) MAX_HEAVY_SNAPSHOTS else MAX_BINARY_SNAPSHOTS
+    while (undoHistory.size > maxCount) runCatching { undoHistory.removeFirst().delete() }
+    while (redoHistory.size > maxCount) runCatching { redoHistory.removeFirst().delete() }
+    var total = activeLen + undoHistory.sumOf { it.length() } + redoHistory.sumOf { it.length() }
+    fun pruneQueue(q: ArrayDeque<File>) {
+      while (total > maxSnapshotBudgetBytes && q.isNotEmpty()) {
+        val removed = q.removeFirst()
+        total -= removed.length()
+        runCatching { removed.delete() }
+      }
     }
+    pruneQueue(redoHistory)
+    pruneQueue(undoHistory)
   }
 
   private fun clearSnapshotsInternal() {
     clearQueueFiles(undoHistory)
     clearQueueFiles(redoHistory)
     draftDir.listFiles()?.forEach { f ->
-      if (f.name.startsWith("undo_") || f.name.startsWith("redo_") || f.name.endsWith(".tmp")) {
-        runCatching { f.delete() }
-      }
+      if (f.name.startsWith("undo_") || f.name.startsWith("redo_") || f.name.endsWith(".tmp")) runCatching { f.delete() }
     }
   }
 
   private fun clearQueueFiles(queue: ArrayDeque<File>) {
-    while (queue.isNotEmpty()) {
-      runCatching { queue.removeFirst().delete() }
-    }
+    while (queue.isNotEmpty()) runCatching { queue.removeFirst().delete() }
   }
 
   private fun copyAtomic(src: File, dst: File) {
     val tmp = File(dst.parentFile, "${dst.name}.tmp")
     src.inputStream().use { input -> tmp.outputStream().use { out -> input.copyTo(out) } }
-    if (!tmp.renameTo(dst)) {
-      tmp.copyTo(dst, overwrite = true)
-      tmp.delete()
-    }
+    if (!tmp.renameTo(dst)) { tmp.copyTo(dst, overwrite = true); tmp.delete() }
   }
 
   private fun writeBytesAtomic(dst: File, bytes: ByteArray) {
     val tmp = File(dst.parentFile, "${dst.name}.tmp")
     tmp.writeBytes(bytes)
-    if (!tmp.renameTo(dst)) {
-      tmp.copyTo(dst, overwrite = true)
-      tmp.delete()
-    }
+    if (!tmp.renameTo(dst)) { tmp.copyTo(dst, overwrite = true); tmp.delete() }
   }
 
   companion object {
@@ -388,5 +384,9 @@ class EditorWorkingDraftManager(
     const val NEW_DRAFT_SOURCE_ID = "__new_blank_pdf__"
     private const val META_FILE_NAME = "session_meta.json"
     private const val MAX_BINARY_SNAPSHOTS = 8
+    private const val MAX_HEAVY_SNAPSHOTS = 4
+    private const val HEAVY_PDF_BYTES = 10L * 1024L * 1024L
+    private const val LOW_RAM_BUDGET_BYTES = 32L * 1024L * 1024L
+    private const val STANDARD_BUDGET_BYTES = 64L * 1024L * 1024L
   }
 }

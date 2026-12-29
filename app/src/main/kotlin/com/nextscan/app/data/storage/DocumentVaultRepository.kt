@@ -224,7 +224,9 @@ class DocumentVaultRepository(
 
   /** Mueve un documento a la papelera local por 30 días preservando carpeta y texto OCR. */
   suspend fun moveDocumentToTrash(entry: PdfDocumentEntry): Result<TrashedDocumentEntry> =
-    runIo { trashManager.moveToTrash(entry) }
+    runIo {
+      trashManager.moveToTrash(entry).also { if (it.isSuccess) SharedPdfCacheHelper.purgeAllSharedCopies(context) }
+    }
 
   /** Lista documentos recuperables en la papelera y purga automáticamente los vencidos (> 30 días). */
   suspend fun listTrashedDocuments(): List<TrashedDocumentEntry> = runIo { trashManager.listAndPurgeExpired() }
@@ -239,9 +241,15 @@ class DocumentVaultRepository(
     }
 
   /** Elimina definitivamente un elemento de la papelera o la vacía por completo. */
-  suspend fun deleteTrashedPermanently(trashId: String): Result<Unit> = runIo { trashManager.deletePermanently(trashId) }
+  suspend fun deleteTrashedPermanently(trashId: String): Result<Unit> =
+    runIo {
+      trashManager.deletePermanently(trashId).also { if (it.isSuccess) SharedPdfCacheHelper.purgeAllSharedCopies(context) }
+    }
 
-  suspend fun emptyTrash(): Result<Int> = runIo { trashManager.emptyTrash() }
+  suspend fun emptyTrash(): Result<Int> =
+    runIo {
+      trashManager.emptyTrash().also { if (it.isSuccess) SharedPdfCacheHelper.purgeAllSharedCopies(context) }
+    }
 
   /** Elimina definitivamente un PDF guardado de la biblioteca local validando confinamiento estricto. */
   suspend fun deleteDocument(entry: PdfDocumentEntry): Result<Unit> =
@@ -253,6 +261,7 @@ class DocumentVaultRepository(
         }
         metadataStore.removeDocId(entry.id)
         ocrIndexStore.removeDocId(entry.id)
+        SharedPdfCacheHelper.purgeAllSharedCopies(context)
         Unit
       }
     }

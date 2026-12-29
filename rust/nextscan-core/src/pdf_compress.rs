@@ -102,6 +102,8 @@ fn recompress_image_stream(stream: &mut Stream, max_side: u32, quality: u8) {
     }
 
     stream.set_content(new_jpeg);
+    // Evita que doc.compress() envuelva el JPEG /DCTDecode con una segunda capa FlateDecode.
+    stream.allows_compression = false;
     stream.dict.set("Width", resized.width() as i64);
     stream.dict.set("Height", resized.height() as i64);
     stream.dict.set("ColorSpace", Object::Name(b"DeviceRGB".to_vec()));

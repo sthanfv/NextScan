@@ -8,30 +8,43 @@ import com.nextscan.app.domain.model.OcrWordBoxSpec
  */
 object HocrWordParser {
 
-  private val WORD_SPAN_REGEX =
-    Regex(
-      """<span[^>]*class=['"][^'"]*ocrx_word[^'"]*['"][^>]*title=['"][^'"]*bbox\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)[^'"]*['"][^>]*>(.*?)</span>""",
-      setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-    )
+  private const val MAX_HOCR_CHARS = 2_000_000
+  private const val MAX_PARSED_WORDS = 50_000
 
+  private val CLASS_WORD_REGEX = Regex("""class\s*=\s*['"][^'"]*ocrx_word[^'"]*['"]""", RegexOption.IGNORE_CASE)
+  private val BBOX_REGEX = Regex("""title\s*=\s*['"][^'"]*bbox\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)[^'"]*['"]""", RegexOption.IGNORE_CASE)
   private val HTML_TAG_REGEX = Regex("<[^>]+>")
+  private val ENTITY_REGEX = Regex("""&(?:#x([0-9A-Fa-f]{1,6})|#(\d{1,7})|([A-Za-z]{2,8}));""")
 
   /**
-   * Extrae palabras con sus coordenadas normalizadas desde una cadena hOCR HTML.
-   * Filtra tokens vacíos o cajas degeneradas para mantener la capa PDF limpia y compacta.
+   * Extrae palabras con sus coordenadas normalizadas desde una cadena hOCR HTML en tiempo lineal `O(n)`.
+   * Acota tamaño de entrada/salida y decodifica entidades HTML en una única pasada sin doble desescape.
    */
   fun parseHocrWords(hocrHtml: String, imageWidthPx: Int, imageHeightPx: Int): List<OcrWordBoxSpec> {
     if (hocrHtml.isBlank() || imageWidthPx <= 0 || imageHeightPx <= 0) return emptyList()
+    val bounded = if (hocrHtml.length > MAX_HOCR_CHARS) hocrHtml.substring(0, MAX_HOCR_CHARS) else hocrHtml
     val w = imageWidthPx.toFloat()
     val h = imageHeightPx.toFloat()
     val out = ArrayList<OcrWordBoxSpec>(64)
 
-    for (match in WORD_SPAN_REGEX.findAll(hocrHtml)) {
-      val x0 = match.groupValues[1].toIntOrNull() ?: continue
-      val y0 = match.groupValues[2].toIntOrNull() ?: continue
-      val x1 = match.groupValues[3].toIntOrNull() ?: continue
-      val y1 = match.groupValues[4].toIntOrNull() ?: continue
-      val rawInner = match.groupValues[5]
+    var cursor = 0
+    while (cursor < bounded.length && out.size < MAX_PARSED_WORDS) {
+      val openStart = bounded.indexOf("<span", cursor, ignoreCase = true)
+      if (openStart < 0) break
+      val openEnd = bounded.indexOf('>', openStart + 5)
+      if (openEnd < 0) break
+      val closeStart = bounded.indexOf("</span>", openEnd + 1, ignoreCase = true)
+      if (closeStart < 0) break
+      cursor = closeStart + 7
+
+      val openTag = bounded.substring(openStart, openEnd + 1)
+      if (!CLASS_WORD_REGEX.containsMatchIn(openTag)) continue
+      val bboxMatch = BBOX_REGEX.find(openTag) ?: continue
+      val x0 = bboxMatch.groupValues[1].toIntOrNull() ?: continue
+      val y0 = bboxMatch.groupValues[2].toIntOrNull() ?: continue
+      val x1 = bboxMatch.groupValues[3].toIntOrNull() ?: continue
+      val y1 = bboxMatch.groupValues[4].toIntOrNull() ?: continue
+      val rawInner = bounded.substring(openEnd + 1, closeStart)
       val decoded = decodeHtmlEntities(HTML_TAG_REGEX.replace(rawInner, "")).trim()
       if (decoded.isEmpty() || x1 <= x0 || y1 <= y0) continue
 
@@ -39,15 +52,7 @@ object HocrWordParser {
       val yNorm = (y0 / h).coerceIn(0f, 0.99f)
       val widthNorm = ((x1 - x0) / w).coerceIn(0.005f, 1f - xNorm)
       val heightNorm = ((y1 - y0) / h).coerceIn(0.005f, 1f - yNorm)
-      out.add(
-        OcrWordBoxSpec(
-          xNorm = xNorm,
-          yNorm = yNorm,
-          widthNorm = widthNorm,
-          heightNorm = heightNorm,
-          text = decoded,
-        ),
-      )
+      out.add(OcrWordBoxSpec(xNorm = xNorm, yNorm = yNorm, widthNorm = widthNorm, heightNorm = heightNorm, text = decoded))
     }
     return out
   }
@@ -87,13 +92,30 @@ object HocrWordParser {
     return out
   }
 
-  private fun decodeHtmlEntities(input: String): String =
-    input
-      .replace("&amp;", "&")
-      .replace("&lt;", "<")
-      .replace("&gt;", ">")
-      .replace("&quot;", "\"")
-      .replace("&#39;", "'")
-      .replace("&apos;", "'")
-      .replace("&nbsp;", " ")
+  internal fun decodeHtmlEntities(input: String): String =
+    ENTITY_REGEX.replace(input) { match ->
+      val hex = match.groupValues[1]
+      val dec = match.groupValues[2]
+      val named = match.groupValues[3]
+      when {
+        hex.isNotEmpty() -> codePointToSafeString(hex.toIntOrNull(16)) ?: match.value
+        dec.isNotEmpty() -> codePointToSafeString(dec.toIntOrNull()) ?: match.value
+        else ->
+          when (named.lowercase()) {
+            "amp" -> "&"
+            "lt" -> "<"
+            "gt" -> ">"
+            "quot" -> "\""
+            "apos" -> "'"
+            "nbsp" -> " "
+            else -> match.value
+          }
+      }
+    }
+
+  private fun codePointToSafeString(cp: Int?): String? {
+    if (cp == null || cp < 0x20 || cp == 0x7F || cp > Character.MAX_CODE_POINT) return null
+    if (cp in 0xD800..0xDFFF) return null
+    return String(Character.toChars(cp))
+  }
 }

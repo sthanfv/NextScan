@@ -60,6 +60,7 @@ import com.nextscan.app.ui.components.editorGridDragReorder
 import com.nextscan.app.ui.components.rememberEditorGridDragState
 import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.NextScanGlassCard
+import com.nextscan.app.ui.theme.nextScanStrings
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
@@ -132,6 +133,7 @@ fun PdfEditorScreen(
   onProtectPdfWithPassword: (PdfDocumentEntry) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
+  val s = nextScanStrings()
   val context = LocalContext.current
   val effectiveFontCatalog = remember(fontCatalog, context) { fontCatalog ?: PdfFontCatalogManager(context) }
   val effectiveFontGateway = remember(fontGateway, effectiveFontCatalog) { fontGateway ?: SecureGoogleFontGateway(effectiveFontCatalog) }
@@ -151,7 +153,7 @@ fun PdfEditorScreen(
     onSystemPickerLaunching()
     runCatching { pickOverlayImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
       .recoverCatching { pickOverlayImageFallback.launch("image/*") }
-      .onFailure { onReportNotice("No se pudo abrir la galería de imágenes.", true) }
+      .onFailure { onReportNotice(s.tr("No se pudo abrir la galería de imágenes.", "Could not open image gallery."), true) }
   }
 
   LaunchedEffect(autoOpenPageComposer, document?.id) {
@@ -163,9 +165,7 @@ fun PdfEditorScreen(
 
   LaunchedEffect(pages) {
     val validUids = pages.map { it.uid }.toSet()
-    if (selectedUid == null || selectedUid !in validUids) {
-      selectedUid = pages.firstOrNull()?.uid
-    }
+    if (selectedUid == null || selectedUid !in validUids) selectedUid = pages.firstOrNull()?.uid
     val pruned = selectedMultiOrder.filter { it in validUids }
     if (pruned.size != selectedMultiOrder.size) selectedMultiOrder = pruned
     if (pages.size <= 1 && isMultiSelectMode) {
@@ -196,13 +196,13 @@ fun PdfEditorScreen(
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
       NextScanGlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text("Elige un PDF para editar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+          Text(s.tr("Elige un PDF para editar", "Choose a PDF to edit"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
           Text(
-            text = "Abre cualquier documento desde «Documentos» y elige «Editar PDF».",
+            text = s.tr("Abre cualquier documento desde «Documentos» y elige «Editar PDF».", "Open any document from \"Documents\" and select \"Edit PDF\"."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
-          Button(onClick = onGoToLibrary) { Text("Ir a Documentos") }
+          Button(onClick = onGoToLibrary) { Text(s.tr("Ir a Documentos", "Go to Documents")) }
         }
       }
     }

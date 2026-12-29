@@ -19,6 +19,11 @@ import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.data.pdf.SearchablePdfComposer
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.data.storage.EditorWorkingDraftManager
+import com.nextscan.app.data.storage.SharedPdfCacheHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Contenedor único de dependencias locales de NextScan (cero instanciación manual en vistas). */
 class NextScanAppContainer(application: Application) {
@@ -43,7 +48,9 @@ class NextScanAppContainer(application: Application) {
   val pageLayoutAnalyzer: PageLayoutAnalyzer =
     PageLayoutAnalyzer(application, nativeEngine, offlineOcrEngine, processingScheduler)
   val draftManager: EditorWorkingDraftManager =
-    EditorWorkingDraftManager(application) { bytes -> nativeEngine.inspectPdfPageCount(bytes).getOrDefault(1) }
+    EditorWorkingDraftManager(application, isLowRamTier = performanceProfile.isLowRamTier) { bytes ->
+      nativeEngine.inspectPdfPageCount(bytes).getOrDefault(1)
+    }
   val universalConverter: PdfUniversalConverter =
     PdfUniversalConverter(
       context = application,
@@ -61,6 +68,10 @@ class NextScanApplication : Application() {
   override fun onCreate() {
     super.onCreate()
     container = NextScanAppContainer(this)
+    // Limpieza única en segundo plano al arranque (sin servicios persistentes ni drenaje de batería)
+    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+      runCatching { SharedPdfCacheHelper.cleanupOrphanedTempFiles(applicationContext) }
+    }
   }
 
   override fun onTrimMemory(level: Int) {

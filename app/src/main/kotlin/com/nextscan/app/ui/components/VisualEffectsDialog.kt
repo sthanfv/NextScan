@@ -94,7 +94,7 @@ fun VisualEffectsBottomSheet(
           modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onDismiss, modifier = Modifier.testTag("btn_cerrar_skin")) {
-          Icon(Icons.Rounded.Close, contentDescription = "Cerrar ajustes")
+          Icon(Icons.Rounded.Close, contentDescription = strings.closeLabel)
         }
       }
 
@@ -123,7 +123,9 @@ fun VisualEffectsBottomSheet(
         modifier = Modifier.fillMaxWidth(),
       ) {
         Text(
-          text = "Estado actual: ${activeDecision.effectiveTier.shortLabel} — ${activeDecision.reasonEs}",
+          text =
+            if (strings.isEnglish) "Active status: ${activeDecision.effectiveTier.shortLabel}"
+            else "Estado actual: ${activeDecision.effectiveTier.shortLabel} — ${activeDecision.reasonEs}",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onPrimaryContainer,
           modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -186,8 +188,12 @@ fun VisualEffectsBottomSheet(
       ) {
         Text(
           text =
-            "Nota de rendimiento: el efecto visual solo trabaja mientras NextScan está abierta en pantalla. " +
-              "Al cerrar o cambiar de app, el uso de CPU y GPU vuelve a cero.",
+            strings.tr(
+              "Nota de rendimiento: el efecto visual solo trabaja mientras NextScan está abierta en pantalla. " +
+                "Al cerrar o cambiar de app, el uso de CPU y GPU vuelve a cero.",
+              "Performance note: visual effects only run while NextScan is open on screen. " +
+                "Closing or switching apps drops CPU and GPU usage to zero.",
+            ),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -197,7 +203,7 @@ fun VisualEffectsBottomSheet(
       if (onOpenAddFont != null) {
         HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
         Text(
-          text = "Tipografías del editor PDF",
+          text = strings.settingsFontsSection,
           style = MaterialTheme.typography.labelMedium,
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.primary,
@@ -216,7 +222,11 @@ fun VisualEffectsBottomSheet(
         ) {
           Icon(Icons.Rounded.FontDownload, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
           Column(modifier = Modifier.weight(1f)) {
-            Text("Añadir o descargar fuente", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+              text = strings.tr("Añadir o descargar fuente", "Add or download font"),
+              style = MaterialTheme.typography.bodyMedium,
+              fontWeight = FontWeight.SemiBold,
+            )
             Text(installedFontsSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
           Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -301,12 +311,20 @@ fun VisualEffectsBottomSheet(
         Icon(Icons.Rounded.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
         Column(modifier = Modifier.weight(1f)) {
           Text(
-            text = "Versión ${BuildConfig.VERSION_NAME} (Compilación ${BuildConfig.VERSION_CODE})",
+            text =
+              strings.tr(
+                "Versión ${BuildConfig.VERSION_NAME} (Compilación ${BuildConfig.VERSION_CODE})",
+                "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+              ),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
           )
           Text(
-            text = "Toca para ver el historial de cambios • Licencia GPL-3.0",
+            text =
+              strings.tr(
+                "Toca para ver el historial de cambios • Licencia GPL-3.0",
+                "Tap to view changelog • GPL-3.0 License",
+              ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -333,12 +351,16 @@ fun VisualEffectsBottomSheet(
           Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
           Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "Buscar actualizaciones",
+              text = strings.tr("Buscar actualizaciones", "Check for updates"),
               style = MaterialTheme.typography.bodyMedium,
               fontWeight = FontWeight.SemiBold,
             )
             Text(
-              text = "Consulta manual en GitHub Releases (sin procesos en segundo plano)",
+              text =
+                strings.tr(
+                  "Consulta manual en GitHub Releases (sin procesos en segundo plano)",
+                  "Manual check on GitHub Releases (no background polling)",
+                ),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -354,7 +376,11 @@ fun VisualEffectsBottomSheet(
       ) {
         Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         Text(
-          text = "Tus documentos se procesan 100 % en tu teléfono. Solo se usa conexión segura si autorizas descargar una fuente.",
+          text =
+            strings.tr(
+              "Tus documentos se procesan 100 % en tu teléfono. Solo se usa conexión segura si autorizas descargar una fuente.",
+              "Your documents are processed 100% on-device. Network is only used when you explicitly download a font or check updates.",
+            ),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

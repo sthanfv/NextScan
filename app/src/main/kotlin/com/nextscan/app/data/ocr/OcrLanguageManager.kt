@@ -2,6 +2,7 @@ package com.nextscan.app.data.ocr
 
 import android.content.Context
 import android.net.Uri
+import com.nextscan.app.core.DocumentSecurityValidator
 import com.nextscan.app.domain.model.OcrLanguagePack
 import java.io.File
 import java.io.IOException
@@ -101,19 +102,29 @@ class OcrLanguageManager(
   /** Alias para guardar la lista de códigos OCR activos. */
   fun setActiveLanguages(codes: List<String>): List<String> = setSelectedLanguageCodes(codes)
 
-  /** Importa un diccionario `.traineddata` desde un [Uri] SAF (o archivo local en pruebas) y lo activa. */
-  fun importDictionaryFromUri(uri: Uri, suggestedFileName: String? = null): Result<OcrLanguagePack> =
-    importTrainedDataFromUri(uri, suggestedFileName)
+  /** Importa un diccionario `.traineddata` desde un [Uri] SAF (o archivo privado en pruebas) y lo activa. */
+  fun importDictionaryFromUri(
+    uri: Uri,
+    suggestedFileName: String? = null,
+    allowPrivateFileScheme: Boolean = true,
+  ): Result<OcrLanguagePack> = importTrainedDataFromUri(uri, suggestedFileName, allowPrivateFileScheme)
 
-  /** Importa un diccionario `.traineddata` desde un [Uri] SAF tras validar firma, tamaño y nombre. */
-  fun importTrainedDataFromUri(uri: Uri, suggestedFileName: String? = null): Result<OcrLanguagePack> =
+  /** Importa un diccionario `.traineddata` desde un [Uri] SAF tras validar origen, firma, tamaño y nombre. */
+  fun importTrainedDataFromUri(
+    uri: Uri,
+    suggestedFileName: String? = null,
+    allowPrivateFileScheme: Boolean = true,
+  ): Result<OcrLanguagePack> =
     runCatching {
+      DocumentSecurityValidator
+        .validateIncomingUris(context, listOf(uri), maxCount = 1, allowPrivateFileScheme = allowPrivateFileScheme)
+        .getOrThrow()
       val rawName = suggestedFileName?.trim().orEmpty().ifBlank { uri.lastPathSegment.orEmpty() }
       val code = extractSafeLanguageCode(rawName)
         ?: throw IllegalArgumentException("El archivo debe llamarse como un código ISO válido (ej. eng.traineddata, fra.traineddata).")
       require(code != "spa") { "El diccionario de español ya está incluido de fábrica." }
       val inputStream =
-        if (uri.scheme == "file") {
+        if (uri.scheme.equals("file", ignoreCase = true)) {
           val safePath = uri.path?.takeIf { it.isNotBlank() }
             ?: throw IOException("No se pudo leer el diccionario seleccionado.")
           File(safePath).inputStream()
@@ -121,23 +132,13 @@ class OcrLanguageManager(
           context.contentResolver.openInputStream(uri)
             ?: throw IOException("No se pudo leer el diccionario seleccionado.")
         }
-      val bytes = readBoundedBytes(inputStream, MAX_TRAINEDDATA_BYTES)
+      val bytes =
+        DocumentSecurityValidator.readStreamBounded(
+          input = inputStream,
+          maxBytes = MAX_TRAINEDDATA_BYTES,
+          overflowMessage = "El diccionario supera el límite seguro de ${MAX_TRAINEDDATA_BYTES / (1024 * 1024)} MB.",
+        )
       importTrainedDataBytes(code, bytes).getOrThrow()
-    }
-
-  private fun readBoundedBytes(input: java.io.InputStream, maxBytes: Int): ByteArray =
-    input.use { stream ->
-      val out = java.io.ByteArrayOutputStream()
-      val buf = ByteArray(32 * 1024)
-      var total = 0
-      while (true) {
-        val read = stream.read(buf)
-        if (read <= 0) break
-        total += read
-        require(total <= maxBytes) { "El diccionario supera el límite seguro de ${maxBytes / (1024 * 1024)} MB." }
-        out.write(buf, 0, read)
-      }
-      out.toByteArray()
     }
 
   /** Valida e instala atómicamente los bytes de un diccionario `.traineddata` en `filesDir/tessdata/`. */

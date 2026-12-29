@@ -154,12 +154,10 @@ object SecureAppUpdateChecker {
       return AppUpdateCheckResult.UpToDate(currentVersion = ver, latestVersion = ver)
     }
 
-    val authorObj = json.optJSONObject("author")
-    if (authorObj != null) {
-      val login = authorObj.optString("login", "").trim()
-      if (login.isNotEmpty() && !login.equals(ALLOWED_REPO_OWNER, ignoreCase = true)) {
-        return AppUpdateCheckResult.Error("La versión publicada no proviene del autor oficial del proyecto.")
-      }
+    // Verificación estricta fail-closed: toda publicación oficial debe declarar author.login válido
+    val authorLogin = json.optJSONObject("author")?.optString("login", "")?.trim().orEmpty()
+    if (!authorLogin.equals(ALLOWED_REPO_OWNER, ignoreCase = true)) {
+      return AppUpdateCheckResult.Error("La versión publicada no proviene del autor oficial del proyecto.")
     }
 
     val latestNormalized = parseSemVer(json.optString("tag_name", "").trim())

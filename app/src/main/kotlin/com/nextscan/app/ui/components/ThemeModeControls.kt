@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.core.ThemeModePreference
 import com.nextscan.app.ui.theme.LocalThemeController
@@ -97,7 +98,7 @@ fun ThemeSettingsSection(modifier: Modifier = Modifier) {
           selected = selected,
           onClick = { controller.onSelectThemeMode(mode) },
           leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-          label = { Text(label, maxLines = 1) },
+          label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier =
             Modifier
               .weight(1f)

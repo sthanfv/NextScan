@@ -48,12 +48,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextscan.app.core.GlassTier
 import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.nextScanGlass
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
+import com.nextscan.app.ui.theme.nextScanStrings
 import dev.chrisbanes.haze.HazeState
 
 /**
@@ -77,6 +79,7 @@ fun EditorFloatingActionBar(
   hazeState: HazeState? = null,
   modifier: Modifier = Modifier,
 ) {
+  val s = nextScanStrings()
   var showPageActionsSheet by remember { mutableStateOf(false) }
   val barShape = RoundedCornerShape(50)
   val isFlat = LocalGlassTier.current == GlassTier.FLAT
@@ -98,44 +101,49 @@ fun EditorFloatingActionBar(
         if (onOpenDirectStudio != null) {
           FloatingBarAction(
             icon = Icons.Rounded.EditNote,
-            label = "Editar hoja",
+            label = s.tr("Editar hoja", "Edit page"),
             enabled = true,
             tint = MaterialTheme.colorScheme.primary,
             testTag = "btn_editor_direct_studio",
             onClick = onOpenDirectStudio,
+            modifier = Modifier.weight(1f),
           )
         }
         FloatingBarAction(
           icon = Icons.Rounded.Visibility,
-          label = "Ver",
+          label = s.tr("Ver", "View"),
           enabled = true,
           tint = MaterialTheme.colorScheme.onSurface,
           testTag = "btn_editor_view",
           onClick = onOpenViewer,
+          modifier = Modifier.weight(1f),
         )
         FloatingBarAction(
           icon = Icons.AutoMirrored.Rounded.RotateRight,
-          label = "Rotar",
+          label = s.tr("Rotar", "Rotate"),
           enabled = true,
           tint = MaterialTheme.colorScheme.primary,
           testTag = "btn_editor_rotate",
           onClick = onRotate,
+          modifier = Modifier.weight(1f),
         )
         FloatingBarAction(
           icon = Icons.Rounded.SwapVert,
-          label = "Página",
+          label = s.tr("Página", "Page"),
           enabled = true,
           tint = MaterialTheme.colorScheme.onSurface,
           testTag = "btn_editor_pagina_orden",
           onClick = { showPageActionsSheet = true },
+          modifier = Modifier.weight(1f),
         )
         FloatingBarAction(
           icon = Icons.Rounded.DeleteOutline,
-          label = "Borrar",
+          label = s.tr("Borrar", "Delete"),
           enabled = canDelete,
           tint = MaterialTheme.colorScheme.error,
           testTag = "btn_editor_del",
           onClick = onDelete,
+          modifier = Modifier.weight(1f),
         )
       }
     }
@@ -156,12 +164,12 @@ fun EditorFloatingActionBar(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        Text("Acciones de la página", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(s.tr("Acciones de la página", "Page actions"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (canMoveUp) {
           SheetActionRow(
             icon = Icons.Rounded.ArrowUpward,
-            title = "Mover página hacia arriba",
-            subtitle = "Adelanta esta hoja una posición en el documento",
+            title = s.tr("Mover página hacia arriba", "Move page up"),
+            subtitle = s.tr("Adelanta esta hoja una posición en el documento", "Move this page one position earlier"),
             modifier = Modifier.testTag("btn_editor_up"),
           ) {
             showPageActionsSheet = false
@@ -171,8 +179,8 @@ fun EditorFloatingActionBar(
         if (canMoveDown) {
           SheetActionRow(
             icon = Icons.Rounded.ArrowDownward,
-            title = "Mover página hacia abajo",
-            subtitle = "Desplaza esta hoja una posición hacia atrás",
+            title = s.tr("Mover página hacia abajo", "Move page down"),
+            subtitle = s.tr("Desplaza esta hoja una posición hacia atrás", "Move this page one position later"),
             modifier = Modifier.testTag("btn_editor_down"),
           ) {
             showPageActionsSheet = false
@@ -181,8 +189,8 @@ fun EditorFloatingActionBar(
         }
         SheetActionRow(
           icon = Icons.Rounded.ContentCopy,
-          title = "Duplicar esta página",
-          subtitle = "Inserta una copia exacta a continuación",
+          title = s.tr("Duplicar esta página", "Duplicate this page"),
+          subtitle = s.tr("Inserta una copia exacta a continuación", "Insert an exact copy right after"),
           modifier = Modifier.testTag("btn_editor_dup"),
         ) {
           showPageActionsSheet = false
@@ -191,8 +199,8 @@ fun EditorFloatingActionBar(
         if (onExtractOcr != null) {
           SheetActionRow(
             icon = Icons.AutoMirrored.Rounded.TextSnippet,
-            title = "Extraer texto de esta página (OCR)",
-            subtitle = "Lee texto digital o escaneado en español sin conexión",
+            title = s.tr("Extraer texto de esta página (OCR)", "Extract text from this page (OCR)"),
+            subtitle = s.tr("Lee texto digital o escaneado sin conexión", "Reads digital or scanned text offline"),
             modifier = Modifier.testTag("btn_editor_ocr_pagina"),
           ) {
             showPageActionsSheet = false
@@ -214,20 +222,21 @@ private fun FloatingBarAction(
   tint: Color,
   testTag: String,
   onClick: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val effectiveTint = if (enabled) tint else tint.copy(alpha = 0.28f)
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
     modifier =
-      Modifier
-        .sizeIn(minWidth = 52.dp, minHeight = 48.dp)
+      modifier
+        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .clip(RoundedCornerShape(14.dp))
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .padding(horizontal = 8.dp, vertical = 4.dp)
+        .padding(horizontal = 4.dp, vertical = 4.dp)
         .testTag(testTag),
   ) {
     Icon(imageVector = icon, contentDescription = label, tint = effectiveTint, modifier = Modifier.size(20.dp))
-    Text(text = label, fontSize = 11.sp, color = effectiveTint, maxLines = 1)
+    Text(text = label, fontSize = 11.sp, color = effectiveTint, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }

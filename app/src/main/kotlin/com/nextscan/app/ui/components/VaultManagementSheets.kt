@@ -48,6 +48,7 @@ import com.nextscan.app.domain.model.OcrSearchMatch
 import com.nextscan.app.domain.model.TrashedDocumentEntry
 import com.nextscan.app.ui.theme.NextScanGlassCard
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
+import com.nextscan.app.ui.theme.nextScanStrings
 
 /**
  * Insignia contextual de coincidencia OCR dentro de una tarjeta documental:
@@ -58,6 +59,7 @@ fun OcrMatchSnippetBadge(
   match: OcrSearchMatch,
   modifier: Modifier = Modifier,
 ) {
+  val s = nextScanStrings()
   Surface(
     shape = RoundedCornerShape(8.dp),
     color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
@@ -70,12 +72,12 @@ fun OcrMatchSnippetBadge(
     ) {
       Icon(
         imageVector = Icons.Rounded.FindInPage,
-        contentDescription = "Coincidencia en contenido OCR",
+        contentDescription = s.tr("Coincidencia en contenido OCR", "OCR content match"),
         tint = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 1.dp).size(14.dp),
       )
       Text(
-        text = "Pág. ${match.pageIndex0Based + 1}: «${match.snippet}»",
+        text = s.tr("Pág. ${match.pageIndex0Based + 1}: «${match.snippet}»", "p. ${match.pageIndex0Based + 1}: \"${match.snippet}\""),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSecondaryContainer,
         maxLines = 2,
@@ -101,6 +103,7 @@ fun VaultToolsBottomSheet(
   onOpenTrash: () -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val s = nextScanStrings()
   @Suppress("DEPRECATION")
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val pendingOcrCount = (totalDocuments - indexedDocuments).coerceAtLeast(0)
@@ -121,12 +124,16 @@ fun VaultToolsBottomSheet(
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       Text(
-        text = "Bóveda y respaldo local",
+        text = s.tr("Bóveda y respaldo local", "Local vault & backup"),
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
       )
       Text(
-        text = "$indexedDocuments de $totalDocuments PDFs buscables por OCR • $trashedCount en papelera",
+        text =
+          s.tr(
+            "$indexedDocuments de $totalDocuments PDFs buscables por OCR • $trashedCount en papelera",
+            "$indexedDocuments of $totalDocuments OCR-indexed PDFs • $trashedCount in trash",
+          ),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(bottom = 8.dp),
@@ -135,8 +142,8 @@ fun VaultToolsBottomSheet(
       if (totalDocuments > 0) {
         SheetActionRow(
           icon = Icons.Rounded.Archive,
-          title = "Exportar respaldo ZIP",
-          subtitle = "$totalDocuments PDFs con carpetas e índice OCR",
+          title = s.tr("Exportar respaldo ZIP", "Export ZIP backup"),
+          subtitle = s.tr("$totalDocuments PDFs con carpetas e índice OCR", "$totalDocuments PDFs with folders & OCR index"),
           modifier = Modifier.testTag("btn_hoja_exportar_zip"),
         ) {
           onDismiss()
@@ -146,8 +153,8 @@ fun VaultToolsBottomSheet(
 
       SheetActionRow(
         icon = Icons.Rounded.Unarchive,
-        title = "Restaurar desde respaldo ZIP",
-        subtitle = "Importa PDFs sin sobrescribir los existentes",
+        title = s.tr("Restaurar desde respaldo ZIP", "Restore from ZIP backup"),
+        subtitle = s.tr("Importa PDFs sin sobrescribir los existentes", "Import PDFs without overwriting existing files"),
         modifier = Modifier.testTag("btn_hoja_restaurar_zip"),
       ) {
         onDismiss()
@@ -156,12 +163,15 @@ fun VaultToolsBottomSheet(
 
       if (totalDocuments > 0) {
         val ocrTitle =
-          if (pendingOcrCount > 0) "Indexar texto OCR ($pendingOcrCount pendientes)"
-          else "Índice OCR al día"
+          if (pendingOcrCount > 0) s.tr("Indexar texto OCR ($pendingOcrCount pendientes)", "Index OCR text ($pendingOcrCount pending)")
+          else s.tr("Índice OCR al día", "OCR index up to date")
         SheetActionRow(
           icon = Icons.Rounded.FindInPage,
           title = ocrTitle,
-          subtitle = "$indexedDocuments de $totalDocuments documentos buscables sin conexión",
+          subtitle = s.tr(
+            "$indexedDocuments de $totalDocuments documentos buscables sin conexión",
+            "$indexedDocuments of $totalDocuments offline-searchable docs",
+          ),
           modifier = Modifier.testTag("btn_hoja_indexar_ocr"),
         ) {
           onDismiss()
@@ -171,8 +181,8 @@ fun VaultToolsBottomSheet(
 
       SheetActionRow(
         icon = Icons.Rounded.DeleteSweep,
-        title = if (trashedCount > 0) "Papelera ($trashedCount)" else "Papelera (vacía)",
-        subtitle = "Recupera archivos eliminados durante 30 días",
+        title = if (trashedCount > 0) s.tr("Papelera ($trashedCount)", "Trash ($trashedCount)") else s.tr("Papelera (vacía)", "Trash (empty)"),
+        subtitle = s.tr("Recupera archivos eliminados durante 30 días", "Recover deleted files for 30 days"),
         modifier = Modifier.testTag("btn_hoja_abrir_papelera"),
       ) {
         onDismiss()
@@ -198,6 +208,7 @@ fun TrashBottomSheet(
   onEmptyTrash: () -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val s = nextScanStrings()
   @Suppress("DEPRECATION")
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   var confirmEmpty by remember { mutableStateOf(false) }
@@ -223,13 +234,9 @@ fun TrashBottomSheet(
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(s.tr("Papelera (30 días)", "Trash (30 days)"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
           Text(
-            text = "Papelera (30 días)",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-          )
-          Text(
-            text = "Los archivos se eliminan automáticamente al cumplirse 30 días.",
+            text = s.tr("Los archivos se eliminan automáticamente al cumplirse 30 días.", "Files are permanently deleted after 30 days."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -243,15 +250,10 @@ fun TrashBottomSheet(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            Icon(
-              Icons.Rounded.DeleteSweep,
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.size(32.dp),
-            )
-            Text("La papelera está vacía", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+            Text(s.tr("La papelera está vacía", "Trash is empty"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
-              text = "Cuando elimines un documento podrás recuperarlo aquí durante 30 días.",
+              text = s.tr("Cuando elimines un documento podrás recuperarlo aquí durante 30 días.", "Deleted documents can be restored here for 30 days."),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -271,7 +273,7 @@ fun TrashBottomSheet(
         ) {
           Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.size(8.dp))
-          Text("Vaciar papelera (${trashedDocuments.size})")
+          Text(s.tr("Vaciar papelera (${trashedDocuments.size})", "Empty trash (${trashedDocuments.size})"), maxLines = 1)
         }
       }
 
@@ -283,22 +285,22 @@ fun TrashBottomSheet(
   if (confirmEmpty) {
     AlertDialog(
       onDismissRequest = { confirmEmpty = false },
-      title = { Text("Vaciar papelera") },
-      text = { Text("Se eliminarán definitivamente ${trashedDocuments.size} documentos. Esta acción no se puede deshacer.") },
+      title = { Text(s.tr("Vaciar papelera", "Empty trash")) },
+      text = {
+        Text(
+          s.tr(
+            "Se eliminarán definitivamente ${trashedDocuments.size} documentos. Esta acción no se puede deshacer.",
+            "${trashedDocuments.size} documents will be permanently deleted. This cannot be undone.",
+          ),
+        )
+      },
       confirmButton = {
         TextButton(
-          onClick = {
-            confirmEmpty = false
-            onEmptyTrash()
-          },
+          onClick = { confirmEmpty = false; onEmptyTrash() },
           modifier = Modifier.testTag("btn_confirmar_vaciar_papelera"),
-        ) {
-          Text("Vaciar", color = MaterialTheme.colorScheme.error)
-        }
+        ) { Text(s.tr("Vaciar", "Empty"), color = MaterialTheme.colorScheme.error) }
       },
-      dismissButton = {
-        TextButton(onClick = { confirmEmpty = false }) { Text("Cancelar") }
-      },
+      dismissButton = { TextButton(onClick = { confirmEmpty = false }) { Text(s.cancelButton) } },
     )
   }
 }
@@ -309,14 +311,14 @@ private fun TrashDocumentRow(
   onRestore: () -> Unit,
   onDeletePermanently: () -> Unit,
 ) {
+  val s = nextScanStrings()
   val days = item.remainingDays()
-  val expiryLabel = if (days == 1) "Expira en 1 día" else "Expira en $days días"
+  val expiryLabel =
+    if (days == 1) s.tr("Expira en 1 día", "Expires in 1 day")
+    else s.tr("Expira en $days días", "Expires in $days days")
   val folderSuffix = if (item.originalFolder.isNotBlank()) " • ${item.originalFolder}" else ""
 
-  NextScanGlassCard(
-    modifier = Modifier.fillMaxWidth().testTag("trash_card_${item.trashId}"),
-    hazeState = null,
-  ) {
+  NextScanGlassCard(modifier = Modifier.fillMaxWidth().testTag("trash_card_${item.trashId}"), hazeState = null) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -330,30 +332,24 @@ private fun TrashDocumentRow(
           overflow = TextOverflow.Ellipsis,
         )
         Text(
-          text = "$expiryLabel • ${item.pageCount} pág. • ${MemoryGuard.formatSizeHuman(item.sizeBytes)}$folderSuffix",
+          text = "$expiryLabel • ${item.pageCount} ${s.tr("pág.", "p.")} • ${MemoryGuard.formatSizeHuman(item.sizeBytes)}$folderSuffix",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
       }
-      IconButton(
-        onClick = onRestore,
-        modifier = Modifier.testTag("btn_restaurar_papelera_${item.trashId}"),
-      ) {
+      IconButton(onClick = onRestore, modifier = Modifier.testTag("btn_restaurar_papelera_${item.trashId}")) {
         Icon(
           Icons.Rounded.RestoreFromTrash,
-          contentDescription = "Restaurar ${item.displayName}",
+          contentDescription = s.tr("Restaurar ${item.displayName}", "Restore ${item.displayName}"),
           tint = MaterialTheme.colorScheme.primary,
         )
       }
-      IconButton(
-        onClick = onDeletePermanently,
-        modifier = Modifier.testTag("btn_purgar_papelera_${item.trashId}"),
-      ) {
+      IconButton(onClick = onDeletePermanently, modifier = Modifier.testTag("btn_purgar_papelera_${item.trashId}")) {
         Icon(
           Icons.Rounded.DeleteForever,
-          contentDescription = "Eliminar definitivamente ${item.displayName}",
+          contentDescription = s.tr("Eliminar definitivamente ${item.displayName}", "Delete permanently ${item.displayName}"),
           tint = MaterialTheme.colorScheme.error,
         )
       }

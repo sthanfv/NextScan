@@ -1,6 +1,7 @@
 package com.nextscan.app.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextscan.app.domain.model.PdfReaderTheme
 import com.nextscan.app.ui.theme.nextScanGlass
+import com.nextscan.app.ui.theme.nextScanStrings
 import dev.chrisbanes.haze.HazeState
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -80,6 +83,7 @@ fun ViewerTopGlassCapsule(
   onExportCurrentPageJpg: () -> Unit = {},
   hazeState: HazeState? = null,
 ) {
+  val s = nextScanStrings()
   var moreExpanded by remember { mutableStateOf(false) }
   val capsuleShape = RoundedCornerShape(50)
   val viewerAccent = MaterialTheme.colorScheme.primary
@@ -97,7 +101,7 @@ fun ViewerTopGlassCapsule(
       horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
       IconButton(onClick = onDismiss, modifier = Modifier.testTag("btn_cerrar_visor")) {
-        Icon(Icons.Rounded.Close, contentDescription = "Cerrar visor", tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(Icons.Rounded.Close, contentDescription = s.tr("Cerrar visor", "Close viewer"), tint = Color.White, modifier = Modifier.size(20.dp))
       }
       Text(
         text = title,
@@ -113,6 +117,7 @@ fun ViewerTopGlassCapsule(
         color = Color(0xFFCBD5E1),
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
         modifier = Modifier.padding(horizontal = 4.dp).testTag("visor_page_counter"),
       )
       Box(
@@ -133,23 +138,29 @@ fun ViewerTopGlassCapsule(
             color = Color.White,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
           )
         }
       }
       IconButton(onClick = onOpenEditor, modifier = Modifier.testTag("visor_btn_editar")) {
-        Icon(Icons.Rounded.Edit, contentDescription = "Editar PDF", tint = Color.White, modifier = Modifier.size(19.dp))
+        Icon(Icons.Rounded.Edit, contentDescription = s.tr("Editar PDF", "Edit PDF"), tint = Color.White, modifier = Modifier.size(19.dp))
       }
       IconButton(onClick = onShare) {
-        Icon(Icons.Rounded.Share, contentDescription = "Compartir PDF", tint = Color.White, modifier = Modifier.size(18.dp))
+        Icon(Icons.Rounded.Share, contentDescription = s.tr("Compartir PDF", "Share PDF"), tint = Color.White, modifier = Modifier.size(18.dp))
       }
       Box {
         IconButton(onClick = { moreExpanded = true }, modifier = Modifier.testTag("visor_btn_mas")) {
-          Icon(Icons.Rounded.MoreVert, contentDescription = "Más acciones de la página", tint = Color.White, modifier = Modifier.size(19.dp))
+          Icon(
+            Icons.Rounded.MoreVert,
+            contentDescription = s.tr("Más acciones de la página", "More page actions"),
+            tint = Color.White,
+            modifier = Modifier.size(19.dp),
+          )
         }
         DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
           DropdownMenuItem(
-            text = { Text("Guardar esta página como JPG") },
+            text = { Text(s.tr("Guardar esta página como JPG", "Save this page as JPG")) },
             leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp)) },
             onClick = {
               moreExpanded = false
@@ -158,7 +169,7 @@ fun ViewerTopGlassCapsule(
             modifier = Modifier.testTag("visor_menu_guardar_jpg"),
           )
           DropdownMenuItem(
-            text = { Text("Imprimir PDF") },
+            text = { Text(s.tr("Imprimir PDF", "Print PDF")) },
             leadingIcon = { Icon(Icons.Rounded.Print, contentDescription = null, modifier = Modifier.size(18.dp)) },
             onClick = {
               moreExpanded = false
@@ -190,6 +201,7 @@ fun ViewerBottomGlassCapsule(
   onExtractPageOcr: () -> Unit = {},
   hazeState: HazeState? = null,
 ) {
+  val s = nextScanStrings()
   val canGoPrev = currentPage0Based > 0
   val canGoNext = currentPage0Based < totalPages - 1
   val bottomShape = RoundedCornerShape(24.dp)
@@ -222,12 +234,21 @@ fun ViewerBottomGlassCapsule(
       Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+          modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
           PdfReaderTheme.entries.forEach { mode ->
             val active = readerTheme == mode
-            val shortLabel = if (mode == PdfReaderTheme.NOCTURNO) "Noche" else mode.label
+            val shortLabel =
+              when (mode) {
+                PdfReaderTheme.NORMAL -> s.tr("Normal", "Normal")
+                PdfReaderTheme.NOCTURNO -> s.tr("Noche", "Night")
+                PdfReaderTheme.SEPIA -> s.tr("Sepia", "Sepia")
+              }
             Box(
               contentAlignment = Alignment.Center,
               modifier =
@@ -245,6 +266,7 @@ fun ViewerBottomGlassCapsule(
                   color = if (active) MaterialTheme.colorScheme.onPrimary else Color.White,
                   fontSize = 11.sp,
                   maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                   fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                   modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 )
@@ -276,25 +298,25 @@ fun ViewerBottomGlassCapsule(
               ) {
                 Icon(
                   imageVector = Icons.AutoMirrored.Rounded.TextSnippet,
-                  contentDescription = "Extraer texto OCR",
+                  contentDescription = s.tr("Extraer texto OCR", "Extract OCR text"),
                   tint = Color.White,
                   modifier = Modifier.size(14.dp),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(text = "OCR", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(text = "OCR", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
               }
             }
           }
           CompactViewerOrbButton(
             icon = Icons.AutoMirrored.Rounded.ArrowBack,
-            description = "Página anterior",
+            description = s.tr("Página anterior", "Previous page"),
             enabled = canGoPrev,
             onClick = onPrevPage,
             modifier = Modifier.testTag("visor_btn_prev"),
           )
           CompactViewerOrbButton(
             icon = Icons.AutoMirrored.Rounded.ArrowForward,
-            description = "Página siguiente",
+            description = s.tr("Página siguiente", "Next page"),
             enabled = canGoNext,
             onClick = onNextPage,
             modifier = Modifier.testTag("visor_btn_next"),

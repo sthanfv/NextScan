@@ -3,9 +3,11 @@ package com.nextscan.app.core
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
 
 /**
@@ -85,6 +87,26 @@ object DocumentSecurityValidator {
     }
     return Result.success(unique)
   }
+
+  /** Lee un flujo de entrada con tope estricto de bytes para impedir agotamiento de RAM (OOM). */
+  fun readStreamBounded(
+    input: InputStream,
+    maxBytes: Int,
+    overflowMessage: String = "El archivo supera el límite seguro de ${maxBytes / (1024 * 1024)} MB.",
+  ): ByteArray =
+    input.use { stream ->
+      val out = ByteArrayOutputStream()
+      val buf = ByteArray(16 * 1024)
+      var total = 0
+      while (true) {
+        val read = stream.read(buf)
+        if (read <= 0) break
+        total += read
+        if (total > maxBytes) throw IllegalArgumentException(overflowMessage)
+        out.write(buf, 0, read)
+      }
+      out.toByteArray()
+    }
 
   /**
    * Valida estrictamente un documento PDF antes de abrirlo, guardarlo o editarlo:

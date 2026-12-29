@@ -50,6 +50,7 @@ class MainActivity : FragmentActivity() {
   private var isVaultUnlocked by mutableStateOf(true)
   private var biometricError by mutableStateOf<String?>(null)
   private var suppressRelockUntilElapsedMs = 0L
+  private var relockAfterPickerDeadlineMs = 0L
   private var promptInFlight = false
   private var autoPromptDispatchedForLock = false
   private var glassPreference by mutableStateOf(GlassPreference.AUTO)
@@ -70,9 +71,6 @@ class MainActivity : FragmentActivity() {
     refreshGlassDecision()
     val lockEnabled = BiometricLockHelper.isLockEnabled(this)
     BiometricLockHelper.applyWindowSecurityFlag(this, lockEnabled)
-    // Conserva el estado desbloqueado en rotaciones de pantalla sin debilitar el rebloqueo en onStop
-    isVaultUnlocked =
-      if (!lockEnabled) true else savedInstanceState?.getBoolean(KEY_VAULT_UNLOCKED, false) ?: false
     autoPromptDispatchedForLock = false
 
     viewModel =
@@ -93,6 +91,9 @@ class MainActivity : FragmentActivity() {
             ) as T
         },
       )[NextScanViewModel::class.java]
+
+    // Sobrevive rotaciones solo en memoria del proceso vivo (ViewModel); jamás se restaura desde Bundle tras muerte de proceso
+    isVaultUnlocked = if (!lockEnabled) true else viewModel.isSessionUnlockedInProcess
 
     handleIncomingIntent(intent)
 
@@ -185,7 +186,12 @@ class MainActivity : FragmentActivity() {
 
   override fun onResume() {
     super.onResume()
+    val now = SystemClock.elapsedRealtime()
+    if (shouldRelockAfterPicker(now, relockAfterPickerDeadlineMs) && BiometricLockHelper.isLockEnabled(this)) {
+      lockVaultImmediately()
+    }
     suppressRelockUntilElapsedMs = 0L
+    relockAfterPickerDeadlineMs = 0L
     refreshGlassDecision()
     if (!isVaultUnlocked && !promptInFlight && !autoPromptDispatchedForLock) {
       autoPromptDispatchedForLock = true
@@ -203,18 +209,29 @@ class MainActivity : FragmentActivity() {
       // Libera memoria nativa caliente de OCR al pasar la app a segundo plano (cero consumo en reposo)
       (application as? NextScanApplication)?.container?.offlineOcrEngine?.releaseWarmResources()
     }
-    val pickerGraceActive = shouldSuppressRelock(SystemClock.elapsedRealtime(), suppressRelockUntilElapsedMs)
+    val now = SystemClock.elapsedRealtime()
+    val pickerGraceActive = shouldSuppressRelock(now, suppressRelockUntilElapsedMs)
+    if (pickerGraceActive && !isChangingConfigurations) {
+      relockAfterPickerDeadlineMs = suppressRelockUntilElapsedMs
+    }
     suppressRelockUntilElapsedMs = 0L
     if (!isChangingConfigurations && !pickerGraceActive && BiometricLockHelper.isLockEnabled(this)) {
-      isVaultUnlocked = false
-      autoPromptDispatchedForLock = false
+      lockVaultImmediately()
     }
   }
 
-  override fun onSaveInstanceState(outState: Bundle) {
-    super.onSaveInstanceState(outState)
-    outState.putBoolean(KEY_VAULT_UNLOCKED, isVaultUnlocked)
+  private fun lockVaultImmediately() {
+    isVaultUnlocked = false
+    if (::viewModel.isInitialized) {
+      viewModel.isSessionUnlockedInProcess = false
+      viewModel.safStaging.clearAll()
+      viewModel.performLibraryAction(LibraryAction.CancelPendingPdfPassword)
+      viewModel.performLibraryAction(LibraryAction.CancelPendingSafeReadImport)
+    }
+    autoPromptDispatchedForLock = false
   }
+
+  internal fun isVaultUnlockedForTest(): Boolean = isVaultUnlocked
 
   private fun grantSystemPickerRelockGrace() {
     suppressRelockUntilElapsedMs = SystemClock.elapsedRealtime() + SYSTEM_PICKER_GRACE_MS
@@ -247,6 +264,7 @@ class MainActivity : FragmentActivity() {
         promptInFlight = false
         biometricError = null
         isVaultUnlocked = true
+        viewModel.isSessionUnlockedInProcess = true
         while (pendingShareQueue.isNotEmpty()) {
           dispatchIncomingPayload(pendingShareQueue.removeFirst())
         }
@@ -259,18 +277,26 @@ class MainActivity : FragmentActivity() {
   }
 
   private fun handleToggleBiometricLock() {
+    if (promptInFlight) return
     val currentlyEnabled = BiometricLockHelper.isLockEnabled(this)
     if (currentlyEnabled) {
       if (!BiometricLockHelper.canAuthenticate(this)) {
         disableBiometricLock()
         return
       }
+      promptInFlight = true
       BiometricLockHelper.authenticate(
         activity = this,
         title = "Desactivar bloqueo biométrico",
         subtitle = "Confirma tu identidad para quitar la protección de tus documentos.",
-        onSuccess = ::disableBiometricLock,
-        onError = { msg -> viewModel.reportNotice(msg, isError = true) },
+        onSuccess = {
+          promptInFlight = false
+          disableBiometricLock()
+        },
+        onError = { msg ->
+          promptInFlight = false
+          viewModel.reportNotice(msg, isError = true)
+        },
       )
       return
     }
@@ -281,17 +307,23 @@ class MainActivity : FragmentActivity() {
       )
       return
     }
+    promptInFlight = true
     BiometricLockHelper.authenticate(
       activity = this,
       title = "Activar bloqueo biométrico",
       subtitle = "Confirma tu identidad para proteger tus documentos locales.",
       onSuccess = {
+        promptInFlight = false
         BiometricLockHelper.setLockEnabled(this, true)
         BiometricLockHelper.applyWindowSecurityFlag(this, true)
+        viewModel.isSessionUnlockedInProcess = true
         viewModel.performLibraryAction(LibraryAction.SetBiometricLockEnabled(true))
         viewModel.reportNotice("Bloqueo biométrico activado.", isError = false)
       },
-      onError = { msg -> viewModel.reportNotice(msg, isError = true) },
+      onError = { msg ->
+        promptInFlight = false
+        viewModel.reportNotice(msg, isError = true)
+      },
     )
   }
 
@@ -331,12 +363,15 @@ class MainActivity : FragmentActivity() {
   }
 
   companion object {
-    private const val KEY_VAULT_UNLOCKED = "nextscan_vault_unlocked"
     private const val MAX_LOCKED_INTENT_QUEUE = 8
     internal const val SYSTEM_PICKER_GRACE_MS = 45_000L
 
     /** Determina si la ventana efímera de gracia para un selector del sistema sigue vigente. */
     internal fun shouldSuppressRelock(nowElapsedMs: Long, deadlineElapsedMs: Long): Boolean =
       deadlineElapsedMs > 0L && nowElapsedMs <= deadlineElapsedMs
+
+    /** Indica si la ventana de gracia del selector expiró antes de volver a primer plano. */
+    internal fun shouldRelockAfterPicker(nowElapsedMs: Long, deadlineElapsedMs: Long): Boolean =
+      deadlineElapsedMs > 0L && nowElapsedMs > deadlineElapsedMs
   }
 }

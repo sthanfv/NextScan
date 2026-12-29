@@ -49,6 +49,10 @@ class NextScanViewModel(
   private val batchQueue = ScanBatchQueueCoordinator(viewModelScope, scanOps, repository, _uiState, ::reportFailure)
   val safStaging: SafExportStagingHolder = SafExportStagingHolder()
 
+  /** Estado efímero de sesión biométrica solo en RAM (muere al terminar el proceso). */
+  @Volatile
+  var isSessionUnlockedInProcess: Boolean = false
+
   init {
     viewModelScope.launch {
       val snap = vaultOps.loadSnapshot()
@@ -58,7 +62,7 @@ class NextScanViewModel(
     viewModelScope.launch { repository.loadDefaultSignaturePng()?.let { sig -> _uiState.update { it.copy(savedSignature = SignaturePngAsset(sig)) } } }
   }
 
-  override fun onCleared() { safStaging.clearAll(); batchQueue.close(); super.onCleared() }
+  override fun onCleared() { isSessionUnlockedInProcess = false; safStaging.clearAll(); batchQueue.close(); super.onCleared() }
 
   fun selectTab(tab: NextScanTab) = _uiState.update { it.copy(selectedTab = tab, errorMessage = null) }
 
@@ -210,7 +214,10 @@ class NextScanViewModel(
       PdfEditorToolAction.Redo -> { draftCoordinator.stepEditorHistory(isUndo = false); return }
       PdfEditorToolAction.ConsumeAutoOpenComposer -> { _uiState.update { it.copy(autoOpenPageComposer = false) }; return }
       PdfEditorToolAction.DiscardEditorSession -> {
-        viewModelScope.launch { draftManager?.discardSession(); _uiState.update(PdfEditorMutationResolver::applyDiscardedEditorState) }; return
+        launchBusyTask("Descartando borrador…", "No se pudo descartar el borrador.", { runCatching { draftManager?.discardSession() } }, true) {
+          _uiState.update { PdfEditorMutationResolver.applyDiscardedEditorState(it).copy(isBusy = false, busyMessage = "") }
+        }
+        return
       }
       else -> Unit
     }
@@ -258,11 +265,13 @@ class NextScanViewModel(
           _uiState.update { PdfEditorMutationResolver.applyNewBlankSessionState(it, docs, activeDoc, action.spec, draftManager != null) }
         }
       is LibraryAction.ExtractOcrFromDocument -> runOcrOnPage(action.document, action.pageIndex0Based)
-      is LibraryAction.MoveToFolder -> viewModelScope.launch {
-        repository.setDocumentFolder(action.document.id, action.folder)
-        val docs = repository.listSavedDocuments()
-        _uiState.update { it.copy(documents = docs, statusMessage = "Movido a: ${action.folder.ifBlank { "Sin carpeta" }}.") }
-      }
+      is LibraryAction.MoveToFolder ->
+        launchBusyTask("Moviendo documento…", "No se pudo mover el documento de carpeta.", {
+          runCatching { repository.setDocumentFolder(action.document.id, action.folder); repository.listSavedDocuments() }
+        }, queueIfBusy = true) { docs ->
+          val label = action.folder.ifBlank { "Sin carpeta" }
+          _uiState.update { it.copy(isBusy = false, busyMessage = "", documents = docs, statusMessage = "Movido a: $label.") }
+        }
       else -> {
         val task = v2Ops.resolveLibraryV2Task(action, _uiState.value, vaultOps::loadSnapshot) ?: vaultOps.resolveVaultTask(action, _uiState.value)
         if (task != null) {
@@ -289,13 +298,10 @@ class NextScanViewModel(
     }
   }
 
-  /** Mueve el documento seleccionado a la papelera temporal de 30 días. */
+  /** Mueve el documento seleccionado a la papelera temporal de 30 días de forma serializada. */
   fun deleteDocument(entry: PdfDocumentEntry) {
-    viewModelScope.launch {
-      vaultOps.moveToTrash(entry).fold(
-        onSuccess = { snap -> _uiState.update { PdfEditorMutationResolver.applyTrashedDocumentState(it, entry, snap) } },
-        onFailure = { err -> reportFailure(err, "No se pudo mover el documento a la papelera.") },
-      )
+    launchBusyTask("Moviendo a la papelera…", "No se pudo mover el documento a la papelera.", { vaultOps.moveToTrash(entry) }, queueIfBusy = true) {
+      snap -> _uiState.update { PdfEditorMutationResolver.applyTrashedDocumentState(it, entry, snap).copy(isBusy = false, busyMessage = "") }
     }
   }
 
@@ -355,8 +361,12 @@ class NextScanViewModel(
     }
   }
 
-  private fun setBusy(msg: String) = _uiState.update { it.copy(isBusy = true, busyMessage = msg, errorMessage = null) }
-  private fun updateBusyProgress(msg: String) = _uiState.update { if (it.isBusy) it.copy(busyMessage = msg) else it }
+  private fun setBusy(msg: String) =
+    _uiState.update { it.copy(isBusy = true, busyMessage = draftCoordinator.formatBusyWithQueue(msg), errorMessage = null) }
+
+  private fun updateBusyProgress(msg: String) =
+    _uiState.update { if (it.isBusy) it.copy(busyMessage = draftCoordinator.formatBusyWithQueue(msg)) else it }
+
   private fun reportFailure(err: Throwable, fallback: String) = _uiState.update {
     it.copy(isBusy = false, busyMessage = "", errorMessage = DocumentSecurityValidator.toFriendlyMessage(err, fallback))
   }

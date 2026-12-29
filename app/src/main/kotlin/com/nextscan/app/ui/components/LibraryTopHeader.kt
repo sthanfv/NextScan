@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.ui.theme.nextScanStrings
 
@@ -49,6 +50,8 @@ internal fun DocumentsLibraryTopHeader(
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f),
       )
       Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -56,14 +59,16 @@ internal fun DocumentsLibraryTopHeader(
         IconButton(onClick = onToggleBiometricLock, modifier = Modifier.testTag("btn_candado_biometrico")) {
           Icon(
             imageVector = if (biometricLockEnabled) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-            contentDescription = if (biometricLockEnabled) "Desactivar bloqueo biométrico" else "Activar bloqueo biométrico",
+            contentDescription =
+              if (biometricLockEnabled) strings.tr("Desactivar bloqueo biométrico", "Disable biometric lock")
+              else strings.tr("Activar bloqueo biométrico", "Enable biometric lock"),
             tint = if (biometricLockEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
         IconButton(onClick = onOpenVaultTools, modifier = Modifier.testTag("btn_respaldo_zip")) {
           Icon(
             Icons.Rounded.FolderZip,
-            contentDescription = "Bóveda, respaldo ZIP, índice OCR y papelera",
+            contentDescription = strings.tr("Bóveda, respaldo ZIP, índice OCR y papelera", "Vault, ZIP backup, OCR index and trash"),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
@@ -73,7 +78,7 @@ internal fun DocumentsLibraryTopHeader(
         ) {
           Icon(
             Icons.Rounded.Settings,
-            contentDescription = "Ajustes y acerca de NextScan",
+            contentDescription = strings.settingsTitle,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }

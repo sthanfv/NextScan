@@ -49,10 +49,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.domain.model.BlankPdfCreationSpec
 import com.nextscan.app.domain.model.PdfPageFormat
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
+import com.nextscan.app.ui.theme.nextScanStrings
 
 /**
  * Hoja modal Material 3 del botón principal **«Crear»** de la biblioteca:
@@ -114,6 +116,7 @@ private fun CreateActionMenuStep(
   onImportPdf: () -> Unit,
   onImportPhotos: () -> Unit,
 ) {
+  val s = nextScanStrings()
   Column(
     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(9.dp),
@@ -123,46 +126,56 @@ private fun CreateActionMenuStep(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Text("Crear o agregar documento", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-      IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Cerrar menú crear") }
+      Text(
+        text = s.tr("Crear o agregar documento", "Create or add document"),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f),
+      )
+      IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = s.closeLabel) }
     }
 
     CreateOptionCard(
       icon = Icons.AutoMirrored.Rounded.Article,
-      title = "Redactar documento (tipo Word → PDF)",
-      subtitle = "Informes, cartas o escritos multipágina con justificado, tablas y firma",
+      title = s.tr("Redactar documento (tipo Word → PDF)", "Write document (Word-style → PDF)"),
+      subtitle = s.tr(
+        "Informes, cartas o escritos multipágina con justificado, tablas y firma",
+        "Multi-page reports, letters or briefs with justification, tables & signature",
+      ),
       highlight = true,
       tag = "btn_crear_documento_redactado",
       onClick = onStartRichWriter,
     )
     CreateOptionCard(
       icon = Icons.Rounded.Description,
-      title = "Nuevo PDF en blanco (diseño libre)",
-      subtitle = "Hojas libres con cuadros de texto, formas, sellos, fotos y firmas",
+      title = s.tr("Nuevo PDF en blanco (diseño libre)", "New blank PDF (freeform canvas)"),
+      subtitle = s.tr("Hojas libres con cuadros de texto, formas, sellos, fotos y firmas", "Blank sheets with text boxes, shapes, stamps, photos & signatures"),
       highlight = false,
       tag = "btn_crear_pdf_blanco",
       onClick = onSelectBlankPdf,
     )
     CreateOptionCard(
       icon = Icons.Rounded.DocumentScanner,
-      title = "Escanear con cámara",
-      subtitle = "Detecta bordes automáticamente y corrige perspectiva",
+      title = s.tr("Escanear con cámara", "Scan with camera"),
+      subtitle = s.tr("Detecta bordes automáticamente y corrige perspectiva", "Automatic edge detection & perspective correction"),
       highlight = false,
       tag = "btn_nuevo_escaneo",
       onClick = onStartCameraScan,
     )
     CreateOptionCard(
       icon = Icons.Rounded.FolderOpen,
-      title = "Importar archivo PDF",
-      subtitle = "Abre, revisa o edita uno o varios PDFs existentes",
+      title = s.tr("Importar archivo PDF", "Import PDF file"),
+      subtitle = s.tr("Abre, revisa o edita uno o varios PDFs existentes", "Open, review or edit one or more existing PDFs"),
       highlight = false,
       tag = "btn_importar_pdf_menu",
       onClick = onImportPdf,
     )
     CreateOptionCard(
       icon = Icons.Rounded.PhotoLibrary,
-      title = "Importar fotos de galería",
-      subtitle = "Convierte imágenes del dispositivo en un PDF limpio",
+      title = s.tr("Importar fotos de galería", "Import gallery photos"),
+      subtitle = s.tr("Convierte imágenes del dispositivo en un PDF limpio", "Convert device images into a clean PDF"),
       highlight = false,
       tag = "btn_importar_fotos_menu",
       onClick = onImportPhotos,
@@ -237,7 +250,8 @@ private fun NewBlankPdfSheetStep(
   onDismiss: () -> Unit,
   onConfirm: (BlankPdfCreationSpec) -> Unit,
 ) {
-  var title by remember { mutableStateOf("Nuevo documento") }
+  val s = nextScanStrings()
+  var title by remember { mutableStateOf(s.tr("Nuevo documento", "New document")) }
   var format by remember { mutableStateOf(PdfPageFormat.A4) }
   var landscape by remember { mutableStateOf(false) }
   var pageCount by remember { mutableIntStateOf(1) }
@@ -253,32 +267,32 @@ private fun NewBlankPdfSheetStep(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
+      Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack, modifier = Modifier.testTag("btn_volver_menu_crear")) {
-          Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver al menú crear")
+          Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = s.tr("Volver al menú crear", "Back to create menu"))
         }
         Text(
-          text = "Nuevo PDF en blanco",
+          text = s.tr("Nuevo PDF en blanco", "New blank PDF"),
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
-      IconButton(onClick = onDismiss) {
-        Icon(Icons.Rounded.Close, contentDescription = "Cerrar")
-      }
+      IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = s.closeLabel) }
     }
 
     OutlinedTextField(
       value = title,
       onValueChange = { title = it.take(64) },
       singleLine = true,
-      label = { Text("Título del documento") },
-      placeholder = { Text("Ej. Contrato de servicios") },
+      label = { Text(s.tr("Título del documento", "Document title")) },
+      placeholder = { Text(s.tr("Ej. Contrato de servicios", "e.g. Service Agreement")) },
       modifier = Modifier.fillMaxWidth().testTag("input_titulo_nuevo_pdf"),
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Text("Tamaño de hoja", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+      Text(s.tr("Tamaño de hoja", "Page size"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
       Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -287,7 +301,7 @@ private fun NewBlankPdfSheetStep(
           FilterChip(
             selected = format == option,
             onClick = { format = option },
-            label = { Text(option.label) },
+            label = { Text(option.label, maxLines = 1) },
             modifier = Modifier.testTag("chip_formato_${option.name.lowercase()}"),
           )
         }
@@ -295,18 +309,21 @@ private fun NewBlankPdfSheetStep(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Text("Orientación", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(s.tr("Orientación", "Orientation"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+      Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
         FilterChip(
           selected = !landscape,
           onClick = { landscape = false },
-          label = { Text("Vertical") },
+          label = { Text(s.tr("Vertical", "Portrait"), maxLines = 1) },
           modifier = Modifier.testTag("chip_orientacion_vertical"),
         )
         FilterChip(
           selected = landscape,
           onClick = { landscape = true },
-          label = { Text("Horizontal") },
+          label = { Text(s.tr("Horizontal", "Landscape"), maxLines = 1) },
           modifier = Modifier.testTag("chip_orientacion_horizontal"),
         )
       }
@@ -318,17 +335,19 @@ private fun NewBlankPdfSheetStep(
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
       Column(modifier = Modifier.weight(1f)) {
-        Text("Hojas iniciales", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        Text("Luego puedes añadir más", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(s.tr("Hojas iniciales", "Initial pages"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(
+          s.tr("Luego puedes añadir más", "You can add more later"),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
       }
       Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(
           enabled = pageCount > 1,
           onClick = { pageCount = (pageCount - 1).coerceAtLeast(1) },
           modifier = Modifier.testTag("btn_menos_hojas_nuevo_pdf"),
-        ) {
-          Icon(Icons.Rounded.Remove, contentDescription = "Menos hojas")
-        }
+        ) { Icon(Icons.Rounded.Remove, contentDescription = s.tr("Menos hojas", "Fewer pages")) }
         Text(
           text = pageCount.toString(),
           style = MaterialTheme.typography.titleMedium,
@@ -339,21 +358,19 @@ private fun NewBlankPdfSheetStep(
           enabled = pageCount < 20,
           onClick = { pageCount = (pageCount + 1).coerceAtMost(20) },
           modifier = Modifier.testTag("btn_mas_hojas_nuevo_pdf"),
-        ) {
-          Icon(Icons.Rounded.Add, contentDescription = "Más hojas")
-        }
+        ) { Icon(Icons.Rounded.Add, contentDescription = s.tr("Más hojas", "More pages")) }
       }
     }
 
     if (suggestedFolders.size > 1) {
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Carpeta (opcional)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(s.tr("Carpeta (opcional)", "Folder (optional)"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         Row(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           suggestedFolders.forEach { f ->
-            FilterChip(selected = folder == f, onClick = { folder = f }, label = { Text(f.ifBlank { "Sin carpeta" }) })
+            FilterChip(selected = folder == f, onClick = { folder = f }, label = { Text(f.ifBlank { s.tr("Sin carpeta", "No folder") }, maxLines = 1) })
           }
         }
       }
@@ -364,14 +381,14 @@ private fun NewBlankPdfSheetStep(
       horizontalArrangement = Arrangement.End,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      TextButton(onClick = onDismiss) { Text("Cancelar") }
+      TextButton(onClick = onDismiss) { Text(s.cancelButton, maxLines = 1) }
       Button(
         onClick = {
-          val safeTitle = title.trim().ifBlank { "Documento_Nuevo" }
+          val safeTitle = title.trim().ifBlank { s.tr("Documento_Nuevo", "New_Document") }
           onConfirm(BlankPdfCreationSpec(safeTitle, format, landscape, pageCount, folder))
         },
         modifier = Modifier.testTag("btn_confirmar_crear_pdf"),
-      ) { Text("Crear y diseñar") }
+      ) { Text(s.tr("Crear y diseñar", "Create & design"), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 
     Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))

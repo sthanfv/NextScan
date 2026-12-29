@@ -532,8 +532,8 @@ fn estampar_formas_flechas_casillas_y_sello_rapido_en_pdf_sin_rasterizar() {
                 stroke_rgb: [15, 23, 42],
                 stroke_width_pt: 2.5,
                 filled: kind_code <= 1,
-                fill_alpha: 0.22,
-                opacity: 0.90,
+                opacity: 1.0,
+                fill_alpha: 0.16,
             },
         )
         .expect("Cada forma o casilla vectorial debe estamparse sin errores");
@@ -549,10 +549,10 @@ fn estampar_formas_flechas_casillas_y_sello_rapido_en_pdf_sin_rasterizar() {
             height_norm: 0.12,
             color_rgb: [22, 163, 74],
             tilted: true,
-            family_class: "sans".to_string(),
-            custom_ttf_bytes: None,
             label: "APROBADO".to_string(),
             date_label: "27/12/2026".to_string(),
+            family_class: "sans".to_string(),
+            custom_ttf_bytes: None,
         },
     )
     .expect("Sello rápido con fecha e inclinación debe estamparse");
@@ -573,14 +573,18 @@ fn estampar_formas_flechas_casillas_y_sello_rapido_en_pdf_sin_rasterizar() {
         gs.iter().any(|(k, _)| k.starts_with(b"GSNextScanFl")),
         "Debe registrar el estado translúcido con prefijo GSNextScanFl"
     );
+    assert!(
+        gs.iter().any(|(k, _)| k.starts_with(b"GSNextScanStFill")),
+        "Debe registrar el estado translúcido de relleno del sello rápido GSNextScanStFill"
+    );
     let fonts = res_dict.get(b"Font").expect("Font").as_dict().expect("Dict Font");
     assert!(
         fonts.iter().any(|(k, _)| k.starts_with(b"FNextScanStB")),
-        "Debe registrar fuente negrita del sello rápido"
+        "Debe registrar fuente negrita del sello rápido con prefijo FNextScanStB"
     );
     assert!(
         fonts.iter().any(|(k, _)| k.starts_with(b"FNextScanStR")),
-        "Debe registrar fuente de fecha del sello rápido"
+        "Debe registrar fuente de fecha del sello rápido con prefijo FNextScanStR"
     );
 }
 
@@ -773,3 +777,258 @@ fn editar_o_borrar_texto_con_corrector_purga_texto_viejo_sin_efecto_cebolla() {
     );
 }
 
+#[test]
+fn formas_con_opacidad_personalizada_y_sello_rapido_con_fuente_ttf_incrustada() {
+    let base = build_blank_a4_pdf().expect("PDF A4 base");
+    let tinos_bytes = std::fs::read("../../app/src/main/assets/fonts/Tinos-Regular.ttf")
+        .expect("Fuente Tinos-Regular.ttf debe existir en assets");
+
+    let with_shape = nextscan_core::stamp_shape_on_pdf(
+        &base,
+        nextscan_core::PdfShapeRequest {
+            page_1based: 1,
+            kind_code: 1,
+            x_norm: 0.15,
+            y_norm: 0.20,
+            width_norm: 0.30,
+            height_norm: 0.18,
+            stroke_rgb: [37, 99, 235],
+            stroke_width_pt: 2.0,
+            filled: true,
+            opacity: 0.5,
+            fill_alpha: 0.3,
+        },
+    )
+    .expect("Forma translúcida con opacidad y relleno personalizados debe estamparse");
+
+    let with_stamp = nextscan_core::stamp_quick_stamp_on_pdf(
+        &with_shape,
+        nextscan_core::PdfQuickStampRequest {
+            page_1based: 1,
+            x_norm: 0.45,
+            y_norm: 0.52,
+            width_norm: 0.40,
+            height_norm: 0.14,
+            color_rgb: [185, 28, 28],
+            tilted: false,
+            label: "VERIFICADO".to_string(),
+            date_label: "2026-12-29".to_string(),
+            family_class: "serif".to_string(),
+            custom_ttf_bytes: Some(tinos_bytes),
+        },
+    )
+    .expect("Sello rápido con TTF incrustada debe estamparse");
+
+    let doc = Document::load_mem(&with_stamp).expect("PDF resultante debe abrir con lopdf");
+    let p1_id = *doc.get_pages().get(&1).expect("Página 1");
+    let res_ref = doc
+        .get_dictionary(p1_id)
+        .expect("Dict página")
+        .get(b"Resources")
+        .expect("Resources")
+        .as_reference()
+        .expect("Ref resources");
+    let res_dict = doc.get_dictionary(res_ref).expect("Dict resources");
+    let gs = res_dict.get(b"ExtGState").expect("ExtGState").as_dict().expect("Dict ExtGState");
+
+    let mut saw_stroke_alpha = false;
+    let mut saw_fill_alpha = false;
+    for (k, v) in gs.iter() {
+        let obj_id = v.as_reference().expect("Referencia ExtGState");
+        let gdict = doc.get_dictionary(obj_id).expect("Diccionario ExtGState");
+        let ca = match gdict.get(b"ca").expect("Clave ca") {
+            Object::Real(f) => *f,
+            Object::Integer(i) => *i as f32,
+            other => panic!("Valor inesperado en ca: {other:?}"),
+        };
+        if k.starts_with(b"GSNextScanSt") && !k.starts_with(b"GSNextScanStFill") {
+            assert!((ca - 0.5).abs() < 0.02, "Opacidad de trazo esperada ~0.5, obtenida {ca}");
+            saw_stroke_alpha = true;
+        }
+        if k.starts_with(b"GSNextScanFl") {
+            assert!((ca - 0.15).abs() < 0.02, "Opacidad efectiva de relleno esperada ~0.15, obtenida {ca}");
+            saw_fill_alpha = true;
+        }
+    }
+    assert!(saw_stroke_alpha, "Debe registrar ExtGState de opacidad de trazo GSNextScanSt*");
+    assert!(saw_fill_alpha, "Debe registrar ExtGState de relleno GSNextScanFl*");
+
+    let has_fontfile2 = doc.objects.values().any(|obj| {
+        matches!(obj, Object::Dictionary(d) if d.has(b"FontFile2"))
+    });
+    assert!(has_fontfile2, "El sello rápido con TTF personalizada debe incrustar /FontFile2");
+}
+
+#[test]
+fn edicion_sobre_pagina_con_rotate_90_y_cropbox_desplazado_mantiene_integridad() {
+    let base = build_blank_a4_pdf().expect("PDF base A4");
+    let mut doc = Document::load_mem(&base).expect("Abrir base");
+    let p1_id = *doc.get_pages().get(&1).expect("Página 1");
+    if let Ok(Object::Dictionary(page_dict)) = doc.get_object_mut(p1_id) {
+        page_dict.set("Rotate", Object::Integer(90));
+        page_dict.set(
+            "CropBox",
+            Object::Array(vec![
+                40.0_f32.into(),
+                50.0_f32.into(),
+                555.0_f32.into(),
+                792.0_f32.into(),
+            ]),
+        );
+    }
+    let mut rotated_bytes = Vec::new();
+    doc.save_to(&mut rotated_bytes).expect("Guardar PDF rotado con CropBox");
+
+    let with_text = nextscan_core::apply_rich_text_box_on_pdf(
+        &rotated_bytes,
+        nextscan_core::RichTextBoxRequest {
+            page_1based: 1,
+            x_norm: 0.12,
+            y_norm: 0.18,
+            width_norm: 0.72,
+            height_norm: 0.12,
+            font_size_pt: 13.0,
+            line_spacing_mult: 1.2,
+            char_spacing_pt: 0.0,
+            word_spacing_pt: 0.0,
+            text_rgb: [15, 23, 42],
+            cover_background: false,
+            cover_rgb: [255, 255, 255],
+            family_class: "sans".to_string(),
+            is_bold: true,
+            is_italic: false,
+            alignment_code: 0,
+            custom_ttf_bytes: None,
+            text: "ROTACION_90_OK".to_string(),
+        },
+    )
+    .expect("Estampar texto en página con /Rotate 90 y /CropBox");
+
+    let with_shape = nextscan_core::stamp_shape_on_pdf(
+        &with_text,
+        nextscan_core::PdfShapeRequest {
+            page_1based: 1,
+            kind_code: 0,
+            x_norm: 0.10,
+            y_norm: 0.40,
+            width_norm: 0.25,
+            height_norm: 0.12,
+            stroke_rgb: [22, 163, 74],
+            stroke_width_pt: 2.0,
+            filled: true,
+            opacity: 0.9,
+            fill_alpha: 0.2,
+        },
+    )
+    .expect("Estampar forma sobre página rotada");
+
+    assert_eq!(1, inspect_pdf_page_count(&with_shape).expect("Mantiene 1 página"));
+    let reloaded = Document::load_mem(&with_shape).expect("Abrir PDF editado");
+    let rp1 = *reloaded.get_pages().get(&1).expect("Página 1 recargada");
+    let pdict = reloaded.get_dictionary(rp1).expect("Dict página recargada");
+    assert_eq!(90, pdict.get(b"Rotate").expect("/Rotate").as_i64().expect("i64"));
+    assert!(pdict.has(b"CropBox"), "/CropBox debe preservarse tras editar");
+    let extracted = extract_pdf_page_text(&with_shape, 1).expect("Extraer texto");
+    assert!(
+        extracted.contains("ROTACION_90_OK"),
+        "El texto estampado en hoja rotada debe poder extraerse: {extracted}"
+    );
+}
+
+#[test]
+fn comprimir_pdf_conserva_smask_firma_y_no_envuelve_dctdecode_en_flatedecode() {
+    // Imagen sintética de alta entropía (1600x1200) para garantizar reducción real de peso
+    let (w, h) = (1600u32, 1200u32);
+    let mut photo = RgbImage::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            let r = ((x.wrapping_mul(37) ^ y.wrapping_mul(17)) & 0xFF) as u8;
+            let g = ((x.wrapping_add(y.wrapping_mul(3)) * 13) & 0xFF) as u8;
+            let b = ((x ^ (y >> 1)).wrapping_mul(29) & 0xFF) as u8;
+            photo.put_pixel(x, y, Rgb([r, g, b]));
+        }
+    }
+    let heavy_jpg = encode_rgb_jpeg(&photo, 92).expect("JPEG pesado válido");
+    let base_pdf = build_pdf_from_jpegs(&[heavy_jpg]).expect("PDF base con foto JPEG");
+
+    // Firma PNG transparente con canal alfa real
+    let mut sig = RgbaImage::from_pixel(64, 24, Rgba([0, 0, 0, 0]));
+    for x in 8..56 {
+        sig.put_pixel(x, 12, Rgba([15, 23, 42, 255]));
+        sig.put_pixel(x, 13, Rgba([15, 23, 42, 200]));
+    }
+    let mut sig_png = Vec::new();
+    PngEncoder::new(&mut sig_png)
+        .write_image(sig.as_raw(), 64, 24, image::ExtendedColorType::Rgba8)
+        .expect("PNG de firma válido");
+
+    let signed_pdf = stamp_signature_on_pdf(
+        &base_pdf,
+        &sig_png,
+        PdfStampRequest {
+            page_1based: 1,
+            x_norm: 0.62,
+            y_norm: 0.78,
+            width_norm: 0.28,
+            height_norm: 0.10,
+            date_label: Some("2026-12-29".to_string()),
+        },
+    )
+    .expect("Estampar firma transparente antes de comprimir");
+
+    let compressed = compress_existing_pdf(&signed_pdf, 900, 62).expect("Compresión inteligente");
+    assert!(
+        compressed.len() < signed_pdf.len(),
+        "La compresión debe reducir el tamaño real ({} vs {})",
+        compressed.len(),
+        signed_pdf.len()
+    );
+
+    let doc = Document::load_mem(&compressed).expect("PDF comprimido debe abrir con lopdf");
+    let mut found_dct_photo = false;
+    let mut found_smask_signature = false;
+
+    for obj in doc.objects.values() {
+        let Object::Stream(stream) = obj else { continue };
+        let is_img = stream
+            .dict
+            .get(b"Subtype")
+            .ok()
+            .and_then(|o| o.as_name().ok())
+            .is_some_and(|n| n == b"Image");
+        if !is_img {
+            continue;
+        }
+        if let Ok(Object::Reference(smask_id)) = stream.dict.get(b"SMask") {
+            assert!(
+                doc.objects.contains_key(smask_id),
+                "La máscara de transparencia /SMask de la firma debe seguir existiendo tras comprimir"
+            );
+            found_smask_signature = true;
+            continue;
+        }
+        if let Ok(filter) = stream.dict.get(b"Filter") {
+            match filter {
+                Object::Name(name) if name == b"DCTDecode" => {
+                    assert!(
+                        stream.content.starts_with(&[0xFF, 0xD8]),
+                        "Un stream /DCTDecode debe conservar bytes JPEG puros sin envolver en FlateDecode"
+                    );
+                    found_dct_photo = true;
+                }
+                Object::Array(items) => {
+                    let has_dct = items.iter().any(|o| o.as_name().ok() == Some(b"DCTDecode"));
+                    let has_flate = items.iter().any(|o| o.as_name().ok() == Some(b"FlateDecode"));
+                    assert!(
+                        !(has_dct && has_flate),
+                        "Prohibido envolver /DCTDecode dentro de /FlateDecode tras re-comprimir JPEG"
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+
+    assert!(found_dct_photo, "Debe existir la imagen JPEG re-comprimida con /DCTDecode limpio");
+    assert!(found_smask_signature, "Debe preservarse intacta la firma transparente con /SMask");
+}

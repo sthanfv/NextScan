@@ -115,6 +115,7 @@ internal object PdfDictionaryTokenScanner {
         "El archivo supera el límite máximo seguro permitido (${maxFileBytes / (1024 * 1024)} MB)."
       }
       val tokens = HashSet<String>()
+      val pendingAutoRefs = HashSet<Int>()
       var hasObjStm = false
       var hasAutoUri = false
       val buf = ByteArray(STREAM_CHUNK_BYTES + STREAM_OVERLAP_BYTES)
@@ -125,7 +126,7 @@ internal object PdfDictionaryTokenScanner {
           if (read <= 0) break
           val total = carry + read
           val slice = if (total == buf.size) buf else buf.copyOf(total)
-          val chunkRes = scanTokensChunkSimple(slice)
+          val chunkRes = scanTokensChunkSimple(slice, pendingAutoRefs)
           tokens.addAll(chunkRes.tokens)
           if (chunkRes.hasUninspectableObjStm) hasObjStm = true
           if (chunkRes.hasAutoTriggeredUri) hasAutoUri = true
@@ -133,34 +134,36 @@ internal object PdfDictionaryTokenScanner {
           System.arraycopy(buf, total - carry, buf, 0, carry)
         }
       }
+      // Regla fail-closed en streaming: si hubo /OpenAction o /AA por referencia indirecta y existe /URI
+      if (!hasAutoUri && pendingAutoRefs.isNotEmpty() && "URI" in tokens) {
+        hasAutoUri = true
+      }
       PdfTokenScanResult(tokens, hasObjStm, hasAutoUri)
     }
 
-  private fun scanTokensChunkSimple(bytes: ByteArray): PdfTokenScanResult {
+  private fun scanTokensChunkSimple(bytes: ByteArray, outAutoRefs: MutableSet<Int>): PdfTokenScanResult {
     val found = HashSet<String>()
     var sawObjStm = false
     var autoUri = false
-    val dummyRefs = HashSet<Int>()
     var i = 0
     val n = bytes.size
     while (i < n) {
       val ch = bytes[i].toInt().toChar()
-      if (ch == '%') {
-        while (i < n && bytes[i] != '\n'.code.toByte() && bytes[i] != '\r'.code.toByte()) i++
-        continue
-      }
-      if (ch == '/') {
-        val (token, nextPos) = readPdfNameToken(bytes, i + 1)
-        if (token.isNotEmpty()) {
-          found.add(token)
-          if (token == "ObjStm") sawObjStm = true
-          if (token == "OpenAction" || token == "AA") {
-            if (inspectAutoTriggerTarget(bytes, nextPos, dummyRefs)) autoUri = true
+      when {
+        ch == '%' -> while (i < n && bytes[i] != '\n'.code.toByte() && bytes[i] != '\r'.code.toByte()) i++
+        ch == '(' -> i = skipBalancedLiteral(bytes, i)
+        ch == '/' -> {
+          val (token, nextPos) = readPdfNameToken(bytes, i + 1)
+          if (token.isNotEmpty()) {
+            found.add(token)
+            if (token == "ObjStm") sawObjStm = true
+            if ((token == "OpenAction" || token == "AA") && inspectAutoTriggerTarget(bytes, nextPos, outAutoRefs)) {
+              autoUri = true
+            }
           }
+          i = nextPos
         }
-        i = nextPos
-      } else {
-        i++
+        else -> i++
       }
     }
     return PdfTokenScanResult(found, sawObjStm, autoUri)

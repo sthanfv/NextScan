@@ -49,17 +49,17 @@ object PublicDownloadsExporter {
         val backupManager = VaultBackupManager(context, { docsDir }, metadataStore, ocrIndexStore)
         var exportedCount = 0
         writeBytesToDownloads(context, fileName, "application/zip") { out ->
-          exportedCount = kotlinx.coroutines.runBlocking { backupManager.writeVaultBackupToStream(out) }
+          exportedCount = backupManager.writeVaultBackupToStream(out)
         }
         exportedCount to "Descargas/$SUBDIR/$fileName"
       }
     }
 
-  private fun writeBytesToDownloads(
+  private suspend fun writeBytesToDownloads(
     context: Context,
     fileName: String,
     mimeType: String,
-    writer: (java.io.OutputStream) -> Unit,
+    writer: suspend (java.io.OutputStream) -> Unit,
   ) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       val values =

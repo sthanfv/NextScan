@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 
 plugins {
@@ -157,11 +158,13 @@ dependencies {
 tasks.register("verifyNativeLibsPresentForRelease") {
   group = "verification"
   description = "Verifica que libnextscan_core.so exista para arm64-v8a y armeabi-v7a antes de publicar."
+  val jniLibsDir = layout.projectDirectory.dir("src/main/jniLibs").asFile
+  val requiredAbis = listOf("arm64-v8a", "armeabi-v7a")
   doLast {
-    val requiredAbis = listOf("arm64-v8a", "armeabi-v7a")
     val missing =
       requiredAbis.filter { abi ->
-        !file("src/main/jniLibs/$abi/libnextscan_core.so").exists()
+        val soFile = File(jniLibsDir, "$abi/libnextscan_core.so")
+        !soFile.isFile || soFile.length() == 0L
       }
     if (missing.isNotEmpty()) {
       throw GradleException(
@@ -169,4 +172,8 @@ tasks.register("verifyNativeLibsPresentForRelease") {
       )
     }
   }
+}
+
+tasks.matching { it.name in setOf("assembleRelease", "bundleRelease") }.configureEach {
+  dependsOn("verifyNativeLibsPresentForRelease")
 }

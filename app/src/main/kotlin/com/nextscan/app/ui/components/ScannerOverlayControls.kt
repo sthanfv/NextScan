@@ -58,6 +58,7 @@ import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.domain.model.ScannedPageItem
 import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.nextScanGlass
+import com.nextscan.app.ui.theme.nextScanStrings
 
 /** Barra superior flotante sobre la cámara: volver, píldoras Lote/Auto/Libro, aviso y linterna. */
 @Composable
@@ -76,6 +77,7 @@ fun ScannerTopFloatingBar(
   onCancelRetake: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
+  val s = nextScanStrings()
   val scannerGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
   Column(
     modifier =
@@ -94,7 +96,7 @@ fun ScannerTopFloatingBar(
     ) {
       Box(modifier = Modifier.nextScanGlass(shape = CircleShape, overrideTier = scannerGlassTier, forceDark = true)) {
         IconButton(onClick = onBack, modifier = Modifier.testTag("btn_volver_documentos")) {
-          Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver a Documentos", tint = Color.White)
+          Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = s.tr("Volver a Documentos", "Back to Documents"), tint = Color.White)
         }
       }
       Row(
@@ -103,7 +105,7 @@ fun ScannerTopFloatingBar(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         ScannerModePill(
-          label = if (batchModeEnabled) "Lote" else "1 pág.",
+          label = if (batchModeEnabled) s.tr("Lote", "Batch") else s.tr("1 pág.", "1 p."),
           active = batchModeEnabled,
           activeColor = MaterialTheme.colorScheme.primary,
           activeContentColor = MaterialTheme.colorScheme.onPrimary,
@@ -121,7 +123,7 @@ fun ScannerTopFloatingBar(
           onClick = onToggleAutoCapture,
         )
         ScannerModePill(
-          label = "Libro",
+          label = s.tr("Libro", "Book"),
           active = bookModeEnabled,
           activeColor = MaterialTheme.colorScheme.tertiary,
           activeContentColor = MaterialTheme.colorScheme.onTertiary,
@@ -137,7 +139,7 @@ fun ScannerTopFloatingBar(
         IconButton(onClick = onToggleTorch, modifier = Modifier.testTag("btn_linterna_escaner")) {
           Icon(
             imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-            contentDescription = "Linterna",
+            contentDescription = s.tr("Linterna", "Flashlight"),
             tint = if (torchEnabled) Color(0xFFFACC15) else Color.White,
           )
         }
@@ -155,15 +157,16 @@ fun ScannerTopFloatingBar(
           modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
         ) {
           Text(
-            text = "Retomando página $retakingPageNumber1Based · Captura para reemplazar",
+            text = s.tr("Retomando página $retakingPageNumber1Based · Captura para reemplazar", "Retaking page $retakingPageNumber1Based · Capture to replace"),
             color = Color.White,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
           )
           IconButton(onClick = onCancelRetake, modifier = Modifier.testTag("btn_cancelar_retoma")) {
-            Icon(Icons.Rounded.Close, contentDescription = "Cancelar retoma", tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Close, contentDescription = s.tr("Cancelar retoma", "Cancel retake"), tint = Color.White, modifier = Modifier.size(18.dp))
           }
         }
       }
@@ -220,6 +223,7 @@ private fun ScannerModePill(
         fontSize = 11.sp,
         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
     }
   }
@@ -244,6 +248,7 @@ fun ScannerBottomControlBar(
   onOpenBatchReview: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val s = nextScanStrings()
   val scannerGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
   val chipShape = RoundedCornerShape(50)
   val scannedCount = scannedPages.size
@@ -264,21 +269,24 @@ fun ScannerBottomControlBar(
       onOpenBatchReview = onOpenBatchReview,
     )
 
-    LazyRow(
-      contentPadding = PaddingValues(horizontal = 16.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       items(ScanFilterMode.entries.size) { i ->
         val mode = ScanFilterMode.entries[i]
         val selected = activeFilter == mode
+        val filterLabel = when {
+          !s.isEnglish -> mode.label
+          mode == ScanFilterMode.MODO_LENTE_DIFICIL -> "Pro Enhance"
+          mode == ScanFilterMode.DOCUMENTO_BLANCO_NEGRO -> "Black & White"
+          mode == ScanFilterMode.ESCALA_GRISES -> "Grayscale"
+          else -> mode.label
+        }
         Box(
           contentAlignment = Alignment.Center,
-          modifier =
-            Modifier
-              .heightIn(min = 48.dp)
-              .clip(chipShape)
-              .clickable(role = Role.RadioButton) { onSelectFilter(mode) }
-              .testTag("chip_filtro_${mode.name.lowercase()}"),
+          modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(chipShape)
+            .clickable(role = Role.RadioButton) { onSelectFilter(mode) }
+            .testTag("chip_filtro_${mode.name.lowercase()}"),
         ) {
           Box(
             modifier =
@@ -286,11 +294,9 @@ fun ScannerBottomControlBar(
               else Modifier.nextScanGlass(shape = chipShape, overrideTier = scannerGlassTier, forceDark = true),
           ) {
             Text(
-              text = mode.label,
-              color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
-              fontSize = 12.sp,
-              fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+              text = filterLabel, color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
+              fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+              maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             )
           }
         }
@@ -307,7 +313,7 @@ fun ScannerBottomControlBar(
         modifier = Modifier.size(52.dp).nextScanGlass(shape = CircleShape, overrideTier = scannerGlassTier, forceDark = true),
       ) {
         IconButton(onClick = onImportFromGallery, enabled = !isBusy, modifier = Modifier.testTag("btn_galeria_escaner")) {
-          Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Importar de galería", tint = Color.White)
+          Icon(Icons.Rounded.PhotoLibrary, contentDescription = s.tr("Importar de galería", "Import from gallery"), tint = Color.White)
         }
       }
 
@@ -329,63 +335,52 @@ fun ScannerBottomControlBar(
           Text("0", color = Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
       } else {
-        BatchReviewThumbButton(
-          scannedCount = scannedCount,
-          pendingCaptures = pendingCaptures,
-          lastThumb = lastThumb,
-          onClick = onOpenBatchReview,
-        )
+        BatchReviewThumbButton(scannedCount, pendingCaptures, lastThumb, onOpenBatchReview)
       }
     }
   }
 }
 
 @Composable
-private fun BatchReviewThumbButton(
-  scannedCount: Int,
-  pendingCaptures: Int,
-  lastThumb: Bitmap?,
-  onClick: () -> Unit,
-) {
+private fun BatchReviewThumbButton(scannedCount: Int, pendingCaptures: Int, lastThumb: Bitmap?, onClick: () -> Unit) {
+  val s = nextScanStrings()
+  val thumbShape = RoundedCornerShape(12.dp)
   Box(
-    modifier =
-      Modifier
-        .size(54.dp)
-        .clip(RoundedCornerShape(12.dp))
-        .background(Color.White)
-        .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
-        .clickable(enabled = scannedCount > 0, role = Role.Button, onClick = onClick)
-        .testTag("btn_revisar_lote"),
+    modifier = Modifier
+      .size(54.dp)
+      .clip(thumbShape)
+      .background(Color.White)
+      .border(2.dp, MaterialTheme.colorScheme.primary, thumbShape)
+      .clickable(enabled = scannedCount > 0, role = Role.Button, onClick = onClick)
+      .testTag("btn_revisar_lote"),
     contentAlignment = Alignment.Center,
   ) {
     lastThumb?.let { bmp ->
       Image(
         bitmap = bmp.asImageBitmap(),
-        contentDescription = "Revisar lote de $scannedCount páginas",
+        contentDescription = s.tr("Revisar lote de $scannedCount páginas", "Review batch of $scannedCount pages"),
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
       )
     }
     Surface(
-      shape = CircleShape,
-      color = MaterialTheme.colorScheme.primary,
+      shape = CircleShape, color = MaterialTheme.colorScheme.primary,
       modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).size(22.dp),
     ) {
       Box(contentAlignment = Alignment.Center) {
-        Text(
-          text = if (pendingCaptures > 0) "${scannedCount + pendingCaptures}" else "$scannedCount",
-          color = MaterialTheme.colorScheme.onPrimary,
-          fontSize = 10.sp,
-          fontWeight = FontWeight.Bold,
-        )
+        Text("${scannedCount + pendingCaptures}", color = MaterialTheme.colorScheme.onPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
       }
     }
     Surface(
-      shape = RoundedCornerShape(topStart = 6.dp),
-      color = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
+      shape = RoundedCornerShape(topStart = 6.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
       modifier = Modifier.align(Alignment.BottomEnd),
     ) {
-      Icon(Icons.Rounded.Check, contentDescription = "Guardar lote", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
+      Icon(
+        Icons.Rounded.Check,
+        contentDescription = s.tr("Guardar lote", "Save batch"),
+        tint = MaterialTheme.colorScheme.onPrimary,
+        modifier = Modifier.size(16.dp),
+      )
     }
   }
 }

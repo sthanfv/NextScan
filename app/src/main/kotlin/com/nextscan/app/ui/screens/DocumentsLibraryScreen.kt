@@ -56,6 +56,7 @@ import com.nextscan.app.ui.components.TrashBottomSheet
 import com.nextscan.app.ui.components.VaultToolsBottomSheet
 import com.nextscan.app.ui.components.AppUpdateCheckDialog
 import com.nextscan.app.ui.components.VisualEffectsBottomSheet
+import com.nextscan.app.ui.theme.nextScanStrings
 
 /**
  * Pantalla principal de Documentos (*Content-First*): búsqueda por título y contenido OCR local,
@@ -111,6 +112,7 @@ fun DocumentsLibraryScreen(
   onOpenOcrLanguagesFromSettings: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
+  val strings = nextScanStrings()
   var searchQuery by rememberSaveable { mutableStateOf("") }
   var showChangelog by remember { mutableStateOf(false) }
   var showUpdateDialog by remember { mutableStateOf(false) }
@@ -203,7 +205,10 @@ fun DocumentsLibraryScreen(
       ) {
         Icon(Icons.AutoMirrored.Rounded.CallMerge, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text("Unir ${selectedMergeIds.size} PDFs seleccionados", maxLines = 1)
+        Text(
+          text = strings.tr("Unir ${selectedMergeIds.size} PDFs seleccionados", "Merge ${selectedMergeIds.size} selected PDFs"),
+          maxLines = 1,
+        )
       }
     }
 
@@ -328,14 +333,21 @@ fun DocumentsLibraryScreen(
   pendingDelete?.let { doc ->
     AlertDialog(
       onDismissRequest = { pendingDelete = null },
-      title = { Text("Mover a la papelera") },
-      text = { Text("«${doc.displayName}» permanecerá en la papelera 30 días antes de borrarse definitivamente.") },
+      title = { Text(strings.tr("Mover a la papelera", "Move to trash")) },
+      text = {
+        Text(
+          strings.tr(
+            "«${doc.displayName}» permanecerá en la papelera 30 días antes de borrarse definitivamente.",
+            "\"${doc.displayName}\" will stay in Trash for 30 days before permanent deletion.",
+          ),
+        )
+      },
       confirmButton = {
         TextButton(onClick = { pendingDelete = null; onDelete(doc) }) {
-          Text("Mover a papelera", color = MaterialTheme.colorScheme.error)
+          Text(strings.actionMoveToTrash, color = MaterialTheme.colorScheme.error)
         }
       },
-      dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") } },
+      dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(strings.cancelButton) } },
     )
   }
 

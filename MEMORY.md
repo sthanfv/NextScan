@@ -1329,24 +1329,96 @@ Se realizó una auditoría forense completa del motor de creación, edición, se
 
 ---
 
-## Registro de Cierre — Lanzamiento `v2.4.0` (`Compilación 38`) — Cierre Nativo Rust JNI, Concurrencia en Compositor y Empaquetado Release Oficial
+## Registro de Cierre — Estabilización Integral (Disco/Memoria, Compatibilidad Universal PDF ISO 32000-1, Bilingüe ES/EN Completo y Pruebas Rigurosas sobre `v2.3.3`)
 
 ### Qué cambió y por qué
-1. **Cierre de compilación y Clippy en el núcleo nativo Rust (`error.rs`, `pdf_stamp.rs`, `pdf_font_meta.rs`, `engine_real_tests.rs`):**
-   - Añadido `impl From<jni::errors::Error> for ScanError` en `error.rs` para satisfacer la firma tipada de `JNIEnv::with_local_frame` en `jni_bridge.rs` y `jni_v2.rs`.
-   - Eliminadas funciones huérfanas tras la migración a `pdf_page_geom.rs` en `pdf_stamp.rs`, sustituido bucle indexado por iterador en `pdf_font_meta.rs` (`clippy::needless_range_loop`) y sincronizados los campos/prefijos de recursos en `engine_real_tests.rs`.
-   - Recompilados binarios nativos `libnextscan_core.so` en Release (`arm64-v8a`: `2.04 MB`, `armeabi-v7a`: `1.31 MB`).
-2. **Reparación de raíz de 3 defectos reales en el Compositor Visual (`DirectStudioFontActions.kt`, `DirectPageStudioDialog.kt`):**
-   - `enrichAndApplyLayers` ahora comprueba `needsFontIo` y evita despachar en vacío a `Dispatchers.IO` cuando se aplican parches correctores puros, formas o resaltados sin texto TTF, eliminando carreras de estado con `isApplying`.
-   - `applyCurrentLayers` protege `isApplying = true` con `try / finally { isApplying = false }` para impedir que una cancelación o error bloquee el botón **Aplicar** durante toda la sesión.
-   - El muestreo automático del tono real del papel (`sampledPaperRgb`) actualiza automáticamente `coverRgb` en la caja activa cuando `useSampledPaper` está habilitado, conservando intacto el `coverRgb` individual de las demás capas.
+1. **Bloque B — Huella de disco, limpieza automática sin drenaje en segundo plano y UX para equipos modestos:**
+   - **`EditorWorkingDraftManager.kt`:** añadido presupuesto adaptativo de disco (`maxBudgetBytes` según espacio libre/RAM, tope acotado) para podar instantáneas antiguas de Undo/Redo en `.draft_session/` sin romper el historial reciente ni acumular archivos huérfanos, garantizando borrado físico total al descartar o confirmar el borrador vivo.
+   - **`SharedPdfCacheHelper.kt` y `NextScanApplication.kt`:** añadida limpieza *one-shot* en segundo plano al arranque (`cleanupOrphanedTempFiles`) que elimina temporales obsoletos (`shared_docs/`, `capture_*.jpg`, `camera_*.jpg`, `*.tmp`) con antigüedad superior al umbral sin afectar documentos de la bóveda ni lanzar servicios/pollings periódicos.
+   - **`PublicDownloadsExporter.kt`:** eliminada la llamada bloqueante `runBlocking` en favor de ejecución suspensiva limpia sobre el planificador de E/S.
+   - **`DraftSessionCoordinator.kt`, `NextScanViewModel.kt`, `PdfViewerDialog.kt` y `DirectStudioCanvas.kt`:** retroalimentación explícita para dispositivos modestos — indicador de cola activa `(+N en cola)` / `(+N queued)` y mensaje claro de cola llena, estados visibles `"Renderizando página N…"` / `"Rendering page N…"` en el visor HD y `"Preparando hoja…"` / `"Preparing page…"` en el lienzo de edición directa.
+2. **Bloque C — Compatibilidad universal ISO 32000-1 entre lectores externos (PC/iOS/Android/Navegadores):**
+   - **`LocalPdfStreamBuilder.kt`, `RichDocumentPdfPrimitives.kt`, `RichDocumentPdfCompiler.kt` y `RichDocumentWriterDialog.kt`:** habilitado `/FlateDecode` en producción para contenido de página e imágenes PNG + `/SMask` de firma; añadidos `/CropBox`, diccionario `/Info` y `/ID [<32-hex> <32-hex>]` de 16 bytes en el `trailer`; normalización WinAnsi de símbolos comunes (`✓`, `✗`, `≤`, `≥`, `≠`, `→`, `←`, `↔`, ligaduras `ﬁ`/`ﬂ`, tabulaciones `\t` y caracteres invisibles `\u200B`/`\uFEFF`) para evitar glifos rotos en Adobe Acrobat, Preview, Chrome o lectores móviles; localización automática `Página X de Y` / `Page X of Y` según idioma activo.
+   - **`rust/nextscan-core/src/pdf_compress.rs`:** añadido `stream.allows_compression = false;` tras re-codificar imágenes JPEG `/DCTDecode` para evitar que `lopdf` envuelva el flujo en `/FlateDecode` creando filtros encadenados rechazados por lectores estrictos.
+3. **Bloque A — Interfaz bilingüe ES/EN completa y blindaje de contenedores (`360 dp` + `fontScale = 1.3f`):**
+   - **`NextScanI18n.kt`, `NextScanStringsEs.kt` [nuevo], `NextScanStringsEn.kt` [nuevo]:** eliminada la etiqueta temporal `" (en progreso)"` / `" (in progress)"` y modularizado el diccionario bilingüe completo con soporte reactivo `nextScanStrings()` / `tr(es, en)`.
+   - **Migración completa de pantallas, hojas y diálogos:** `LibraryTopHeader.kt`, `ThemeModeControls.kt`, `VisualEffectsDialog.kt`, `CreateDocumentSheets.kt`, `DocumentLibraryDialogs.kt`, `DocumentLibraryComponents.kt`, `VaultManagementSheets.kt`, `SaveAndConvertSheets.kt`, `ScannerOverlayControls.kt`, `ScannerBatchSheet.kt`, `PdfEditorComponents.kt`, `EditorFloatingBar.kt`, `EditorMultiSelectBars.kt`, `EditorToolsBottomSheet.kt`, `PdfViewerOverlays.kt`, `RichDocumentWriterChrome.kt`, `DocumentsLibraryScreen.kt`, `PdfEditorScreen.kt` y `RichDocumentWriterDialog.kt`.
+   - **Blindaje de diseño y accesibilidad:** aplicados `maxLines`, `TextOverflow.Ellipsis`, `weight(1f)` y desplazamiento horizontal donde corresponde para evitar recortes en inglés a `360 dp` y `fontScale = 1.3f`; corregidos en `PdfEditorComponents.kt` (`EditorMinimalHeader`) los `IconButton` a `Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)` tras ser detectados con `40 dp` por la nueva prueba rigurosa.
+4. **Pruebas rigurosas y evolutivas (Rust + Kotlin/Robolectric/Compose):**
+   - **`rust/nextscan-core/tests/engine_real_tests.rs`:** actualizadas las 3 pruebas obsoletas tras cambios de firmas (`PdfShapeRequest` con `opacity`/`fill_alpha`, `PdfQuickStampRequest` con `family_class`/`custom_ttf_bytes`, y nombres de recursos con sufijo de objeto `GSNextScanFl*`/`GSNextScanStFill*`/`FNextScanStB*`/`FNextScanStR*`) y añadidas **3 pruebas rigurosas de regresión**: formas con opacidad + sello con TTF incrustado, edición sobre página con `/Rotate 90` y `/CropBox` desplazado, y compresión PDF preservando `/SMask` de firma sin envolver `/DCTDecode` en `/FlateDecode`.
+   - **`app/src/test/kotlin/com/nextscan/app/NextScanStabilizationRigorousTest.kt` [nuevo]:** 5 pruebas exigentes cubriendo presupuesto adaptativo en disco + Undo/Redo exacto bit a bit + descarte sin residuos, limpieza *one-shot* de temporales huérfanos sin tocar la bóveda, auditoría estricta ISO 32000-1 (validación real de `startxref`, tabla `xref` por objeto, `/Info`, `/ID`, `/CropBox`, descompresión real con `java.util.zip.Inflater` y WinAnsi), cola FIFO con `(+N en cola)` y tope de cola, y UI en inglés a `360 dp` + `fontScale = 1.3f` con verificación real de objetivos táctiles `≥ 48 dp`.
+
+### Archivos afectados
+- **Nuevos:** `ui/theme/NextScanStringsEs.kt`, `ui/theme/NextScanStringsEn.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanStabilizationRigorousTest.kt`.
+- **Modificados:** `NextScanApplication.kt`, `data/storage/EditorWorkingDraftManager.kt`, `data/storage/SharedPdfCacheHelper.kt`, `data/storage/PublicDownloadsExporter.kt`, `data/pdf/LocalPdfStreamBuilder.kt`, `data/pdf/RichDocumentPdfPrimitives.kt`, `data/pdf/RichDocumentPdfCompiler.kt`, `ui/theme/NextScanI18n.kt`, `ui/viewmodel/DraftSessionCoordinator.kt`, `ui/viewmodel/NextScanViewModel.kt`, `ui/screens/DocumentsLibraryScreen.kt`, `ui/screens/PdfEditorScreen.kt`, `ui/screens/PdfViewerDialog.kt`, `ui/screens/RichDocumentWriterDialog.kt`, `ui/components/DirectStudioCanvas.kt`, `ui/components/LibraryTopHeader.kt`, `ui/components/ThemeModeControls.kt`, `ui/components/VisualEffectsDialog.kt`, `ui/components/CreateDocumentSheets.kt`, `ui/components/DocumentLibraryDialogs.kt`, `ui/components/DocumentLibraryComponents.kt`, `ui/components/VaultManagementSheets.kt`, `ui/components/SaveAndConvertSheets.kt`, `ui/components/ScannerOverlayControls.kt`, `ui/components/ScannerBatchSheet.kt`, `ui/components/PdfEditorComponents.kt`, `ui/components/EditorFloatingBar.kt`, `ui/components/EditorMultiSelectBars.kt`, `ui/components/EditorToolsBottomSheet.kt`, `ui/components/PdfViewerOverlays.kt`, `ui/components/RichDocumentWriterChrome.kt`, `rust/nextscan-core/src/pdf_compress.rs`, `rust/nextscan-core/tests/engine_real_tests.rs`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- Se dividieron los diccionarios de cadenas en `NextScanStringsEs.kt` y `NextScanStringsEn.kt` para respetar estrictamente la regla arquitectónica de `≤ 400` líneas por archivo.
+- Se eligió limpieza *one-shot* acotada al arranque (en lugar de `WorkManager` periódico) para mantener el principio de cero consumo en segundo plano y batería intacta.
+- Las pruebas rigurosas no se relajaron ante un fallo real de accesibilidad en `EditorMinimalHeader` (`40 dp`), sino que se corrigió el código de producción (`sizeIn(minWidth = 48.dp, minHeight = 48.dp)`).
 
 ### Estado actual del sistema
-- **Versión:** `2.4.0` (`versionCode = 38`).
-- `cargo clippy --all-targets -- -D warnings && cargo test`: ✅ `14/14` pruebas reales aprobadas, `0` warnings.
-- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ `BUILD SUCCESSFUL in 11m 4s` (`138/138` pruebas aprobadas sin modificar tests, Detekt `0` incidencias, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
-- **APK oficial firmado (`CN=sthanfv`):**
-  - `NextScan-v2.4.0-R8-instalable.apk`: `22,802,619` bytes (`21.75 MB`) | SHA-256 `29727E4F990AD274B1650A9C17E5B3D1CE2E8BC40E60D847EE5F8AA5F8556AB5`.
+- **Versión:** `2.3.3` (`versionCode = 37`).
+- **Validaciones ejecutadas en el entorno cloud Android:**
+  - `./gradlew :app:testDebugUnitTest detekt --console=plain`: ✅ **`143/143` pruebas aprobadas** (`5/5` nuevas en `NextScanStabilizationRigorousTest` + `ArchitectureStandardsTest` confirmando `≤ 400` líneas en todo `.kt`/`.rs` y `0` `.unwrap()`/`.expect()` en Rust) y `:app:detekt` **`0` incidencias**.
+  - `compile_applet`: ✅ Compilación Android exitosa.
+- **Pendiente en máquina local / CI (el contenedor cloud Android no incluye `cargo`/`rustc`):**
+  - Ejecutar `cd rust/nextscan-core && cargo test && cargo clippy --all-targets -- -D warnings` y recompilar las librerías nativas `.so` (`./scripts/build_rust_android.sh` o `.\scripts\build_rust_android.ps1`) para empaquetar el ajuste de `pdf_compress.rs` en el binario nativo.
+
+---
+
+## Registro de Cierre — Parche DevSecOps y QA Integral `v2.3.4` (`Compilación 38`)
+
+### Qué cambió y por qué
+Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **9 remediaciones (`H-01` a `H-09`)** derivadas de la auditoría forense DevSecOps y QA, junto con una suite rigurosa de regresión que además cazó y corrigió un bucle de re-medición en `RenameDocumentDialog`:
+1. **`H-01` (Sesión biométrica solo en RAM y caducidad estricta de gracia `45 s`):**
+   - `MainActivity.kt` y `NextScanViewModel.kt`: eliminados `KEY_VAULT_UNLOCKED` y `onSaveInstanceState`; la sesión desbloqueada sobrevive rotaciones únicamente mediante `viewModel.isSessionUnlockedInProcess` (muere ante muerte de proceso). En `onResume()` se valida `shouldRelockAfterPicker(now, relockAfterPickerDeadlineMs)` para rebloquear de inmediato si el usuario superó los `45 s` fuera del selector del sistema.
+2. **`H-02` (Validación de URIs y lectura acotada anti-OOM en OCR y fuentes):**
+   - `DocumentSecurityValidator.kt`: añadido `readStreamBounded(input, maxBytes, overflowMessage)` para abortar lecturas de flujos sobredimensionados sin provocar OOM.
+   - `OcrLanguageManager.kt`, `NextScanV2DialogsHost.kt` y `NextScanRootHelpers.kt`: `importDictionaryFromUri`, `importTrainedDataFromUri` y `fontPicker` ahora validan esquema/autoridad con `validateIncomingUris`, operan en `Dispatchers.IO` y leen mediante `readStreamBounded` (`MAX_FONT_BYTES = 2 MB` para fuentes; límite acotado para `.traineddata`).
+3. **`H-03` (Limpieza inmediata de secretos en RAM y anti-doble envío de contraseña):**
+   - `MainActivity.kt`: `lockVaultImmediately()` limpia `viewModel.isSessionUnlockedInProcess = false`, sobrescribe en ceros `viewModel.safStaging.clearAll()` y cancela `CancelPendingPdfPassword` / `CancelPendingSafeReadImport`.
+   - `PdfSecurityDialogs.kt`: `PdfPasswordUnlockDialog` bloquea envíos y cierres duplicados mediante `submitted`.
+4. **`H-04` (Endurecimiento OOXML y analizador hOCR lineal sin doble decodificación):**
+   - `OoxmlPackageWriters.kt`: validado `hexColor` con `^[0-9A-Fa-f]{6}$` (respaldo seguro `111114`), acotado `halfPoints` y reescrito `escapeXml` por puntos de código Unicode para depurar caracteres ilegales en XML 1.0 (`0x00..0x1F`, `0x7F`, sustitutos huérfanos `0xD800..0xDFFF`, `0xFFFE`, `0xFFFF`).
+   - `HocrWordParser.kt`: reemplazado el regex con backtracking por escaneo lineal `O(n)` acotado (`MAX_HOCR_CHARS = 2_000_000`, `MAX_PARSED_WORDS = 50_000`) y decodificación de entidades HTML/numéricas en una sola pasada (`ENTITY_REGEX`), erradicando la doble decodificación (`&amp;lt;`).
+5. **`H-05` (Prevención de carreras de concurrencia en ViewModel, biometría y UI):**
+   - `NextScanViewModel.kt`: serializados `deleteDocument`, `MoveToFolder` y `DiscardEditorSession` a través de `launchBusyTask(..., queueIfBusy = true)`.
+   - `MainActivity.kt`: `handleToggleBiometricLock()` protegido con `if (promptInFlight) return`.
+   - `NextScanRootHelpers.kt`: guardia `isDownloading` en `GlobalFontManagementDialogHost` y guardias `AtomicBoolean` en `exportToGallery` y `convertSaf`.
+   - `RichDocumentWriterDialog.kt`: guardia síncrona `if (isCompiling) return@RichDocTopBar`, instantánea inmutable `draftSnapshot` y aviso visible al alcanzar `RichDocumentDraftStore.MAX_BLOCKS` (`120`) al insertar o duplicar bloques.
+6. **`H-06` (Detección *fail-closed* de `/OpenAction` indirecto en escaneo *streaming*):**
+   - `PdfDictionaryTokenScanner.kt`: `scanFileStreaming` acumula `pendingAutoRefs` entre bloques, omite cadenas literales `(...)` y activa `hasAutoUri = true` en modo *fail-closed* si coexiste `/URI`.
+7. **`H-07` (Verificación *fail-closed* de actualizaciones y guardia de `.so` en Release):**
+   - `SecureAppUpdateChecker.kt`: exige `author.login == "sthanfv"` sin excepciones (rechaza JSON sin `author` o con `login` vacío).
+   - `app/build.gradle.kts`: enlazada `verifyNativeLibsPresentForRelease` como dependencia automática de `assembleRelease` y `bundleRelease`.
+8. **`H-08` (Caché de compartición efímera `30 min`, escritura atómica y purga inmediata):**
+   - `SharedPdfCacheHelper.kt` y `DocumentVaultRepository.kt`: reducida `STALE_AGE_MS` a `30 min`, escritura atómica `.tmp → rename` con sufijo aleatorio de 8 caracteres y llamada a `purgeAllSharedCopies(context)` en `moveDocumentToTrash`, `deleteTrashedPermanently`, `emptyTrash` y `deleteDocument`.
+   - `OcrResultDialog.kt` y `NextScanRootScreen.kt`: propagado `onBeforeShare = onSystemPickerLaunching` al compartir texto OCR.
+9. **`H-09` (Validación de entrada en renombrado y clasificación estricta de intents):**
+   - `DocumentLibraryDialogs.kt`: `RenameDocumentDialog` limita a `72` caracteres con contador visible, bloquea doble clic, garantiza `heightIn(min = 48.dp)` y fija `DialogProperties(usePlatformDefaultWidth = false)` + `fillMaxWidth(0.92f).widthIn(max = 480.dp)` (solucionando un bucle real de re-medición en Material 3 `AlertDialog` detectado por la nueva prueba Compose UI).
+   - `IncomingIntentParser.kt`: valida MIME antes de clasificar `ACTION_VIEW` como PDF y solo limpia `intent.action = null` cuando la carga es aceptada.
+
+### Archivos afectados
+- **Versión y compilación:** `version.properties` (`2.3.4` / `VERSION_CODE=38`), `rust/nextscan-core/Cargo.toml` (`2.3.4`), `app/build.gradle.kts`.
+- **Producción Kotlin:** `MainActivity.kt`, `IncomingIntentParser.kt`, `NextScanRootScreen.kt`, `NextScanRootHelpers.kt`, `NextScanV2DialogsHost.kt`, `core/DocumentSecurityValidator.kt`, `core/PdfDictionaryTokenScanner.kt`, `data/export/OoxmlPackageWriters.kt`, `data/ocr/HocrWordParser.kt`, `data/ocr/OcrLanguageManager.kt`, `data/storage/SharedPdfCacheHelper.kt`, `data/storage/DocumentVaultRepository.kt`, `data/updates/SecureAppUpdateChecker.kt`, `ui/viewmodel/NextScanViewModel.kt`, `ui/components/PdfSecurityDialogs.kt`, `ui/components/DocumentLibraryDialogs.kt`, `ui/components/OcrResultDialog.kt`, `ui/screens/RichDocumentWriterDialog.kt`.
+- **Pruebas:** `app/src/test/kotlin/com/nextscan/app/NextScanSecurityPatch234Test.kt` (nuevo, 9 pruebas adversarias de regresión).
+- **Documentación:** `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` (idéntico byte a byte), `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- Se mantuvo la compatibilidad de pruebas locales privadas en `OcrLanguageManager` (`allowPrivateFileScheme = true` por defecto para caché interna y `false` obligatorio desde el selector SAF en `NextScanV2DialogsHost.kt`).
+- Se enlazó `verifyNativeLibsPresentForRelease` únicamente a `assembleRelease`/`bundleRelease` para proteger publicaciones oficiales sin bloquear compilaciones Debug o entornos sin `cargo-ndk`.
+- Al detectar el `AppNotIdleException` en `h09` sobre `RenameDocumentDialog`, se investigó la causa raíz y se corrigió en producción aplicando `DialogProperties(usePlatformDefaultWidth = false)` + ancho acotado y contenedor `Column`, igual que en los diálogos de `PdfSecurityDialogs.kt`.
+
+### Estado actual del sistema
+- **Versión:** `2.3.4` (`versionCode = 38`).
+- **Validaciones ejecutadas:**
+  - `./gradlew :app:verifyNativeLibsPresentForRelease --console=plain`: ✅ **Comportamiento *fail-closed* verificado** y corregido un fallo de *Configuration Cache* de Gradle 9 en `app/build.gradle.kts` (ahora captura `layout.projectDirectory.dir("src/main/jniLibs").asFile` fuera de `doLast` y valida `!soFile.isFile || soFile.length() == 0L`, sin errores de serialización y enlazado al grafo de `:app:assembleRelease` y `:app:bundleRelease`). En este contenedor cloud sin Rust/NDK reporta correctamente la ausencia de `libnextscan_core.so` para `[arm64-v8a, armeabi-v7a]`.
+  - `./gradlew verifyAll --console=plain`: ✅ **`BUILD SUCCESSFUL`** (`:app:detekt` `0` incidencias, `:app:testDebugUnitTest` **`152/152` pruebas aprobadas** —incluyendo `9/9` nuevas en `NextScanSecurityPatch234Test` y `ArchitectureStandardsTest`— y `:app:lintDebug` **`0` errores**, con `Configuration cache entry stored`).
+  - `compile_applet`: ✅ Compilación Android Debug exitosa.
+- **Pendiente en equipo local / CI antes de publicar el APK Release `v2.3.4`:**
+  - Recompilar los `.so` con `./scripts/build_rust_android.sh` (o `.\scripts\build_rust_android.ps1`) y ejecutar `./gradlew :app:verifyNativeLibsPresentForRelease :app:assembleRelease` (que ahora exige automáticamente la presencia no vacía de `libnextscan_core.so` en `arm64-v8a` y `armeabi-v7a` con caché de configuración limpia).
+
 
 
 

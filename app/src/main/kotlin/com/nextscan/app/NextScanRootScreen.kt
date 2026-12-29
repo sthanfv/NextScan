@@ -379,6 +379,7 @@ fun NextScanRootScreen(
     OcrResultDialog(
       result = ocr, onCopied = { msg -> viewModel.reportNotice(msg, isError = false) },
       onDismiss = { viewModel.performLibraryAction(LibraryAction.DismissOcrDialog) },
+      onBeforeShare = onSystemPickerLaunching,
     )
   }
   }

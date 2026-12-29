@@ -49,6 +49,7 @@ import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.RichDocBlock
 import com.nextscan.app.domain.model.RichDocumentDraft
 import com.nextscan.app.domain.model.RichDocumentTemplate
+import com.nextscan.app.ui.theme.nextScanStrings
 
 /**
  * Barra superior del Redactor Multipágina con estado de páginas, Deshacer/Rehacer,
@@ -68,24 +69,35 @@ internal fun RichDocTopBar(
   onOpenPageSetup: () -> Unit,
   onCompilePdf: () -> Unit,
 ) {
+  val s = nextScanStrings()
+  val marginLabel =
+    if (!s.isEnglish) draft.marginPreset.labelEs
+    else when (draft.marginPreset.name) {
+      "ESTRECHO" -> "Narrow"
+      "AMPLIO" -> "Wide"
+      else -> "Normal"
+    }
   Row(
     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(2.dp),
   ) {
     IconButton(onClick = onClose, enabled = !isCompiling, modifier = Modifier.testTag("btn_cerrar_redactor")) {
-      Icon(Icons.Rounded.Close, contentDescription = "Cerrar redactor")
+      Icon(Icons.Rounded.Close, contentDescription = s.tr("Cerrar redactor", "Close writer"))
     }
     Column(modifier = Modifier.weight(1f)) {
       Text(
-        text = draft.title.ifBlank { "Documento profesional" },
+        text = draft.title.ifBlank { s.tr("Documento profesional", "Professional document") },
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
       Text(
-        text = "${draft.pageFormat.label} · ${draft.marginPreset.labelEs} · $estWords pal. · ~$estPages pág.",
+        text = s.tr(
+          "${draft.pageFormat.label} · $marginLabel · $estWords pal. · ~$estPages pág.",
+          "${draft.pageFormat.label} · $marginLabel · $estWords w · ~$estPages p.",
+        ),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
@@ -96,17 +108,17 @@ internal fun RichDocTopBar(
       enabled = canUndo && !isCompiling,
       onClick = onUndo,
       modifier = Modifier.testTag("btn_redactor_undo"),
-    ) { Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Deshacer") }
+    ) { Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = s.tr("Deshacer", "Undo")) }
     IconButton(
       enabled = canRedo && !isCompiling,
       onClick = onRedo,
       modifier = Modifier.testTag("btn_redactor_redo"),
-    ) { Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "Rehacer") }
+    ) { Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = s.tr("Rehacer", "Redo")) }
     IconButton(
       onClick = onOpenPageSetup,
       enabled = !isCompiling,
       modifier = Modifier.testTag("btn_redactor_diseno_pagina"),
-    ) { Icon(Icons.Rounded.Tune, contentDescription = "Diseño de página y márgenes") }
+    ) { Icon(Icons.Rounded.Tune, contentDescription = s.tr("Diseño de página y márgenes", "Page layout & margins")) }
     Button(
       enabled = !isCompiling && draft.blocks.isNotEmpty(),
       onClick = onCompilePdf,
@@ -122,7 +134,7 @@ internal fun RichDocTopBar(
       } else {
         Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(6.dp))
-        Text("Crear PDF", fontWeight = FontWeight.SemiBold)
+        Text(s.tr("Crear PDF", "Create PDF"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
   }
@@ -139,6 +151,7 @@ internal fun RichDocTitleAndTemplates(
   onSelectTemplate: (RichDocumentTemplate) -> Unit,
   onRequestReset: () -> Unit,
 ) {
+  val s = nextScanStrings()
   Column(
     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -147,7 +160,7 @@ internal fun RichDocTitleAndTemplates(
       value = title,
       onValueChange = { onTitleChange(it.take(72)) },
       singleLine = true,
-      label = { Text("Nombre del archivo PDF") },
+      label = { Text(s.tr("Nombre del archivo PDF", "PDF file name")) },
       modifier = Modifier.fillMaxWidth().testTag("input_titulo_redactor"),
     )
     Row(
@@ -156,17 +169,25 @@ internal fun RichDocTitleAndTemplates(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       RichDocumentTemplate.entries.forEach { tpl ->
+        val tplLabel =
+          if (!s.isEnglish) tpl.labelEs
+          else when (tpl) {
+            RichDocumentTemplate.EN_BLANCO -> "Blank"
+            RichDocumentTemplate.CARTA_FORMAL -> "Formal letter"
+            RichDocumentTemplate.INFORME_TABLA -> "Report + Table"
+            RichDocumentTemplate.ESCRITO_JURIDICO -> "Legal brief"
+          }
         FilterChip(
           selected = activeTemplate == tpl,
           onClick = { onSelectTemplate(tpl) },
-          label = { Text(tpl.labelEs) },
+          label = { Text(tplLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.testTag("chip_plantilla_${tpl.name.lowercase()}"),
         )
       }
       AssistChip(
         onClick = onRequestReset,
         leadingIcon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text("Limpiar") },
+        label = { Text(s.tr("Limpiar", "Clear"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("btn_redactor_limpiar"),
       )
     }
@@ -181,42 +202,56 @@ internal fun RichDocInsertBlockBar(
   savedSignaturePng: ByteArray?,
   onAppendBlock: (block: RichDocBlock, openEditor: Boolean) -> Unit,
 ) {
+  val s = nextScanStrings()
   Surface(tonalElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
     Row(
       modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      InsertBlockChip("+ Párrafo", Icons.AutoMirrored.Rounded.Notes, "btn_doc_add_paragraph") {
+      InsertBlockChip(s.tr("+ Párrafo", "+ Paragraph"), Icons.AutoMirrored.Rounded.Notes, "btn_doc_add_paragraph") {
         onAppendBlock(RichDocBlock.Paragraph(text = "", alignment = ComposerTextAlignment.JUSTIFY), true)
       }
-      InsertBlockChip("+ Título", Icons.Rounded.Title, "btn_doc_add_heading") {
-        onAppendBlock(RichDocBlock.Heading(text = "Nueva sección", level = 2), true)
+      InsertBlockChip(s.tr("+ Título", "+ Heading"), Icons.Rounded.Title, "btn_doc_add_heading") {
+        onAppendBlock(RichDocBlock.Heading(text = s.tr("Nueva sección", "New section"), level = 2), true)
       }
-      InsertBlockChip("+ Lista", Icons.AutoMirrored.Rounded.FormatListBulleted, "btn_doc_add_list") {
-        onAppendBlock(RichDocBlock.BulletList(items = listOf("Primer punto", "Segundo punto")), true)
+      InsertBlockChip(s.tr("+ Lista", "+ List"), Icons.AutoMirrored.Rounded.FormatListBulleted, "btn_doc_add_list") {
+        onAppendBlock(RichDocBlock.BulletList(items = listOf(s.tr("Primer punto", "First item"), s.tr("Segundo punto", "Second item"))), true)
       }
-      InsertBlockChip("+ Tabla", Icons.Rounded.TableChart, "btn_doc_add_table") {
+      InsertBlockChip(s.tr("+ Tabla", "+ Table"), Icons.Rounded.TableChart, "btn_doc_add_table") {
         onAppendBlock(
           RichDocBlock.Table(
-            headers = listOf("Columna 1", "Columna 2", "Columna 3"),
-            rows = listOf(listOf("Dato 1", "Dato 2", "Dato 3"), listOf("Dato 4", "Dato 5", "Dato 6")),
+            headers = listOf(s.tr("Columna 1", "Column 1"), s.tr("Columna 2", "Column 2"), s.tr("Columna 3", "Column 3")),
+            rows = listOf(
+              listOf(s.tr("Dato 1", "Value 1"), s.tr("Dato 2", "Value 2"), s.tr("Dato 3", "Value 3")),
+              listOf(s.tr("Dato 4", "Value 4"), s.tr("Dato 5", "Value 5"), s.tr("Dato 6", "Value 6")),
+            ),
           ),
           true,
         )
       }
-      InsertBlockChip("+ Destacado", Icons.Rounded.CallToAction, "btn_doc_add_callout") {
-        onAppendBlock(RichDocBlock.Callout(title = "Nota importante", body = "Resumen o aclaración destacada."), true)
-      }
-      InsertBlockChip("+ Firma", Icons.Rounded.Draw, "btn_doc_add_signature") {
+      InsertBlockChip(s.tr("+ Destacado", "+ Callout"), Icons.Rounded.CallToAction, "btn_doc_add_callout") {
         onAppendBlock(
-          RichDocBlock.SignatureBlock(signerName = "Nombre completo", signerRole = "Cargo / Documento", signaturePng = savedSignaturePng),
+          RichDocBlock.Callout(
+            title = s.tr("Nota importante", "Important note"),
+            body = s.tr("Resumen o aclaración destacada.", "Highlighted summary or key note."),
+          ),
           true,
         )
       }
-      InsertBlockChip("+ Salto pág.", Icons.Rounded.InsertPageBreak, "btn_doc_add_pagebreak") {
+      InsertBlockChip(s.tr("+ Firma", "+ Signature"), Icons.Rounded.Draw, "btn_doc_add_signature") {
+        onAppendBlock(
+          RichDocBlock.SignatureBlock(
+            signerName = s.tr("Nombre completo", "Full name"),
+            signerRole = s.tr("Cargo / Documento", "Role / ID"),
+            signaturePng = savedSignaturePng,
+          ),
+          true,
+        )
+      }
+      InsertBlockChip(s.tr("+ Salto pág.", "+ Page break"), Icons.Rounded.InsertPageBreak, "btn_doc_add_pagebreak") {
         onAppendBlock(RichDocBlock.PageBreak(), false)
       }
-      InsertBlockChip("+ Línea", Icons.Rounded.HorizontalRule, "btn_doc_add_divider") {
+      InsertBlockChip(s.tr("+ Línea", "+ Divider"), Icons.Rounded.HorizontalRule, "btn_doc_add_divider") {
         onAppendBlock(RichDocBlock.Divider(), false)
       }
     }
@@ -227,7 +262,7 @@ internal fun RichDocInsertBlockBar(
 private fun InsertBlockChip(label: String, icon: ImageVector, tag: String, onClick: () -> Unit) {
   AssistChip(
     onClick = onClick,
-    label = { Text(label) },
+    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
     shape = RoundedCornerShape(12.dp),
     modifier = Modifier.testTag(tag),

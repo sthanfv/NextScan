@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -110,19 +111,24 @@ fun ScannerBatchReviewDialog(
         ) {
           Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "Lote escaneado (${scannedPages.size} ${if (scannedPages.size == 1) "hoja" else "hojas"})",
+              text = strings.tr(
+                "Lote escaneado (${scannedPages.size} ${if (scannedPages.size == 1) "hoja" else "hojas"})",
+                "Scanned batch (${scannedPages.size} ${if (scannedPages.size == 1) "page" else "pages"})",
+              ),
               style = MaterialTheme.typography.titleMedium,
               fontWeight = FontWeight.Bold,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
             Text(
-              text = "Toca una hoja para recortar 4 esquinas, rotar o retomar",
+              text = strings.tr("Toca una hoja para recortar 4 esquinas, rotar o retomar", "Tap a page to crop 4 corners, rotate, or retake"),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
           ThemeModeQuickToggleButton(testTag = "btn_tema_lote")
           IconButton(onClick = onDismiss) {
-            Icon(Icons.Rounded.Close, contentDescription = "Cerrar lote")
+            Icon(Icons.Rounded.Close, contentDescription = strings.tr("Cerrar lote", "Close batch"))
           }
         }
 
@@ -138,7 +144,7 @@ fun ScannerBatchReviewDialog(
           ) {
             Icon(Icons.Rounded.AddAPhoto, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("+ Añadir hojas")
+            Text(strings.tr("+ Añadir hojas", "+ Add pages"), maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
           FilledTonalButton(
             onClick = { showBatchFilterBar = !showBatchFilterBar },
@@ -147,7 +153,7 @@ fun ScannerBatchReviewDialog(
           ) {
             Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Filtro a todas")
+            Text(strings.tr("Filtro a todas", "Filter all"), maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
           IconButton(
             onClick = {
@@ -157,27 +163,40 @@ fun ScannerBatchReviewDialog(
             enabled = !isBusy && scannedPages.isNotEmpty(),
             modifier = Modifier.testTag("btn_lote_limpiar"),
           ) {
-            Icon(Icons.Rounded.DeleteSweep, contentDescription = "Descartar lote completo", tint = MaterialTheme.colorScheme.error)
+            Icon(
+              Icons.Rounded.DeleteSweep,
+              contentDescription = strings.tr("Descartar lote completo", "Discard entire batch"),
+              tint = MaterialTheme.colorScheme.error,
+            )
           }
         }
 
         if (showBatchFilterBar) {
           Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-              text = "Aplicar filtro a las ${scannedPages.size} páginas:",
+              text = strings.tr("Aplicar filtro a las ${scannedPages.size} páginas:", "Apply filter to all ${scannedPages.size} pages:"),
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.primary,
             )
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
               items(ScanFilterMode.entries.size) { i ->
                 val mode = ScanFilterMode.entries[i]
+                val filterLabel =
+                  if (!strings.isEnglish) mode.label
+                  else when (mode) {
+                    ScanFilterMode.MODO_LENTE_DIFICIL -> "Pro Enhance"
+                    ScanFilterMode.DOCUMENTO_BLANCO_NEGRO -> "Black & White"
+                    ScanFilterMode.DOCUMENTO_COLOR -> "Color"
+                    ScanFilterMode.ESCALA_GRISES -> "Grayscale"
+                    ScanFilterMode.ORIGINAL -> "Original"
+                  }
                 FilterChip(
                   selected = activeFilter == mode,
                   onClick = {
                     showBatchFilterBar = false
                     onApplyFilterToAll(mode)
                   },
-                  label = { Text(mode.label) },
+                  label = { Text(filterLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                   modifier = Modifier.testTag("chip_lote_masivo_${mode.name.lowercase()}"),
                 )
               }
@@ -206,14 +225,14 @@ fun ScannerBatchReviewDialog(
           value = docName,
           onValueChange = onDocNameChange,
           singleLine = true,
-          label = { Text("Nombre del PDF (opcional)") },
-          placeholder = { Text("Ej. Contrato_o_Cedula") },
+          label = { Text(strings.tr("Nombre del PDF (opcional)", "PDF name (optional)")) },
+          placeholder = { Text(strings.tr("Ej. Contrato_o_Cedula", "e.g., Contract_or_ID")) },
           modifier = Modifier.fillMaxWidth().testTag("input_nombre_pdf_lote"),
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Text(
-            text = "Carpeta de destino",
+            text = strings.tr("Carpeta de destino", "Destination folder"),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -225,25 +244,39 @@ fun ScannerBatchReviewDialog(
               FilterChip(
                 selected = targetFolder == folder,
                 onClick = { onSelectFolder(folder) },
-                label = { Text(folder.ifBlank { "Sin carpeta" }) },
+                label = { Text(folder.ifBlank { strings.tr("Sin carpeta", "No folder") }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
               )
             }
           }
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          val profileDetail =
+            if (!strings.isEnglish) exportProfile.detail
+            else when (exportProfile) {
+              PdfExportProfile.ALTA -> "Max detail (2200 px)"
+              PdfExportProfile.EQUILIBRADA -> "Balanced quality & size (1600 px)"
+              PdfExportProfile.LIGERA -> "Ideal for web uploads (1200 px)"
+            }
           Text(
-            text = "Calidad / peso: ${exportProfile.detail}",
+            text = strings.tr("Calidad / peso: $profileDetail", "Quality / size: $profileDetail"),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(PdfExportProfile.entries.size) { i ->
               val prof = PdfExportProfile.entries[i]
+              val profLabel =
+                if (!strings.isEnglish) prof.label
+                else when (prof) {
+                  PdfExportProfile.ALTA -> "High"
+                  PdfExportProfile.EQUILIBRADA -> "Balanced"
+                  PdfExportProfile.LIGERA -> "Light (< 2 MB)"
+                }
               FilterChip(
                 selected = exportProfile == prof,
                 onClick = { onSelectExportProfile(prof) },
-                label = { Text(prof.label) },
+                label = { Text(profLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
               )
             }
           }
@@ -285,20 +318,20 @@ fun ScannerBatchReviewDialog(
           ) {
             Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Crear PDF (${scannedPages.size})", maxLines = 1)
+            Text(strings.tr("Crear PDF (${scannedPages.size})", "Create PDF (${scannedPages.size})"), maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
           if (scannedPages.size == 2) {
             FilledTonalButton(
               onClick = {
                 onDismiss()
-                onExportPdf(docName.ifBlank { "Cedula_A4" }, true)
+                onExportPdf(docName.ifBlank { strings.tr("Cedula_A4", "ID_Card_A4") }, true)
               },
               enabled = !isBusy,
               modifier = Modifier.weight(1f).testTag("btn_modo_cedula"),
             ) {
               Icon(Icons.Rounded.Badge, contentDescription = null, modifier = Modifier.size(18.dp))
               Spacer(modifier = Modifier.width(6.dp))
-              Text("Cédula A4", maxLines = 1)
+              Text(strings.tr("Cédula A4", "ID Card A4"), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
           }
         }

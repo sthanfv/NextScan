@@ -25,7 +25,9 @@ import com.nextscan.app.ui.viewmodel.NextScanUiState
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
 import com.nextscan.app.ui.viewmodel.PdfEditorToolAction
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Estado ligero de apertura de los paneles v2.0.0 alojado fuera de [NextScanRootScreen]. */
 internal class V2DialogsController(
@@ -66,7 +68,10 @@ internal fun rememberAndHostV2Dialogs(
   val importOcrDictLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) {
       scope.launch {
-        ocrLanguageManager.importDictionaryFromUri(uri).fold(
+        val res = withContext(Dispatchers.IO) {
+          ocrLanguageManager.importDictionaryFromUri(uri, allowPrivateFileScheme = false)
+        }
+        res.fold(
           onSuccess = { pack ->
             ocrPacksVersion++
             viewModel.reportNotice("Diccionario OCR «${pack.displayName}» instalado y activado.", isError = false)

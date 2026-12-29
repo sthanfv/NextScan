@@ -12,14 +12,18 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -50,6 +54,7 @@ import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.ComposerFloatingActions
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.nextScanStrings
 import kotlin.math.roundToInt
 
 /**
@@ -82,6 +87,7 @@ internal fun DirectPageInteractiveCanvas(
   modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
+  val strings = nextScanStrings()
   val paddingPx = with(density) { 6.dp.toPx() }
   val primary = MaterialTheme.colorScheme.primary
   var previewBoxSize by remember { mutableStateOf(IntSize.Zero) }
@@ -99,14 +105,12 @@ internal fun DirectPageInteractiveCanvas(
     remember(previewBoxSize, pageBmp, paddingPx) {
       if (previewBoxSize.width > 0 && previewBoxSize.height > 0) {
         computeFittedContentRect(
-          containerSize = Size(previewBoxSize.width.toFloat(), previewBoxSize.height.toFloat()),
-          contentWidth = pageBmp?.width ?: 595,
-          contentHeight = pageBmp?.height ?: 842,
-          paddingPx = paddingPx,
+          Size(previewBoxSize.width.toFloat(), previewBoxSize.height.toFloat()),
+          pageBmp?.width ?: 595,
+          pageBmp?.height ?: 842,
+          paddingPx,
         )
-      } else {
-        Rect.Zero
-      }
+      } else Rect.Zero
     }
 
   val selectedLayer = remember(layers, selectedLayerId) { layers.firstOrNull { it.id == selectedLayerId } }
@@ -114,19 +118,13 @@ internal fun DirectPageInteractiveCanvas(
 
   // Calibración exacta teniendo en cuenta el zoom activo y las guías magnéticas de centro/márgenes
   val beginMoveGesture: (PageComposerLayer?) -> Unit = { target ->
-    val active = target ?: latestSelectedLayer
-    if (active != null) {
-      rawMoveX = active.xNorm
-      rawMoveY = active.yNorm
+    (target ?: latestSelectedLayer)?.let { active ->
+      rawMoveX = active.xNorm; rawMoveY = active.yNorm
       activeGuideState = snapMoveToMagneticGuides(active.xNorm, active.yNorm, active.widthNorm, active.heightNorm)
     }
     isInteracting = true
   }
-
-  val endInteractiveGesture: () -> Unit = {
-    isInteracting = false
-    activeGuideState = null
-  }
+  val endInteractiveGesture: () -> Unit = { isInteracting = false; activeGuideState = null }
 
   val moveByPx: (Float, Float) -> Unit = { dx, dy ->
     if (!floatingActions.isLocked) {
@@ -225,18 +223,25 @@ internal fun DirectPageInteractiveCanvas(
           modifier = Modifier.fillMaxSize().padding(6.dp).zIndex(-1f),
         )
       } else if (fittedRect.width > 1f && fittedRect.height > 1f) {
-        // Hoja blanca de respaldo siempre detrás de todas las capas (zIndex = -1f)
+        // Hoja blanca de respaldo con indicador de carga visible para equipos lentos
         Box(
+          contentAlignment = Alignment.Center,
           modifier =
             Modifier
               .zIndex(-1f)
               .offset { IntOffset(fittedRect.left.roundToInt(), fittedRect.top.roundToInt()) }
-              .size(
-                width = with(density) { fittedRect.width.toDp() },
-                height = with(density) { fittedRect.height.toDp() },
-              )
+              .size(with(density) { fittedRect.width.toDp() }, with(density) { fittedRect.height.toDp() })
               .background(Color.White, RoundedCornerShape(2.dp)),
-        )
+        ) {
+          Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp, color = primary)
+            Text(
+              text = if (strings.isEnglish) "Preparing page…" else "Preparando hoja…",
+              style = MaterialTheme.typography.labelMedium,
+              color = Color(0xFF475569),
+            )
+          }
+        }
       }
 
       if (fittedRect.width > 1f && fittedRect.height > 1f) {

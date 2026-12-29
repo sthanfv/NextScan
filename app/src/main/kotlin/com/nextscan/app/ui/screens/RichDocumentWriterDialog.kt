@@ -42,6 +42,7 @@ import com.nextscan.app.ui.components.RichDocResetConfirmDialog
 import com.nextscan.app.ui.components.RichDocSheetChromeStrip
 import com.nextscan.app.ui.components.RichDocTitleAndTemplates
 import com.nextscan.app.ui.components.RichDocTopBar
+import com.nextscan.app.ui.theme.nextScanStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,6 +63,7 @@ fun RichDocumentWriterDialog(
   onError: (String) -> Unit,
 ) {
   val context = LocalContext.current
+  val strings = nextScanStrings()
   val scope = rememberCoroutineScope()
   var draft by remember {
     mutableStateOf(RichDocumentTemplate.EN_BLANCO.createDraft(initialFolder, savedSignaturePng))
@@ -94,6 +96,13 @@ fun RichDocumentWriterDialog(
   }
 
   fun appendBlock(block: RichDocBlock, openEditor: Boolean = true) {
+    if (draft.blocks.size >= RichDocumentDraftStore.MAX_BLOCKS) {
+      onError(
+        if (strings.isEnglish) "Maximum of ${RichDocumentDraftStore.MAX_BLOCKS} blocks reached."
+        else "Alcanzaste el límite de ${RichDocumentDraftStore.MAX_BLOCKS} bloques por documento.",
+      )
+      return
+    }
     commitDraft(draft.copy(blocks = draft.blocks + block))
     if (openEditor) editingBlockId = block.id
   }
@@ -136,19 +145,30 @@ fun RichDocumentWriterDialog(
           },
           onOpenPageSetup = { showPageSetup = true },
           onCompilePdf = {
+            if (isCompiling) return@RichDocTopBar
             isCompiling = true
+            val draftSnapshot = draft
             scope.launch {
-              val res = withContext(Dispatchers.Default) { RichDocumentPdfCompiler.compile(draft) }
-              isCompiling = false
-              res.fold(
-                onSuccess = { compiled ->
-                  withContext(Dispatchers.IO) { RichDocumentDraftStore.clearDraft(context) }
-                  val safeTitle = draft.title.trim().ifBlank { "Documento_Redactado" }
-                  val safeFolder = VaultMetadataStore.sanitizeFolderName(draft.folder)
-                  onPdfCompiled(safeTitle, safeFolder, compiled.pdfBytes, compiled.pageCount)
-                },
-                onFailure = { e -> onError(e.message ?: "No se pudo compilar el documento PDF.") },
-              )
+              try {
+                val res =
+                  withContext(Dispatchers.Default) {
+                    RichDocumentPdfCompiler.compile(draftSnapshot, compressStreams = true, isEnglish = strings.isEnglish)
+                  }
+                res.fold(
+                  onSuccess = { compiled ->
+                    withContext(Dispatchers.IO) { RichDocumentDraftStore.clearDraft(context) }
+                    val defaultTitle = if (strings.isEnglish) "Drafted_Document" else "Documento_Redactado"
+                    val safeTitle = draftSnapshot.title.trim().ifBlank { defaultTitle }
+                    val safeFolder = VaultMetadataStore.sanitizeFolderName(draftSnapshot.folder)
+                    onPdfCompiled(safeTitle, safeFolder, compiled.pdfBytes, compiled.pageCount)
+                  },
+                  onFailure = { e ->
+                    onError(e.message ?: if (strings.isEnglish) "Could not compile PDF document." else "No se pudo compilar el documento PDF.")
+                  },
+                )
+              } finally {
+                isCompiling = false
+              }
             }
           },
         )
@@ -174,9 +194,9 @@ fun RichDocumentWriterDialog(
           ) {
             item(key = "chrome_header") {
               RichDocSheetChromeStrip(
-                label = "Encabezado de hoja",
+                label = if (strings.isEnglish) "Page header" else "Encabezado de hoja",
                 value = draft.headerText,
-                placeholder = "Toca para añadir encabezado o cambiar márgenes",
+                placeholder = if (strings.isEnglish) "Tap to add header or adjust margins" else "Toca para añadir encabezado o cambiar márgenes",
                 trailingBadge = draft.fontFamily.labelEs.substringBefore(" /"),
                 tag = "franja_encabezado_hoja",
                 onClick = { showPageSetup = true },
@@ -204,8 +224,15 @@ fun RichDocumentWriterDialog(
                   }
                 },
                 onDuplicate = {
-                  val list = draft.blocks.toMutableList().apply { add(idx + 1, block.duplicate()) }
-                  commitDraft(draft.copy(blocks = list))
+                  if (draft.blocks.size >= RichDocumentDraftStore.MAX_BLOCKS) {
+                    onError(
+                      if (strings.isEnglish) "Maximum of ${RichDocumentDraftStore.MAX_BLOCKS} blocks reached."
+                      else "Alcanzaste el límite de ${RichDocumentDraftStore.MAX_BLOCKS} bloques por documento.",
+                    )
+                  } else {
+                    val list = draft.blocks.toMutableList().apply { add(idx + 1, block.duplicate()) }
+                    commitDraft(draft.copy(blocks = list))
+                  }
                 },
                 onDelete = {
                   if (draft.blocks.size > 1) commitDraft(draft.copy(blocks = draft.blocks.filterIndexed { i, _ -> i != idx }))
@@ -214,10 +241,16 @@ fun RichDocumentWriterDialog(
             }
             item(key = "chrome_footer") {
               RichDocSheetChromeStrip(
-                label = "Pie de página",
+                label = if (strings.isEnglish) "Page footer" else "Pie de página",
                 value = draft.footerText,
-                placeholder = "Toca para configurar pie de página",
-                trailingBadge = if (draft.showPageNumbers) "Pág. 1 de ~$estPages" else "Sin numerar",
+                placeholder = if (strings.isEnglish) "Tap to configure page footer" else "Toca para configurar pie de página",
+                trailingBadge =
+                  when {
+                    draft.showPageNumbers && strings.isEnglish -> "Page 1 of ~$estPages"
+                    draft.showPageNumbers -> "Pág. 1 de ~$estPages"
+                    strings.isEnglish -> "Unnumbered"
+                    else -> "Sin numerar"
+                  },
                 tag = "franja_pie_hoja",
                 onClick = { showPageSetup = true },
               )

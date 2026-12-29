@@ -1,6 +1,6 @@
 # NextScan
 
-![Estado](https://img.shields.io/badge/versión-v2.4.0-2563EB?style=flat-square)
+![Estado](https://img.shields.io/badge/versión-v2.3.4-2563EB?style=flat-square)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--37)-3DDC84?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=flat-square)
@@ -9,7 +9,7 @@
 
 **NextScan** (`com.nextscan.app`) es un **escáner de documentos, visor HD, OCR offline y editor PDF 100 % local y bilingüe (Español / Inglés)** diseñado para funcionar con fluidez incluso en **teléfonos antiguos, con poca RAM, tablets o cámaras con lentes sucias, rayadas o poca luz**.
 
-> **Estado actual:** **Versión `v2.3.3` (`versionCode = 37`) — Endurecimiento Forense PDF ISO 32000-1/2 completado.** Consulta también la lista de cierre pre-lanzamiento en [`docs/AUDITORIA_BRECHAS_RELEASE_PUBLICO.md`](docs/AUDITORIA_BRECHAS_RELEASE_PUBLICO.md).
+> **Estado actual:** **Versión `v2.3.4` (`versionCode = 38`) — Parche DevSecOps de endurecimiento de sesión biométrica, E/S acotada, OOXML/hOCR y concurrencia UI.** Consulta también la lista de cierre pre-lanzamiento en [`docs/AUDITORIA_BRECHAS_RELEASE_PUBLICO.md`](docs/AUDITORIA_BRECHAS_RELEASE_PUBLICO.md).
 
 Combina una interfaz nativa **Content-First** con **Skin Adaptativo «Mica / Cristal»** (desenfoque GPU real vía **Haze `1.7.3`** en Android 12+, degradado Mica ligero en equipos modestos y modo plano ante ahorro de batería en **Kotlin + Jetpack Compose Material 3**) y un **backend resiliente de concurrencia controlada** (`ProcessingScheduler` + `ResilientScanEngine`) respaldado por el **núcleo nativo Rust (`nextscan-core`, alineado a páginas ELF de 16 KB)**, **OCR 100 % local (`Tesseract4Android`)** y un **compilador PDF multipágina en *streaming*** (`LocalMultiPagePdfCompiler`).
 
@@ -17,7 +17,7 @@ Combina una interfaz nativa **Content-First** con **Skin Adaptativo «Mica / Cri
 
 ## Principios de Ingeniería y Privacidad
 
-- **Privacidad local estricta y red confinada bajo tu permiso:** tus cédulas, facturas, contratos y firmas nunca salen del teléfono. Sin anuncios, sin rastreadores y sin Google Play Services; la conexión HTTPS cifrada solo existe en una única pasarela aislada (`SecureGoogleFontGateway`) si tú decides explícitamente descargar una fuente tipográfica verificada desde Google Fonts.
+- **Privacidad local estricta y red confinada bajo tu permiso:** tus cédulas, facturas, contratos y firmas nunca salen del teléfono. Sin anuncios, sin rastreadores y sin Google Play Services; la red HTTPS cifrada únicamente se activa si tú pulsas explícitamente descargar una fuente en Google Fonts (`SecureGoogleFontGateway`) o comprobar actualizaciones oficiales en GitHub Releases (`SecureAppUpdateChecker`, verificación *fail-closed*).
 - **Concurrencia controlada sin saturar el procesador:** `ProcessingScheduler` dosifica tareas de CPU y E/S según el hardware real (`Semaphore` + `limitedParallelism`), cede tiempo entre páginas pesadas (`yield` / respiro térmico ante presión de heap), protege equipos de baja RAM ante PDFs gigantes (`> 40 MB`) y compila PDFs multipágina en *streaming*.
 - **Cero consumo en segundo plano:** cada módulo arranca solo cuando lo usas, verifica su resultado y se detiene al terminar (`ON_STOP` y `DisposableEffect` desvinculan CameraX y liberan memoria al instante).
 - **Cero fallas silenciosas:** el motor Rust prohíbe `.unwrap()`/`.expect()` en producción; PDFs protegidos por contraseña, imágenes rotadas por EXIF o modelos OCR ausentes se gestionan con mensajes claros y recuperables en español.
@@ -27,11 +27,11 @@ Combina una interfaz nativa **Content-First** con **Skin Adaptativo «Mica / Cri
 
 ---
 
-## Capacidades Principales (`v2.3.3`)
+## Capacidades Principales (`v2.3.4`)
 
 1. **Redactor Profesional Multipágina (tipo Word → PDF) y Compositor Visual Multi-Capa:**
    - **Botón unificado «Crear» en la biblioteca:** ofrece *Redactar documento (tipo Word → PDF)*, *Nuevo PDF en blanco (diseño libre)*, *Escanear con cámara*, *Importar archivo PDF* e *Importar fotos de galería*.
-   - **Redactor Multipágina 100 % Offline (`RichDocumentWriterDialog` + `RichDocumentPdfCompiler`):** redacta informes, cartas y escritos jurídicos de `1..N` páginas con títulos H1–H3 anti-huérfanos, párrafos con **Izquierda / Centro / Derecha / Justificado real (`Tw`)**, negrita/cursiva/subrayado, paleta corporativa de colores, inserción rápida de fecha, listas con viñetas o numeradas, **tablas vectoriales con cabeceras repetidas y ajuste automático de códigos/URLs largos**, recuadros destacados multipágina sin solapamientos, saltos de página, compresión opcional `/FlateDecode`, bloque de firma manuscrita, franjas interactivas de encabezado/pie con `Página X de Y`, carga asíncrona del borrador y autoguardado atómico con *debounce*.
+   - **Redactor Multipágina 100 % Offline (`RichDocumentWriterDialog` + `RichDocumentPdfCompiler`):** redacta informes, cartas y escritos jurídicos de `1..N` páginas con títulos H1–H3 anti-huérfanos, párrafos con **Izquierda / Centro / Derecha / Justificado real (`Tw`)**, negrita/cursiva/subrayado, paleta corporativa de colores, inserción rápida de fecha, listas con viñetas o numeradas, **tablas vectoriales con cabeceras repetidas y ajuste automático de códigos/URLs largos**, recuadros destacados multipágina sin solapamientos, saltos de página, **compatibilidad universal ISO 32000-1** (`/FlateDecode` en producción para páginas y firmas PNG + `/SMask`, `/CropBox`, `/Info`, `/ID` de 16 bytes y normalización WinAnsi de símbolos), bloque de firma manuscrita, franjas interactivas de encabezado/pie con `Página X de Y` / `Page X of Y`, carga asíncrona del borrador y autoguardado atómico con *debounce*.
    - **Editor Visual de Hojas («Editar hoja») con Paridad Vectorial Nativa Rust/Kotlin, Márgenes Magnéticos, Formas y Sellos:** combina cuadros de texto con **Izquierda / Centro / Derecha / Justificado (`Tw`)**, vista previa WYSIWYG calibrada a la altura real de hoja (independiente de `fontScale`), decodificación asíncrona de imágenes/firmas, conservación de tono de papel por capa, parches de borrado aplicados siempre antes del contenido, formas con opacidad y relleno configurables, sellos con tipografía personalizada y guardia al cambiar de hoja sin cerrar el compositor.
    - **Motor híbrido ISO 32000-1/2 con paridad vectorial en Rust y Kotlin:** creación, composición multi-capa, geometría heredada de página (`/CropBox`, `/MediaBox`, `/Rotate`), PDF buscable (`3 Tr`), censura destructiva (incluyendo *Form XObjects*), unión con preservación de `/Resources` heredados, reordenamiento, rotación, extracción, marca de agua, numeración y limpieza funcionan de forma nativa en Rust (`libnextscan_core.so`) y mediante respaldo vectorial puro en Kotlin.
 2. **Escáner Profesional con Visión Sobel + Casco Convexo, Modo Lote Fluido y PDF Buscable (`3 Tr`):**
@@ -42,7 +42,7 @@ Combina una interfaz nativa **Content-First** con **Skin Adaptativo «Mica / Cri
    - **Cifrado AES-128 (`/V 4 /R 4 /AESV2`) y Desbloqueo en Memoria AES-128 / AES-256 (`PdfPasswordCryptoEngine` + `PdfAes256Crypto` + `PdfRawObjectCodec`):** desbloquea PDFs protegidos con `R2/R3 RC4`, `R4 AES-128` y **`R5/R6 AES-256` (ISO 32000-2 Algoritmo 2.B)** respetando `/EncryptMetadata false`, `/Identity`, `/XRef` streams y desempaquetado `/ObjStm`, sin crear `String` de contraseña en heap ni escribir claves en disco.
    - **Validación contextual sin falsos positivos y Modo Lectura Segura (`DocumentSecurityValidator` + `PdfDictionaryTokenScanner` + `PdfSecurityClassifier`):** distingue destinos benignos (`/OpenAction [3 0 R /Fit]` + enlaces `/URI` clicables) de ataques reales (`/OpenAction`/`/AA` con `/URI` inline o indirecto), y ofrece abrir formularios con scripts (`/JS`, `/AA`, `/XFA`) neutralizando disparadores activos.
    - **Censura Destructiva Irreversible (`LocalPdfV2Operations` + `pdf_searchable_redact.rs` + `pdf_redact_ops.rs`):** elimina operadores de texto reales dentro del área censurada (incluyendo *Form XObjects*) y quema un rectángulo negro opaco permanente imposible de copiar o revelar.
-   - **Interfaz Bilingüe Español / Inglés y Gestor OCR Multi-Idioma (`AppLanguagePreferences` + `NextScanI18n` + `OcrLanguageManager`):** cambia el idioma de la interfaz en vivo desde Ajustes (reaccionando también a cambios del idioma del sistema) y administra o importa diccionarios `.traineddata` locales acotados (máx. `25 MB`) vía SAF para OCR simultáneo en múltiples idiomas (`spa+eng`).
+   - **Interfaz Bilingüe Completa Español / Inglés, Presupuesto Adaptativo de Disco y Gestor OCR Multi-Idioma (`AppLanguagePreferences` + `NextScanI18n` + `EditorWorkingDraftManager` + `OcrLanguageManager`):** cambia el idioma completo de la interfaz en vivo desde Ajustes (blindado para pantallas estrechas `360 dp` y `fontScale 1.3×`, reaccionando a cambios del sistema), administra un presupuesto adaptativo de disco para instantáneas Undo/Redo con purga automática de temporales huérfanos al arranque sin servicios en segundo plano, muestra progreso de cola/renderizado para equipos modestos e importa diccionarios `.traineddata` locales acotados (máx. `25 MB`) vía SAF para OCR simultáneo en múltiples idiomas (`spa+eng`).
    - **Búsqueda por contenido OCR offline, Papelera 30 días, Respaldo ZIP Bidireccional, Carpetas y Bloqueo Biométrico:** búsqueda instantánea persistente ante rotación sin tildes con salto a página exacta, limpieza automática de carpetas vacías, guardado atómico en dos fases, respaldo ZIP seguro contra *Zip Slip* / *Zip Bomb* y protección biométrica con `FLAG_SECURE` persistente ante giros de pantalla.
 4. **Visor HD, OCR Offline, Editor PDF Estructural, Impresión Asíncrona y Convertidor Office Profesional:**
    - **Visor PDF HD y Miniaturas Proporcionales (`PdfViewerSession` + `PdfThumbnailLoader`):** renderizado proporcional fiel para cualquier tamaño de hoja, aislamiento de errores por página, reutilización acotada de sesiones `PdfRenderer`, desplazamiento lateral fluido, zoom `1× ↔ 2.5×` hasta `5×`, modos *Normal / Noche / Sepia*, cápsulas Mica/Cristal con objetivos `≥ 48 dp` e impresión en segundo plano con conteo real de páginas, cancelación y soporte de rangos `PageRange` (`PdfExportAndPrintHelper`).
@@ -91,7 +91,7 @@ cd ../..
 ### ABIs nativas publicadas y red opcional
 
 - **ABIs en el APK oficial:** `arm64-v8a` y `armeabi-v7a` (alineación ELF de 16 KB para Android 15+). Los equipos `x86_64` funcionan mediante el respaldo puro en Kotlin o pueden compilar `libnextscan_core.so` con `./scripts/build_rust_android.sh --include-x86_64`.
-- **Permiso `INTERNET`:** NextScan nunca sube tus documentos. La red solo se usa si pulsas **Descargar fuente** (Google Fonts por HTTPS + verificación SFNT en `SecureGoogleFontGateway`); también puedes importar un archivo `.TTF` / `.OTF` sin conexión. Consulta [`PRIVACY.md`](PRIVACY.md).
+- **Permiso `INTERNET`:** NextScan nunca sube tus documentos ni realiza conexiones automáticas en segundo plano. La red solo se usa si pulsas **Descargar fuente** (`SecureGoogleFontGateway`, Google Fonts con verificación SFNT) o **Buscar actualizaciones** (`SecureAppUpdateChecker`, GitHub Releases con verificación *fail-closed* de propietario y SHA-256); también puedes importar fuentes `.TTF` / `.OTF` sin conexión. Consulta [`PRIVACY.md`](PRIVACY.md).
 
 ---
 
@@ -102,7 +102,6 @@ Para mantener expectativas claras, estas capacidades **no** forman parte del alc
 - Rellenado interactivo campo por campo de formularios `AcroForm` / `XFA` (se abren en Modo Lectura Segura neutralizando scripts activos).
 - OCR de escritura manuscrita o reconstrucción automática de tablas complejas desde fotos muy inclinadas.
 - Sincronización en la nube (excluida por diseño de privacidad).
-- Traducción completa al inglés (`EN`): el selector está marcado como *en progreso* mientras se migran los textos restantes de la interfaz.
 
 ---
 

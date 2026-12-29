@@ -21,7 +21,7 @@ object IncomingIntentParser {
   /** Extrae y clasifica URIs sin validar contexto (útil para inspección ligera). */
   fun parse(intent: Intent?): IncomingSharePayload? {
     val action = intent?.action ?: return null
-    val mime = intent.type.orEmpty()
+    val mime = intent.type.orEmpty().trim()
     val uris =
       when (action) {
         Intent.ACTION_VIEW -> listOfNotNull(intent.data)
@@ -30,12 +30,18 @@ object IncomingIntentParser {
         else -> emptyList()
       }.distinct()
     if (uris.isEmpty()) return null
-    intent.action = null
-    return when {
-      mime.contains("pdf", ignoreCase = true) || action == Intent.ACTION_VIEW -> IncomingSharePayload.PdfUris(uris)
-      mime.startsWith("image/", ignoreCase = true) -> IncomingSharePayload.ImageUris(uris)
-      else -> null
-    }
+    val isGenericViewPdf =
+      action == Intent.ACTION_VIEW &&
+        (mime.isBlank() || mime == "*/*") &&
+        uris.all { it.scheme.equals("content", ignoreCase = true) || it.toString().lowercase().endsWith(".pdf") }
+    val payload =
+      when {
+        mime.contains("pdf", ignoreCase = true) || isGenericViewPdf -> IncomingSharePayload.PdfUris(uris)
+        mime.startsWith("image/", ignoreCase = true) -> IncomingSharePayload.ImageUris(uris)
+        else -> null
+      }
+    if (payload != null) intent.action = null
+    return payload
   }
 
   /** Extrae y valida esquema, autoridad y límite de lote de cualquier `Intent` entrante. */

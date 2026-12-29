@@ -37,6 +37,7 @@ internal object OoxmlPackageWriters {
 
   private const val SLIDE_W_EMU = 12_192_000L // 16:9 panorámico estándar (13.333 in)
   private const val SLIDE_H_EMU = 6_858_000L  // 7.5 in
+  private val SAFE_HEX_COLOR_REGEX = Regex("^[0-9A-Fa-f]{6}$")
 
   /** Construye un `.docx` editable (compatibilidad) delegando a [writeRichDocxPackage]. */
   fun writeDocxPackage(outStream: OutputStream, pagesParagraphs: List<List<DocxParagraphSpec>>) {
@@ -140,7 +141,9 @@ $docRels</Relationships>""",
     body.append("""<w:rFonts w:ascii="$safeFont" w:hAnsi="$safeFont" w:cs="$safeFont"/>""")
     if (p.isBold) body.append("<w:b/>")
     if (p.isItalic) body.append("<w:i/>")
-    body.append("""<w:color w:val="${p.hexColor}"/><w:sz w:val="${p.halfPoints}"/><w:szCs w:val="${p.halfPoints}"/>""")
+    val safeColor = p.hexColor.trim().takeIf { SAFE_HEX_COLOR_REGEX.matches(it) } ?: "111114"
+    val safeHalfPoints = p.halfPoints.coerceIn(10, 144)
+    body.append("""<w:color w:val="$safeColor"/><w:sz w:val="$safeHalfPoints"/><w:szCs w:val="$safeHalfPoints"/>""")
     body.append("""</w:rPr><w:t xml:space="preserve">${escapeXml(p.text)}</w:t></w:r></w:p>""")
   }
 
@@ -342,15 +345,25 @@ $notesRel</Relationships>""",
 
   private fun escapeXml(raw: String): String =
     buildString(raw.length) {
-      for (ch in raw) {
-        when (ch) {
-          '&' -> append("&amp;")
-          '<' -> append("&lt;")
-          '>' -> append("&gt;")
-          '"' -> append("&quot;")
-          '\'' -> append("&apos;")
-          else -> if (ch == '\t' || ch == '\n' || ch >= ' ') append(ch)
+      var i = 0
+      while (i < raw.length) {
+        val cp = raw.codePointAt(i)
+        val step = Character.charCount(cp)
+        when (cp) {
+          '&'.code -> append("&amp;")
+          '<'.code -> append("&lt;")
+          '>'.code -> append("&gt;")
+          '"'.code -> append("&quot;")
+          '\''.code -> append("&apos;")
+          else -> {
+            val isXml10Valid =
+              cp == 0x09 || cp == 0x0A || cp == 0x0D ||
+                (cp in 0x20..0x7E) || (cp in 0x80..0xD7FF) ||
+                (cp in 0xE000..0xFFFD) || (cp in 0x10000..0x10FFFF)
+            if (isXml10Valid) appendCodePoint(cp)
+          }
         }
+        i += step
       }
     }
 }

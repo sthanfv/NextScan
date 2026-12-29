@@ -7,6 +7,7 @@ import com.nextscan.app.domain.model.RichDocumentDraft
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /** Resultado verificado de compilar un documento redactado en PDF vectorial multipágina. */
 data class CompiledRichDocument(
@@ -41,6 +42,7 @@ object RichDocumentPdfCompiler {
     val contentW: Float,
     val topStartY: Float,
     val bottomLimitY: Float,
+    val isEnglish: Boolean,
   ) {
     val pages = mutableListOf(PageAccumulator())
     var curPage: PageAccumulator = pages.first()
@@ -62,11 +64,16 @@ object RichDocumentPdfCompiler {
     }
   }
 
-  /** Compila el borrador estructurado en un archivo PDF 1.4 vectorial válido y seguro. */
-  fun compile(draft: RichDocumentDraft, compressStreams: Boolean = false): Result<CompiledRichDocument> =
+  /** Compila el borrador estructurado en un archivo PDF 1.4 vectorial válido y universal (ISO 32000-1). */
+  fun compile(
+    draft: RichDocumentDraft,
+    compressStreams: Boolean = false,
+    isEnglish: Boolean = false,
+  ): Result<CompiledRichDocument> =
     runCatching {
       require(draft.blocks.isNotEmpty() && hasVisibleContent(draft.blocks)) {
-        "Agrega al menos un bloque con texto, tabla o firma antes de crear el PDF."
+        if (isEnglish) "Add at least one text, table, or signature block before creating the PDF."
+        else "Agrega al menos un bloque con texto, tabla o firma antes de crear el PDF."
       }
       val pageW = if (draft.pageWidthPt.isFinite()) draft.pageWidthPt.coerceIn(280f, 1684f) else 612f
       val pageH = if (draft.pageHeightPt.isFinite()) draft.pageHeightPt.coerceIn(280f, 2384f) else 792f
@@ -84,7 +91,7 @@ object RichDocumentPdfCompiler {
       val gsFill = w.addObject("<< /Type /ExtGState /ca 0.12 /CA 0.12 >>")
       val gsDict = "/GSCallout $gsFill 0 R"
 
-      val session = CompilerSession(w, draft.fontFamily.familyClass, leftX, rightX, contentW, topStartY, bottomLimitY)
+      val session = CompilerSession(w, draft.fontFamily.familyClass, leftX, rightX, contentW, topStartY, bottomLimitY, isEnglish)
       for (block in draft.blocks) {
         emitBlock(session, block)
       }
@@ -97,7 +104,7 @@ object RichDocumentPdfCompiler {
           ops = acc.ops, headerText = draft.headerText, footerText = draft.footerText,
           showPageNumbers = draft.showPageNumbers, page1Based = idx + 1, totalPages = totalPages,
           pageW = pageW, pageH = pageH, leftX = leftX, rightX = rightX,
-          topMargin = m.topPt, bottomMargin = m.bottomPt, fontKey = regKey,
+          topMargin = m.topPt, bottomMargin = m.bottomPt, fontKey = regKey, isEnglish = isEnglish,
         )
         val rawOps = acc.ops.toString().toByteArray(Charsets.ISO_8859_1)
         val contentId = if (compressStreams) w.addCompressedStreamObject(rawOps) else w.addStreamObject(rawOps)
@@ -107,14 +114,22 @@ object RichDocumentPdfCompiler {
         val wStr = RichDocumentPdfPrimitives.fmt("%.2f", pageW)
         val hStr = RichDocumentPdfPrimitives.fmt("%.2f", pageH)
         val pageDict =
-          "<< /Type /Page /Parent $pagesId 0 R /MediaBox [0 0 $wStr $hStr] " +
+          "<< /Type /Page /Parent $pagesId 0 R /MediaBox [0 0 $wStr $hStr] /CropBox [0 0 $wStr $hStr] " +
             "/Resources << /Font << $fontDict >> /ExtGState << $gsDict >> $xObjPart>> /Contents $contentId 0 R >>"
         pageIds.add(w.addObject(pageDict))
       }
 
+      val safeDocTitle = RichDocumentPdfPrimitives.sanitizeText(draft.title.trim().ifBlank { "NextScan Document" }).take(120)
+      val utcFmt = SimpleDateFormat("yyyyMMddHHmmss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+      val pdfDate = "D:${utcFmt.format(Date())}Z"
+      val infoId =
+        w.addObject(
+          "<< /Title ${LocalPdfStreamBuilder.pdfWinAnsiLiteral(safeDocTitle)} " +
+            "/Creator (NextScan) /Producer (NextScan Offline PDF Engine) /CreationDate ($pdfDate) >>",
+        )
       w.putReservedObject(catalogId, "<< /Type /Catalog /Pages $pagesId 0 R >>")
       w.putReservedObject(pagesId, "<< /Type /Pages /Kids [ ${pageIds.joinToString(" ") { "$it 0 R" }} ] /Count ${pageIds.size} >>")
-      val finalBytes = w.finish(catalogId)
+      val finalBytes = w.finish(catalogId, infoId)
       DocumentSecurityValidator.validatePdfBytes(finalBytes).getOrThrow()
       CompiledRichDocument(pdfBytes = finalBytes, pageCount = totalPages)
     }
@@ -310,9 +325,11 @@ object RichDocumentPdfCompiler {
       yCursor -= 12f
     }
     if (block.includeDate) {
-      val today = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date())
+      val fmtPattern = if (s.isEnglish) "yyyy-MM-dd" else "dd/MM/yyyy"
+      val today = SimpleDateFormat(fmtPattern, Locale.US).format(Date())
+      val dateLabel = if (s.isEnglish) "Date: $today" else "Fecha: $today"
       s.curPage.ops.append(RichDocumentPdfPrimitives.fmt("q BT /%s 8.5 Tf 0.40 0.44 0.50 rg %.2f %.2f Td ", regKey, sigX, yCursor))
-      s.curPage.ops.append(LocalPdfStreamBuilder.pdfWinAnsiLiteral("Fecha: $today")).append(" Tj ET Q\n")
+      s.curPage.ops.append(LocalPdfStreamBuilder.pdfWinAnsiLiteral(dateLabel)).append(" Tj ET Q\n")
       yCursor -= 10f
     }
     s.curY = yCursor - 8f

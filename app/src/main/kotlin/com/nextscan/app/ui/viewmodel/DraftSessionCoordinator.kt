@@ -92,10 +92,31 @@ internal class DraftSessionCoordinator(
 
   /** Encola una tarea externa si ya existe otra en curso (hasta `MAX_QUEUED_TASKS`). */
   fun enqueueIfBusy(task: () -> Unit): Boolean {
-    if (pendingExternalQueue.size >= MAX_QUEUED_TASKS) return false
+    if (pendingExternalQueue.size >= MAX_QUEUED_TASKS) {
+      uiState.update {
+        it.copy(
+          errorMessage = "Cola de tareas llena ($MAX_QUEUED_TASKS). Espera a que termine la operación actual.",
+        )
+      }
+      return false
+    }
     pendingExternalQueue.addLast(task)
-    uiState.update { it.copy(statusMessage = "En cola: se procesará al terminar la tarea actual.") }
+    val count = pendingExternalQueue.size
+    uiState.update { s ->
+      val baseBusy = s.busyMessage.substringBefore(" (+").ifBlank { "Procesando…" }
+      s.copy(
+        busyMessage = "$baseBusy (+$count en cola)",
+        statusMessage = "En cola ($count): se procesará al terminar la tarea actual.",
+      )
+    }
     return true
+  }
+
+  /** Añade el indicador de tareas pendientes en cola al mensaje de progreso activo. */
+  fun formatBusyWithQueue(baseMessage: String): String {
+    val clean = baseMessage.substringBefore(" (+")
+    val queued = pendingExternalQueue.size
+    return if (queued > 0) "$clean (+$queued en cola)" else clean
   }
 
   /** Despacha la siguiente tarea en cola cuando la operación actual finaliza. */
@@ -106,6 +127,6 @@ internal class DraftSessionCoordinator(
   }
 
   companion object {
-    private const val MAX_QUEUED_TASKS = 8
+    internal const val MAX_QUEUED_TASKS = 8
   }
 }

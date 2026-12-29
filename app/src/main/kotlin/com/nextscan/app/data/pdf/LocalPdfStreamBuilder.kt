@@ -1,6 +1,7 @@
 package com.nextscan.app.data.pdf
 
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.zip.Deflater
 
@@ -53,24 +54,39 @@ internal class LocalPdfStreamBuilder {
     return id
   }
 
-  fun finish(rootId: Int): ByteArray {
+  fun finish(rootId: Int, infoId: Int? = null): ByteArray {
     val maxId = nextId - 1
+    val fileIdHex = computeHexFileId(out.toByteArray())
     val xrefOffset = out.size()
     writeAscii("xref\n0 ${maxId + 1}\n0000000000 65535 f \n")
     for (id in 1..maxId) {
       writeAscii(String.format(Locale.US, "%010d 00000 n \n", offsets[id] ?: 0))
     }
-    writeAscii("trailer\n<< /Size ${maxId + 1} /Root $rootId 0 R >>\nstartxref\n$xrefOffset\n%%EOF\n")
+    val infoPart = infoId?.let { "/Info $it 0 R " }.orEmpty()
+    writeAscii(
+      "trailer\n<< /Size ${maxId + 1} /Root $rootId 0 R $infoPart/ID [<$fileIdHex> <$fileIdHex>] >>\n" +
+        "startxref\n$xrefOffset\n%%EOF\n",
+    )
     return out.toByteArray()
+  }
+
+  private fun computeHexFileId(bodyBytes: ByteArray): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(bodyBytes)
+    val sb = StringBuilder(32)
+    for (i in 0 until 16) {
+      sb.append(String.format(Locale.US, "%02X", digest[i].toInt() and 0xFF))
+    }
+    return sb.toString()
   }
 
   private fun writeAscii(text: String) = out.write(text.toByteArray(Charsets.ISO_8859_1))
 
   companion object {
-    /** Codifica texto UTF-8 español a literal PDF `WinAnsiEncoding` (`Windows-1252`) seguro. */
+    /** Codifica texto UTF-8 español/inglés a literal PDF `WinAnsiEncoding` (`Windows-1252`) seguro. */
     fun pdfWinAnsiLiteral(text: String): String {
+      val normalized = normalizeForWinAnsi(text)
       val sb = StringBuilder("(")
-      for (ch in text) {
+      for (ch in normalized) {
         val code = when (ch) {
           '\u20AC' -> 0x80
           '\u201C' -> 0x93
@@ -94,6 +110,32 @@ internal class LocalPdfStreamBuilder {
         }
       }
       return sb.append(')').toString()
+    }
+
+    /** Normaliza símbolos Unicode comunes fuera de WinAnsi para evitar cajas o signos `?` en lectores externos. */
+    fun normalizeForWinAnsi(text: String): String {
+      val out = StringBuilder(text.length)
+      for (ch in text) {
+        when (ch) {
+          '\t' -> out.append("    ")
+          '\u00A0' -> out.append(' ')
+          '\u200B', '\uFEFF', '\u00AD' -> Unit
+          '\u2713', '\u2714' -> out.append("[OK]")
+          '\u2717', '\u2718' -> out.append("[X]")
+          '\u2264' -> out.append("<=")
+          '\u2265' -> out.append(">=")
+          '\u2260' -> out.append("!=")
+          '\u2192' -> out.append("->")
+          '\u2190' -> out.append("<-")
+          '\u2194' -> out.append("<->")
+          '\u2212' -> out.append('-')
+          '\uFB01' -> out.append("fi")
+          '\uFB02' -> out.append("fl")
+          '\u25AA', '\u25CF', '\u25E6' -> out.append('\u2022')
+          else -> out.append(ch)
+        }
+      }
+      return out.toString()
     }
 
     /**

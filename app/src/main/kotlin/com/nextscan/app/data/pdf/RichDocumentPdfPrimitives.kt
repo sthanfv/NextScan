@@ -173,6 +173,7 @@ internal object RichDocumentPdfPrimitives {
     topMargin: Float,
     bottomMargin: Float,
     fontKey: String,
+    isEnglish: Boolean = false,
   ) {
     val cleanHeader = sanitizeText(headerText).take(90)
     if (cleanHeader.isNotBlank()) {
@@ -190,7 +191,7 @@ internal object RichDocumentPdfPrimitives {
         ops.append(LocalPdfStreamBuilder.pdfWinAnsiLiteral(cleanFooter)).append(" Tj ET ")
       }
       if (showPageNumbers) {
-        val label = "Página $page1Based de $totalPages"
+        val label = if (isEnglish) "Page $page1Based of $totalPages" else "Página $page1Based de $totalPages"
         val lw = LocalPdfStreamBuilder.estimateLineWidthPt(label, 8.5f)
         val px = if (cleanFooter.isBlank()) (pageW - lw) * 0.5f else (rightX - lw).coerceAtLeast(leftX)
         ops.append(fmt("BT /%s 8.5 Tf 0.36 0.40 0.47 rg %.2f %.2f Td ", fontKey, px, fy))
@@ -225,27 +226,38 @@ internal object RichDocumentPdfPrimitives {
 
   fun writeEncodedImageObject(w: LocalPdfStreamBuilder, img: LocalPdfVectorWriter.EncodedImage): Int {
     if (img.isJpeg) {
+      val colorSpace = LocalPdfStreamBuilder.detectJpegColorSpace(img.bytes)
       val dict =
         "<< /Type /XObject /Subtype /Image /Width ${img.widthPx} /Height ${img.heightPx} " +
-          "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.size} >>"
+          "/ColorSpace /$colorSpace /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.size} >>"
       return w.addCustomStreamObject(dict, img.bytes)
     }
     val smaskPart =
       img.alphaMask?.let { mask ->
+        val compressedMask = LocalPdfStreamBuilder.deflateBytes(mask)?.takeIf { it.size + 24 < mask.size }
+        val (maskFilter, maskPayload) = if (compressedMask != null) "/Filter /FlateDecode " to compressedMask else "" to mask
         val maskDict =
           "<< /Type /XObject /Subtype /Image /Width ${img.widthPx} /Height ${img.heightPx} " +
-            "/ColorSpace /DeviceGray /BitsPerComponent 8 /Length ${mask.size} >>"
-        val smaskId = w.addCustomStreamObject(maskDict, mask)
+            "/ColorSpace /DeviceGray /BitsPerComponent 8 $maskFilter/Length ${maskPayload.size} >>"
+        val smaskId = w.addCustomStreamObject(maskDict, maskPayload)
         "/SMask $smaskId 0 R "
       }.orEmpty()
+    val compressedRgb = LocalPdfStreamBuilder.deflateBytes(img.bytes)?.takeIf { it.size + 24 < img.bytes.size }
+    val (rgbFilter, rgbPayload) = if (compressedRgb != null) "/Filter /FlateDecode " to compressedRgb else "" to img.bytes
     val dict =
       "<< /Type /XObject /Subtype /Image /Width ${img.widthPx} /Height ${img.heightPx} " +
-        "/ColorSpace /DeviceRGB /BitsPerComponent 8 $smaskPart/Length ${img.bytes.size} >>"
-    return w.addCustomStreamObject(dict, img.bytes)
+        "/ColorSpace /DeviceRGB /BitsPerComponent 8 $smaskPart$rgbFilter/Length ${rgbPayload.size} >>"
+    return w.addCustomStreamObject(dict, rgbPayload)
   }
 
   fun sanitizeText(raw: String): String =
-    raw.replace("\r\n", "\n").filter { it == '\n' || !it.isISOControl() }
+    raw
+      .replace("\r\n", "\n")
+      .replace('\r', '\n')
+      .replace("\t", "    ")
+      .replace("\u200B", "")
+      .replace("\uFEFF", "")
+      .filter { it == '\n' || !it.isISOControl() }
 
   fun rgbFloat(rgb: Int): Triple<Float, Float, Float> =
     Triple(((rgb shr 16) and 0xFF) / 255f, ((rgb shr 8) and 0xFF) / 255f, (rgb and 0xFF) / 255f)

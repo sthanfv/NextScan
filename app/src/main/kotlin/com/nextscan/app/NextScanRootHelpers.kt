@@ -28,6 +28,7 @@ import com.nextscan.app.data.export.ExportConversionFormat
 import com.nextscan.app.data.export.PdfUniversalConverter
 import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.fonts.SecureGoogleFontGateway
+import com.nextscan.app.data.fonts.SfntFontValidator
 import com.nextscan.app.data.pdf.PdfExportAndPrintHelper
 import com.nextscan.app.data.storage.PublicDownloadsExporter
 import com.nextscan.app.domain.model.BlankPdfCreationSpec
@@ -39,8 +40,12 @@ import com.nextscan.app.ui.theme.nextScanStrings
 import com.nextscan.app.ui.viewmodel.LibraryAction
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
 import com.nextscan.app.ui.viewmodel.PdfEditorToolAction
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Barra lateral adaptable para pantallas anchas (`≥ 600 dp`, tablets y modo horizontal). */
 @Composable
@@ -81,16 +86,21 @@ internal class RootExportCoordinator(
   private val viewModel: NextScanViewModel,
   private val processingScheduler: ProcessingScheduler?,
 ) {
+  private val galleryExportInFlight = AtomicBoolean(false)
+
   fun exportToGallery(doc: PdfDocumentEntry, page0: Int?, losslessPng300Dpi: Boolean = false) {
+    if (!galleryExportInFlight.compareAndSet(false, true)) return
     scope.launch {
-      PdfExportAndPrintHelper.exportPdfPagesToGallery(context, doc, page0, processingScheduler, losslessPng300Dpi).fold(
-        onSuccess = { n ->
-          val fmt = if (losslessPng300Dpi) "PNG 300 DPI" else "JPG"
-          val msg = if (n == 1) "Imagen $fmt guardada en Galería (NextScan)." else "$n imágenes $fmt guardadas en Galería."
-          viewModel.reportNotice(msg, isError = false)
-        },
-        onFailure = { e -> viewModel.reportNotice(e.message ?: "No se pudieron guardar las imágenes.", isError = true) },
-      )
+      try {
+        PdfExportAndPrintHelper.exportPdfPagesToGallery(context, doc, page0, processingScheduler, losslessPng300Dpi).fold(
+          onSuccess = { n ->
+            val fmt = if (losslessPng300Dpi) "PNG 300 DPI" else "JPG"
+            val msg = if (n == 1) "Imagen $fmt guardada en Galería (NextScan)." else "$n imágenes $fmt guardadas en Galería."
+            viewModel.reportNotice(msg, isError = false)
+          },
+          onFailure = { e -> viewModel.reportNotice(e.message ?: "No se pudieron guardar las imágenes.", isError = true) },
+        )
+      } finally { galleryExportInFlight.set(false) }
     }
   }
 
@@ -148,9 +158,8 @@ internal fun GlobalFontManagementDialogHost(
       onLaunchLocalFontPicker()
     },
     onDownloadFromGoogleFonts = { query ->
-      isDownloading = true
-      activeFamily = query
-      statusNotice = null
+      if (isDownloading) return@AddFontChoiceDialog
+      isDownloading = true; activeFamily = query; statusNotice = null
       scope.launch {
         fontGateway.downloadAndVerifyFontFamily(query).fold(
           onSuccess = { desc ->
@@ -238,29 +247,36 @@ internal fun rememberRootSystemLaunchers(
   val restoreZip = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { zipUri ->
     if (zipUri != null) viewModel.performLibraryAction(LibraryAction.RestoreZipBackup(zipUri))
   }
+  val conversionInFlight = remember { AtomicBoolean(false) }
   val convertSaf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { destUri ->
-    val spec = viewModel.safStaging.consumeConversion()
-    val conv = universalConverter
-    if (destUri != null && spec != null && conv != null) {
+    val spec = viewModel.safStaging.consumeConversion(); val conv = universalConverter
+    if (destUri != null && spec != null && conv != null && conversionInFlight.compareAndSet(false, true)) {
       viewModel.reportNotice("Convirtiendo a ${spec.second.titleEs}…", isError = false)
       scope.launch {
-        conv.convertToSafUri(spec.first, spec.second, destUri).fold(
-          onSuccess = { viewModel.reportNotice("Exportado correctamente: ${spec.second.titleEs}.", isError = false) },
-          onFailure = { e -> viewModel.reportNotice(e.message ?: "No se pudo convertir el documento.", isError = true) },
-        )
+        try {
+          conv.convertToSafUri(spec.first, spec.second, destUri).fold(
+            onSuccess = { viewModel.reportNotice("Exportado correctamente: ${spec.second.titleEs}.", isError = false) },
+            onFailure = { e -> viewModel.reportNotice(e.message ?: "No se pudo convertir el documento.", isError = true) },
+          )
+        } finally { conversionInFlight.set(false) }
       }
     }
   }
   val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { fontUri ->
-    if (fontUri != null) {
-      scope.launch {
-        val bytes = runCatching { context.contentResolver.openInputStream(fontUri)?.use { it.readBytes() } }.getOrNull()
-        if (bytes == null) { viewModel.reportNotice("No se pudo leer el archivo de fuente.", true); return@launch }
-        fontCatalog.registerVerifiedFont(bytes).fold(
-          onSuccess = { d -> onFontInstalled(); viewModel.reportNotice("Fuente «${d.displayName}» instalada.", false) },
-          onFailure = { e -> viewModel.reportNotice(e.message ?: "Fuente no válida.", true) },
-        )
+    if (fontUri == null) return@rememberLauncherForActivityResult
+    scope.launch {
+      val readRes = withContext(Dispatchers.IO) {
+        DocumentSecurityValidator.validateIncomingUris(context, listOf(fontUri), maxCount = 1).mapCatching { valid ->
+          val stream = context.contentResolver.openInputStream(valid.first())
+            ?: throw IOException("No se pudo abrir el archivo de fuente seleccionado.")
+          stream.use { DocumentSecurityValidator.readStreamBounded(it, SfntFontValidator.MAX_FONT_BYTES, "La fuente supera el límite de 2 MB.") }
+        }
       }
+      val bytes = readRes.getOrElse { e -> viewModel.reportNotice(e.message ?: "No se pudo leer el archivo de fuente.", true); return@launch }
+      fontCatalog.registerVerifiedFont(bytes).fold(
+        onSuccess = { d -> onFontInstalled(); viewModel.reportNotice("Fuente «${d.displayName}» instalada.", false) },
+        onFailure = { e -> viewModel.reportNotice(e.message ?: "Fuente no válida.", true) },
+      )
     }
   }
 
@@ -356,21 +372,12 @@ internal fun RootScannerTabContent(
   liveQuadAnalyzer: ((ByteArray, Int, Int) -> com.nextscan.app.domain.model.DocumentQuadModel?)?,
 ) {
   com.nextscan.app.ui.screens.ScannerScreen(
-    scannedPages = state.scannedPages,
-    activeFilter = state.activeFilter,
-    exportProfile = state.exportProfile,
-    opticalAdvice = state.opticalAdvice,
-    isBusy = state.isBusy,
-    thumbnailLoader = thumbnailLoader,
-    isWideLayout = isWideLayout,
-    batchModeEnabled = state.batchModeEnabled,
-    pendingBatchCaptures = state.pendingBatchCaptures,
-    retakingPageId = state.retakingPageId,
-    batchDocName = state.batchDocumentName,
-    batchTargetFolder = state.batchTargetFolder,
+    scannedPages = state.scannedPages, activeFilter = state.activeFilter, exportProfile = state.exportProfile,
+    opticalAdvice = state.opticalAdvice, isBusy = state.isBusy, thumbnailLoader = thumbnailLoader,
+    isWideLayout = isWideLayout, batchModeEnabled = state.batchModeEnabled, pendingBatchCaptures = state.pendingBatchCaptures,
+    retakingPageId = state.retakingPageId, batchDocName = state.batchDocumentName, batchTargetFolder = state.batchTargetFolder,
     existingFolders = state.documents.map { it.folder }.filter { it.isNotBlank() }.distinct(),
-    bookModeEnabled = state.bookModeEnabled,
-    autoCaptureEnabled = state.autoCaptureEnabled,
+    bookModeEnabled = state.bookModeEnabled, autoCaptureEnabled = state.autoCaptureEnabled,
     onBack = { viewModel.selectTab(NextScanTab.DOCUMENTOS) },
     onSelectFilter = { mode -> viewModel.updateScanConfig(filter = mode) },
     onSelectExportProfile = { prof -> viewModel.updateScanConfig(exportProfile = prof) },
@@ -379,12 +386,9 @@ internal fun RootScannerTabContent(
     onToggleBatchMode = { viewModel.updateScanConfig(batchMode = !state.batchModeEnabled) },
     onToggleBookMode = { viewModel.updateScanConfig(bookMode = !state.bookModeEnabled) },
     onToggleAutoCapture = { viewModel.updateScanConfig(autoCapture = !state.autoCaptureEnabled) },
-    onBatchAction = viewModel::performBatchAction,
-    onCapturedImageBytes = { bytes -> viewModel.addImageBytesToScanBatch(bytes) },
-    onImportFromGallery = onImportFromGallery,
-    onReprocessPage = viewModel::reprocessScannedPage,
-    onMovePage = viewModel::moveScannedPage,
-    onRemovePage = viewModel::removeScannedPage,
+    onBatchAction = viewModel::performBatchAction, onCapturedImageBytes = { bytes -> viewModel.addImageBytesToScanBatch(bytes) },
+    onImportFromGallery = onImportFromGallery, onReprocessPage = viewModel::reprocessScannedPage,
+    onMovePage = viewModel::moveScannedPage, onRemovePage = viewModel::removeScannedPage,
     onExportPdf = { name, idCard -> viewModel.exportScanBatchToPdf(name, idCard) },
     onCameraError = { err -> viewModel.reportNotice(err, isError = true) },
     embedSearchableOcr = state.embedSearchableOcrOnBatch,

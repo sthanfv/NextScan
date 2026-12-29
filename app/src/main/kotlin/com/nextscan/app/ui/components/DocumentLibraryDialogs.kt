@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,12 +43,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.nextscan.app.data.storage.VaultMetadataStore
 import com.nextscan.app.domain.model.DEFAULT_DOCUMENT_FOLDERS
 import com.nextscan.app.domain.model.DocumentSortOrder
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.ui.theme.NextScanGlassCard
+import com.nextscan.app.ui.theme.nextScanStrings
 
 /** Barra horizontal de carpetas locales (*Todos, Personal, Trabajo, Trámites* y personalizadas) y orden. */
 @Composable
@@ -59,6 +63,7 @@ fun LibraryFilterAndSortBar(
   availableFolders: List<String> = DEFAULT_DOCUMENT_FOLDERS,
   modifier: Modifier = Modifier,
 ) {
+  val s = nextScanStrings()
   var sortMenuExpanded by remember { mutableStateOf(false) }
 
   Row(
@@ -74,31 +79,44 @@ fun LibraryFilterAndSortBar(
       val folders = remember(availableFolders) { listOf("") + availableFolders.distinct() }
       folders.forEach { folder ->
         val selected = selectedFolder == folder
-        val label = folder.ifBlank { "Todos" }
+        val tagKey = folder.ifBlank { "todos" }.lowercase()
+        val label = folder.ifBlank { s.tr("Todos", "All") }
         FilterChip(
           selected = selected,
           onClick = { onSelectFolder(folder) },
-          label = { Text(label, maxLines = 1) },
-          modifier = Modifier.testTag("chip_carpeta_${label.lowercase()}"),
+          label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+          modifier = Modifier.testTag("chip_carpeta_$tagKey"),
         )
       }
     }
 
     Box {
+      val sortLabel =
+        when (sortOrder) {
+          DocumentSortOrder.RECIENTES -> s.tr("Recientes", "Recent")
+          DocumentSortOrder.NOMBRE_AZ -> s.tr("Nombre A-Z", "Name A-Z")
+          DocumentSortOrder.PESO -> s.tr("Mayor peso", "Largest size")
+        }
       IconButton(
         onClick = { sortMenuExpanded = true },
         modifier = Modifier.testTag("btn_ordenar_biblioteca"),
       ) {
         Icon(
           Icons.AutoMirrored.Rounded.Sort,
-          contentDescription = "Ordenar por ${sortOrder.label}",
+          contentDescription = s.tr("Ordenar por $sortLabel", "Sort by $sortLabel"),
           tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
       DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
         DocumentSortOrder.entries.forEach { option ->
+          val optLabel =
+            when (option) {
+              DocumentSortOrder.RECIENTES -> s.tr("Recientes", "Recent")
+              DocumentSortOrder.NOMBRE_AZ -> s.tr("Nombre A-Z", "Name A-Z")
+              DocumentSortOrder.PESO -> s.tr("Mayor peso", "Largest size")
+            }
           DropdownMenuItem(
-            text = { Text(option.label) },
+            text = { Text(optLabel) },
             leadingIcon = {
               if (option == sortOrder) {
                 Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -115,36 +133,61 @@ fun LibraryFilterAndSortBar(
   }
 }
 
-/** Diálogo limpio para renombrar un PDF local en la biblioteca. */
+private const val MAX_DOCUMENT_NAME_LENGTH = 72
+
+/** Diálogo limpio para renombrar un PDF local en la biblioteca con límite acotado y anti-doble envío. */
 @Composable
 fun RenameDocumentDialog(
   document: PdfDocumentEntry,
   onDismiss: () -> Unit,
   onConfirm: (String) -> Unit,
 ) {
-  var newName by remember(document.id) { mutableStateOf(document.displayName) }
+  val s = nextScanStrings()
+  var newName by remember(document.id) { mutableStateOf(document.displayName.take(MAX_DOCUMENT_NAME_LENGTH)) }
+  var submitted by remember(document.id) { mutableStateOf(false) }
 
   AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text("Renombrar documento") },
+    onDismissRequest = { if (!submitted) onDismiss() },
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+    modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 480.dp),
+    title = { Text(s.tr("Renombrar documento", "Rename document")) },
     text = {
-      OutlinedTextField(
-        value = newName,
-        onValueChange = { newName = it },
-        singleLine = true,
-        label = { Text("Nuevo nombre") },
-        modifier = Modifier.fillMaxWidth().testTag("input_renombrar_doc"),
-      )
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedTextField(
+          value = newName,
+          onValueChange = { if (!submitted) newName = it.take(MAX_DOCUMENT_NAME_LENGTH) },
+          enabled = !submitted,
+          singleLine = true,
+          label = { Text(s.tr("Nuevo nombre", "New name")) },
+          modifier = Modifier.fillMaxWidth().testTag("input_renombrar_doc"),
+        )
+        Text(
+          text = "${newName.length}/$MAX_DOCUMENT_NAME_LENGTH",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.align(Alignment.End),
+        )
+      }
     },
     confirmButton = {
       TextButton(
-        enabled = newName.trim().isNotEmpty(),
-        onClick = { onConfirm(newName.trim()) },
-        modifier = Modifier.testTag("btn_confirmar_renombrar"),
-      ) { Text("Guardar") }
+        enabled = !submitted && newName.trim().isNotEmpty(),
+        onClick = {
+          val clean = newName.trim()
+          if (!submitted && clean.isNotEmpty()) {
+            submitted = true
+            onConfirm(clean)
+          }
+        },
+        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_confirmar_renombrar"),
+      ) { Text(s.saveLabel) }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) { Text("Cancelar") }
+      TextButton(
+        enabled = !submitted,
+        onClick = onDismiss,
+        modifier = Modifier.heightIn(min = 48.dp),
+      ) { Text(s.cancelButton) }
     },
   )
 }
@@ -157,27 +200,29 @@ fun MoveToFolderDialog(
   onSelectFolder: (String) -> Unit,
   availableFolders: List<String> = DEFAULT_DOCUMENT_FOLDERS,
 ) {
+  val s = nextScanStrings()
   val options = remember(availableFolders) { listOf("") + availableFolders.distinct() }
   var customFolder by remember(document.id) { mutableStateOf("") }
   val cleanCustom = VaultMetadataStore.sanitizeFolderName(customFolder)
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Mover a carpeta") },
+    title = { Text(s.actionMoveFolder) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-          text = "Elige la carpeta local para «${document.displayName}»:",
+          text = s.tr("Elige la carpeta local para «${document.displayName}»:", "Choose the local folder for \"${document.displayName}\":"),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(bottom = 6.dp),
         )
         options.forEach { folder ->
-          val label = folder.ifBlank { "Sin carpeta" }
+          val tagKey = folder.ifBlank { "sin carpeta" }.lowercase()
+          val label = folder.ifBlank { s.tr("Sin carpeta", "No folder") }
           val isCurrent = document.folder == folder
           TextButton(
             onClick = { onSelectFolder(folder) },
-            modifier = Modifier.fillMaxWidth().testTag("btn_elegir_carpeta_${label.lowercase()}"),
+            modifier = Modifier.fillMaxWidth().testTag("btn_elegir_carpeta_$tagKey"),
           ) {
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -189,10 +234,10 @@ fun MoveToFolderDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
                 Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(label)
+                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
               }
               if (isCurrent) {
-                Icon(Icons.Rounded.Check, contentDescription = "Carpeta actual", modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Check, contentDescription = s.tr("Carpeta actual", "Current folder"), modifier = Modifier.size(18.dp))
               }
             }
           }
@@ -206,19 +251,19 @@ fun MoveToFolderDialog(
             value = customFolder,
             onValueChange = { customFolder = it.take(VaultMetadataStore.MAX_FOLDER_NAME_LENGTH) },
             singleLine = true,
-            label = { Text("Nueva carpeta") },
+            label = { Text(s.tr("Nueva carpeta", "New folder")) },
             modifier = Modifier.weight(1f).testTag("input_carpeta_personalizada"),
           )
           TextButton(
             enabled = cleanCustom.isNotEmpty(),
             onClick = { onSelectFolder(cleanCustom) },
             modifier = Modifier.testTag("btn_crear_carpeta_personalizada"),
-          ) { Text("Crear") }
+          ) { Text(s.actionCreate) }
         }
       }
     },
     confirmButton = {
-      TextButton(onClick = onDismiss) { Text("Cerrar") }
+      TextButton(onClick = onDismiss) { Text(s.closeLabel) }
     },
   )
 }
@@ -231,6 +276,7 @@ fun DocumentsEmptyStateCard(
   searchQuery: String,
   modifier: Modifier = Modifier,
 ) {
+  val s = nextScanStrings()
   NextScanGlassCard(modifier = modifier.fillMaxWidth()) {
     Column(
       modifier = Modifier.padding(24.dp),
@@ -246,9 +292,9 @@ fun DocumentsEmptyStateCard(
       Text(
         text =
           when {
-            !hasAnyDocuments -> "Sin documentos todavía"
-            selectedFolder.isNotBlank() && searchQuery.isBlank() -> "Sin archivos en «$selectedFolder»"
-            else -> "Sin resultados para «$searchQuery»"
+            !hasAnyDocuments -> s.tr("Sin documentos todavía", "No documents yet")
+            selectedFolder.isNotBlank() && searchQuery.isBlank() -> s.tr("Sin archivos en «$selectedFolder»", "No files in \"$selectedFolder\"")
+            else -> s.tr("Sin resultados para «$searchQuery»", "No results for \"$searchQuery\"")
           },
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold,
@@ -256,9 +302,12 @@ fun DocumentsEmptyStateCard(
       Text(
         text =
           if (!hasAnyDocuments) {
-            "Pulsa «Escanear» o «+» para importar un PDF y trabajar 100 % sin conexión."
+            s.tr(
+              "Pulsa «Escanear» o «+» para importar un PDF y trabajar 100 % sin conexión.",
+              "Tap \"Scan\" or \"Create\" to import a PDF and work 100% offline.",
+            )
           } else {
-            "Prueba otra carpeta o cambia el criterio de búsqueda."
+            s.tr("Prueba otra carpeta o cambia el criterio de búsqueda.", "Try another folder or adjust your search query.")
           },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -279,6 +328,7 @@ fun LibraryHeaderStatusPills(
   onOpenTrash: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val s = nextScanStrings()
   FlowRow(
     modifier = modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -286,9 +336,16 @@ fun LibraryHeaderStatusPills(
     itemVerticalAlignment = Alignment.CenterVertically,
   ) {
     Text(
-      text = if (documentCount == 0) "Sin archivos" else "$documentCount ${if (documentCount == 1) "archivo" else "archivos"}",
+      text =
+        when {
+          documentCount == 0 -> s.tr("Sin archivos", "No files")
+          documentCount == 1 -> s.tr("1 archivo", "1 file")
+          else -> s.tr("$documentCount archivos", "$documentCount files")
+        },
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
       modifier = Modifier.testTag("txt_conteo_documentos"),
     )
     if (trashedCount > 0) {
@@ -301,15 +358,16 @@ fun LibraryHeaderStatusPills(
           ) {
             Icon(
               imageVector = Icons.Rounded.DeleteSweep,
-              contentDescription = "Abrir papelera",
+              contentDescription = s.tr("Abrir papelera", "Open trash"),
               tint = MaterialTheme.colorScheme.onErrorContainer,
               modifier = Modifier.size(13.dp),
             )
             Text(
-              text = "Papelera ($trashedCount)",
+              text = s.tr("Papelera ($trashedCount)", "Trash ($trashedCount)"),
               style = MaterialTheme.typography.labelSmall,
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onErrorContainer,
+              maxLines = 1,
             )
           }
         }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -119,8 +120,8 @@ fun EditorMinimalHeader(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-    IconButton(onClick = onBack, modifier = Modifier.testTag("btn_volver_editor")) {
-      Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver a Documentos")
+    IconButton(onClick = onBack, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_volver_editor")) {
+      Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.tr("Volver a Documentos", "Back to Documents"))
     }
     Column(modifier = Modifier.weight(1f)) {
       Text(
@@ -134,6 +135,8 @@ fun EditorMinimalHeader(
         text = "$activePageCount ${if (activePageCount == 1) strings.pageSingular else strings.pagePlural}",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
     }
 
@@ -141,16 +144,16 @@ fun EditorMinimalHeader(
       IconButton(
         onClick = onUndo,
         enabled = canUndo && !isBusy,
-        modifier = Modifier.testTag("btn_editor_deshacer"),
+        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_editor_deshacer"),
       ) {
-        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Deshacer cambio")
+        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = strings.tr("Deshacer cambio", "Undo change"))
       }
       IconButton(
         onClick = onRedo,
         enabled = canRedo && !isBusy,
-        modifier = Modifier.testTag("btn_editor_rehacer"),
+        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_editor_rehacer"),
       ) {
-        Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "Rehacer cambio")
+        Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = strings.tr("Rehacer cambio", "Redo change"))
       }
     }
 
@@ -158,9 +161,9 @@ fun EditorMinimalHeader(
       IconButton(
         onClick = onToggleMultiSelect,
         enabled = !isBusy,
-        modifier = Modifier.testTag("btn_editor_seleccion_multiple"),
+        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_editor_seleccion_multiple"),
       ) {
-        Icon(Icons.Rounded.Checklist, contentDescription = "Seleccionar varias páginas")
+        Icon(Icons.Rounded.Checklist, contentDescription = strings.tr("Seleccionar varias páginas", "Select multiple pages"))
       }
     }
 
@@ -168,9 +171,9 @@ fun EditorMinimalHeader(
       IconButton(
         onClick = { toolsMenuExpanded = true },
         enabled = !isBusy,
-        modifier = Modifier.testTag("btn_editor_herramientas"),
+        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_editor_herramientas"),
       ) {
-        Icon(Icons.Rounded.MoreVert, contentDescription = "Herramientas del PDF")
+        Icon(Icons.Rounded.MoreVert, contentDescription = strings.tr("Herramientas del PDF", "PDF Tools"))
       }
       if (toolsMenuExpanded) {
         EditorToolsBottomSheet(
@@ -201,10 +204,10 @@ fun EditorMinimalHeader(
       onClick = onSaveEdited,
       enabled = !isBusy && activePageCount > 0,
       shape = RoundedCornerShape(50),
-      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
       modifier = Modifier.padding(end = 6.dp).testTag("btn_guardar_edicion"),
     ) {
-      Text(strings.saveLabel, fontWeight = FontWeight.SemiBold, maxLines = 1)
+      Text(strings.saveLabel, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     }
   }
@@ -229,6 +232,7 @@ fun CleanEditablePageTile(
   dragOffset: Offset = Offset.Zero,
   modifier: Modifier = Modifier,
 ) {
+  val s = nextScanStrings()
   val thumb by produceState<Bitmap?>(initialValue = null, document.filePath, document.updatedAtMs, page.sourcePage1Based) {
     value = thumbnailLoader.loadPdfPageThumbnail(document.filePath, page.sourcePage1Based - 1, document.updatedAtMs)
   }
@@ -287,7 +291,7 @@ fun CleanEditablePageTile(
         if (bmp != null) {
           Image(
             bitmap = bmp.asImageBitmap(),
-            contentDescription = "Página ${index + 1}",
+            contentDescription = s.tr("Página ${index + 1}", "Page ${index + 1}"),
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().graphicsLayer { rotationZ = page.extraRotationDeg.toFloat() },
           )
@@ -330,7 +334,7 @@ fun CleanEditablePageTile(
             Box(contentAlignment = Alignment.Center) {
               Icon(
                 Icons.Rounded.Check,
-                contentDescription = "Seleccionada",
+                contentDescription = s.tr("Seleccionada", "Selected"),
                 tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(14.dp),
               )

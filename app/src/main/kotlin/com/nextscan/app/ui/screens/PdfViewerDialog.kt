@@ -11,7 +11,9 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -54,6 +56,7 @@ import com.nextscan.app.ui.components.ViewerBottomGlassCapsule
 import com.nextscan.app.ui.components.ViewerTopGlassCapsule
 import com.nextscan.app.ui.components.buildReaderColorFilter
 import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.nextScanStrings
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import java.io.File
@@ -81,6 +84,7 @@ fun PdfViewerDialog(
   previewExtraRotationDeg: Int = 0,
 ) {
   val context = LocalContext.current
+  val strings = nextScanStrings()
   val scope = rememberCoroutineScope()
   var session by remember(document.filePath) { mutableStateOf<PdfViewerSession?>(null) }
   var totalPages by remember(document.filePath) { mutableIntStateOf(document.pageCount.coerceAtLeast(1)) }
@@ -240,7 +244,18 @@ fun PdfViewerDialog(
               )
             activeError != null ->
               Text(text = activeError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
-            else -> CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            else ->
+              Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                Text(
+                  text = if (strings.isEnglish) "Rendering page ${pageIdx + 1}…" else "Renderizando página ${pageIdx + 1}…",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = Color.White.copy(alpha = 0.82f),
+                )
+              }
           }
         }
       }

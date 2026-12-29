@@ -142,8 +142,9 @@ fun LibrarySearchBar(
         )
       }
       if (currentText.isNotEmpty()) {
+        val clearDesc = nextScanStrings().tr("Limpiar búsqueda", "Clear search")
         IconButton(onClick = { textState.clearText() }) {
-          Icon(Icons.Rounded.Close, contentDescription = "Limpiar búsqueda", modifier = Modifier.size(18.dp))
+          Icon(Icons.Rounded.Close, contentDescription = clearDesc, modifier = Modifier.size(18.dp))
         }
       }
     }
@@ -236,13 +237,13 @@ fun DocumentRowCard(
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
+        val s = nextScanStrings()
         val timeLabel = DocumentTimeFormatter.formatActivityTimestamp(entry.updatedAtMs)
         val folderSuffix = if (entry.folder.isNotBlank()) " • ${entry.folder}" else ""
         val ocrSuffix = if (isOcrIndexed && ocrMatch == null) " • OCR" else ""
+        val pageUnit = if (entry.pageCount == 1) s.tr("pág.", "p.") else s.tr("págs.", "pp.")
         Text(
-          text =
-            "$timeLabel • ${entry.pageCount} ${if (entry.pageCount == 1) "pág." else "págs."} • " +
-              "${MemoryGuard.formatSizeHuman(entry.sizeBytes)}$folderSuffix$ocrSuffix",
+          text = "$timeLabel • ${entry.pageCount} $pageUnit • ${MemoryGuard.formatSizeHuman(entry.sizeBytes)}$folderSuffix$ocrSuffix",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
@@ -253,13 +254,14 @@ fun DocumentRowCard(
         }
       }
 
+      val menuDesc = nextScanStrings().tr("Opciones del documento", "Document options")
       IconButton(
         onClick = { menuExpanded = true },
         modifier = Modifier.testTag("doc_menu_${entry.id}"),
       ) {
         Icon(
           Icons.Rounded.MoreVert,
-          contentDescription = "Opciones del documento",
+          contentDescription = menuDesc,
           tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
@@ -327,18 +329,22 @@ private fun DocumentActionsBottomSheet(
     ) {
       Text(entry.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
       val timestamp = DocumentTimeFormatter.formatActivityTimestamp(entry.updatedAtMs)
+      val strings = nextScanStrings()
+      val pageUnit = if (entry.pageCount == 1) strings.pageSingular else strings.pagePlural
       Text(
-        text = "$timestamp • ${entry.pageCount} págs. • ${MemoryGuard.formatSizeHuman(entry.sizeBytes)}",
+        text = "$timestamp • ${entry.pageCount} $pageUnit • ${MemoryGuard.formatSizeHuman(entry.sizeBytes)}",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(bottom = 8.dp),
       )
-      val strings = nextScanStrings()
       SheetActionRow(Icons.Rounded.EditNote, strings.actionEditPdf) { onDismiss(); onOpenEditor() }
       SheetActionRow(Icons.Rounded.Transform, strings.actionConvert) {
         onDismiss(); onOpenConverter()
       }
-      SheetActionRow(Icons.Rounded.FindInPage, if (isOcrIndexed) "Re-indexar texto OCR" else "Indexar texto OCR") {
+      SheetActionRow(
+        Icons.Rounded.FindInPage,
+        if (isOcrIndexed) strings.tr("Re-indexar texto OCR", "Re-index OCR text") else strings.tr("Indexar texto OCR", "Index OCR text"),
+      ) {
         onDismiss(); onIndexOcr()
       }
       SheetActionRow(Icons.Rounded.FindInPage, strings.toolMakeSearchableTitle, modifier = Modifier.testTag("accion_doc_pdf_buscable")) {
@@ -347,7 +353,10 @@ private fun DocumentActionsBottomSheet(
       SheetActionRow(Icons.Rounded.Lock, strings.toolProtectPdfTitle, modifier = Modifier.testTag("accion_doc_proteger_clave")) {
         onDismiss(); onProtectWithPassword()
       }
-      SheetActionRow(Icons.AutoMirrored.Rounded.CallMerge, if (isSelectedForMerge) "Quitar de unión" else "Seleccionar para unir") {
+      SheetActionRow(
+        Icons.AutoMirrored.Rounded.CallMerge,
+        if (isSelectedForMerge) strings.tr("Quitar de unión", "Remove from merge") else strings.tr("Seleccionar para unir", "Select to merge"),
+      ) {
         onDismiss(); onToggleMerge()
       }
       SheetActionRow(Icons.Rounded.DriveFileRenameOutline, strings.actionRename) { onDismiss(); onRequestRename() }

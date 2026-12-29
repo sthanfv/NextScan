@@ -75,10 +75,11 @@ fun PdfPasswordUnlockDialog(
   val strings = nextScanStrings()
   var password by remember { mutableStateOf("") }
   var visible by remember { mutableStateOf(false) }
+  var submitted by remember(documentName, errorMessage) { mutableStateOf(false) }
   DisposableEffect(Unit) { onDispose { password = "" } }
 
   AlertDialog(
-    onDismissRequest = { if (!isBusy) onDismiss() },
+    onDismissRequest = { if (!isBusy && !submitted) onDismiss() },
     properties = DialogProperties(usePlatformDefaultWidth = false),
     modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 480.dp).testTag("dialog_desbloquear_pdf"),
     icon = { Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
@@ -124,11 +125,14 @@ fun PdfPasswordUnlockDialog(
     confirmButton = {
       Button(
         onClick = {
-          val chars = password.toCharArray()
-          password = ""
-          onConfirmPassword(chars)
+          if (!submitted && !isBusy && password.isNotEmpty()) {
+            submitted = true
+            val chars = password.toCharArray()
+            password = ""
+            onConfirmPassword(chars)
+          }
         },
-        enabled = !isBusy && password.isNotEmpty(),
+        enabled = !isBusy && !submitted && password.isNotEmpty(),
         modifier = Modifier.heightIn(min = 48.dp).testTag("btn_confirmar_desbloqueo"),
       ) {
         Text(strings.unlockConfirmButton)
@@ -137,7 +141,7 @@ fun PdfPasswordUnlockDialog(
     dismissButton = {
       TextButton(
         onClick = onDismiss,
-        enabled = !isBusy,
+        enabled = !isBusy && !submitted,
         modifier = Modifier.heightIn(min = 48.dp).testTag("btn_cancelar_desbloqueo"),
       ) {
         Text(strings.cancelButton)

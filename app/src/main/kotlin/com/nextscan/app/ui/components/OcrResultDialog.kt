@@ -57,6 +57,7 @@ fun OcrResultDialog(
   result: OcrResultState,
   onCopied: (String) -> Unit,
   onDismiss: () -> Unit,
+  onBeforeShare: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val strings = nextScanStrings()
@@ -101,6 +102,7 @@ fun OcrResultDialog(
         }
         TextButton(
           onClick = {
+            onBeforeShare()
             val send =
               Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
