@@ -89,17 +89,27 @@ internal class PdfDocumentOperations(
   ): Result<PdfDocumentEntry> =
     mutateBytes(doc, sourceDoc, stepCount, pendingPages, "paginado") { initialBytes ->
       if (batch.chunks.isEmpty()) return@mutateBytes Result.success(initialBytes)
+      val basePageCount = engine.inspectPdfPageCount(initialBytes).getOrDefault(doc.pageCount).coerceAtLeast(1)
+      val start = batch.startPage1Based.coerceIn(1, basePageCount)
       val extraPages = (batch.chunks.size - 1).coerceAtLeast(0)
       var working = initialBytes
       if (extraPages > 0) {
         val blankExtra = engine.buildBlankPdf(595f, 842f, extraPages).getOrElse { return@mutateBytes Result.failure(it) }
         working = engine.mergePdfs(listOf(working, blankExtra)).getOrElse { return@mutateBytes Result.failure(it) }
+        if (start < basePageCount) {
+          // Inserta las páginas nuevas inmediatamente después de la página de inicio para conservar el flujo del documento
+          val reordered = buildList(basePageCount + extraPages) {
+            for (p in 1..start) add(EditablePdfPage(uid = "p$p", sourcePage1Based = p))
+            for (p in (basePageCount + 1)..(basePageCount + extraPages)) add(EditablePdfPage(uid = "n$p", sourcePage1Based = p))
+            for (p in (start + 1)..basePageCount) add(EditablePdfPage(uid = "t$p", sourcePage1Based = p))
+          }
+          working = engine.reorderAndTransformPdf(working, reordered).getOrElse { return@mutateBytes Result.failure(it) }
+        }
       }
-      val start = batch.startPage1Based.coerceAtLeast(1)
-      val totalPagesAfter = doc.pageCount + extraPages
+      val totalPagesAfter = basePageCount + extraPages
       val template = batch.templateTextBox
       for ((idx, chunkText) in batch.chunks.withIndex()) {
-        val targetPage = if (idx == 0) start else (doc.pageCount + idx).coerceAtMost(totalPagesAfter)
+        val targetPage = (start + idx).coerceAtMost(totalPagesAfter)
         val layer: PageComposerLayer.TextBox =
           if (idx == 0) {
             template.copy(text = chunkText)
@@ -119,7 +129,7 @@ internal class PdfDocumentOperations(
       Result.success(working)
     }
 
-  /** Consolida el borrador vivo (y cualquier reordenamiento pendiente) guardando el documento final. */
+  /** Consolida el borrador vivo en dos fases seguras: guarda y verifica primero antes de mover el original a la papelera. */
   suspend fun commitEditorSessionOverwrite(
     activeDoc: PdfDocumentEntry,
     sourceDoc: PdfDocumentEntry,
@@ -127,12 +137,21 @@ internal class PdfDocumentOperations(
   ): Result<PdfDocumentEntry> =
     runCpu {
       val finalBytes = materializer.readPdfMaterialized(activeDoc, specs).getOrElse { return@runCpu Result.failure(it) }
-      if (sourceDoc.filePath.isNotBlank() && java.io.File(sourceDoc.filePath).exists()) {
+      val savedEntry = repository.savePdfAtomic(sourceDoc.displayName, finalBytes, initialFolder = sourceDoc.folder)
+        .getOrElse { return@runCpu Result.failure(it) }
+      val hadOriginal = sourceDoc.filePath.isNotBlank() && java.io.File(sourceDoc.filePath).exists() &&
+        sourceDoc.filePath != savedEntry.filePath
+      if (hadOriginal) {
         repository.moveDocumentToTrash(sourceDoc)
       }
-      val saved = repository.savePdfAtomic(sourceDoc.displayName, finalBytes, initialFolder = sourceDoc.folder)
-      if (saved.isSuccess) draftManager?.discardSession()
-      saved
+      val finalEntry =
+        if (hadOriginal && savedEntry.displayName != sourceDoc.displayName) {
+          repository.renameDocument(savedEntry, sourceDoc.displayName).getOrDefault(savedEntry)
+        } else {
+          savedEntry
+        }
+      draftManager?.discardSession()
+      Result.success(finalEntry)
     }
 
   /** Consolida el borrador vivo guardándolo como un nuevo PDF con el nombre exacto elegido por el usuario. */
@@ -156,9 +175,14 @@ internal class PdfDocumentOperations(
       repository.savePdfAtomic("${doc.displayName}_editado", edited, initialFolder = doc.folder)
     }
 
-  suspend fun extractPageRange(doc: PdfDocumentEntry, fromPage1Based: Int, toPage1Based: Int): Result<PdfDocumentEntry> =
+  suspend fun extractPageRange(
+    doc: PdfDocumentEntry,
+    fromPage1Based: Int,
+    toPage1Based: Int,
+    pendingPages: List<EditablePdfPage> = emptyList(),
+  ): Result<PdfDocumentEntry> =
     runCpu {
-      val raw = materializer.readPdf(doc).getOrElse { return@runCpu Result.failure(it) }
+      val raw = materializer.readPdfMaterialized(doc, pendingPages).getOrElse { return@runCpu Result.failure(it) }
       val extracted = engine.splitPdfRange(raw, fromPage1Based, toPage1Based).getOrElse { return@runCpu Result.failure(it) }
       repository.savePdfAtomic("${doc.displayName}_p${fromPage1Based}_${toPage1Based}", extracted, initialFolder = doc.folder)
     }

@@ -1255,6 +1255,79 @@ Se remediaron los **12 hallazgos (`H-01` a `H-12`)** detectados en la auditoría
 - **APK oficial firmado (`CN=sthanfv`):**
   - `NextScan-v2.3.3-R8-instalable.apk`: `22,740,263` bytes (`21.69 MB`) | SHA-256 `84F51E8EBA9CE3609AEE4E930CFC6764732F53B6137E7A309451BA09BA7BCD56`.
 
+---
+
+## Registro de Cierre — Auditoría Forense y Remediación Integral PDF ISO 32000-1/2 (Fases 1, 2 y 3 sobre `v2.3.3`)
+
+### Qué cambió y por qué
+Se realizó una auditoría forense completa del motor de creación, edición, seguridad, cifrado, visor, impresión y compositor PDF (Rust + Kotlin + Compose), remediando integralmente las 3 fases priorizadas:
+1. **Fase 1 (P0) — Integridad ISO 32000-1/2, Seguridad Contextual y Estabilidad de Sesión:**
+   - **Motor Rust (`pdf_page_geom.rs` [nuevo], `pdf_redact_ops.rs` [nuevo], `pdf_truetype.rs`, `pdf_builder.rs`, `pdf_compress.rs`, `pdf_stamp.rs`, `pdf_editor.rs`, `pdf_direct_edit.rs`, `pdf_annotate.rs`, `pdf_shapes.rs`, `pdf_searchable_redact.rs`, `pdf_font_meta.rs`, `pdf_layout.rs`, `jni_*.rs`, `lib.rs`):** resolución de geometría heredada (`/CropBox`, `/MediaBox`, `/Rotate`), envoltura `q..Q` de streams existentes antes de anexar contenido nuevo, compresión `FlateDecode` en streams creados, preservación de `/Resources` heredados al unir/reordenar, detección real de `ColorSpace` JPEG por SOF, protección de `/SMask` al comprimir, purga recursiva de texto en *Form XObjects* al redactar/borrar, y JNI estilizado para formas y sellos (`nativeStampShapeStyledOnPdf` / `nativeStampQuickStampStyledOnPdf`) manteniendo `0` `.unwrap()`/`.expect()` y `≤ 400` líneas por archivo.
+   - **Motor Kotlin (`LocalPdfV2Operations.kt`, `LocalPdfFallbackOperations.kt`, `LocalPdfVectorWriter.kt`, `LocalPdfStreamBuilder.kt`, `LocalPdfShapeOps.kt`, `LocalMultiPagePdfCompiler.kt`, `SearchablePdfComposer.kt`, `RichDocumentPdfCompiler.kt`, `AutoTextPaginator.kt`):** tabla `xref` real (`(?m)^xref\r?\n` sin confundir `startxref`), orden lógico de páginas `/Root -> /Pages -> /Kids`, detección SOF de `ColorSpace` JPEG, compresión `FlateDecode` de flujos RGB/`SMask` y opcional en `RichDocumentPdfCompiler`, corrección de `emitCallout` multipágina sin solapamientos, `runCancelSafeCatching` y fail-closed real en Android cuando falla `PdfRenderer`.
+   - **Validación contextual sin falsos positivos (`PdfDictionaryTokenScanner.kt`, `DocumentSecurityValidator.kt`, `PdfSecurityClassifier.kt`):** seguimiento de profundidad `<< >>` y análisis contextual de `/OpenAction`/`/AA` (inline e indirecto) para permitir enlaces `/URI` clicables normales mientras se bloquean `/URI` auto-disparados.
+   - **Sesión atómica y Undo/Redo seguro (`PdfDocumentOperations.kt`, `PdfEditorMutationResolver.kt`, `DraftSessionCoordinator.kt`, `EditorWorkingDraftManager.kt`, `DirectStudioFontActions.kt`):** guardado de sobrescritura en dos fases (guarda y verifica en disco antes de mover el original a la papelera y renombrar sin sufijos `_2`), bloqueo `isBusy` durante Undo/Redo binario con limpieza determinista al restaurar, conteo ligero con `PdfRenderer`, propagación de `pendingPages` en `extractPageRange`, paginación automática contigua tras la página de inicio y emisión de todos los parches de borrado antes de las capas de contenido.
+2. **Fase 2 (P1) — Paridad WYSIWYG, Memoria y Rendimiento UI:**
+   - `DirectPageStudioDialog.kt`, `DirectStudioCanvas.kt`, `ComposerLayerNode.kt`, `ComposerSelectionOverlay.kt`, `PdfEditorDialogsHost.kt`, `PageComposerModels.kt`: escala tipográfica WYSIWYG calibrada a `pageHeightPt` real e independiente de `fontScale`, decodificación asíncrona de imágenes/firmas en `Dispatchers.IO` con `inSampleSize`, preservación de `coverRgb` por capa, guarda anti-doble-toque `isApplying`, permanencia en estudio al aplicar y cambiar de página (`onApplyComposedLayersKeepOpen`), soporte completo de `familyClass`/`customTtfBytes` en `StampBox`, opacidad/relleno real en formas y áreas táctiles `≥ 48 dp` en manijas de selección.
+   - `RichDocumentWriterDialog.kt` y `OcrLanguageManager.kt`: carga asíncrona del borrador con *debounce* `350 ms`, eliminación de `!!` y lectura acotada de diccionarios `.traineddata` (`≤ 25 MB`).
+3. **Fase 3 (P2) — Estándares PDF Modernos (AES-256, `/ObjStm`, `/XRef`, Impresión Asíncrona y Renderizado Proporcional):**
+   - **Criptografía y Parser (`PdfAes256Crypto.kt` [nuevo], `PdfRawObjectCodec.kt`, `PdfPasswordCryptoEngine.kt`):** parser de objetos respetando `/Length` binario (inmune a literales `endobj`/`endstream` dentro de streams), extracción balanceada de `/Encrypt` anidado, lectura de `/XRef` streams, desempaquetado acotado de `/ObjStm`, respeto a `/EncryptMetadata false` y `/Identity`, y descifrado completo ISO 32000-2 **AES-256 (`/V 5 /R 5` y `/R 6` Algoritmo 2.B)** para contraseñas de usuario y propietario sin instanciar `String` en heap.
+   - **Visor, Miniaturas, Conversor e Impresión (`PdfViewerSession.kt`, `PdfThumbnailLoader.kt`, `PdfExportAndPrintHelper.kt`, `PdfUniversalConverter.kt`):** renderizado proporcional fiel sin aplastar hojas panorámicas/estrechas, pool acotado de hasta 2 `PdfRenderer` abiertos y nitidez HD (`1440 px`) en `PdfThumbnailLoader`, e impresión en segundo plano (`Dispatchers.IO`) con conteo real de páginas, `CancellationSignal` y extracción real de subconjuntos `PageRange`.
+
+### Decisiones técnicas tomadas
+- Se mantuvo `compressStreams: Boolean = false` como valor por defecto en `RichDocumentPdfCompiler.compile` (y streams de texto en claro en `LocalPdfVectorWriter`) para preservar retrocompatibilidad con pruebas que inspeccionan operadores PDF de texto, habilitando compresión `/FlateDecode` bajo parámetro y siempre sobre streams RGB/`SMask` pesados.
+- `LocalPdfPrintAdapter` utiliza `LocalPdfFallbackOperations(cacheDir).reorderAndTransformPdf` únicamente cuando el usuario solicita un subconjunto parcial de `PageRange`, haciendo copia directa cancelable en streaming para `ALL_PAGES`.
+- En Rust, la purga de texto se desacopló en `pdf_redact_ops.rs` y la geometría/recursos en `pdf_page_geom.rs` para mantener cada archivo `≤ 400` líneas y `0` `.unwrap()`/`.expect()`.
+
+### Estado actual del sistema
+- **Versión:** `2.3.3` (`versionCode = 37`).
+- **Validaciones ejecutadas en el entorno cloud Android:**
+  - Verificación de invariantes: `100 %` de archivos `.kt` y `.rs` en producción `≤ 400` líneas; `0` ocurrencias de `.unwrap(` / `.expect(` en `rust/nextscan-core/src/`.
+  - `compile_applet`: ✅ Compilación Android exitosa.
+  - `./gradlew :app:testDebugUnitTest detekt --console=plain`: ✅ `129/129` pruebas unitarias/Robolectric/arquitectura aprobadas (`6/6` nuevas en `NextScanForensicRemediationTest`), `:app:detekt` `0` incidencias.
+- **Pendiente en equipo local o GitHub Actions CI (sin `cargo` en el contenedor Android):**
+  - Ejecutar `cd rust/nextscan-core && cargo clippy --all-targets -- -D warnings && cargo test` y recompilar `libnextscan_core.so` (`./scripts/build_rust_android.sh` o `.\scripts\build_rust_android.ps1`) antes de generar el APK Release final.
+
+---
+
+## Registro de Cierre — Tema Oscuro Dinámico Material 3 y Auditoría Integral (Visual, Técnica, Procesamiento y Lógica sobre `v2.3.3`)
+
+### Qué cambió y por qué
+1. **Tema oscuro dinámico Material 3 en todas las vistas de escaneo, galería/biblioteca y ajustes:**
+   - **`ThemePreferences.kt` [nuevo], `NextScanTheme.kt`, `NextScanI18n.kt`, `MainActivity.kt`, `ThemeModeControls.kt` [nuevo]:** persistencia local de modo de tema (`Sistema`, `Claro`, `Oscuro`) e interruptor opcional de **Color dinámico Material You (Android 12+)** usando `dynamicDarkColorScheme`/`dynamicLightColorScheme` con respaldo de paleta Material 3 completa (incluyendo roles `tertiary` y `surfaceContainerLowest..Highest`), `LocalThemeController`, y sincronización en vivo del brillo de iconos de barra de estado y navegación (`WindowCompat.getInsetsController`).
+   - **Acceso inmediato (`≥ 48 dp`) en todas las vistas clave:** `LibraryTopHeader.kt` (`btn_tema_biblioteca`), `ScannerOverlayControls.kt` (`btn_tema_escaner`), `ScannerBatchSheet.kt` (`btn_tema_lote`), `ScannedPagePreviewDialog.kt` (`btn_tema_preview_pagina`) y cabecera fija + selector completo (`chip_tema_*` y `switch_color_dinamico`) en `VisualEffectsDialog.kt`.
+2. **Correcciones visuales y de accesibilidad:**
+   - Eliminados colores hexadecimales fijos en `ScannerOverlayControls.kt`, `ScannerBatchFilmstripBar.kt`, `CropQuadOverlay.kt`, `ScannedPagePreviewDialog.kt`, `ScannerCameraComponents.kt` (estado sin permiso de cámara) y `PdfViewerOverlays.kt`, sustituidos por tokens `MaterialTheme.colorScheme`.
+   - Envueltas las cápsulas interactivas de `PdfViewerOverlays.kt` (`visor_zoom_pill`, modos de lectura y `visor_btn_ocr`) en contenedores `heightIn(min = 48.dp)` para cumplir accesibilidad estricta.
+   - `PdfViewerDialog.kt`: aislado el error de sesión (`sessionError`) del mapa de errores por página (`pageErrors`) priorizando páginas ya renderizadas para evitar que el fallo en otra hoja oculte la página actual.
+3. **Correcciones de procesamiento óptico, filtros y OCR:**
+   - **`LocalDocumentImageProcessor.kt` [nuevo] y `AndroidLocalFallbackEngine.kt`:** reemplazado el filtro B/N de contraste global rígido (que oscurecía por completo documentos en interiores) por **binarización adaptativa local en malla `16×16`** con pase de **dilatación morfológica `3×3` y piso de papel global (`0.55×`)** para conservar tanto papel en sombra como bloques sólidos de tinta oscura; reemplazado el diagnóstico `max - min` por histograma robusto de percentiles `p95 - p5` y normalización automática de niveles por filas.
+   - **`SobelEdgeDetector.kt`:** migrado `detectQuadBitmap` de `getPixel()` anidado a lectura por filas `getPixels()` y añadida verificación `isStrictlyConvexQuad()` para rechazar cuadriláteros cruzados (mariposa) o colineales degenerados.
+   - **`OcrImagePreprocessor.kt`:** corregido `coerceIn(64, safeMax)` en `renderPdfPageIntoBitmap` para conservar la relación de aspecto exacta de recibos estrechos o páginas panorámicas antes de Tesseract.
+4. **Correcciones técnicas de ciclo de vida, cámara, memoria y lógica de lote:**
+   - **`MainActivity.kt`:** persistido `isVaultUnlocked` en `onSaveInstanceState` para evitar rebloqueo biométrico espurio al rotar pantalla.
+   - **`NextScanRootScreen.kt`:** añadido `LocalConfiguration.current` al `remember` de cadenas para reaccionar al cambio de idioma del sistema.
+   - **`ScannerCameraComponents.kt`:** protegida la inicialización asíncrona de CameraX con `AtomicBoolean(isDisposed)` + `shutdownNow()` en `onDispose` y añadida re-vinculación limpia de `ImageCapture` al alternar entre Modo Lote y 1 página.
+   - **`ScannerScreen.kt`:** protegida la eliminación de `tempFile` con `scope.isActive` + `NonCancellable` para eliminar fugas en `cacheDir` ante cancelación mid-captura, y añadido el botón **«Descartar»** (`btn_salir_descartar_lote`) al diálogo de salida del lote.
+   - **`ScanBatchOperations.kt`:** `rotatePage90` ahora rota 90° el cuadrilátero personalizado del usuario (`QuadStabilityTracker.rotateNormalizedQuad`) en lugar de restablecerlo, y `rotateJpegFile90` decodifica con `inSampleSize` acotado (`MAX_ROTATE_SIDE_PX = 2800`) evitando picos OOM en sensores de alta resolución.
+   - **`ScanBatchQueueCoordinator.kt` y `NextScanViewModel.kt`:** añadido contador generacional `AtomicLong(batchGeneration)` invalidado en `ClearBatch` y al exportar PDF para erradicar páginas zombi de capturas en vuelo, y protegido `publishPendingCount` para no sobrescribir tareas `isBusy` externas.
+   - **`DocumentsLibraryScreen.kt`:** `searchQuery` migrado a `rememberSaveable` y añadido `LaunchedEffect` para limpiar automáticamente carpetas personalizadas vacías cuando se borra o mueve su último documento.
+
+### Archivos afectados
+- **Nuevos:** `core/ThemePreferences.kt`, `ui/components/ThemeModeControls.kt`, `data/nativebridge/LocalDocumentImageProcessor.kt`, `app/src/test/kotlin/com/nextscan/app/ThemeAndAuditRegressionTest.kt`.
+- **Modificados:** `MainActivity.kt`, `NextScanRootScreen.kt`, `core/SobelEdgeDetector.kt`, `data/nativebridge/AndroidLocalFallbackEngine.kt`, `data/ocr/OcrImagePreprocessor.kt`, `ui/theme/NextScanTheme.kt`, `ui/theme/NextScanI18n.kt`, `ui/components/LibraryTopHeader.kt`, `ui/components/VisualEffectsDialog.kt`, `ui/components/ScannerOverlayControls.kt`, `ui/components/ScannerBatchFilmstripBar.kt`, `ui/components/ScannerBatchSheet.kt`, `ui/components/ScannedPagePreviewDialog.kt`, `ui/components/CropQuadOverlay.kt`, `ui/components/PdfViewerOverlays.kt`, `ui/components/ScannerCameraComponents.kt`, `ui/screens/DocumentsLibraryScreen.kt`, `ui/screens/ScannerScreen.kt`, `ui/screens/PdfViewerDialog.kt`, `ui/viewmodel/NextScanViewModel.kt`, `ui/viewmodel/ScanBatchOperations.kt`, `ui/viewmodel/ScanBatchQueueCoordinator.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- Se fijó la cabecera del título en `VisualEffectsBottomSheet` fuera del `verticalScroll` para mantener visibilidad permanente del encabezado y del botón cerrar al desplazar los ajustes.
+- En la binarización adaptativa local (`LocalDocumentImageProcessor`), se añadió dilatación 3×3 + piso global `0.55×` tras descubrir en las pruebas unitarias que bloques sólidos de tinta mayores a una celda de la malla 16×16 bajaban su propio percentil 80 local.
+- Se compactó `ScanBatchOperations.kt` por debajo del límite arquitectónico estricto (`≤ 400` líneas) verificado por `ArchitectureStandardsTest`.
+
+### Estado actual del sistema
+- **Versión:** `2.3.3` (`versionCode = 37`).
+- **Validaciones ejecutadas:**
+  - `compile_applet`: ✅ Compilación Android exitosa.
+  - `./gradlew :app:testDebugUnitTest detekt --console=plain`: ✅ `138/138` pruebas unitarias/Robolectric/Compose/arquitectura aprobadas (`9/9` nuevas en `ThemeAndAuditRegressionTest`), `:app:detekt` `0` incidencias.
+
+
 
 
 

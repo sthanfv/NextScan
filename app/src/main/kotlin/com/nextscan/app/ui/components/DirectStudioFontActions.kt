@@ -45,9 +45,15 @@ internal object DirectStudioFontActions {
    * Expande automáticamente cualquier bloque movido o achicado desde un texto original del PDF
    * anteponiendo un parche limpiador sobre `originBounds` para evitar duplicados al estampar.
    */
-  fun expandOriginEraseLayers(layers: List<PageComposerLayer>): List<PageComposerLayer> =
-    layers.flatMap { l ->
-      if (l is PageComposerLayer.TextBox && l.originBounds != null && !l.isErasePatch) {
+  fun expandOriginEraseLayers(layers: List<PageComposerLayer>): List<PageComposerLayer> {
+    val erasePatches = ArrayList<PageComposerLayer>()
+    val contentLayers = ArrayList<PageComposerLayer>(layers.size)
+    for (l in layers) {
+      if (l is PageComposerLayer.TextBox && l.isErasePatch) {
+        erasePatches.add(l)
+        continue
+      }
+      if (l is PageComposerLayer.TextBox && l.originBounds != null) {
         val o = l.originBounds
         val movedOrShrunk =
           kotlin.math.abs(l.xNorm - o.xNorm) > 0.002f ||
@@ -55,7 +61,7 @@ internal object DirectStudioFontActions {
             l.widthNorm + 0.002f < o.widthNorm ||
             l.heightNorm + 0.002f < o.heightNorm
         if (movedOrShrunk) {
-          val erasePatch =
+          erasePatches.add(
             PageComposerLayer.TextBox(
               xNorm = o.xNorm,
               yNorm = o.yNorm,
@@ -65,15 +71,14 @@ internal object DirectStudioFontActions {
               coverBackground = true,
               coverRgb = l.coverRgb,
               isErasePatch = true,
-            )
-          listOf(erasePatch, l)
-        } else {
-          listOf(l)
+            ),
+          )
         }
-      } else {
-        listOf(l)
       }
+      contentLayers.add(l)
     }
+    return erasePatches + contentLayers
+  }
 
   /**
    * Elimina una capa: si provenía de texto existente del PDF (`originBounds != null`), deja un
@@ -145,11 +150,16 @@ internal object DirectStudioFontActions {
     val enriched =
       withContext(Dispatchers.IO) {
         expanded.map { l ->
-          if (l is PageComposerLayer.TextBox && l.text.isNotBlank()) {
-            val d = availableFonts.firstOrNull { it.id == l.fontId } ?: selectedFont
-            l.copy(customTtfBytes = fontCatalog.loadFontBytesForPdf(d, l.isBold), familyClass = d.familyClass)
-          } else {
-            l
+          when {
+            l is PageComposerLayer.TextBox && l.text.isNotBlank() -> {
+              val d = availableFonts.firstOrNull { it.id == l.fontId } ?: selectedFont
+              l.copy(customTtfBytes = fontCatalog.loadFontBytesForPdf(d, l.isBold), familyClass = d.familyClass)
+            }
+            l is PageComposerLayer.StampBox -> {
+              val d = l.fontId?.let { fid -> availableFonts.firstOrNull { it.id == fid } } ?: selectedFont
+              l.copy(customTtfBytes = fontCatalog.loadFontBytesForPdf(d, true), familyClass = d.familyClass)
+            }
+            else -> l
           }
         }
       }

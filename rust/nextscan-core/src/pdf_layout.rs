@@ -8,7 +8,7 @@ use crate::pdf_font_meta::{
     obj_num_f32, parse_font_meta, read_mat, serialize_detected_lines_json, FontMeta, Mat2D,
 };
 pub use crate::pdf_font_meta::PdfDetectedTextLine;
-use crate::pdf_stamp::resolve_page_media_box;
+use crate::pdf_page_geom::{resolve_page_visual_geom, PageVisualGeom};
 use lopdf::content::{Content, Operation};
 use lopdf::{Document, Encoding, Object};
 use std::collections::BTreeMap;
@@ -41,9 +41,7 @@ pub fn inspect_pdf_page_layout(
     let Some(&page_id) = pages.get(&page_1based) else {
         return Err(ScanError::PaginaFueraDeRango(format!("No se encontró la página {page_1based}.")));
     };
-    let (mb_x0, mb_y0, mb_x1, mb_y1) = resolve_page_media_box(&doc, page_id);
-    let page_w = (mb_x1 - mb_x0).max(72.0);
-    let page_h = (mb_y1 - mb_y0).max(72.0);
+    let geom = resolve_page_visual_geom(&doc, page_id);
 
     let mut encodings = BTreeMap::new();
     let mut font_metas = BTreeMap::new();
@@ -63,8 +61,8 @@ pub fn inspect_pdf_page_layout(
         return Ok(Vec::new());
     };
 
-    let spans = collect_rich_spans(&content.operations, &encodings, &font_metas);
-    Ok(group_spans_to_detected_lines(spans, mb_x0, mb_y0, mb_x1, mb_y1, page_w, page_h))
+    let spans = collect_rich_spans(&content.operations, &encodings, &font_metas, &geom);
+    Ok(group_spans_to_detected_lines(spans, geom.visual_w, geom.visual_h))
 }
 
 /// Serializa el mapa tipográfico de una página en JSON compacto y escapado para la frontera JNI.
@@ -77,6 +75,7 @@ fn collect_rich_spans<'a>(
     ops: &[Operation],
     encodings: &'a BTreeMap<Vec<u8>, Encoding<'a>>,
     metas: &'a BTreeMap<Vec<u8>, FontMeta>,
+    geom: &PageVisualGeom,
 ) -> Vec<RichSpan> {
     let mut ctm = Mat2D::ID;
     let mut stack: Vec<(Mat2D, [u8; 3])> = Vec::new();
@@ -178,7 +177,7 @@ fn collect_rich_spans<'a>(
                 for operand in slice {
                     emit_rich_operand(
                         operand, active_enc, &active_meta, &mut tm, ctm, font_size, char_space,
-                        word_space, h_scale, rgb, &mut spans,
+                        word_space, h_scale, rgb, geom, &mut spans,
                     );
                 }
             }
@@ -200,15 +199,16 @@ fn emit_rich_operand(
     ws: f32,
     hs: f32,
     rgb: [u8; 3],
+    geom: &PageVisualGeom,
     spans: &mut Vec<RichSpan>,
 ) {
     match operand {
-        Object::String(bytes, _) => push_rich_span(bytes, enc, meta, tm, ctm, fs, cs, ws, hs, rgb, spans),
+        Object::String(bytes, _) => push_rich_span(bytes, enc, meta, tm, ctm, fs, cs, ws, hs, rgb, geom, spans),
         Object::Array(items) => {
             for item in items {
                 match item {
                     Object::String(bytes, _) => {
-                        push_rich_span(bytes, enc, meta, tm, ctm, fs, cs, ws, hs, rgb, spans);
+                        push_rich_span(bytes, enc, meta, tm, ctm, fs, cs, ws, hs, rgb, geom, spans);
                     }
                     Object::Integer(k) => *tm = Mat2D::tr(-(*k as f32 / 1000.0) * fs * hs, 0.0).mul(*tm),
                     Object::Real(k) => *tm = Mat2D::tr(-(*k / 1000.0) * fs * hs, 0.0).mul(*tm),
@@ -232,6 +232,7 @@ fn push_rich_span(
     ws: f32,
     hs: f32,
     rgb: [u8; 3],
+    geom: &PageVisualGeom,
     spans: &mut Vec<RichSpan>,
 ) {
     let decoded = enc
@@ -241,10 +242,9 @@ fn push_rich_span(
         return;
     }
     let world0 = tm.mul(ctm);
-    let x0 = world0.0[4];
-    let y0 = world0.0[5];
+    let (vx0, vy0) = geom.pdf_to_visual_point(world0.0[4], world0.0[5]);
     let scale_y = world0.0[3].hypot(world0.0[2]).max(0.5);
-    let eff_fs = (fs * scale_y).clamp(6.0, 72.0);
+    let eff_fs = (fs * scale_y).clamp(6.0, 200.0);
     let mut adv = 0.0_f32;
     let is_multibyte_cid = bytes.len() >= 2 && bytes.len() > decoded.chars().count() + 1 && !meta.has_explicit_widths;
     if !is_multibyte_cid && meta.has_explicit_widths {
@@ -260,11 +260,13 @@ fn push_rich_span(
         }
     }
     *tm = Mat2D::tr(adv, 0.0).mul(*tm);
-    let x1 = tm.mul(ctm).0[4].max(x0 + 1.0);
+    let world1 = tm.mul(ctm);
+    let (vx1, _) = geom.pdf_to_visual_point(world1.0[4], world1.0[5]);
+    let (x0, x1) = (vx0.min(vx1), vx0.max(vx1).max(vx0 + 1.0));
     if !decoded.chars().all(char::is_control) {
         spans.push(RichSpan {
             x: x0,
-            y: y0,
+            y: vy0,
             end_x: x1,
             font_size: eff_fs,
             char_space: cs * scale_y,
@@ -278,10 +280,6 @@ fn push_rich_span(
 
 fn group_spans_to_detected_lines(
     mut spans: Vec<RichSpan>,
-    mb_x0: f32,
-    mb_y0: f32,
-    mb_x1: f32,
-    mb_y1: f32,
     page_w: f32,
     page_h: f32,
 ) -> Vec<PdfDetectedTextLine> {
@@ -319,8 +317,8 @@ fn group_spans_to_detected_lines(
         }
         for cl in clusters {
             let Some(first) = cl.first() else { continue };
-            let min_x = cl.iter().map(|s| s.x).fold(f32::MAX, f32::min).clamp(mb_x0, mb_x1);
-            let max_x = cl.iter().map(|s| s.end_x).fold(f32::MIN, f32::max).clamp(min_x + 4.0, mb_x1);
+            let min_x = cl.iter().map(|s| s.x).fold(f32::MAX, f32::min).clamp(0.0, page_w);
+            let max_x = cl.iter().map(|s| s.end_x).fold(f32::MIN, f32::max).clamp(min_x + 4.0, page_w);
             let mut txt = String::new();
             let mut prev_end: Option<f32> = None;
             for sp in &cl {
@@ -336,10 +334,10 @@ fn group_spans_to_detected_lines(
             if clean_txt.is_empty() {
                 continue;
             }
-            let top_pdf_y = (baseline_y + max_fs * 0.88).clamp(mb_y0, mb_y1);
+            let top_pdf_y = (baseline_y + max_fs * 0.88).clamp(0.0, page_h);
             let box_h_pt = (max_fs * 1.24).max(8.0);
-            let x_norm = ((min_x - mb_x0) / page_w).clamp(0.0, 0.98);
-            let y_norm = ((mb_y1 - top_pdf_y) / page_h).clamp(0.0, 0.98);
+            let x_norm = (min_x / page_w).clamp(0.0, 0.98);
+            let y_norm = ((page_h - top_pdf_y) / page_h).clamp(0.0, 0.98);
             let w_norm = ((max_x - min_x + max_fs * 0.35) / page_w).clamp(0.02, (1.0 - x_norm).max(0.02));
             let h_norm = (box_h_pt / page_h).clamp(0.009, (1.0 - y_norm).max(0.009));
 

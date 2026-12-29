@@ -143,18 +143,20 @@ pub fn build_id_card_pdf(front_jpeg: &[u8], back_jpeg: &[u8]) -> ScanResult<Vec<
 }
 
 fn add_jpeg_xobject(doc: &mut Document, jpeg_bytes: &[u8], width: u32, height: u32) -> ObjectId {
-    let stream = Stream::new(
+    let color_space = crate::pdf_page_geom::detect_jpeg_color_space(jpeg_bytes);
+    let mut stream = Stream::new(
         dictionary! {
             "Type" => "XObject",
             "Subtype" => "Image",
             "Width" => width as i64,
             "Height" => height as i64,
-            "ColorSpace" => "DeviceRGB",
+            "ColorSpace" => color_space,
             "BitsPerComponent" => 8,
             "Filter" => "DCTDecode",
         },
         jpeg_bytes.to_vec(),
     );
+    stream.allows_compression = false;
     doc.add_object(stream)
 }
 

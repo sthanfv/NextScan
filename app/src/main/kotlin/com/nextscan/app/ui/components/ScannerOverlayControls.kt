@@ -105,7 +105,8 @@ fun ScannerTopFloatingBar(
         ScannerModePill(
           label = if (batchModeEnabled) "Lote" else "1 pág.",
           active = batchModeEnabled,
-          activeColor = Color(0xFF2563EB),
+          activeColor = MaterialTheme.colorScheme.primary,
+          activeContentColor = MaterialTheme.colorScheme.onPrimary,
           icon = Icons.Rounded.BurstMode,
           testTag = "chip_modo_lote",
           onClick = onToggleBatchMode,
@@ -113,7 +114,8 @@ fun ScannerTopFloatingBar(
         ScannerModePill(
           label = "Auto",
           active = autoCaptureEnabled,
-          activeColor = Color(0xFF059669),
+          activeColor = MaterialTheme.colorScheme.secondary,
+          activeContentColor = MaterialTheme.colorScheme.onSecondary,
           icon = Icons.Rounded.AutoAwesome,
           testTag = "chip_autocaptura",
           onClick = onToggleAutoCapture,
@@ -121,14 +123,18 @@ fun ScannerTopFloatingBar(
         ScannerModePill(
           label = "Libro",
           active = bookModeEnabled,
-          activeColor = Color(0xFF0A84FF),
+          activeColor = MaterialTheme.colorScheme.tertiary,
+          activeContentColor = MaterialTheme.colorScheme.onTertiary,
           icon = Icons.AutoMirrored.Rounded.MenuBook,
           testTag = "chip_modo_libro",
           onClick = onToggleBookMode,
         )
       }
       Box(modifier = Modifier.nextScanGlass(shape = CircleShape, overrideTier = scannerGlassTier, forceDark = true)) {
-        IconButton(onClick = onToggleTorch) {
+        ThemeModeQuickToggleButton(testTag = "btn_tema_escaner", tint = Color.White)
+      }
+      Box(modifier = Modifier.nextScanGlass(shape = CircleShape, overrideTier = scannerGlassTier, forceDark = true)) {
+        IconButton(onClick = onToggleTorch, modifier = Modifier.testTag("btn_linterna_escaner")) {
           Icon(
             imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
             contentDescription = "Linterna",
@@ -184,12 +190,14 @@ private fun ScannerModePill(
   label: String,
   active: Boolean,
   activeColor: Color,
+  activeContentColor: Color,
   icon: ImageVector,
   testTag: String,
   onClick: () -> Unit,
 ) {
   val pillShape = RoundedCornerShape(50)
   val scannerGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
+  val contentTint = if (active) activeContentColor else Color.White
   Box(
     contentAlignment = Alignment.Center,
     modifier = Modifier.heightIn(min = 48.dp).clip(pillShape).clickable(role = Role.Checkbox, onClick = onClick).testTag(testTag),
@@ -205,10 +213,10 @@ private fun ScannerModePill(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-      Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+      Icon(icon, contentDescription = null, tint = contentTint, modifier = Modifier.size(14.dp))
       Text(
         text = label,
-        color = Color.White,
+        color = contentTint,
         fontSize = 11.sp,
         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = 1,
@@ -274,12 +282,12 @@ fun ScannerBottomControlBar(
         ) {
           Box(
             modifier =
-              if (selected) Modifier.clip(chipShape).background(Color(0xFF0A84FF), chipShape)
+              if (selected) Modifier.clip(chipShape).background(MaterialTheme.colorScheme.primary, chipShape)
               else Modifier.nextScanGlass(shape = chipShape, overrideTier = scannerGlassTier, forceDark = true),
           ) {
             Text(
               text = mode.label,
-              color = Color.White,
+              color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
               fontSize = 12.sp,
               fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
               modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -366,7 +374,7 @@ private fun BatchReviewThumbButton(
       Box(contentAlignment = Alignment.Center) {
         Text(
           text = if (pendingCaptures > 0) "${scannedCount + pendingCaptures}" else "$scannedCount",
-          color = Color.White,
+          color = MaterialTheme.colorScheme.onPrimary,
           fontSize = 10.sp,
           fontWeight = FontWeight.Bold,
         )
@@ -374,10 +382,10 @@ private fun BatchReviewThumbButton(
     }
     Surface(
       shape = RoundedCornerShape(topStart = 6.dp),
-      color = Color(0xCC0A84FF),
+      color = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
       modifier = Modifier.align(Alignment.BottomEnd),
     ) {
-      Icon(Icons.Rounded.Check, contentDescription = "Guardar lote", tint = Color.White, modifier = Modifier.size(16.dp))
+      Icon(Icons.Rounded.Check, contentDescription = "Guardar lote", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
     }
   }
 }

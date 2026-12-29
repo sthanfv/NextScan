@@ -80,7 +80,7 @@ fun CropQuadOverlay(
   val accentColor = MaterialTheme.colorScheme.primary
 
   Column(
-    modifier = modifier.fillMaxSize().background(Color(0xFF0B111A)).systemBarsPadding().padding(12.dp),
+    modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).systemBarsPadding().padding(12.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     Row(
@@ -93,12 +93,12 @@ fun CropQuadOverlay(
           text = "Ajustar 4 esquinas",
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.SemiBold,
-          color = Color.White,
+          color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
           text = "Arrastra cada círculo hasta las puntas del documento",
           style = MaterialTheme.typography.bodySmall,
-          color = Color(0xFFCBD5E1),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
       TextButton(

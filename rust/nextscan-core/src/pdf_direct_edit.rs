@@ -7,9 +7,8 @@
 use crate::error::{ScanError, ScanResult};
 use crate::geometry::MAX_INPUT_SIDE;
 use crate::pdf_editor::{load_pdf_checked, save_pdf_bytes};
-use crate::pdf_stamp::{
-    append_content_stream, extract_page_resources_clone, resolve_page_media_box,
-};
+use crate::pdf_page_geom::resolve_page_visual_geom;
+use crate::pdf_stamp::{append_content_stream, extract_page_resources_clone};
 use crate::pdf_truetype::{
     embed_font_with_metrics, measure_winansi_line_width, pdf_winansi_literal,
     wrap_text_lines_to_width,
@@ -62,14 +61,14 @@ pub fn apply_rich_text_box_on_pdf(
 ) -> ScanResult<Vec<u8>> {
     let coords = [req.x_norm, req.y_norm, req.width_norm, req.height_norm];
     if coords.iter().any(|v| !v.is_finite())
-        || !(0.0..=0.985).contains(&req.x_norm)
-        || !(0.0..=0.985).contains(&req.y_norm)
-        || !(0.015..=0.99).contains(&req.width_norm)
-        || !(0.008..=0.95).contains(&req.height_norm)
+        || !(0.0..=0.99).contains(&req.x_norm)
+        || !(0.0..=0.99).contains(&req.y_norm)
+        || !(0.01..=0.995).contains(&req.width_norm)
+        || !(0.008..=0.985).contains(&req.height_norm)
     {
         return Err(ScanError::EsquinasInvalidas("El área de edición o corrector está fuera de la página.".to_string()));
     }
-    let clean_text: String = req.text.replace("\r\n", "\n").chars().filter(|c| *c == '\n' || !c.is_control()).take(2400).collect();
+    let clean_text: String = req.text.replace("\r\n", "\n").chars().filter(|c| *c == '\n' || !c.is_control()).take(60_000).collect();
     let has_text = !clean_text.trim().is_empty();
     if !req.cover_background && !has_text {
         return Err(ScanError::EsquinasInvalidas("Escribe un texto o activa el cuadro corrector para cubrir un área.".to_string()));
@@ -77,25 +76,20 @@ pub fn apply_rich_text_box_on_pdf(
 
     let mut doc = load_pdf_checked(pdf_bytes, "documento")?;
     let page_id = resolve_target_page(&doc, req.page_1based)?;
-    let (mb_x0, mb_y0, mb_x1, mb_y1) = resolve_page_media_box(&doc, page_id);
-    let page_w = (mb_x1 - mb_x0).max(72.0);
-    let page_h = (mb_y1 - mb_y0).max(72.0);
+    let geom = resolve_page_visual_geom(&doc, page_id);
+    let page_w = geom.visual_w;
+    let page_h = geom.visual_h;
 
     let box_w = (page_w * req.width_norm).max(8.0);
     let box_h = (page_h * req.height_norm).max(6.0);
-    let box_x = (mb_x0 + page_w * req.x_norm).clamp(mb_x0, (mb_x1 - box_w).max(mb_x0));
-    let box_top_y = (mb_y1 - page_h * req.y_norm).clamp(mb_y0 + box_h, mb_y1);
-    let box_bottom_y = (box_top_y - box_h).max(mb_y0);
+    let box_x = (page_w * req.x_norm).clamp(0.0, (page_w - box_w).max(0.0));
+    let box_top_y = (page_h - page_h * req.y_norm).clamp(box_h, page_h);
+    let box_bottom_y = (box_top_y - box_h).max(0.0);
 
-    let mut ops = Vec::new();
+    let mut ops = vec![Operation::new("q", vec![]), geom.visual_cm_op()];
     if req.cover_background {
-        // Purga físicamente operadores de texto PDF subyacentes en la región para evitar efecto cebolla/duplicados
-        crate::pdf_searchable_redact::purge_text_ops_in_rects(
-            &mut doc,
-            page_id,
-            &[(box_x, box_bottom_y, box_x + box_w, box_top_y)],
-            false,
-        );
+        let pdf_aabb = geom.visual_rect_to_pdf_aabb(box_x, box_bottom_y, box_x + box_w, box_top_y);
+        let _ = crate::pdf_searchable_redact::purge_text_ops_in_rects(&mut doc, page_id, &[pdf_aabb], false);
         let (cr, cg, cb) = (req.cover_rgb[0] as f32 / 255.0, req.cover_rgb[1] as f32 / 255.0, req.cover_rgb[2] as f32 / 255.0);
         ops.push(Operation::new("q", vec![]));
         ops.push(Operation::new("rg", vec![cr.into(), cg.into(), cb.into()]));
@@ -105,22 +99,19 @@ pub fn apply_rich_text_box_on_pdf(
     }
 
     if has_text {
-        let font_pt = req.font_size_pt.clamp(6.0, 72.0);
+        let font_pt = req.font_size_pt.clamp(6.0, 200.0);
         let line_mult = req.line_spacing_mult.clamp(0.9, 2.5);
         let leading_pt = (font_pt * line_mult).max(6.0);
         let cs_pt = req.char_spacing_pt.clamp(-1.5, 8.0);
         let ws_pt = req.word_spacing_pt.clamp(-1.5, 16.0);
 
-        let (font_id, widths) = embed_font_with_metrics(
-            &mut doc,
-            &req.family_class,
-            req.is_bold,
-            req.is_italic,
-            req.custom_ttf_bytes.as_deref(),
-        )?;
+        let custom_slice = req.custom_ttf_bytes.as_deref().filter(|b| !b.is_empty());
+        let (font_id, widths) = embed_font_with_metrics(&mut doc, &req.family_class, req.is_bold, req.is_italic, custom_slice)?;
         let font_res = format!("FNextScanDirect{}", font_id.0);
         attach_resource_entry(&mut doc, page_id, "Font", &font_res, font_id)?;
 
+        // Inclinación sintética oblicua (12°) cuando el usuario solicita cursiva sobre un .ttf regular
+        let italic_skew = if req.is_italic && custom_slice.is_some() { 0.2126_f32 } else { 0.0_f32 };
         let pad_x = 2.0_f32;
         let inner_w = (box_w - pad_x * 2.0).max(font_pt * 1.5);
         let wrapped = wrap_text_lines_to_width(clean_text.trim_end(), inner_w, font_pt, cs_pt, ws_pt, &widths);
@@ -128,8 +119,8 @@ pub fn apply_rich_text_box_on_pdf(
         let tr = req.text_rgb[0] as f32 / 255.0;
         let tg = req.text_rgb[1] as f32 / 255.0;
         let tb = req.text_rgb[2] as f32 / 255.0;
-        let base_x = (box_x + pad_x).min(mb_x1 - 8.0);
-        let first_baseline_y = (box_top_y - font_pt * 0.86).clamp(mb_y0 + 3.0, mb_y1 - 3.0);
+        let base_x = (box_x + pad_x).min((page_w - 8.0).max(0.0));
+        let first_baseline_y = (box_top_y - font_pt * 0.86).clamp(3.0, (page_h - 3.0).max(3.0));
 
         ops.push(Operation::new("q", vec![]));
         ops.push(Operation::new("BT", vec![]));
@@ -140,7 +131,10 @@ pub fn apply_rich_text_box_on_pdf(
         ops.push(Operation::new("rg", vec![tr.into(), tg.into(), tb.into()]));
 
         for (line_idx, line) in wrapped.iter().enumerate() {
-            let line_y = (first_baseline_y - (line_idx as f32) * leading_pt).max(mb_y0 + 2.0);
+            let line_y = first_baseline_y - (line_idx as f32) * leading_pt;
+            if line_y < 2.0 {
+                break;
+            }
             if line.is_empty() {
                 continue;
             }
@@ -163,7 +157,7 @@ pub fn apply_rich_text_box_on_pdf(
             ops.push(Operation::new("Tw", vec![line_tw.into()]));
             ops.push(Operation::new(
                 "Tm",
-                vec![1.into(), 0.into(), 0.into(), 1.into(), line_x.into(), line_y.into()],
+                vec![1.into(), 0.into(), italic_skew.into(), 1.into(), line_x.into(), line_y.into()],
             ));
             ops.push(Operation::new("Tj", vec![pdf_winansi_literal(line)]));
         }
@@ -171,6 +165,7 @@ pub fn apply_rich_text_box_on_pdf(
         ops.push(Operation::new("ET", vec![]));
         ops.push(Operation::new("Q", vec![]));
     }
+    ops.push(Operation::new("Q", vec![]));
 
     let encoded = Content { operations: ops }.encode().map_err(|e| {
         ScanError::ErrorCodificacion(format!("No se pudo codificar la edición en la página: {e}"))
@@ -223,9 +218,9 @@ pub fn stamp_image_on_pdf(
 
     let mut doc = load_pdf_checked(pdf_bytes, "documento")?;
     let page_id = resolve_target_page(&doc, req.page_1based)?;
-    let (mb_x0, mb_y0, mb_x1, mb_y1) = resolve_page_media_box(&doc, page_id);
-    let page_w = (mb_x1 - mb_x0).max(72.0);
-    let page_h = (mb_y1 - mb_y0).max(72.0);
+    let geom = resolve_page_visual_geom(&doc, page_id);
+    let page_w = geom.visual_w;
+    let page_h = geom.visual_h;
 
     let (xobj_id, final_w, final_h) = embed_overlay_image_xobject(&mut doc, image_bytes, format, img_w, img_h)?;
 
@@ -240,14 +235,15 @@ pub fn stamp_image_on_pdf(
         (box_w, box_h, 0.0, 0.0)
     };
 
-    let draw_x = (mb_x0 + page_w * req.x_norm + dx).clamp(mb_x0, (mb_x1 - draw_w).max(mb_x0));
-    let draw_y = (mb_y1 - page_h * req.y_norm - draw_h - dy).clamp(mb_y0, (mb_y1 - draw_h).max(mb_y0));
+    let draw_x = (page_w * req.x_norm + dx).clamp(0.0, (page_w - draw_w).max(0.0));
+    let draw_y = (page_h - page_h * req.y_norm - draw_h - dy).clamp(0.0, (page_h - draw_h).max(0.0));
 
     let res_name = format!("ImNextScanUser{}", xobj_id.0);
     attach_resource_entry(&mut doc, page_id, "XObject", &res_name, xobj_id)?;
 
     let ops = vec![
         Operation::new("q", vec![]),
+        geom.visual_cm_op(),
         Operation::new(
             "cm",
             vec![draw_w.into(), 0.into(), 0.into(), draw_h.into(), draw_x.into(), draw_y.into()],

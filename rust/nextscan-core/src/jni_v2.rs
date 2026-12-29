@@ -123,6 +123,11 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
                 "Las coordenadas OCR no coinciden con el número de palabras.".to_string(),
             ));
         }
+        if count > 20_000 {
+            return Err(ScanError::LimiteMemoriaExcedido(
+                "La página excede el límite seguro de 20 000 palabras OCR.".to_string(),
+            ));
+        }
         let mut coords = vec![0.0_f32; count.saturating_mul(4)];
         if !coords.is_empty() {
             env.get_float_array_region(&coords_xywh, 0, &mut coords)
@@ -130,15 +135,18 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
         }
         let mut word_boxes = Vec::with_capacity(count);
         for i in 0..count {
-            let elem = env
-                .get_object_array_element(&words, i as i32)
-                .map_err(|_| ScanError::EsquinasInvalidas("Palabra OCR ilegible.".to_string()))?;
-            let jstr = JString::from(elem);
-            let txt = env
-                .get_string(&jstr)
-                .map_err(|_| ScanError::EsquinasInvalidas("Texto OCR inválido.".to_string()))?
-                .to_string_lossy()
-                .into_owned();
+            let txt = env.with_local_frame(16, |env| {
+                let elem = env
+                    .get_object_array_element(&words, i as i32)
+                    .map_err(|_| ScanError::EsquinasInvalidas("Palabra OCR ilegible.".to_string()))?;
+                let jstr = JString::from(elem);
+                let val = env
+                    .get_string(&jstr)
+                    .map_err(|_| ScanError::EsquinasInvalidas("Texto OCR inválido.".to_string()))?
+                    .to_string_lossy()
+                    .into_owned();
+                Ok::<String, ScanError>(val)
+            })?;
             let base = i * 4;
             word_boxes.push(OcrWordBox {
                 x_norm: coords[base],

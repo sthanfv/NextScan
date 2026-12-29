@@ -21,6 +21,8 @@ pub mod pdf_direct_edit;
 pub mod pdf_editor;
 pub mod pdf_font_meta;
 pub mod pdf_layout;
+pub mod pdf_page_geom;
+pub(crate) mod pdf_redact_ops;
 pub mod pdf_searchable_redact;
 pub mod pdf_shapes;
 pub mod pdf_stamp;

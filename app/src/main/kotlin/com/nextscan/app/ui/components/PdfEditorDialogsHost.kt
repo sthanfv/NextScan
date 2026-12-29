@@ -134,6 +134,7 @@ fun PdfEditorDialogsHost(
           onApplyPageComposition?.let { handler ->
             { batch -> onVisibilityChange(visibility.copy(showDirectStudio = false)); handler(batch) }
           },
+        onApplyComposedLayersKeepOpen = onApplyPageComposition,
         onApplyAutoPaginatedText =
           onApplyAutoPaginatedText?.let { handler ->
             { batch -> onVisibilityChange(visibility.copy(showDirectStudio = false)); handler(batch) }

@@ -120,6 +120,7 @@ fun ScannerBatchReviewDialog(
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
+          ThemeModeQuickToggleButton(testTag = "btn_tema_lote")
           IconButton(onClick = onDismiss) {
             Icon(Icons.Rounded.Close, contentDescription = "Cerrar lote")
           }

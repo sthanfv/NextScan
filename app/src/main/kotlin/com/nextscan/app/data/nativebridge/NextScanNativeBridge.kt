@@ -249,16 +249,19 @@ object NextScanNativeBridge : NativeScanEngine {
     keepAspectRatio: Boolean,
   ): ByteArray
   private external fun nativeStampShapeOnPdf(
-    pdfBytes: ByteArray,
-    page1Based: Int,
-    kindCode: Int,
-    rect4: FloatArray,
-    strokeRgb: Int,
-    strokeWidthPt: Float,
-    filled: Boolean,
+    pdfBytes: ByteArray, page1Based: Int, kindCode: Int, rect4: FloatArray,
+    strokeRgb: Int, strokeWidthPt: Float, filled: Boolean,
+  ): ByteArray
+  private external fun nativeStampShapeStyledOnPdf(
+    pdfBytes: ByteArray, page1Based: Int, kindCode: Int, rect4: FloatArray,
+    strokeRgb: Int, strokeWidthPt: Float, filled: Boolean, fillAlpha: Float, opacity: Float,
   ): ByteArray
   private external fun nativeStampQuickStampOnPdf(
     pdfBytes: ByteArray, page1Based: Int, rect4: FloatArray, colorRgb: Int, tilted: Boolean, label: String, dateLabel: String,
+  ): ByteArray
+  private external fun nativeStampQuickStampStyledOnPdf(
+    pdfBytes: ByteArray, page1Based: Int, rect4: FloatArray, colorRgb: Int, tilted: Boolean,
+    label: String, dateLabel: String, familyClass: String, customTtfBytes: ByteArray,
   ): ByteArray
   private external fun nativeApplyRichTextBoxAlignedOnPdf(
     pdfBytes: ByteArray, page1Based: Int, metrics8: FloatArray, textRgb: Int, coverBackground: Boolean,
@@ -322,7 +325,14 @@ object NextScanNativeBridge : NativeScanEngine {
   ): Result<ByteArray> =
     ensureLoaded().mapCatching {
       val rect = floatArrayOf(shape.xNorm, shape.yNorm, shape.widthNorm, shape.heightNorm)
-      nativeStampShapeOnPdf(pdfBytes, page1Based, shape.kind.nativeCode, rect, shape.strokeRgb, shape.strokeWidthPt, shape.filled)
+      try {
+        nativeStampShapeStyledOnPdf(
+          pdfBytes, page1Based, shape.kind.nativeCode, rect,
+          shape.strokeRgb, shape.strokeWidthPt, shape.filled, shape.fillAlpha, shape.opacity,
+        )
+      } catch (_: UnsatisfiedLinkError) {
+        nativeStampShapeOnPdf(pdfBytes, page1Based, shape.kind.nativeCode, rect, shape.strokeRgb, shape.strokeWidthPt, shape.filled)
+      }
     }
 
   override fun stampQuickStampOnPdf(
@@ -332,7 +342,15 @@ object NextScanNativeBridge : NativeScanEngine {
   ): Result<ByteArray> =
     ensureLoaded().mapCatching {
       val rect = floatArrayOf(stamp.xNorm, stamp.yNorm, stamp.widthNorm, stamp.heightNorm)
-      nativeStampQuickStampOnPdf(pdfBytes, page1Based, rect, stamp.colorRgb, stamp.tilted, stamp.label, stamp.dateLabel.orEmpty())
+      val ttf = stamp.customTtfBytes ?: ByteArray(0)
+      try {
+        nativeStampQuickStampStyledOnPdf(
+          pdfBytes, page1Based, rect, stamp.colorRgb, stamp.tilted,
+          stamp.label, stamp.dateLabel.orEmpty(), stamp.familyClass, ttf,
+        )
+      } catch (_: UnsatisfiedLinkError) {
+        nativeStampQuickStampOnPdf(pdfBytes, page1Based, rect, stamp.colorRgb, stamp.tilted, stamp.label, stamp.dateLabel.orEmpty())
+      }
     }
 
   override fun embedInvisibleOcrLayerOnPdf(

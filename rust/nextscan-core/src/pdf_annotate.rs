@@ -6,9 +6,8 @@
 
 use crate::error::{ScanError, ScanResult};
 use crate::pdf_editor::{load_pdf_checked, save_pdf_bytes};
-use crate::pdf_stamp::{
-    append_content_stream, extract_page_resources_clone, resolve_page_media_box, sanitize_pdf_text,
-};
+use crate::pdf_page_geom::resolve_page_visual_geom;
+use crate::pdf_stamp::{append_content_stream, extract_page_resources_clone, sanitize_pdf_text};
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Document, Object, ObjectId, Stream};
 
@@ -54,19 +53,19 @@ pub fn add_text_annotation_on_pdf(
     let font_pt = req.font_size_pt.clamp(8.0, 42.0);
     let mut doc = load_pdf_checked(pdf_bytes, "documento")?;
     let page_id = resolve_page_id(&doc, req.page_1based)?;
-    let (mb_x0, mb_y0, mb_x1, mb_y1) = resolve_page_media_box(&doc, page_id);
-    let page_w = (mb_x1 - mb_x0).max(72.0);
-    let page_h = (mb_y1 - mb_y0).max(72.0);
+    let geom = resolve_page_visual_geom(&doc, page_id);
+    let page_w = geom.visual_w;
+    let page_h = geom.visual_h;
 
-    let x_pt = (mb_x0 + page_w * req.x_norm).clamp(mb_x0 + 6.0, (mb_x1 - 24.0).max(mb_x0 + 6.0));
-    let y_pt = (mb_y1 - page_h * req.y_norm - font_pt).clamp(mb_y0 + 8.0, (mb_y1 - font_pt - 4.0).max(mb_y0 + 8.0));
+    let x_pt = (page_w * req.x_norm).clamp(6.0, (page_w - 24.0).max(6.0));
+    let y_pt = (page_h - page_h * req.y_norm - font_pt).clamp(8.0, (page_h - font_pt - 4.0).max(8.0));
 
     let font_id = add_helvetica_font(&mut doc, false);
     attach_annotation_resources(&mut doc, page_id, Some(("FNextScanTxt", font_id)), None)?;
 
-    let mut ops = Vec::new();
+    let mut ops = vec![Operation::new("q", vec![]), geom.visual_cm_op()];
     if req.cover_background {
-        let est_w = (clean.chars().count() as f32 * font_pt * 0.56 + 10.0).min((mb_x1 - x_pt - 4.0).max(20.0));
+        let est_w = (clean.chars().count() as f32 * font_pt * 0.56 + 10.0).min((page_w - x_pt - 4.0).max(20.0));
         let est_h = font_pt * 1.38;
         ops.push(Operation::new("q", vec![]));
         ops.push(Operation::new("rg", vec![1.0_f32.into(), 1.0_f32.into(), 1.0_f32.into()]));
@@ -81,7 +80,6 @@ pub fn add_text_annotation_on_pdf(
     let r = req.rgb_color[0] as f32 / 255.0;
     let g = req.rgb_color[1] as f32 / 255.0;
     let b = req.rgb_color[2] as f32 / 255.0;
-    ops.push(Operation::new("q", vec![]));
     ops.push(Operation::new("BT", vec![]));
     ops.push(Operation::new("Tf", vec![Object::Name(b"FNextScanTxt".to_vec()), font_pt.into()]));
     ops.push(Operation::new("rg", vec![r.into(), g.into(), b.into()]));
@@ -131,14 +129,14 @@ pub fn add_highlights_batch_on_pdf(
 
     for req in requests {
         let page_id = resolve_page_id(&doc, req.page_1based)?;
-        let (mb_x0, mb_y0, mb_x1, mb_y1) = resolve_page_media_box(&doc, page_id);
-        let page_w = (mb_x1 - mb_x0).max(72.0);
-        let page_h = (mb_y1 - mb_y0).max(72.0);
+        let geom = resolve_page_visual_geom(&doc, page_id);
+        let page_w = geom.visual_w;
+        let page_h = geom.visual_h;
 
         let rect_w = (page_w * req.width_norm).max(8.0);
         let rect_h = (page_h * req.height_norm).max(6.0);
-        let rect_x = (mb_x0 + page_w * req.x_norm).clamp(mb_x0, (mb_x1 - rect_w).max(mb_x0));
-        let rect_y = (mb_y1 - page_h * req.y_norm - rect_h).clamp(mb_y0, (mb_y1 - rect_h).max(mb_y0));
+        let rect_x = (page_w * req.x_norm).clamp(0.0, (page_w - rect_w).max(0.0));
+        let rect_y = (page_h - page_h * req.y_norm - rect_h).clamp(0.0, (page_h - rect_h).max(0.0));
 
         attach_annotation_resources(&mut doc, page_id, None, Some(("GSNextScanHi", gs_id)))?;
 
@@ -147,6 +145,7 @@ pub fn add_highlights_batch_on_pdf(
         let b = req.rgb_color[2] as f32 / 255.0;
         let ops = vec![
             Operation::new("q", vec![]),
+            geom.visual_cm_op(),
             Operation::new("gs", vec![Object::Name(b"GSNextScanHi".to_vec())]),
             Operation::new("rg", vec![r.into(), g.into(), b.into()]),
             Operation::new("re", vec![rect_x.into(), rect_y.into(), rect_w.into(), rect_h.into()]),
@@ -183,14 +182,14 @@ pub fn add_watermark_to_pdf(
     let sin45 = std::f32::consts::FRAC_1_SQRT_2;
 
     for page_id in page_ids {
-        let (mb_x0, mb_y0, mb_x1, mb_y1) = resolve_page_media_box(&doc, page_id);
-        let page_w = (mb_x1 - mb_x0).max(72.0);
-        let page_h = (mb_y1 - mb_y0).max(72.0);
+        let geom = resolve_page_visual_geom(&doc, page_id);
+        let page_w = geom.visual_w;
+        let page_h = geom.visual_h;
         let font_pt = (page_w * 0.085).clamp(24.0, 56.0);
         let text_len = clean.chars().count().max(1) as f32;
         let est_w = text_len * font_pt * 0.56;
-        let cx = mb_x0 + page_w * 0.5;
-        let cy = mb_y0 + page_h * 0.5;
+        let cx = page_w * 0.5;
+        let cy = page_h * 0.5;
         let tx = cx - (est_w * 0.5) * cos45;
         let ty = cy - (est_w * 0.5) * sin45;
 
@@ -203,6 +202,7 @@ pub fn add_watermark_to_pdf(
 
         let ops = vec![
             Operation::new("q", vec![]),
+            geom.visual_cm_op(),
             Operation::new("gs", vec![Object::Name(b"GSNextScanWm".to_vec())]),
             Operation::new("BT", vec![]),
             Operation::new("Tf", vec![Object::Name(b"FNextScanWm".to_vec()), font_pt.into()]),
@@ -233,17 +233,18 @@ pub fn add_page_numbers_to_pdf(pdf_bytes: &[u8]) -> ScanResult<Vec<u8>> {
     let font_id = add_helvetica_font(&mut doc, false);
 
     for (idx, (_, page_id)) in pages.into_iter().enumerate() {
-        let (mb_x0, mb_y0, mb_x1, _) = resolve_page_media_box(&doc, page_id);
-        let page_w = (mb_x1 - mb_x0).max(72.0);
+        let geom = resolve_page_visual_geom(&doc, page_id);
+        let page_w = geom.visual_w;
         let label = format!("{} / {}", idx + 1, total);
         let font_pt = 10.0_f32;
         let est_w = label.len() as f32 * font_pt * 0.52;
-        let x_pt = mb_x0 + (page_w - est_w) * 0.5;
-        let y_pt = mb_y0 + 18.0;
+        let x_pt = (page_w - est_w) * 0.5;
+        let y_pt = 18.0_f32;
 
         attach_annotation_resources(&mut doc, page_id, Some(("FNextScanNum", font_id)), None)?;
         let ops = vec![
             Operation::new("q", vec![]),
+            geom.visual_cm_op(),
             Operation::new("BT", vec![]),
             Operation::new("Tf", vec![Object::Name(b"FNextScanNum".to_vec()), font_pt.into()]),
             Operation::new("rg", vec![0.25_f32.into(), 0.27_f32.into(), 0.32_f32.into()]),

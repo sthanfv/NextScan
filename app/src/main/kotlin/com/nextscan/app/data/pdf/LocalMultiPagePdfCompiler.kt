@@ -3,6 +3,7 @@ package com.nextscan.app.data.pdf
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.core.runCancelSafeCatching
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
@@ -46,7 +47,7 @@ object LocalMultiPagePdfCompiler {
       return Result.failure(IllegalArgumentException("El límite seguro es de $MAX_PAGES_SAFE páginas por documento PDF."))
     }
     val work: suspend () -> Result<ByteArray> = {
-      runCatching {
+      runCancelSafeCatching {
         val prepared = ArrayList<EncodedPageImage>(imageFiles.size)
         imageFiles.forEachIndexed { idx, file ->
           currentCoroutineContext().ensureActive()
@@ -307,9 +308,10 @@ object LocalMultiPagePdfCompiler {
 
     fun writeImageObject(id: Int, img: EncodedPageImage) {
       offsets[id] = out.size()
+      val colorSpace = LocalPdfStreamBuilder.detectJpegColorSpace(img.jpegBytes)
       val dict =
         "<< /Type /XObject /Subtype /Image /Width ${img.widthPx} /Height ${img.heightPx} " +
-          "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.jpegBytes.size} >>"
+          "/ColorSpace /$colorSpace /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.jpegBytes.size} >>"
       writeAscii("$id 0 obj\n$dict\nstream\n")
       out.write(img.jpegBytes)
       writeAscii("\nendstream\nendobj\n")

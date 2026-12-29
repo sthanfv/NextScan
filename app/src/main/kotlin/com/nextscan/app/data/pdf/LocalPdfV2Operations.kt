@@ -104,8 +104,8 @@ object LocalPdfV2Operations {
                   val pw = page.width.toFloat().coerceAtLeast(144f)
                   val ph = page.height.toFloat().coerceAtLeast(144f)
                   val scale = (1800f / maxOf(pw, ph)).coerceIn(1f, 3f)
-                  val bw = (pw * scale).roundToInt().coerceIn(240, 1800)
-                  val bh = (ph * scale).roundToInt().coerceIn(240, 1800)
+                  val bw = (pw * scale).roundToInt().coerceAtLeast(64)
+                  val bh = (ph * scale).roundToInt().coerceAtLeast(64)
                   val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
                   try {
                     val canvas = Canvas(bmp)
@@ -285,7 +285,7 @@ object LocalPdfV2Operations {
         else -> pageDict.replaceFirst(">>", " /Contents $streamObjNum 0 R >>")
       }
     val updatedRaw = raw.substring(0, pageMatch.range.first) + "$pageObjNum 0 obj${pageDict}endobj" + raw.substring(pageMatch.range.last + 1)
-    val xrefIdx = updatedRaw.lastIndexOf("xref")
+    val xrefIdx = findLastXrefTableIndex(updatedRaw)
     val bodyPart = if (xrefIdx > 0) updatedRaw.substring(0, xrefIdx) else updatedRaw
     val rootRef = Regex("""/Root\s+(\d+\s+\d+\s+R)""").find(updatedRaw)?.groupValues?.get(1) ?: "1 0 R"
     val extra =
@@ -297,7 +297,7 @@ object LocalPdfV2Operations {
 
   private fun rebuildXrefOffsets(bytes: ByteArray): ByteArray {
     val raw = String(bytes, Charsets.ISO_8859_1)
-    val xrefIdx = raw.lastIndexOf("xref")
+    val xrefIdx = findLastXrefTableIndex(raw)
     if (xrefIdx < 0) return bytes
     val bodyBytes = bytes.copyOfRange(0, xrefIdx)
     val bodyStr = String(bodyBytes, Charsets.ISO_8859_1)
@@ -316,19 +316,40 @@ object LocalPdfV2Operations {
     return bodyBytes + xrefSb.toString().toByteArray(Charsets.ISO_8859_1)
   }
 
+  /** Localiza la última tabla `xref` real al inicio de línea (sin confundirla jamás con `startxref`). */
+  internal fun findLastXrefTableIndex(raw: String): Int =
+    Regex("""(?m)^xref\r?\n""").findAll(raw).lastOrNull()?.range?.first ?: -1
+
   private data class PageObjectInfo(val objNum: Int, val dict: String)
 
   private fun findPageObjects(raw: String): List<PageObjectInfo> {
-    val out = ArrayList<PageObjectInfo>()
+    val allObjs = LinkedHashMap<Int, String>()
     val regex = Regex("""(\d+)\s+\d+\s+obj\b(.*?)endobj""", RegexOption.DOT_MATCHES_ALL)
-    val isPageRegex = Regex("""/Type\s*/Page\b(?!s)""")
     for (m in regex.findAll(raw)) {
-      val body = m.groupValues[2]
-      if (isPageRegex.containsMatchIn(body)) {
-        m.groupValues[1].toIntOrNull()?.let { out.add(PageObjectInfo(it, body)) }
-      }
+      m.groupValues[1].toIntOrNull()?.let { allObjs[it] = m.groupValues[2] }
     }
-    return out
+    val isPageRegex = Regex("""/Type\s*/Page\b(?!s)""")
+    val rootId = Regex("""/Root\s+(\d+)\s+\d+\s+R""").find(raw)?.groupValues?.get(1)?.toIntOrNull()
+    val pagesId = rootId?.let { allObjs[it] }?.let { Regex("""/Pages\s+(\d+)\s+\d+\s+R""").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+    if (pagesId != null) {
+      val ordered = ArrayList<PageObjectInfo>()
+      val visited = HashSet<Int>()
+      fun walkKids(nodeId: Int) {
+        if (!visited.add(nodeId)) return
+        val body = allObjs[nodeId] ?: return
+        val kidsMatch = Regex("""/Kids\s*\[(.*?)]""", RegexOption.DOT_MATCHES_ALL).find(body)
+        if (kidsMatch != null && Regex("""/Type\s*/Pages\b""").containsMatchIn(body)) {
+          Regex("""(\d+)\s+\d+\s+R""").findAll(kidsMatch.groupValues[1]).forEach { km ->
+            km.groupValues[1].toIntOrNull()?.let(::walkKids)
+          }
+        } else if (isPageRegex.containsMatchIn(body)) {
+          ordered.add(PageObjectInfo(nodeId, body))
+        }
+      }
+      walkKids(pagesId)
+      if (ordered.isNotEmpty()) return ordered
+    }
+    return allObjs.entries.mapNotNull { (id, body) -> if (isPageRegex.containsMatchIn(body)) PageObjectInfo(id, body) else null }
   }
 
   private fun parseMediaBox(dict: String): Pair<Float, Float> {

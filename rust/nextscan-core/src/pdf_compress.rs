@@ -24,11 +24,27 @@ pub fn compress_existing_pdf(
     let target_side = max_image_side.clamp(640, 2400);
     let target_quality = jpeg_quality.clamp(45, 92);
 
+    let mut protected_masks = std::collections::HashSet::new();
+    for obj in doc.objects.values() {
+        let dict_opt = match obj {
+            Object::Stream(s) => Some(&s.dict),
+            Object::Dictionary(d) => Some(d),
+            _ => None,
+        };
+        if let Some(d) = dict_opt {
+            for key in [b"SMask".as_slice(), b"Mask".as_slice()] {
+                if let Ok(Object::Reference(mask_id)) = d.get(key) {
+                    protected_masks.insert(*mask_id);
+                }
+            }
+        }
+    }
+
     let image_ids: Vec<ObjectId> = doc
         .objects
         .iter()
         .filter_map(|(&id, obj)| match obj {
-            Object::Stream(stream) if is_compressible_image_stream(stream) => Some(id),
+            Object::Stream(stream) if !protected_masks.contains(&id) && is_compressible_image_stream(stream) => Some(id),
             _ => None,
         })
         .collect();

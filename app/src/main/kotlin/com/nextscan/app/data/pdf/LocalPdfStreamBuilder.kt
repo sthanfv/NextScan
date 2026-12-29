@@ -2,6 +2,7 @@ package com.nextscan.app.data.pdf
 
 import java.io.ByteArrayOutputStream
 import java.util.Locale
+import java.util.zip.Deflater
 
 /**
  * Constructor binario de objetos PDF 1.4 (`xref` exacto en bytes) y utilidades de texto
@@ -31,6 +32,17 @@ internal class LocalPdfStreamBuilder {
 
   fun addStreamObject(bytes: ByteArray): Int =
     addCustomStreamObject("<< /Length ${bytes.size} >>", bytes)
+
+  /** Escribe un stream comprimido con `/FlateDecode` cuando reduce el tamaño respecto a los bytes crudos. */
+  fun addCompressedStreamObject(bytes: ByteArray): Int {
+    if (bytes.size < 64) return addStreamObject(bytes)
+    val compressed = deflateBytes(bytes)
+    return if (compressed != null && compressed.size + 24 < bytes.size) {
+      addCustomStreamObject("<< /Filter /FlateDecode /Length ${compressed.size} >>", compressed)
+    } else {
+      addStreamObject(bytes)
+    }
+  }
 
   fun addCustomStreamObject(dict: String, bytes: ByteArray): Int {
     val id = nextId++
@@ -91,7 +103,7 @@ internal class LocalPdfStreamBuilder {
      */
     fun wrapText(text: String, maxWidthPt: Float, fontPt: Float): List<String> {
       val safeMaxW = if (maxWidthPt.isFinite()) maxWidthPt.coerceAtLeast(fontPt * 1.4f) else 200f
-      val safeFontPt = if (fontPt.isFinite()) fontPt.coerceIn(5f, 72f) else 11f
+      val safeFontPt = if (fontPt.isFinite()) fontPt.coerceIn(5f, 200f) else 11f
       val out = mutableListOf<String>()
       for (paragraph in text.split('\n')) {
         if (paragraph.isBlank()) {
@@ -145,6 +157,55 @@ internal class LocalPdfStreamBuilder {
         }
       }
       return units * fontPt
+    }
+
+    /** Comprime bytes con zlib/FlateDecode estándar ISO 32000. */
+    fun deflateBytes(raw: ByteArray): ByteArray? {
+      val deflater = Deflater(Deflater.DEFAULT_COMPRESSION)
+      return try {
+        deflater.setInput(raw)
+        deflater.finish()
+        val bos = ByteArrayOutputStream(raw.size)
+        val buf = ByteArray(4096)
+        while (!deflater.finished()) {
+          val n = deflater.deflate(buf)
+          if (n <= 0) break
+          bos.write(buf, 0, n)
+        }
+        bos.toByteArray()
+      } catch (_: Throwable) {
+        null
+      } finally {
+        deflater.end()
+      }
+    }
+
+    /** Detecta el espacio de color real (`/DeviceGray`, `/DeviceCMYK` o `/DeviceRGB`) leyendo el marcador SOF del JPEG. */
+    fun detectJpegColorSpace(bytes: ByteArray): String {
+      if (bytes.size < 4 || bytes[0] != 0xFF.toByte() || bytes[1] != 0xD8.toByte()) return "DeviceRGB"
+      var i = 2
+      while (i + 3 < bytes.size) {
+        if (bytes[i] != 0xFF.toByte()) { i++; continue }
+        while (i < bytes.size && bytes[i] == 0xFF.toByte()) i++
+        if (i >= bytes.size) break
+        val marker = bytes[i].toInt() and 0xFF
+        i++
+        if (marker == 0xD9 || marker == 0xDA) break
+        if (marker in 0xD0..0xD7 || marker == 0x01) continue
+        if (i + 1 >= bytes.size) break
+        val segLen = ((bytes[i].toInt() and 0xFF) shl 8) or (bytes[i + 1].toInt() and 0xFF)
+        if (segLen < 2 || i + segLen > bytes.size) break
+        val isSof = marker in 0xC0..0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC
+        if (isSof && segLen >= 8) {
+          return when (bytes[i + 7].toInt() and 0xFF) {
+            1 -> "DeviceGray"
+            4 -> "DeviceCMYK"
+            else -> "DeviceRGB"
+          }
+        }
+        i += segLen
+      }
+      return "DeviceRGB"
     }
   }
 }

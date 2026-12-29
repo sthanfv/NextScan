@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -81,7 +82,7 @@ fun ViewerTopGlassCapsule(
 ) {
   var moreExpanded by remember { mutableStateOf(false) }
   val capsuleShape = RoundedCornerShape(50)
-  val viewerAccent = Color(0xFF0A84FF)
+  val viewerAccent = MaterialTheme.colorScheme.primary
   Box(
     modifier =
       Modifier
@@ -114,22 +115,27 @@ fun ViewerTopGlassCapsule(
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(horizontal = 4.dp).testTag("visor_page_counter"),
       )
-      Surface(
-        shape = RoundedCornerShape(50),
-        color = viewerAccent.copy(alpha = 0.28f),
+      Box(
+        contentAlignment = Alignment.Center,
         modifier =
           Modifier
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(50))
             .clickable(role = Role.Button, onClick = onResetZoom)
             .testTag("visor_zoom_pill"),
       ) {
-        Text(
-          text = "${String.format(Locale.US, "%.1f", zoom)}×",
-          color = Color(0xFFD6EAFF),
-          fontSize = 11.sp,
-          fontWeight = FontWeight.Bold,
-          modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        )
+        Surface(
+          shape = RoundedCornerShape(50),
+          color = viewerAccent.copy(alpha = 0.28f),
+        ) {
+          Text(
+            text = "${String.format(Locale.US, "%.1f", zoom)}×",
+            color = Color.White,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+          )
+        }
       }
       IconButton(onClick = onOpenEditor, modifier = Modifier.testTag("visor_btn_editar")) {
         Icon(Icons.Rounded.Edit, contentDescription = "Editar PDF", tint = Color.White, modifier = Modifier.size(19.dp))
@@ -187,7 +193,7 @@ fun ViewerBottomGlassCapsule(
   val canGoPrev = currentPage0Based > 0
   val canGoNext = currentPage0Based < totalPages - 1
   val bottomShape = RoundedCornerShape(24.dp)
-  val viewerAccent = Color(0xFF0A84FF)
+  val viewerAccent = MaterialTheme.colorScheme.primary
 
   Box(
     modifier =
@@ -222,22 +228,27 @@ fun ViewerBottomGlassCapsule(
           PdfReaderTheme.entries.forEach { mode ->
             val active = readerTheme == mode
             val shortLabel = if (mode == PdfReaderTheme.NOCTURNO) "Noche" else mode.label
-            Surface(
-              shape = RoundedCornerShape(50),
-              color = if (active) viewerAccent else Color.White.copy(alpha = 0.12f),
+            Box(
+              contentAlignment = Alignment.Center,
               modifier =
                 Modifier
+                  .heightIn(min = 48.dp)
                   .clip(RoundedCornerShape(50))
                   .clickable(role = Role.RadioButton, onClick = { onSelectTheme(mode) }),
             ) {
-              Text(
-                text = shortLabel,
-                color = Color.White,
-                fontSize = 11.sp,
-                maxLines = 1,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-              )
+              Surface(
+                shape = RoundedCornerShape(50),
+                color = if (active) viewerAccent else Color.White.copy(alpha = 0.12f),
+              ) {
+                Text(
+                  text = shortLabel,
+                  color = if (active) MaterialTheme.colorScheme.onPrimary else Color.White,
+                  fontSize = 11.sp,
+                  maxLines = 1,
+                  fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+              }
             }
           }
         }
@@ -246,27 +257,32 @@ fun ViewerBottomGlassCapsule(
           horizontalArrangement = Arrangement.spacedBy(4.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Surface(
-            shape = RoundedCornerShape(50),
-            color = Color.White.copy(alpha = 0.14f),
+          Box(
+            contentAlignment = Alignment.Center,
             modifier =
               Modifier
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(50))
                 .clickable(role = Role.Button, onClick = onExtractPageOcr)
                 .testTag("visor_btn_ocr"),
           ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-              verticalAlignment = Alignment.CenterVertically,
+            Surface(
+              shape = RoundedCornerShape(50),
+              color = Color.White.copy(alpha = 0.14f),
             ) {
-              Icon(
-                imageVector = Icons.AutoMirrored.Rounded.TextSnippet,
-                contentDescription = "Extraer texto OCR",
-                tint = Color.White,
-                modifier = Modifier.size(14.dp),
-              )
-              Spacer(modifier = Modifier.width(4.dp))
-              Text(text = "OCR", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+              Row(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Icon(
+                  imageVector = Icons.AutoMirrored.Rounded.TextSnippet,
+                  contentDescription = "Extraer texto OCR",
+                  tint = Color.White,
+                  modifier = Modifier.size(14.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(text = "OCR", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+              }
             }
           }
           CompactViewerOrbButton(

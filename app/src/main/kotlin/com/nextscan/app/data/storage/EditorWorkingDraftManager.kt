@@ -1,6 +1,8 @@
 package com.nextscan.app.data.storage
 
 import android.content.Context
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import androidx.compose.runtime.Immutable
 import com.nextscan.app.core.DocumentSecurityValidator
 import com.nextscan.app.domain.model.PdfDocumentEntry
@@ -227,8 +229,7 @@ class EditorWorkingDraftManager(
           }
           copyAtomic(prevSnap, activePdfFile)
           runCatching { prevSnap.delete() }
-          val bytes = activePdfFile.readBytes()
-          val pages = pageCounter(bytes).coerceAtLeast(1)
+          val pages = countActivePdfPagesLightweight()
           val steps = (currentStepCount - 1).coerceAtLeast(0)
           val isNew = source.filePath.isBlank() || source.id == NEW_DRAFT_SOURCE_ID
           writeSessionMeta(source.id, source.displayName, source.filePath, source.folder, pages, steps > 0 || isNew, steps, isNew)
@@ -251,8 +252,7 @@ class EditorWorkingDraftManager(
           }
           copyAtomic(nextSnap, activePdfFile)
           runCatching { nextSnap.delete() }
-          val bytes = activePdfFile.readBytes()
-          val pages = pageCounter(bytes).coerceAtLeast(1)
+          val pages = countActivePdfPagesLightweight()
           val steps = currentStepCount + 1
           val isNew = source.filePath.isBlank() || source.id == NEW_DRAFT_SOURCE_ID
           writeSessionMeta(source.id, source.displayName, source.filePath, source.folder, pages, true, steps, isNew)
@@ -260,6 +260,17 @@ class EditorWorkingDraftManager(
         }
       }
     }
+
+  private fun countActivePdfPagesLightweight(): Int {
+    val viaRenderer =
+      runCatching {
+        ParcelFileDescriptor.open(activePdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+          PdfRenderer(pfd).use { it.pageCount }
+        }
+      }.getOrDefault(0)
+    if (viaRenderer > 0) return viaRenderer
+    return pageCounter(activePdfFile.readBytes()).coerceAtLeast(1)
+  }
 
   /** Verifica si quedó un borrador con cambios sin guardar tras un cierre inesperado de la app. */
   suspend fun peekRecoverableSession(): RecoverableDraftInfo? =

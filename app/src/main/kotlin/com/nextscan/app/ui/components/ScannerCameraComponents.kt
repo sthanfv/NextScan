@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -61,12 +62,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nextscan.app.core.CameraHardwareProfile
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.ScannedPageItem
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -84,7 +87,8 @@ fun CameraViewportCard(
   onAnalyzeLuma: ((ByteArray, Int, Int, Int) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
-  Box(modifier = modifier.background(Color.Black)) {
+  val bgColor = if (hasCameraPermission) Color.Black else MaterialTheme.colorScheme.background
+  Box(modifier = modifier.background(bgColor)) {
     if (hasCameraPermission) {
       CameraPreviewSurface(
         batchModeEnabled = batchModeEnabled,
@@ -102,10 +106,12 @@ fun CameraViewportCard(
         Text(
           text = "Activa la cámara para escanear documentos",
           style = MaterialTheme.typography.titleSmall,
-          color = Color.White,
+          color = MaterialTheme.colorScheme.onBackground,
         )
         Spacer(modifier = Modifier.height(10.dp))
-        Button(onClick = onRequestPermission) { Text("Permitir cámara") }
+        Button(onClick = onRequestPermission, modifier = Modifier.testTag("btn_permitir_camara")) {
+          Text("Permitir cámara")
+        }
       }
     }
   }
@@ -126,18 +132,74 @@ private fun CameraPreviewSurface(
   val latestError by rememberUpdatedState(onError)
   val latestFocusTap by rememberUpdatedState(onFocusTap)
   val latestAnalyzeLuma by rememberUpdatedState(onAnalyzeLuma)
+  val latestBatchMode by rememberUpdatedState(batchModeEnabled)
   var boundProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
   var boundCamera by remember { mutableStateOf<Camera?>(null) }
+  var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
+  var lastBoundBatchMode by remember { mutableStateOf<Boolean?>(null) }
+  val isDisposed = remember { AtomicBoolean(false) }
   val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
   val lastFrameAtMs = remember { AtomicLong(0L) }
   val lumaBuffers = remember { LumaScratchBuffers() }
 
+  fun bindUseCases(provider: ProcessCameraProvider, previewView: PreviewView, useBatchMode: Boolean) {
+    if (isDisposed.get() || lifecycleOwner.lifecycle.currentState == Lifecycle.State.DESTROYED) return
+    runCatching {
+      val hwProfile = CameraHardwareProfile.inspectBackCamera(context)
+      val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
+      val captureBuilder = ImageCapture.Builder().setCaptureMode(hwProfile.captureModeFor(useBatchMode))
+      hwProfile.applyDocumentCaptureTuning(captureBuilder)
+      val capture = captureBuilder.build()
+      val selector =
+        when {
+          provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) -> CameraSelector.DEFAULT_BACK_CAMERA
+          provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) -> CameraSelector.DEFAULT_FRONT_CAMERA
+          else -> throw IllegalStateException("No se detectó ninguna cámara disponible en este equipo.")
+        }
+      provider.unbindAll()
+      val cam =
+        if (latestAnalyzeLuma != null) {
+          val analysis =
+            ImageAnalysis.Builder()
+              .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+              .build()
+          analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+            val activeCallback = if (isDisposed.get()) null else latestAnalyzeLuma
+            if (activeCallback != null) {
+              analyzeLumaFrameThrottled(imageProxy, lastFrameAtMs, lumaBuffers, activeCallback)
+            } else {
+              imageProxy.close()
+            }
+          }
+          provider.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
+        } else {
+          provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+        }
+      boundProvider = provider
+      boundCamera = cam
+      lastBoundBatchMode = useBatchMode
+      latestReady(cam, capture)
+    }.onFailure { err ->
+      latestError(err.message ?: "No se pudo iniciar la cámara; usa «Galería» como respaldo.")
+    }
+  }
+
+  LaunchedEffect(batchModeEnabled, boundProvider, previewViewRef) {
+    val provider = boundProvider ?: return@LaunchedEffect
+    val view = previewViewRef ?: return@LaunchedEffect
+    if (lastBoundBatchMode != null && lastBoundBatchMode != batchModeEnabled) {
+      bindUseCases(provider, view, batchModeEnabled)
+    }
+  }
+
   DisposableEffect(Unit) {
     onDispose {
+      isDisposed.set(true)
       runCatching { boundProvider?.unbindAll() }
       boundProvider = null
       boundCamera = null
-      runCatching { analysisExecutor.shutdown() }
+      previewViewRef = null
+      runCatching { analysisExecutor.shutdownNow() }
     }
   }
 
@@ -145,6 +207,7 @@ private fun CameraPreviewSurface(
     modifier = Modifier.fillMaxSize(),
     factory = { ctx ->
       val previewView = PreviewView(ctx)
+      previewViewRef = previewView
       previewView.setOnTouchListener { view, event ->
         if (event.action == MotionEvent.ACTION_UP && view.width > 0 && view.height > 0) {
           val point = previewView.meteringPointFactory.createPoint(event.x, event.y)
@@ -159,44 +222,10 @@ private fun CameraPreviewSurface(
       val providerFuture = ProcessCameraProvider.getInstance(ctx)
       providerFuture.addListener(
         {
-          runCatching {
-            val provider = providerFuture.get()
-            val hwProfile = CameraHardwareProfile.inspectBackCamera(ctx)
-            val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
-            val captureBuilder = ImageCapture.Builder().setCaptureMode(hwProfile.captureModeFor(batchModeEnabled))
-            hwProfile.applyDocumentCaptureTuning(captureBuilder)
-            val capture = captureBuilder.build()
-            val selector =
-              when {
-                provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) -> CameraSelector.DEFAULT_BACK_CAMERA
-                provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) -> CameraSelector.DEFAULT_FRONT_CAMERA
-                else -> throw IllegalStateException("No se detectó ninguna cámara disponible en este equipo.")
-              }
-            provider.unbindAll()
-            val cam =
-              if (latestAnalyzeLuma != null) {
-                val analysis =
-                  ImageAnalysis.Builder()
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .build()
-                analysis.setAnalyzer(analysisExecutor) { imageProxy ->
-                  val activeCallback = latestAnalyzeLuma
-                  if (activeCallback != null) {
-                    analyzeLumaFrameThrottled(imageProxy, lastFrameAtMs, lumaBuffers, activeCallback)
-                  } else {
-                    imageProxy.close()
-                  }
-                }
-                provider.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
-              } else {
-                provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
-              }
-            boundProvider = provider
-            boundCamera = cam
-            latestReady(cam, capture)
-          }.onFailure { err ->
-            latestError(err.message ?: "No se pudo iniciar la cámara; usa «Galería» como respaldo.")
-          }
+          if (isDisposed.get()) return@addListener
+          runCatching { providerFuture.get() }
+            .onSuccess { provider -> bindUseCases(provider, previewView, latestBatchMode) }
+            .onFailure { err -> latestError(err.message ?: "No se pudo iniciar la cámara; usa «Galería» como respaldo.") }
         },
         ContextCompat.getMainExecutor(context),
       )

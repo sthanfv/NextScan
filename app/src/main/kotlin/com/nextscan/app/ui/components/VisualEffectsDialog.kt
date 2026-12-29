@@ -81,16 +81,9 @@ fun VisualEffectsBottomSheet(
     shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     modifier = Modifier.testTag("sheet_efectos_visuales"),
   ) {
-    Column(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState())
-          .padding(horizontal = 18.dp, vertical = 6.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
@@ -104,6 +97,18 @@ fun VisualEffectsBottomSheet(
           Icon(Icons.Rounded.Close, contentDescription = "Cerrar ajustes")
         }
       }
+
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        ThemeSettingsSection()
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
 
       Text(
         text = strings.settingsAppearanceSection,
@@ -357,6 +362,7 @@ fun VisualEffectsBottomSheet(
 
       Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
       Spacer(modifier = Modifier.height(20.dp))
+      }
     }
   }
 }

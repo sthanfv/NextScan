@@ -51,7 +51,7 @@ internal object PdfEditorMutationResolver {
         }
       is PdfEditorToolAction.ExtractRange ->
         Spec("Extrayendo rango ${action.fromPage1Based}–${action.toPage1Based}…", "No se pudo extraer el rango.", false, true) {
-          pdfOps.extractPageRange(doc, action.fromPage1Based, action.toPage1Based)
+          pdfOps.extractPageRange(doc, action.fromPage1Based, action.toPage1Based, pages)
         }
       is PdfEditorToolAction.ExtractSelectedPages -> {
         val sel = pages.filter { it.uid in action.uids }
@@ -286,7 +286,7 @@ internal object PdfEditorMutationResolver {
     notice: String,
   ): NextScanUiState =
     state.copy(
-      editorDocument = restoredDoc,
+      isBusy = false, busyMessage = "", editorDocument = restoredDoc,
       editorPages = buildInitialEditorPages(restoredDoc.pageCount),
       canUndoBinaryDraft = draftManager.canUndoBinary,
       canRedoBinaryDraft = draftManager.canRedoBinary,

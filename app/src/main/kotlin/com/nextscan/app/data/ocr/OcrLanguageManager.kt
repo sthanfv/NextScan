@@ -112,14 +112,32 @@ class OcrLanguageManager(
       val code = extractSafeLanguageCode(rawName)
         ?: throw IllegalArgumentException("El archivo debe llamarse como un código ISO válido (ej. eng.traineddata, fra.traineddata).")
       require(code != "spa") { "El diccionario de español ya está incluido de fábrica." }
-      val bytes =
-        if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
-          File(uri.path!!).readBytes()
+      val inputStream =
+        if (uri.scheme == "file") {
+          val safePath = uri.path?.takeIf { it.isNotBlank() }
+            ?: throw IOException("No se pudo leer el diccionario seleccionado.")
+          File(safePath).inputStream()
         } else {
-          context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+          context.contentResolver.openInputStream(uri)
             ?: throw IOException("No se pudo leer el diccionario seleccionado.")
         }
+      val bytes = readBoundedBytes(inputStream, MAX_TRAINEDDATA_BYTES)
       importTrainedDataBytes(code, bytes).getOrThrow()
+    }
+
+  private fun readBoundedBytes(input: java.io.InputStream, maxBytes: Int): ByteArray =
+    input.use { stream ->
+      val out = java.io.ByteArrayOutputStream()
+      val buf = ByteArray(32 * 1024)
+      var total = 0
+      while (true) {
+        val read = stream.read(buf)
+        if (read <= 0) break
+        total += read
+        require(total <= maxBytes) { "El diccionario supera el límite seguro de ${maxBytes / (1024 * 1024)} MB." }
+        out.write(buf, 0, read)
+      }
+      out.toByteArray()
     }
 
   /** Valida e instala atómicamente los bytes de un diccionario `.traineddata` en `filesDir/tessdata/`. */

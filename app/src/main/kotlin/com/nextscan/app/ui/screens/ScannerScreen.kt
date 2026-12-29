@@ -13,10 +13,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,9 +59,12 @@ import com.nextscan.app.ui.components.ScannerBottomControlBar
 import com.nextscan.app.ui.components.ScannerTopFloatingBar
 import com.nextscan.app.ui.viewmodel.BatchScanAction
 import com.nextscan.app.ui.viewmodel.ScanBatchQueueCoordinator
+import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -188,9 +194,13 @@ fun ScannerScreen(
         object : ImageCapture.OnImageSavedCallback {
           override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
             isSensorShooting = false
+            if (!scope.isActive) {
+              runCatching { tempFile.delete() }
+              return
+            }
             scope.launch {
               val bytes =
-                withContext(Dispatchers.IO) {
+                withContext(Dispatchers.IO + NonCancellable) {
                   try { runCatching { tempFile.readBytes() }.getOrNull() } finally { runCatching { tempFile.delete() } }
                 }
               if (bytes != null && bytes.isNotEmpty()) onCapturedImageBytes(bytes)
@@ -216,7 +226,7 @@ fun ScannerScreen(
     retakingPageId?.let { id -> scannedPages.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.plus(1) }
   }
 
-  Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
+  Box(modifier = modifier.fillMaxSize().background(if (hasCameraPermission) Color.Black else MaterialTheme.colorScheme.background)) {
     CameraViewportCard(
       hasCameraPermission = hasCameraPermission,
       batchModeEnabled = batchModeEnabled,
@@ -363,10 +373,20 @@ fun ScannerScreen(
         ) { Text("Revisar y guardar") }
       },
       dismissButton = {
-        TextButton(
-          onClick = { showExitBatchConfirm = false; onBack() },
-          modifier = Modifier.testTag("btn_salir_conservar_lote"),
-        ) { Text("Salir sin borrar") }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          TextButton(
+            onClick = {
+              showExitBatchConfirm = false
+              onBatchAction(BatchScanAction.ClearBatch)
+              onBack()
+            },
+            modifier = Modifier.testTag("btn_salir_descartar_lote"),
+          ) { Text("Descartar", color = MaterialTheme.colorScheme.error) }
+          TextButton(
+            onClick = { showExitBatchConfirm = false; onBack() },
+            modifier = Modifier.testTag("btn_salir_conservar_lote"),
+          ) { Text("Salir sin borrar") }
+        }
       },
     )
   }

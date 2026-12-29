@@ -23,9 +23,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -109,7 +111,7 @@ fun DocumentsLibraryScreen(
   onOpenOcrLanguagesFromSettings: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
-  var searchQuery by remember { mutableStateOf("") }
+  var searchQuery by rememberSaveable { mutableStateOf("") }
   var showChangelog by remember { mutableStateOf(false) }
   var showUpdateDialog by remember { mutableStateOf(false) }
   var showAppearanceSheet by remember { mutableStateOf(false) }
@@ -123,6 +125,12 @@ fun DocumentsLibraryScreen(
     remember(documents) {
       (DEFAULT_DOCUMENT_FOLDERS + documents.map { it.folder }.filter { it.isNotBlank() }).distinct()
     }
+
+  LaunchedEffect(selectedFolder, availableFolders) {
+    if (selectedFolder.isNotBlank() && availableFolders.none { it.equals(selectedFolder, ignoreCase = true) }) {
+      onSelectFolder("")
+    }
+  }
 
   val indexedDocIds =
     remember(documents, ocrIndex) {

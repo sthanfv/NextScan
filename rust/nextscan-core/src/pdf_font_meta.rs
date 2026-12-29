@@ -118,11 +118,13 @@ pub(crate) fn parse_font_meta(doc: &Document, dict: &Dictionary) -> FontMeta {
     };
     let lower = stripped.to_ascii_lowercase();
 
+    let descendant_dict = resolve_descendant_cid_font(doc, dict);
+    let desc_source = descendant_dict.unwrap_or(dict);
     let mut desc_bold = false;
     let mut desc_italic = false;
     let mut desc_serif = false;
     let mut desc_mono = false;
-    if let Ok(desc_obj) = dict.get(b"FontDescriptor") {
+    if let Ok(desc_obj) = desc_source.get(b"FontDescriptor") {
         let desc_dict = match desc_obj {
             Object::Reference(r) => doc.get_dictionary(*r).ok(),
             Object::Dictionary(d) => Some(d),
@@ -207,6 +209,17 @@ pub(crate) fn parse_font_meta(doc: &Document, dict: &Dictionary) -> FontMeta {
             }
         }
     }
+    if !has_explicit_widths {
+        if let Some(cid_dict) = descendant_dict {
+            if let Some(dw) = cid_dict.get(b"DW").ok().map(obj_num_f32).filter(|&w| w > 40.0 && w <= 2400.0) {
+                let dw_u16 = dw.round() as u16;
+                for slot in &mut byte_widths[32..256] {
+                    *slot = dw_u16;
+                }
+            }
+            apply_cid_w_array(doc, cid_dict, &mut byte_widths);
+        }
+    }
 
     FontMeta {
         clean_family,
@@ -215,6 +228,59 @@ pub(crate) fn parse_font_meta(doc: &Document, dict: &Dictionary) -> FontMeta {
         is_italic,
         byte_widths,
         has_explicit_widths,
+    }
+}
+
+fn resolve_descendant_cid_font<'a>(doc: &'a Document, dict: &'a Dictionary) -> Option<&'a Dictionary> {
+    let desc_arr = match dict.get(b"DescendantFonts").ok()? {
+        Object::Array(arr) => arr,
+        Object::Reference(r) => doc.get_object(*r).ok()?.as_array().ok()?,
+        _ => return None,
+    };
+    match desc_arr.first()? {
+        Object::Reference(r) => doc.get_dictionary(*r).ok(),
+        Object::Dictionary(d) => Some(d),
+        _ => None,
+    }
+}
+
+fn apply_cid_w_array(doc: &Document, cid_dict: &Dictionary, byte_widths: &mut [u16; 256]) {
+    let arr = match cid_dict.get(b"W").ok() {
+        Some(Object::Array(a)) => a,
+        Some(Object::Reference(r)) => match doc.get_object(*r).ok().and_then(|o| o.as_array().ok()) {
+            Some(a) => a,
+            None => return,
+        },
+        _ => return,
+    };
+    let mut i = 0_usize;
+    while i + 1 < arr.len() {
+        let start = arr[i].as_i64().unwrap_or(-1);
+        match &arr[i + 1] {
+            Object::Array(widths) => {
+                if start >= 0 {
+                    for (off, v) in widths.iter().enumerate() {
+                        let idx = start as usize + off;
+                        let w = obj_num_f32(v);
+                        if idx < 256 && w > 40.0 && w <= 2400.0 {
+                            byte_widths[idx] = w.round() as u16;
+                        }
+                    }
+                }
+                i += 2;
+            }
+            _ if i + 2 < arr.len() => {
+                let end = arr[i + 1].as_i64().unwrap_or(-1);
+                let w = obj_num_f32(&arr[i + 2]);
+                if start >= 0 && end >= start && w > 40.0 && w <= 2400.0 {
+                    for idx in (start as usize)..=(end.min(255) as usize) {
+                        byte_widths[idx] = w.round() as u16;
+                    }
+                }
+                i += 3;
+            }
+            _ => break,
+        }
     }
 }
 

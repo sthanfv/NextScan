@@ -54,9 +54,9 @@ pub fn stamp_signature_on_pdf(
         ScanError::PaginaFueraDeRango(format!("No se encontró la página {}.", req.page_1based))
     })?;
 
-    let (mb_x0, mb_y0, mb_x1, mb_y1) = resolve_page_media_box(&doc, page_id);
-    let page_w = (mb_x1 - mb_x0).max(72.0);
-    let page_h = (mb_y1 - mb_y0).max(72.0);
+    let geom = crate::pdf_page_geom::resolve_page_visual_geom(&doc, page_id);
+    let page_w = geom.visual_w;
+    let page_h = geom.visual_h;
 
     let box_w = page_w * req.width_norm;
     let box_h = page_h * req.height_norm;
@@ -64,10 +64,10 @@ pub fn stamp_signature_on_pdf(
     let draw_w = (sig_w as f32 * scale).max(16.0);
     let draw_h = (sig_h as f32 * scale).max(10.0);
 
-    let draw_x = (mb_x0 + page_w * req.x_norm + (box_w - draw_w) * 0.5)
-        .clamp(mb_x0 + 4.0, (mb_x1 - draw_w - 4.0).max(mb_x0 + 4.0));
-    let draw_y = (mb_y1 - page_h * req.y_norm - draw_h - (box_h - draw_h) * 0.5)
-        .clamp(mb_y0 + 14.0, (mb_y1 - draw_h - 4.0).max(mb_y0 + 14.0));
+    let draw_x = (page_w * req.x_norm + (box_w - draw_w) * 0.5)
+        .clamp(4.0, (page_w - draw_w - 4.0).max(4.0));
+    let draw_y = (page_h - page_h * req.y_norm - draw_h - (box_h - draw_h) * 0.5)
+        .clamp(14.0, (page_h - draw_h - 4.0).max(14.0));
 
     // Crea XObject de máscara alfa (SMask) y XObject RGB principal para transparencia real
     let smask_id = doc.add_object(Stream::new(
@@ -116,6 +116,8 @@ pub fn stamp_signature_on_pdf(
 
     let mut ops = vec![
         Operation::new("q", vec![]),
+        geom.visual_cm_op(),
+        Operation::new("q", vec![]),
         Operation::new(
             "cm",
             vec![draw_w.into(), 0.into(), 0.into(), draw_h.into(), draw_x.into(), draw_y.into()],
@@ -125,7 +127,7 @@ pub fn stamp_signature_on_pdf(
     ];
 
     if let Some(date_text) = clean_date {
-        let text_y = (draw_y - 11.0).max(mb_y0 + 4.0);
+        let text_y = (draw_y - 11.0).max(4.0);
         ops.push(Operation::new("q", vec![]));
         ops.push(Operation::new("BT", vec![]));
         ops.push(Operation::new("Tf", vec![Object::Name(b"FNextScanSig".to_vec()), 9.into()]));
@@ -135,6 +137,7 @@ pub fn stamp_signature_on_pdf(
         ops.push(Operation::new("ET", vec![]));
         ops.push(Operation::new("Q", vec![]));
     }
+    ops.push(Operation::new("Q", vec![]));
 
     let overlay_bytes = Content { operations: ops }.encode().map_err(|e| {
         ScanError::ErrorCodificacion(format!("No se pudo codificar la capa de firma: {e}"))
@@ -319,36 +322,7 @@ pub(crate) fn extract_page_resources_clone(doc: &Document, page_id: ObjectId) ->
 }
 
 pub(crate) fn append_content_stream(doc: &mut Document, page_id: ObjectId, overlay_id: ObjectId) -> ScanResult<()> {
-    let existing = doc
-        .get_dictionary(page_id)
-        .map_err(|_| ScanError::PdfCorrupto("Diccionario de página inválido.".to_string()))?
-        .get(b"Contents")
-        .ok()
-        .cloned();
-
-    let new_contents = match existing {
-        None => Object::Reference(overlay_id),
-        Some(Object::Reference(r)) => {
-            if let Ok(Object::Array(mut arr)) = doc.get_object(r).cloned() {
-                arr.push(Object::Reference(overlay_id));
-                Object::Array(arr)
-            } else {
-                Object::Array(vec![Object::Reference(r), Object::Reference(overlay_id)])
-            }
-        }
-        Some(Object::Array(mut arr)) => {
-            arr.push(Object::Reference(overlay_id));
-            Object::Array(arr)
-        }
-        Some(other) => Object::Array(vec![other, Object::Reference(overlay_id)]),
-    };
-
-    if let Ok(Object::Dictionary(page_dict)) = doc.get_object_mut(page_id) {
-        page_dict.set("Contents", new_contents);
-        Ok(())
-    } else {
-        Err(ScanError::PdfCorrupto("No se pudo actualizar el contenido de la página.".to_string()))
-    }
+    crate::pdf_page_geom::append_isolated_overlay_stream(doc, page_id, overlay_id)
 }
 
 pub(crate) fn sanitize_pdf_text(raw: &str) -> String {

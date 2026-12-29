@@ -56,7 +56,7 @@ object PdfSecurityClassifier {
         "Por tu seguridad, este archivo fue bloqueado porque contiene acciones externas o comandos peligrosos.",
       )
     }
-    if (("OpenAction" in tokens || "AA" in tokens) && "URI" in tokens) {
+    if (scan.hasAutoTriggeredUri) {
       return PdfSecurityVerdict.RejectedUnsafe(
         "Por tu seguridad, este archivo fue bloqueado porque intenta abrir enlaces externos automáticamente.",
       )

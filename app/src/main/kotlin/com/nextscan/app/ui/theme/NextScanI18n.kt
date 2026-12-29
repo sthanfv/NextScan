@@ -88,6 +88,11 @@ data class NextScanStrings(
   val actionSaveCopy: String,
   val actionShare: String,
   val actionMoveToTrash: String,
+  val themeSectionTitle: String,
+  val dynamicColorTitle: String,
+  val dynamicColorSubtitle: String,
+  val switchToLightTheme: String,
+  val switchToDarkTheme: String,
 )
 
 /** Textos predeterminados en español coherentes con toda la interfaz y pruebas existentes. */
@@ -167,6 +172,11 @@ val SpanishNextScanStrings =
     actionSaveCopy = "Guardar copia",
     actionShare = "Compartir",
     actionMoveToTrash = "Mover a papelera",
+    themeSectionTitle = "Tema y colores Material 3",
+    dynamicColorTitle = "Color dinámico del sistema",
+    dynamicColorSubtitle = "Adapta la paleta Material 3 al fondo de pantalla (Android 12+)",
+    switchToLightTheme = "Cambiar a tema claro",
+    switchToDarkTheme = "Cambiar a tema oscuro",
   )
 
 /** Traducción completa al inglés para usuarios bilingües. */
@@ -246,6 +256,11 @@ val EnglishNextScanStrings =
     actionSaveCopy = "Save copy",
     actionShare = "Share",
     actionMoveToTrash = "Move to trash",
+    themeSectionTitle = "Material 3 theme & colors",
+    dynamicColorTitle = "Dynamic system color",
+    dynamicColorSubtitle = "Adapt Material 3 palette to your wallpaper (Android 12+)",
+    switchToLightTheme = "Switch to light theme",
+    switchToDarkTheme = "Switch to dark theme",
   )
 
 /** Proveedor Compose del diccionario de cadenas activo. */

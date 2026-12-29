@@ -63,7 +63,7 @@ internal fun ComposerSelectionOverlay(
   val heightPx = (fittedRect.height * selectedLayer.heightNorm).coerceAtLeast(12f)
   val cornerVisualDp = 14.dp
   val cornerVisualHalfPx = with(density) { (cornerVisualDp / 2).toPx() }
-  val hitBoxDp = 44.dp
+  val hitBoxDp = 48.dp
   val hitHalfPx = with(density) { (hitBoxDp / 2).toPx() }
 
   val currentOnBeginResize by rememberUpdatedState(onBeginResize)
@@ -125,7 +125,7 @@ internal fun ComposerSelectionOverlay(
               .size(width = pillW, height = pillH),
         ) {}
 
-        val sideHitDp = 36.dp
+        val sideHitDp = 48.dp
         val sideHitHalfPx = with(density) { (sideHitDp / 2).toPx() }
         Box(
           contentAlignment = Alignment.Center,

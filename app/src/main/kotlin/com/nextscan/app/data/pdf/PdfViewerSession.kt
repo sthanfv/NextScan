@@ -49,10 +49,13 @@ class PdfViewerSession private constructor(
         }
         runCatching {
           renderer.openPage(pageIndex).use { page ->
-            val clampedWidth = targetWidthPx.coerceIn(360, MAX_RENDER_WIDTH_PX)
-            val ratio = page.height.toFloat() / page.width.coerceAtLeast(1).toFloat()
-            val targetHeight = (clampedWidth * ratio).toInt().coerceIn(360, MAX_RENDER_HEIGHT_PX)
-            val bitmap = Bitmap.createBitmap(clampedWidth, targetHeight, Bitmap.Config.ARGB_8888)
+            val srcW = page.width.coerceAtLeast(1).toFloat()
+            val srcH = page.height.coerceAtLeast(1).toFloat()
+            val desiredW = targetWidthPx.coerceIn(360, MAX_RENDER_WIDTH_PX).toFloat()
+            val scale = minOf(desiredW / srcW, MAX_RENDER_HEIGHT_PX.toFloat() / srcH)
+            val renderW = (srcW * scale).toInt().coerceIn(64, MAX_RENDER_WIDTH_PX)
+            val renderH = (srcH * scale).toInt().coerceIn(64, MAX_RENDER_HEIGHT_PX)
+            val bitmap = Bitmap.createBitmap(renderW, renderH, Bitmap.Config.ARGB_8888)
             Canvas(bitmap).drawColor(Color.WHITE)
             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             pageCache.put(pageIndex, bitmap)

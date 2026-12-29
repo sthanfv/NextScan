@@ -5,13 +5,17 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -21,6 +25,9 @@ import com.nextscan.app.core.GlassCapabilityDetector
 import com.nextscan.app.core.GlassDecision
 import com.nextscan.app.core.GlassPreference
 import com.nextscan.app.core.GlassTier
+import com.nextscan.app.core.NextScanThemeController
+import com.nextscan.app.core.ThemeModePreference
+import com.nextscan.app.core.ThemePreferences
 import com.nextscan.app.core.VisualEffectsPreferences
 import com.nextscan.app.domain.model.AppLanguageOption
 import com.nextscan.app.domain.model.NextScanTab
@@ -47,6 +54,8 @@ class MainActivity : FragmentActivity() {
   private var autoPromptDispatchedForLock = false
   private var glassPreference by mutableStateOf(GlassPreference.AUTO)
   private var glassDecision by mutableStateOf(GlassDecision(GlassTier.FLAT, "Evaluando dispositivo…"))
+  private var themeModePreference by mutableStateOf(ThemeModePreference.SYSTEM)
+  private var dynamicColorEnabled by mutableStateOf(true)
   private var appLanguage by mutableStateOf(AppLanguageOption.SYSTEM)
   private val pendingShareQueue = ArrayDeque<IncomingSharePayload>()
 
@@ -55,11 +64,15 @@ class MainActivity : FragmentActivity() {
     enableEdgeToEdge()
     val container = (application as NextScanApplication).container
     glassPreference = VisualEffectsPreferences.getPreference(this)
+    themeModePreference = ThemePreferences.getThemeMode(this)
+    dynamicColorEnabled = ThemePreferences.isDynamicColorEnabled(this)
     appLanguage = AppLanguagePreferences.getLanguage(this)
     refreshGlassDecision()
     val lockEnabled = BiometricLockHelper.isLockEnabled(this)
     BiometricLockHelper.applyWindowSecurityFlag(this, lockEnabled)
-    isVaultUnlocked = !lockEnabled
+    // Conserva el estado desbloqueado en rotaciones de pantalla sin debilitar el rebloqueo en onStop
+    isVaultUnlocked =
+      if (!lockEnabled) true else savedInstanceState?.getBoolean(KEY_VAULT_UNLOCKED, false) ?: false
     autoPromptDispatchedForLock = false
 
     viewModel =
@@ -85,7 +98,39 @@ class MainActivity : FragmentActivity() {
 
     setContent {
       val strings = provideNextScanStrings(appLanguage)
-      NextScanTheme(glassTier = glassDecision.effectiveTier) {
+      val systemDark = isSystemInDarkTheme()
+      val effectiveDark = themeModePreference.resolveDarkTheme(systemDark)
+      val view = LocalView.current
+      SideEffect {
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = !effectiveDark
+        controller.isAppearanceLightNavigationBars = !effectiveDark
+      }
+      val themeController =
+        NextScanThemeController(
+          themeMode = themeModePreference,
+          dynamicColorEnabled = dynamicColorEnabled,
+          isDarkTheme = effectiveDark,
+          onToggleDarkTheme = {
+            val next = ThemeModePreference.toggledFrom(effectiveDark)
+            themeModePreference = next
+            ThemePreferences.setThemeMode(this@MainActivity, next)
+          },
+          onSelectThemeMode = { mode ->
+            themeModePreference = mode
+            ThemePreferences.setThemeMode(this@MainActivity, mode)
+          },
+          onToggleDynamicColor = { enabled ->
+            dynamicColorEnabled = enabled
+            ThemePreferences.setDynamicColorEnabled(this@MainActivity, enabled)
+          },
+        )
+      NextScanTheme(
+        darkTheme = effectiveDark,
+        dynamicColor = dynamicColorEnabled,
+        glassTier = glassDecision.effectiveTier,
+        themeController = themeController,
+      ) {
         CompositionLocalProvider(LocalNextScanStrings provides strings) {
           Box(modifier = Modifier.fillMaxSize()) {
             // Aislamiento estricto: la bóveda y su árbol semántico no se montan mientras el candado esté activo
@@ -164,6 +209,11 @@ class MainActivity : FragmentActivity() {
       isVaultUnlocked = false
       autoPromptDispatchedForLock = false
     }
+  }
+
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    outState.putBoolean(KEY_VAULT_UNLOCKED, isVaultUnlocked)
   }
 
   private fun grantSystemPickerRelockGrace() {
@@ -281,6 +331,7 @@ class MainActivity : FragmentActivity() {
   }
 
   companion object {
+    private const val KEY_VAULT_UNLOCKED = "nextscan_vault_unlocked"
     private const val MAX_LOCKED_INTENT_QUEUE = 8
     internal const val SYSTEM_PICKER_GRACE_MS = 45_000L
 

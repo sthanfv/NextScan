@@ -147,6 +147,8 @@ sealed interface PageComposerLayer {
         familyClass == other.familyClass &&
         fontSizePt == other.fontSizePt &&
         lineSpacingMult == other.lineSpacingMult &&
+        charSpacingPt == other.charSpacingPt &&
+        wordSpacingPt == other.wordSpacingPt &&
         textRgb == other.textRgb &&
         coverBackground == other.coverBackground &&
         coverRgb == other.coverRgb &&
@@ -165,6 +167,8 @@ sealed interface PageComposerLayer {
       res = 31 * res + yNorm.hashCode()
       res = 31 * res + text.hashCode()
       res = 31 * res + fontSizePt.hashCode()
+      res = 31 * res + charSpacingPt.hashCode()
+      res = 31 * res + wordSpacingPt.hashCode()
       res = 31 * res + (customTtfBytes?.contentHashCode() ?: 0)
       return res
     }
@@ -295,9 +299,39 @@ sealed interface PageComposerLayer {
     val dateLabel: String? = null,
     val tilted: Boolean = true,
     val fontId: String? = null,
+    val familyClass: String = "sans",
+    val customTtfBytes: ByteArray? = null,
   ) : PageComposerLayer {
     override fun withBounds(xNorm: Float, yNorm: Float, widthNorm: Float, heightNorm: Float): StampBox =
       copy(xNorm = xNorm, yNorm = yNorm, widthNorm = widthNorm, heightNorm = heightNorm)
+
+    override fun equals(other: Any?): Boolean {
+      if (this === other) return true
+      if (other !is StampBox) return false
+      return id == other.id &&
+        xNorm == other.xNorm &&
+        yNorm == other.yNorm &&
+        widthNorm == other.widthNorm &&
+        heightNorm == other.heightNorm &&
+        label == other.label &&
+        colorRgb == other.colorRgb &&
+        dateLabel == other.dateLabel &&
+        tilted == other.tilted &&
+        fontId == other.fontId &&
+        familyClass == other.familyClass &&
+        ((customTtfBytes == null && other.customTtfBytes == null) ||
+          (customTtfBytes != null && other.customTtfBytes != null && customTtfBytes.contentEquals(other.customTtfBytes)))
+    }
+
+    override fun hashCode(): Int {
+      var res = id.hashCode()
+      res = 31 * res + label.hashCode()
+      res = 31 * res + colorRgb
+      res = 31 * res + (fontId?.hashCode() ?: 0)
+      res = 31 * res + familyClass.hashCode()
+      res = 31 * res + (customTtfBytes?.contentHashCode() ?: 0)
+      return res
+    }
   }
 }
 

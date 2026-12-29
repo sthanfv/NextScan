@@ -56,15 +56,31 @@ internal class DraftSessionCoordinator(
   /** Avanza o retrocede un paso en el historial estructural o binario del editor. */
   fun stepEditorHistory(isUndo: Boolean) {
     val s = uiState.value
+    if (s.isBusy) return
     if (isUndo && s.editorUndoStack.isNotEmpty()) { uiState.update { it.undoEditorPages() }; return }
     if (!isUndo && s.editorRedoStack.isNotEmpty()) { uiState.update { it.redoEditorPages() }; return }
     val dm = draftManager ?: return
     val src = s.editorSourceDocument ?: return
+    val busyMsg = if (isUndo) "Deshaciendo última edición…" else "Rehaciendo edición…"
+    uiState.update { it.copy(isBusy = true, busyMessage = busyMsg, errorMessage = null) }
     scope.launch {
-      val res = if (isUndo) dm.undoBinaryEdit(src, s.draftEditStepCount) else dm.redoBinaryEdit(src, s.draftEditStepCount)
-      val msg = if (isUndo) "Edición anterior restaurada." else "Edición rehecha."
-      res?.onSuccess { restored ->
-        uiState.update { PdfEditorMutationResolver.applyBinaryStepRestoredState(it, restored, dm, if (isUndo) -1 else +1, msg) }
+      try {
+        val res = if (isUndo) dm.undoBinaryEdit(src, s.draftEditStepCount) else dm.redoBinaryEdit(src, s.draftEditStepCount)
+        val msg = if (isUndo) "Edición anterior restaurada." else "Edición rehecha."
+        if (res == null) {
+          uiState.update { it.copy(isBusy = false, busyMessage = "") }
+        } else {
+          res.fold(
+            onSuccess = { restored ->
+              uiState.update { PdfEditorMutationResolver.applyBinaryStepRestoredState(it, restored, dm, if (isUndo) -1 else +1, msg) }
+            },
+            onFailure = { err ->
+              uiState.update { it.copy(isBusy = false, busyMessage = "", errorMessage = err.message ?: "No se pudo restaurar el historial.") }
+            },
+          )
+        }
+      } finally {
+        drainNextIfIdle()
       }
     }
   }

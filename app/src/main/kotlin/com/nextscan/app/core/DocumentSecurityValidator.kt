@@ -29,7 +29,6 @@ object DocumentSecurityValidator {
   private val LAUNCH_TOKENS = setOf("Launch")
   private val EXTERNAL_ACTION_TOKENS =
     setOf("SubmitForm", "ImportData", "GoToR", "GoToE", "RichMedia", "XFA")
-  private val AUTO_TRIGGER_TOKENS = setOf("OpenAction", "AA")
 
   /** Valida esquema, autoridad y cantidad de URIs entrantes desde otras aplicaciones o almacenamiento. */
   fun validateIncomingUris(
@@ -155,7 +154,7 @@ object DocumentSecurityValidator {
         SecurityException("Por tu seguridad, este archivo fue bloqueado porque contiene acciones externas o formularios no seguros."),
       )
     }
-    if (tokens.any { it in AUTO_TRIGGER_TOKENS } && "URI" in tokens) {
+    if (scan.hasAutoTriggeredUri) {
       return Result.failure(
         SecurityException("Por tu seguridad, este archivo fue bloqueado porque intenta abrir enlaces externos automáticamente."),
       )

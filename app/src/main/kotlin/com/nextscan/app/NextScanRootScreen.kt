@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -109,7 +110,7 @@ fun NextScanRootScreen(
   var showCreateMenuSheet by remember { mutableStateOf(false) }
   var showRichWriterDialog by remember { mutableStateOf(false) }
   var converterTargetDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
-  val strings = remember(appLanguage) { provideNextScanStrings(appLanguage) }
+  val strings = remember(appLanguage, LocalConfiguration.current) { provideNextScanStrings(appLanguage) }
   val fontsSummary = remember(fontCountVersion, activeFontCatalog) {
     val n = activeFontCatalog.listAvailableFonts().count { !it.isBundled }
     if (n == 0) "4 familias métricas de oficina incluidas de fábrica"

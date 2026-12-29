@@ -110,6 +110,20 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
             .get_array_length(&pages_1based)
             .map_err(|_| ScanError::EsquinasInvalidas("Lista de páginas inválida.".to_string()))?
             .max(0) as usize;
+        if count == 0 || count > 500 {
+            return Err(ScanError::EsquinasInvalidas("Cantidad de resaltados fuera del rango permitido (1..500).".to_string()));
+        }
+        let coords_len = env
+            .get_array_length(&coords_xywh)
+            .map_err(|_| ScanError::EsquinasInvalidas("Arreglo de coordenadas inválido.".to_string()))?
+            .max(0) as usize;
+        let colors_len = env
+            .get_array_length(&colors_rgb)
+            .map_err(|_| ScanError::EsquinasInvalidas("Arreglo de colores inválido.".to_string()))?
+            .max(0) as usize;
+        if coords_len != count * 4 || colors_len != count {
+            return Err(ScanError::EsquinasInvalidas("Las coordenadas y colores de resaltado no coinciden.".to_string()));
+        }
         let mut pages = vec![0i32; count];
         let mut coords = vec![0.0f32; count * 4];
         let mut colors = vec![0i32; count];

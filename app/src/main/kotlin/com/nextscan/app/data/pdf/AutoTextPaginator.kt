@@ -27,6 +27,8 @@ object AutoTextPaginator {
     isBold: Boolean = false,
     widthNorm: Float = 0.86f,
     firstPageStartYNorm: Float = 0.08f,
+    pageWidthPt: Float = A4_WIDTH_PT,
+    pageHeightPt: Float = A4_HEIGHT_PT,
   ): AutoPaginationPlan {
     val clean = rawText.replace("\r\n", "\n").filter { it == '\n' || !it.isISOControl() }.trimEnd()
     val safeFontPt = fontSizePt.coerceIn(6f, AutoPaginationLimits.MAX_FONT_SIZE_PT)
@@ -52,15 +54,17 @@ object AutoTextPaginator {
       )
     }
 
-    val safeWidthPt = (A4_WIDTH_PT * widthNorm.coerceIn(0.20f, 0.92f) - BOX_HORIZONTAL_PADDING_PT)
+    val effW = if (pageWidthPt.isFinite()) pageWidthPt.coerceIn(144f, 1684f) else A4_WIDTH_PT
+    val effH = if (pageHeightPt.isFinite()) pageHeightPt.coerceIn(144f, 2384f) else A4_HEIGHT_PT
+    val safeWidthPt = (effW * widthNorm.coerceIn(0.20f, 0.92f) - BOX_HORIZONTAL_PADDING_PT)
       .coerceAtLeast(safeFontPt * 1.1f)
     val boldFactor = if (isBold) 0.88f else 0.92f
     val leadingPt = (safeFontPt * lineSpacingMult.coerceIn(0.9f, 2.5f)).coerceAtLeast(safeFontPt * 0.95f)
 
     val allLines = LocalPdfStreamBuilder.wrapText(clean, safeWidthPt * boldFactor, safeFontPt)
-    val firstAvailPt = (A4_HEIGHT_PT * (0.94f - firstPageStartYNorm.coerceIn(0.04f, 0.80f)))
+    val firstAvailPt = (effH * (0.94f - firstPageStartYNorm.coerceIn(0.04f, 0.80f)))
       .coerceAtLeast(FIRST_PAGE_MIN_HEIGHT_PT)
-    val fullPageAvailPt = (A4_HEIGHT_PT - VERTICAL_MARGIN_PT * 2f).coerceAtLeast(safeFontPt)
+    val fullPageAvailPt = (effH - VERTICAL_MARGIN_PT * 2f).coerceAtLeast(safeFontPt)
 
     val linesFirstPage = floor(firstAvailPt / leadingPt).toInt().coerceAtLeast(1)
     val linesPerNextPage = floor(fullPageAvailPt / leadingPt).toInt().coerceAtLeast(1)

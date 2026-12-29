@@ -173,9 +173,11 @@ class PdfUniversalConverter(
           if (page0 !in 0 until pdf.pageCount) return null
           pdf.openPage(page0).use { page ->
             val maxSide = if (isLowRamTier) 960 else 1280
-            val scale = maxSide.toFloat() / maxOf(page.width, page.height).coerceAtLeast(1).toFloat()
-            val w = (page.width * scale).toInt().coerceIn(240, maxSide)
-            val h = (page.height * scale).toInt().coerceIn(240, maxSide)
+            val srcW = page.width.coerceAtLeast(1).toFloat()
+            val srcH = page.height.coerceAtLeast(1).toFloat()
+            val scale = maxSide.toFloat() / maxOf(srcW, srcH)
+            val w = (srcW * scale).toInt().coerceIn(64, maxSide)
+            val h = (srcH * scale).toInt().coerceIn(64, maxSide)
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             try {
               Canvas(bmp).drawColor(Color.WHITE)
@@ -216,9 +218,11 @@ class PdfUniversalConverter(
               ocrEngine?.extractTextFromPdfPage(doc.filePath, idx, skipEmbeddedTextCheck = true)?.getOrNull()?.trim().orEmpty()
             }
           pdf.openPage(idx).use { page ->
-            val scale = maxSlideSide.toFloat() / maxOf(page.width, page.height).coerceAtLeast(1).toFloat()
-            val w = (page.width * scale).toInt().coerceIn(320, maxSlideSide)
-            val h = (page.height * scale).toInt().coerceIn(320, maxSlideSide)
+            val srcW = page.width.coerceAtLeast(1).toFloat()
+            val srcH = page.height.coerceAtLeast(1).toFloat()
+            val scale = maxSlideSide.toFloat() / maxOf(srcW, srcH)
+            val w = (srcW * scale).toInt().coerceIn(64, maxSlideSide)
+            val h = (srcH * scale).toInt().coerceIn(64, maxSlideSide)
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val jpgBytes =
               try {
@@ -260,9 +264,11 @@ class PdfUniversalConverter(
             currentCoroutineContext().ensureActive()
             onProgress("Renderizando PNG 300 DPI sin pérdida (${idx + 1}/$total)…")
             pdf.openPage(idx).use { page ->
-              val ratio = page.height.toFloat() / page.width.coerceAtLeast(1).toFloat()
-              val w = targetWidth
-              val h = (w * ratio).toInt().coerceIn(400, 3600)
+              val srcW = page.width.coerceAtLeast(1).toFloat()
+              val srcH = page.height.coerceAtLeast(1).toFloat()
+              val scale = minOf(targetWidth.toFloat() / srcW, 3600f / srcH)
+              val w = (srcW * scale).toInt().coerceIn(64, targetWidth)
+              val h = (srcH * scale).toInt().coerceIn(64, 3600)
               val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
               try {
                 Canvas(bmp).drawColor(Color.WHITE)

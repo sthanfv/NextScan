@@ -208,6 +208,54 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
                 stroke_rgb: unpack_rgb24(stroke_rgb),
                 stroke_width_pt,
                 filled: filled != 0,
+                opacity: 1.0,
+                fill_alpha: 0.16,
+            },
+        )?;
+        let arr = env
+            .byte_array_from_slice(&out)
+            .map_err(|_| ScanError::ErrorCodificacion("No se pudo devolver el PDF con forma.".to_string()))?;
+        Ok(arr.into_raw())
+    })
+}
+
+/// Variante estilizada de forma vectorial con opacidad de trazo y relleno configurables.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBridge_nativeStampShapeStyledOnPdf<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pdf_bytes: JByteArray<'local>,
+    page_1based: jint,
+    kind_code: jint,
+    rect_4: JFloatArray<'local>,
+    stroke_rgb: jint,
+    stroke_width_pt: jni::sys::jfloat,
+    filled: jboolean,
+    opacity: jni::sys::jfloat,
+    fill_alpha: jni::sys::jfloat,
+) -> jbyteArray {
+    handle_result(&mut env, std::ptr::null_mut(), |env| {
+        let raw_pdf = env
+            .convert_byte_array(&pdf_bytes)
+            .map_err(|_| ScanError::PdfCorrupto("No se pudo leer el archivo PDF.".to_string()))?;
+        let mut r = [0.0_f32; 4];
+        env.get_float_array_region(&rect_4, 0, &mut r)
+            .map_err(|_| ScanError::EsquinasInvalidas("Coordenadas de forma inválidas.".to_string()))?;
+        let out = crate::pdf_shapes::stamp_shape_on_pdf(
+            &raw_pdf,
+            crate::pdf_shapes::PdfShapeRequest {
+                page_1based: page_1based.max(0) as u32,
+                kind_code,
+                x_norm: r[0],
+                y_norm: r[1],
+                width_norm: r[2],
+                height_norm: r[3],
+                stroke_rgb: unpack_rgb24(stroke_rgb),
+                stroke_width_pt,
+                filled: filled != 0,
+                opacity,
+                fill_alpha,
             },
         )?;
         let arr = env
@@ -260,6 +308,77 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
                 tilted: tilted != 0,
                 label: label_str,
                 date_label: date_str,
+                family_class: "sans".to_string(),
+                custom_ttf_bytes: None,
+            },
+        )?;
+        let arr = env
+            .byte_array_from_slice(&out)
+            .map_err(|_| ScanError::ErrorCodificacion("No se pudo devolver el PDF con sello.".to_string()))?;
+        Ok(arr.into_raw())
+    })
+}
+
+/// Variante estilizada de sello rápido con fuente personalizada `.ttf` y familia tipográfica.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBridge_nativeStampQuickStampStyledOnPdf<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pdf_bytes: JByteArray<'local>,
+    page_1based: jint,
+    rect_4: JFloatArray<'local>,
+    color_rgb: jint,
+    tilted: jboolean,
+    label: JString<'local>,
+    date_label: JString<'local>,
+    family_class: JString<'local>,
+    custom_ttf_bytes: JByteArray<'local>,
+) -> jbyteArray {
+    handle_result(&mut env, std::ptr::null_mut(), |env| {
+        let raw_pdf = env
+            .convert_byte_array(&pdf_bytes)
+            .map_err(|_| ScanError::PdfCorrupto("No se pudo leer el archivo PDF.".to_string()))?;
+        let mut r = [0.0_f32; 4];
+        env.get_float_array_region(&rect_4, 0, &mut r)
+            .map_err(|_| ScanError::EsquinasInvalidas("Coordenadas del sello inválidas.".to_string()))?;
+        let label_str = env
+            .get_string(&label)
+            .map_err(|_| ScanError::EsquinasInvalidas("Etiqueta de sello inválida.".to_string()))?
+            .to_string_lossy()
+            .into_owned();
+        let date_str = env
+            .get_string(&date_label)
+            .map_err(|_| ScanError::EsquinasInvalidas("Fecha de sello inválida.".to_string()))?
+            .to_string_lossy()
+            .into_owned();
+        let fam_str = env
+            .get_string(&family_class)
+            .map_err(|_| ScanError::EsquinasInvalidas("Familia de sello inválida.".to_string()))?
+            .to_string_lossy()
+            .into_owned();
+        let ttf_opt = if custom_ttf_bytes.is_null() {
+            None
+        } else {
+            let b = env
+                .convert_byte_array(&custom_ttf_bytes)
+                .map_err(|_| ScanError::ErrorCodificacion("No se pudo leer la fuente del sello.".to_string()))?;
+            if b.is_empty() { None } else { Some(b) }
+        };
+        let out = crate::pdf_shapes::stamp_quick_stamp_on_pdf(
+            &raw_pdf,
+            crate::pdf_shapes::PdfQuickStampRequest {
+                page_1based: page_1based.max(0) as u32,
+                x_norm: r[0],
+                y_norm: r[1],
+                width_norm: r[2],
+                height_norm: r[3],
+                color_rgb: unpack_rgb24(color_rgb),
+                tilted: tilted != 0,
+                label: label_str,
+                date_label: date_str,
+                family_class: fam_str,
+                custom_ttf_bytes: ttf_opt,
             },
         )?;
         let arr = env

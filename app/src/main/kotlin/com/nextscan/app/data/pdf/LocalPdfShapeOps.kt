@@ -21,6 +21,8 @@ internal object LocalPdfShapeOps {
     shape: PageComposerLayer.ShapeBox,
     pageW: Float,
     pageH: Float,
+    strokeGsName: String? = null,
+    fillGsName: String = "GSFill",
   ) {
     val boxW = (pageW * shape.widthNorm).coerceAtLeast(10f)
     val boxH = (pageH * shape.heightNorm).coerceAtLeast(10f)
@@ -34,11 +36,13 @@ internal object LocalPdfShapeOps {
     val rh = (boxH - pad * 2f).coerceAtLeast(4f)
     val (r, g, b) = rgb(shape.strokeRgb)
 
-    ops.append(fmt("q %.2f w 1 J 1 j %.3f %.3f %.3f RG %.3f %.3f %.3f rg\n", strokeW, r, g, b, r, g, b))
+    ops.append("q ")
+    if (!strokeGsName.isNullOrBlank()) ops.append("/$strokeGsName gs ")
+    ops.append(fmt("%.2f w 1 J 1 j %.3f %.3f %.3f RG %.3f %.3f %.3f rg\n", strokeW, r, g, b, r, g, b))
     when (shape.kind) {
       ComposerShapeKind.RECTANGLE -> {
         if (shape.filled) {
-          ops.append(fmt("q /GSFill gs %.2f %.2f %.2f %.2f re f Q\n", rx, ry, rw, rh))
+          ops.append(fmt("q /%s gs %.2f %.2f %.2f %.2f re f Q\n", fillGsName, rx, ry, rw, rh))
         }
         ops.append(fmt("%.2f %.2f %.2f %.2f re S\n", rx, ry, rw, rh))
       }
@@ -46,7 +50,7 @@ internal object LocalPdfShapeOps {
       ComposerShapeKind.ELLIPSE -> {
         val path = buildEllipsePath(rx + rw * 0.5f, ry + rh * 0.5f, rw * 0.5f, rh * 0.5f)
         if (shape.filled) {
-          ops.append("q /GSFill gs ").append(path).append(" f Q\n")
+          ops.append("q /$fillGsName gs ").append(path).append(" f Q\n")
         }
         ops.append(path).append(" S\n")
       }
@@ -99,7 +103,7 @@ internal object LocalPdfShapeOps {
         val bx = rx + (rw - side) * 0.5f
         val by = ry + (rh - side) * 0.5f
         if (shape.filled) {
-          ops.append(fmt("q /GSFill gs %.2f %.2f %.2f %.2f re f Q\n", bx, by, side, side))
+          ops.append(fmt("q /%s gs %.2f %.2f %.2f %.2f re f Q\n", fillGsName, bx, by, side, side))
         }
         ops.append(fmt("%.2f %.2f %.2f %.2f re S\n", bx, by, side, side))
         ops.append(
@@ -145,20 +149,26 @@ internal object LocalPdfShapeOps {
     ops.append(fmt("2.2 w 1 j %.2f %.2f %.2f %.2f re S\n", -hw, -hh, boxW, boxH))
     ops.append(fmt("0.9 w %.2f %.2f %.2f %.2f re S\n", -hw + inset, -hh + inset, boxW - inset * 2f, boxH - inset * 2f))
 
+    val (boldFont, regFont) =
+      when (stamp.familyClass.lowercase(Locale.ROOT)) {
+        "serif" -> "FSerifB" to "FSerif"
+        "mono" -> "FMonoB" to "FMono"
+        else -> "FBold" to "FReg"
+      }
     val targetTitlePt = (boxH * (if (cleanDate != null) 0.34f else 0.44f)).coerceIn(8f, 26f)
     val maxTitleW = (boxW - inset * 3.2f).coerceAtLeast(24f)
     val rawEstW = LocalPdfStreamBuilder.estimateLineWidthPt(cleanLabel, targetTitlePt).coerceAtLeast(1f)
     val titlePt = if (rawEstW > maxTitleW) (targetTitlePt * (maxTitleW / rawEstW)).coerceAtLeast(6.5f) else targetTitlePt
     val titleW = LocalPdfStreamBuilder.estimateLineWidthPt(cleanLabel, titlePt)
     val titleY = if (cleanDate != null) boxH * 0.04f else -titlePt * 0.34f
-    ops.append(fmt("BT /FBold %.2f Tf %.2f %.2f Td ", titlePt, -titleW * 0.5f, titleY))
+    ops.append(fmt("BT /%s %.2f Tf %.2f %.2f Td ", boldFont, titlePt, -titleW * 0.5f, titleY))
     ops.append(LocalPdfStreamBuilder.pdfWinAnsiLiteral(cleanLabel)).append(" Tj ET\n")
 
     if (cleanDate != null) {
       val datePt = (boxH * 0.21f).coerceIn(6.5f, 13f)
       val dateW = LocalPdfStreamBuilder.estimateLineWidthPt(cleanDate, datePt)
       val dateY = -hh + inset + datePt * 0.42f
-      ops.append(fmt("BT /FReg %.2f Tf %.2f %.2f Td ", datePt, -dateW * 0.5f, dateY))
+      ops.append(fmt("BT /%s %.2f Tf %.2f %.2f Td ", regFont, datePt, -dateW * 0.5f, dateY))
       ops.append(LocalPdfStreamBuilder.pdfWinAnsiLiteral(cleanDate)).append(" Tj ET\n")
     }
     ops.append("Q\n")

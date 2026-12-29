@@ -269,13 +269,14 @@ fn extract_byte_array_list<'local>(
         .map_err(|_| ScanError::SinPaginas("Arreglo de entrada inválido.".to_string()))?;
     let mut items = Vec::with_capacity(len.max(0) as usize);
     for i in 0..len {
-        let elem = env
-            .get_object_array_element(array, i)
-            .map_err(|_| ScanError::ImagenCorrupta(format!("Elemento {} inválido.", i + 1)))?;
-        let byte_arr = JByteArray::from(elem);
-        let bytes = env
-            .convert_byte_array(&byte_arr)
-            .map_err(|_| ScanError::ImagenCorrupta(format!("No se pudo leer el elemento {}.", i + 1)))?;
+        let bytes = env.with_local_frame(8, |env| {
+            let elem = env
+                .get_object_array_element(array, i)
+                .map_err(|_| ScanError::ImagenCorrupta(format!("Elemento {} inválido.", i + 1)))?;
+            let byte_arr = JByteArray::from(elem);
+            env.convert_byte_array(&byte_arr)
+                .map_err(|_| ScanError::ImagenCorrupta(format!("No se pudo leer el elemento {}.", i + 1)))
+        })?;
         items.push(bytes);
     }
     Ok(items)

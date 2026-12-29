@@ -91,14 +91,14 @@ internal fun ScannerLiveBatchFilmstrip(
             Modifier
               .size(width = 48.dp, height = 58.dp)
               .clip(RoundedCornerShape(10.dp))
-              .background(Color(0x991E293B))
-              .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+              .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f))
+              .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
               .testTag("tile_lote_cola_$slot"),
           contentAlignment = Alignment.Center,
         ) {
           CircularProgressIndicator(
             strokeWidth = 2.dp,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(18.dp),
           )
         }
@@ -118,10 +118,10 @@ internal fun ScannerLiveBatchFilmstrip(
             .testTag("btn_lote_listo_pdf"),
       ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-          Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+          Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
           Text(
             text = "PDF (${scannedPages.size})",
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onPrimary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -166,11 +166,11 @@ private fun FilmstripMiniTile(
     }
     Surface(
       shape = CircleShape,
-      color = Color(0xCC0F172A),
+      color = MaterialTheme.colorScheme.primary.copy(alpha = 0.90f),
       modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp).size(18.dp),
     ) {
       Box(contentAlignment = Alignment.Center) {
-        Text("$pageNumber", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text("$pageNumber", color = MaterialTheme.colorScheme.onPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
       }
     }
   }

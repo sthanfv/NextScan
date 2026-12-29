@@ -78,6 +78,7 @@ internal fun DirectPageInteractiveCanvas(
   onMoveSelectedNorm: (dxNorm: Float, dyNorm: Float) -> Unit,
   onResizeSelectedNorm: (dwNorm: Float, dhNorm: Float) -> Unit,
   onSetSelectedBoundsNorm: ((Float, Float, Float, Float) -> Unit)? = null,
+  pageHeightPt: Float = 842f,
   modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
@@ -329,6 +330,7 @@ internal fun DirectPageInteractiveCanvas(
             resolveTextFont = resolveTextFont,
             resolveStampFont = resolveStampFont,
             layerZIndex = (idx + 1).toFloat(),
+            pageHeightPt = pageHeightPt,
             onTap = {
               if (isSelected) onTapSelectedLayer(layer) else onSelectLayer(layer.id)
             },

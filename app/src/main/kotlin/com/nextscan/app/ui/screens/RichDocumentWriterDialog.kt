@@ -43,6 +43,7 @@ import com.nextscan.app.ui.components.RichDocSheetChromeStrip
 import com.nextscan.app.ui.components.RichDocTitleAndTemplates
 import com.nextscan.app.ui.components.RichDocTopBar
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -63,11 +64,9 @@ fun RichDocumentWriterDialog(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var draft by remember {
-    mutableStateOf(
-      RichDocumentDraftStore.loadDraft(context, savedSignaturePng)
-        ?: RichDocumentTemplate.EN_BLANCO.createDraft(initialFolder, savedSignaturePng),
-    )
+    mutableStateOf(RichDocumentTemplate.EN_BLANCO.createDraft(initialFolder, savedSignaturePng))
   }
+  var isDraftLoaded by remember { mutableStateOf(false) }
   var undoStack by remember { mutableStateOf<List<RichDocumentDraft>>(emptyList()) }
   var redoStack by remember { mutableStateOf<List<RichDocumentDraft>>(emptyList()) }
   var editingBlockId by remember { mutableStateOf<String?>(null) }
@@ -76,7 +75,15 @@ fun RichDocumentWriterDialog(
   var isCompiling by remember { mutableStateOf(false) }
   var activeTemplate by remember { mutableStateOf<RichDocumentTemplate?>(null) }
 
-  LaunchedEffect(draft) {
+  LaunchedEffect(Unit) {
+    val restored = withContext(Dispatchers.IO) { RichDocumentDraftStore.loadDraft(context, savedSignaturePng) }
+    if (restored != null) draft = restored
+    isDraftLoaded = true
+  }
+
+  LaunchedEffect(draft, isDraftLoaded) {
+    if (!isDraftLoaded) return@LaunchedEffect
+    delay(350)
     withContext(Dispatchers.IO) { RichDocumentDraftStore.saveDraft(context, draft) }
   }
 

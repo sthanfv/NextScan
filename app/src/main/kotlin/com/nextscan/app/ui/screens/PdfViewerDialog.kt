@@ -85,7 +85,8 @@ fun PdfViewerDialog(
   var session by remember(document.filePath) { mutableStateOf<PdfViewerSession?>(null) }
   var totalPages by remember(document.filePath) { mutableIntStateOf(document.pageCount.coerceAtLeast(1)) }
   val pageBitmaps = remember(document.filePath) { mutableStateMapOf<Int, Bitmap>() }
-  var errorText by remember(document.filePath) { mutableStateOf<String?>(null) }
+  val pageErrors = remember(document.filePath) { mutableStateMapOf<Int, String>() }
+  var sessionError by remember(document.filePath) { mutableStateOf<String?>(null) }
   var readerTheme by remember { mutableStateOf(PdfReaderTheme.NORMAL) }
   var controlsVisible by remember { mutableStateOf(true) }
   var zoom by remember { mutableFloatStateOf(1f) }
@@ -99,24 +100,26 @@ fun PdfViewerDialog(
   // Cierre determinista en NonCancellable al salir de composición (cero fugas de descriptores nativos)
   LaunchedEffect(document.filePath) {
     if (!DocumentVaultRepository.isPathConfinedToVault(context, document.filePath)) {
-      errorText = "Ruta fuera de la biblioteca privada de NextScan."
+      sessionError = "Ruta fuera de la biblioteca privada de NextScan."
       return@LaunchedEffect
     }
     val opened =
       PdfViewerSession.open(File(document.filePath)).fold(
         onSuccess = { it },
         onFailure = { err ->
-          errorText = err.message ?: "No se pudo abrir el PDF."
+          sessionError = err.message ?: "No se pudo abrir el PDF."
           return@LaunchedEffect
         },
       )
     session = opened
+    sessionError = null
     totalPages = opened.pageCount.coerceAtLeast(1)
     try {
       awaitCancellation()
     } finally {
       session = null
       pageBitmaps.clear()
+      pageErrors.clear()
       withContext(NonCancellable) { opened.close() }
     }
   }
@@ -207,9 +210,9 @@ fun PdfViewerDialog(
           active.renderPage(pageIdx, targetWidthPx = 1400).fold(
             onSuccess = { bmp ->
               pageBitmaps[pageIdx] = bmp
-              errorText = null
+              pageErrors.remove(pageIdx)
             },
-            onFailure = { err -> errorText = err.message ?: "Error al dibujar la página." },
+            onFailure = { err -> pageErrors[pageIdx] = err.message ?: "Error al dibujar la página." },
           )
         }
 
@@ -218,10 +221,8 @@ fun PdfViewerDialog(
         val bmp = pageBitmaps[pageIdx]
 
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-          val activeError = errorText
+          val activeError = sessionError ?: pageErrors[pageIdx]
           when {
-            activeError != null ->
-              Text(text = activeError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
             bmp != null ->
               Image(
                 bitmap = bmp.asImageBitmap(),
@@ -237,6 +238,8 @@ fun PdfViewerDialog(
                     rotationZ = appliedRotation
                   },
               )
+            activeError != null ->
+              Text(text = activeError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
             else -> CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
           }
         }

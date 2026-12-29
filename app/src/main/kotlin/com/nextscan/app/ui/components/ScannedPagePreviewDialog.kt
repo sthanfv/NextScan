@@ -36,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -110,6 +109,7 @@ fun ScannedPagePreviewDialog(
                 maxLines = 1,
               )
             }
+            ThemeModeQuickToggleButton(testTag = "btn_tema_preview_pagina")
             IconButton(onClick = onRotate90, enabled = !isBusy, modifier = Modifier.testTag("btn_preview_rotar_90")) {
               Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotar página 90°")
             }
@@ -128,7 +128,7 @@ fun ScannedPagePreviewDialog(
           }
 
           Box(
-            modifier = Modifier.weight(1f).fillMaxWidth().background(Color(0xFF0F172A)),
+            modifier = Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest),
             contentAlignment = Alignment.Center,
           ) {
             val bmp = previewBitmap

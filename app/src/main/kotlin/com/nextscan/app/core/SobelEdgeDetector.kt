@@ -1,7 +1,6 @@
 package com.nextscan.app.core
 
 import android.graphics.Bitmap
-import android.graphics.Color
 import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.NormalizedCorner
 import kotlin.math.abs
@@ -54,12 +53,14 @@ object SobelEdgeDetector {
     if (gw < 20 || gh < 20) return null
 
     val grid = IntArray(gw * gh)
+    val rowBuf = IntArray(w)
     for (gy in 0 until gh) {
       val sy = gy * stepY
+      bitmap.getPixels(rowBuf, 0, w, 0, sy, w, 1)
       val rowOff = gy * gw
       for (gx in 0 until gw) {
-        val px = bitmap.getPixel(gx * stepX, sy)
-        grid[rowOff + gx] = (Color.red(px) * 77 + Color.green(px) * 150 + Color.blue(px) * 29) shr 8
+        val px = rowBuf[gx * stepX]
+        grid[rowOff + gx] = (((px ushr 16) and 0xFF) * 77 + ((px ushr 8) and 0xFF) * 150 + (px and 0xFF) * 29) ushr 8
       }
     }
     return detectFromGrid(grid, gw, gh)
@@ -168,7 +169,23 @@ object SobelEdgeDetector {
         bottomLeft = NormalizedCorner((bl.x * invW).coerceIn(0.02f, 0.98f), (bl.y * invH).coerceIn(0.02f, 0.98f)),
       )
     val area = polygonArea(quad)
-    return if (area in 0.08..0.95) quad else null
+    return if (area in 0.08..0.95 && isStrictlyConvexQuad(quad)) quad else null
+  }
+
+  /** Verifica que las 4 esquinas formen un cuadrilátero estrictamente convexo sin aristas cruzadas. */
+  internal fun isStrictlyConvexQuad(q: DocumentQuadModel): Boolean {
+    val pts = listOf(q.topLeft, q.topRight, q.bottomRight, q.bottomLeft)
+    var expectedSign = 0
+    for (i in 0 until 4) {
+      val a = pts[i]
+      val b = pts[(i + 1) % 4]
+      val c = pts[(i + 2) % 4]
+      val cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+      if (abs(cross) < 1e-4f) return false
+      val sign = if (cross > 0f) 1 else -1
+      if (expectedSign == 0) expectedSign = sign else if (expectedSign != sign) return false
+    }
+    return true
   }
 
   private fun convexHull(points: List<GridPoint>): List<GridPoint> {

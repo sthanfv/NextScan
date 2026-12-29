@@ -1,11 +1,11 @@
-//! Estampado vectorial nativo de formas geométricas, flechas, casillas de verificación (`✓`/`✗`/`☑`)
-//! y sellos rápidos profesionales con marco doble e inclinación opcional sobre PDFs existentes (`lopdf`)
-//! sin rasterizar el documento original.
+//! Estampado vectorial nativo de formas geométricas, flechas, casillas (`✓`/`✗`/`☑`) y sellos
+//! rápidos profesionales con opacidad real (`ExtGState`), fuente incrustada y soporte `/CropBox`+`/Rotate`.
 
 use crate::error::{ScanError, ScanResult};
 use crate::pdf_editor::{load_pdf_checked, save_pdf_bytes};
-use crate::pdf_stamp::{append_content_stream, extract_page_resources_clone, resolve_page_media_box};
-use crate::pdf_truetype::pdf_winansi_literal;
+use crate::pdf_page_geom::resolve_page_visual_geom;
+use crate::pdf_stamp::{append_content_stream, extract_page_resources_clone};
+use crate::pdf_truetype::{embed_font_with_metrics, measure_winansi_line_width, pdf_winansi_literal};
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Document, Object, ObjectId, Stream};
 
@@ -23,9 +23,11 @@ pub struct PdfShapeRequest {
     pub stroke_rgb: [u8; 3],
     pub stroke_width_pt: f32,
     pub filled: bool,
+    pub opacity: f32,
+    pub fill_alpha: f32,
 }
 
-/// Solicitud para estampar un sello rápido profesional con marco doble, rotación opcional y fecha.
+/// Solicitud para estampar un sello rápido profesional con marco doble, rotación opcional, fecha y tipografía.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PdfQuickStampRequest {
     pub page_1based: u32,
@@ -37,6 +39,8 @@ pub struct PdfQuickStampRequest {
     pub tilted: bool,
     pub label: String,
     pub date_label: String,
+    pub family_class: String,
+    pub custom_ttf_bytes: Option<Vec<u8>>,
 }
 
 /// Estampa una forma geométrica, flecha o casilla (`0..=6`) sin rasterizar la página original.
@@ -44,14 +48,14 @@ pub fn stamp_shape_on_pdf(pdf_bytes: &[u8], req: PdfShapeRequest) -> ScanResult<
     validate_rect(req.x_norm, req.y_norm, req.width_norm, req.height_norm)?;
     let mut doc = load_pdf_checked(pdf_bytes, "documento")?;
     let page_id = resolve_page_id(&doc, req.page_1based)?;
-    let (mb_x0, mb_y0, mb_x1, mb_y1) = resolve_page_media_box(&doc, page_id);
-    let page_w = (mb_x1 - mb_x0).max(72.0);
-    let page_h = (mb_y1 - mb_y0).max(72.0);
+    let geom = resolve_page_visual_geom(&doc, page_id);
+    let page_w = geom.visual_w;
+    let page_h = geom.visual_h;
 
     let box_w = (page_w * req.width_norm).max(10.0);
     let box_h = (page_h * req.height_norm).max(10.0);
-    let x = (mb_x0 + page_w * req.x_norm).clamp(mb_x0, (mb_x1 - box_w).max(mb_x0));
-    let y = (mb_y1 - page_h * req.y_norm - box_h).clamp(mb_y0, (mb_y1 - box_h).max(mb_y0));
+    let x = (page_w * req.x_norm).clamp(0.0, (page_w - box_w).max(0.0));
+    let y = (page_h - page_h * req.y_norm - box_h).clamp(0.0, (page_h - box_h).max(0.0));
     let stroke_w = req.stroke_width_pt.clamp(1.0, 8.0);
     let pad = (stroke_w * 0.7 + 1.5).min(box_w.min(box_h) * 0.25);
     let rx = x + pad;
@@ -59,26 +63,53 @@ pub fn stamp_shape_on_pdf(pdf_bytes: &[u8], req: PdfShapeRequest) -> ScanResult<
     let rw = (box_w - pad * 2.0).max(4.0);
     let rh = (box_h - pad * 2.0).max(4.0);
 
-    let gs_id = if req.filled { Some(add_fill_gstate(&mut doc, 0.16)) } else { None };
-    if let Some(id) = gs_id {
-        attach_resources(&mut doc, page_id, &[], Some(("GSNextScanFill", id)))?;
+    let stroke_alpha = if req.opacity.is_finite() { req.opacity.clamp(0.05, 1.0) } else { 1.0 };
+    let fill_a = if req.fill_alpha.is_finite() {
+        (req.fill_alpha.clamp(0.04, 1.0) * stroke_alpha).clamp(0.04, 1.0)
+    } else {
+        0.16 * stroke_alpha
+    };
+
+    let mut gstates: Vec<(String, ObjectId)> = Vec::new();
+    let stroke_gs_name = if stroke_alpha < 0.995 {
+        let id = add_alpha_gstate(&mut doc, stroke_alpha);
+        let name = format!("GSNextScanSt{}", id.0);
+        gstates.push((name.clone(), id));
+        Some(name)
+    } else {
+        None
+    };
+    let fill_gs_name = if req.filled {
+        let id = add_alpha_gstate(&mut doc, fill_a);
+        let name = format!("GSNextScanFl{}", id.0);
+        gstates.push((name.clone(), id));
+        Some(name)
+    } else {
+        None
+    };
+    if !gstates.is_empty() {
+        attach_resources(&mut doc, page_id, &[], &gstates)?;
     }
 
     let (r, g, b) = to_rgb_f32(req.stroke_rgb);
     let mut ops = vec![
         Operation::new("q", vec![]),
+        geom.visual_cm_op(),
         Operation::new("w", vec![stroke_w.into()]),
         Operation::new("J", vec![1.into()]),
         Operation::new("j", vec![1.into()]),
         Operation::new("RG", vec![r.into(), g.into(), b.into()]),
         Operation::new("rg", vec![r.into(), g.into(), b.into()]),
     ];
+    if let Some(ref gs_name) = stroke_gs_name {
+        ops.push(Operation::new("gs", vec![Object::Name(gs_name.as_bytes().to_vec())]));
+    }
 
     match req.kind_code {
         1 => {
-            if req.filled {
+            if let Some(ref fgs) = fill_gs_name {
                 ops.push(Operation::new("q", vec![]));
-                ops.push(Operation::new("gs", vec![Object::Name(b"GSNextScanFill".to_vec())]));
+                ops.push(Operation::new("gs", vec![Object::Name(fgs.as_bytes().to_vec())]));
                 push_ellipse_ops(&mut ops, rx + rw * 0.5, ry + rh * 0.5, rw * 0.5, rh * 0.5);
                 ops.push(Operation::new("f", vec![]));
                 ops.push(Operation::new("Q", vec![]));
@@ -125,9 +156,9 @@ pub fn stamp_shape_on_pdf(pdf_bytes: &[u8], req: PdfShapeRequest) -> ScanResult<
             let side = rw.min(rh);
             let bx = rx + (rw - side) * 0.5;
             let by = ry + (rh - side) * 0.5;
-            if req.filled {
+            if let Some(ref fgs) = fill_gs_name {
                 ops.push(Operation::new("q", vec![]));
-                ops.push(Operation::new("gs", vec![Object::Name(b"GSNextScanFill".to_vec())]));
+                ops.push(Operation::new("gs", vec![Object::Name(fgs.as_bytes().to_vec())]));
                 ops.push(Operation::new("re", vec![bx.into(), by.into(), side.into(), side.into()]));
                 ops.push(Operation::new("f", vec![]));
                 ops.push(Operation::new("Q", vec![]));
@@ -140,9 +171,9 @@ pub fn stamp_shape_on_pdf(pdf_bytes: &[u8], req: PdfShapeRequest) -> ScanResult<
             ops.push(Operation::new("S", vec![]));
         }
         _ => {
-            if req.filled {
+            if let Some(ref fgs) = fill_gs_name {
                 ops.push(Operation::new("q", vec![]));
-                ops.push(Operation::new("gs", vec![Object::Name(b"GSNextScanFill".to_vec())]));
+                ops.push(Operation::new("gs", vec![Object::Name(fgs.as_bytes().to_vec())]));
                 ops.push(Operation::new("re", vec![rx.into(), ry.into(), rw.into(), rh.into()]));
                 ops.push(Operation::new("f", vec![]));
                 ops.push(Operation::new("Q", vec![]));
@@ -158,7 +189,7 @@ pub fn stamp_shape_on_pdf(pdf_bytes: &[u8], req: PdfShapeRequest) -> ScanResult<
     save_pdf_bytes(&mut doc)
 }
 
-/// Estampa un sello rápido profesional con marco doble, rotación `-12°`/`0°` y fecha opcional.
+/// Estampa un sello rápido profesional con marco doble, rotación `-12°`/`0°`, fecha y tipografía opcional.
 pub fn stamp_quick_stamp_on_pdf(pdf_bytes: &[u8], req: PdfQuickStampRequest) -> ScanResult<Vec<u8>> {
     validate_rect(req.x_norm, req.y_norm, req.width_norm, req.height_norm)?;
     let label = sanitize_short_text(&req.label, 24).to_uppercase();
@@ -167,28 +198,33 @@ pub fn stamp_quick_stamp_on_pdf(pdf_bytes: &[u8], req: PdfQuickStampRequest) -> 
 
     let mut doc = load_pdf_checked(pdf_bytes, "documento")?;
     let page_id = resolve_page_id(&doc, req.page_1based)?;
-    let (mb_x0, mb_y0, mb_x1, mb_y1) = resolve_page_media_box(&doc, page_id);
-    let page_w = (mb_x1 - mb_x0).max(72.0);
-    let page_h = (mb_y1 - mb_y0).max(72.0);
+    let geom = resolve_page_visual_geom(&doc, page_id);
+    let page_w = geom.visual_w;
+    let page_h = geom.visual_h;
 
     let box_w = (page_w * req.width_norm).max(48.0);
     let box_h = (page_h * req.height_norm).max(24.0);
-    let x = (mb_x0 + page_w * req.x_norm).clamp(mb_x0, (mb_x1 - box_w).max(mb_x0));
-    let y = (mb_y1 - page_h * req.y_norm - box_h).clamp(mb_y0, (mb_y1 - box_h).max(mb_y0));
+    let x = (page_w * req.x_norm).clamp(0.0, (page_w - box_w).max(0.0));
+    let y = (page_h - page_h * req.y_norm - box_h).clamp(0.0, (page_h - box_h).max(0.0));
     let cx = x + box_w * 0.5;
     let cy = y + box_h * 0.5;
     let hw = box_w * 0.5;
     let hh = box_h * 0.5;
     let inset = box_w.min(box_h) * 0.085;
 
-    let f_bold = add_font(&mut doc, true);
-    let f_reg = add_font(&mut doc, false);
-    let gs_id = add_fill_gstate(&mut doc, 0.14);
+    let fam = if req.family_class.is_empty() { "sans" } else { req.family_class.as_str() };
+    let custom_slice = req.custom_ttf_bytes.as_deref().filter(|b| !b.is_empty());
+    let (f_bold, bold_w) = embed_font_with_metrics(&mut doc, fam, true, false, custom_slice)?;
+    let (f_reg, reg_w) = embed_font_with_metrics(&mut doc, fam, false, false, custom_slice)?;
+    let fb_name = format!("FNextScanStB{}", f_bold.0);
+    let fr_name = format!("FNextScanStR{}", f_reg.0);
+    let gs_id = add_alpha_gstate(&mut doc, 0.14);
+    let gs_name = format!("GSNextScanStFill{}", gs_id.0);
     attach_resources(
         &mut doc,
         page_id,
-        &[("FNextScanStB", f_bold), ("FNextScanStR", f_reg)],
-        Some(("GSNextScanFill", gs_id)),
+        &[(fb_name.clone(), f_bold), (fr_name.clone(), f_reg)],
+        &[(gs_name.clone(), gs_id)],
     )?;
 
     let (r, g, b) = to_rgb_f32(req.color_rgb);
@@ -198,11 +234,12 @@ pub fn stamp_quick_stamp_on_pdf(pdf_bytes: &[u8], req: PdfQuickStampRequest) -> 
 
     let mut ops = vec![
         Operation::new("q", vec![]),
+        geom.visual_cm_op(),
         Operation::new("cm", vec![c.into(), s.into(), (-s).into(), c.into(), cx.into(), cy.into()]),
         Operation::new("RG", vec![r.into(), g.into(), b.into()]),
         Operation::new("rg", vec![r.into(), g.into(), b.into()]),
         Operation::new("q", vec![]),
-        Operation::new("gs", vec![Object::Name(b"GSNextScanFill".to_vec())]),
+        Operation::new("gs", vec![Object::Name(gs_name.into_bytes())]),
         Operation::new("re", vec![(-hw).into(), (-hh).into(), box_w.into(), box_h.into()]),
         Operation::new("f", vec![]),
         Operation::new("Q", vec![]),
@@ -221,23 +258,23 @@ pub fn stamp_quick_stamp_on_pdf(pdf_bytes: &[u8], req: PdfQuickStampRequest) -> 
     let has_date = !clean_date.is_empty();
     let target_pt = (box_h * if has_date { 0.34 } else { 0.44 }).clamp(8.0, 26.0);
     let max_title_w = (box_w - inset * 3.2).max(24.0);
-    let raw_w = (final_label.chars().count().max(1) as f32 * target_pt * 0.62).max(1.0);
+    let raw_w = measure_winansi_line_width(&final_label, target_pt, 0.0, 0.0, &bold_w).max(1.0);
     let title_pt = if raw_w > max_title_w { (target_pt * (max_title_w / raw_w)).max(6.5) } else { target_pt };
-    let title_w = final_label.chars().count() as f32 * title_pt * 0.62;
+    let title_w = measure_winansi_line_width(&final_label, title_pt, 0.0, 0.0, &bold_w);
     let title_y = if has_date { box_h * 0.04 } else { -title_pt * 0.34 };
 
     ops.push(Operation::new("BT", vec![]));
-    ops.push(Operation::new("Tf", vec![Object::Name(b"FNextScanStB".to_vec()), title_pt.into()]));
+    ops.push(Operation::new("Tf", vec![Object::Name(fb_name.into_bytes()), title_pt.into()]));
     ops.push(Operation::new("Td", vec![(-title_w * 0.5).into(), title_y.into()]));
     ops.push(Operation::new("Tj", vec![pdf_winansi_literal(&final_label)]));
     ops.push(Operation::new("ET", vec![]));
 
     if has_date {
         let date_pt = (box_h * 0.21).clamp(6.5, 13.0);
-        let date_w = clean_date.chars().count() as f32 * date_pt * 0.52;
+        let date_w = measure_winansi_line_width(&clean_date, date_pt, 0.0, 0.0, &reg_w);
         let date_y = -hh + inset + date_pt * 0.42;
         ops.push(Operation::new("BT", vec![]));
-        ops.push(Operation::new("Tf", vec![Object::Name(b"FNextScanStR".to_vec()), date_pt.into()]));
+        ops.push(Operation::new("Tf", vec![Object::Name(fr_name.into_bytes()), date_pt.into()]));
         ops.push(Operation::new("Td", vec![(-date_w * 0.5).into(), date_y.into()]));
         ops.push(Operation::new("Tj", vec![pdf_winansi_literal(&clean_date)]));
         ops.push(Operation::new("ET", vec![]));
@@ -265,7 +302,7 @@ fn validate_rect(x: f32, y: f32, w: f32, h: f32) -> ScanResult<()> {
         || !(0.0..=0.995).contains(&x)
         || !(0.0..=0.995).contains(&y)
         || !(0.01..=0.995).contains(&w)
-        || !(0.01..=0.96).contains(&h)
+        || !(0.01..=0.985).contains(&h)
     {
         return Err(ScanError::EsquinasInvalidas(
             "La ubicación de la forma o sello está fuera de la página.".to_string(),
@@ -291,24 +328,15 @@ fn to_rgb_f32(rgb: [u8; 3]) -> (f32, f32, f32) {
     (rgb[0] as f32 / 255.0, rgb[1] as f32 / 255.0, rgb[2] as f32 / 255.0)
 }
 
-fn add_font(doc: &mut Document, bold: bool) -> ObjectId {
-    doc.add_object(dictionary! {
-        "Type" => "Font",
-        "Subtype" => "Type1",
-        "BaseFont" => if bold { "Helvetica-Bold" } else { "Helvetica" },
-        "Encoding" => "WinAnsiEncoding",
-    })
-}
-
-fn add_fill_gstate(doc: &mut Document, alpha: f32) -> ObjectId {
+fn add_alpha_gstate(doc: &mut Document, alpha: f32) -> ObjectId {
     doc.add_object(dictionary! { "Type" => "ExtGState", "ca" => alpha, "CA" => alpha })
 }
 
 fn attach_resources(
     doc: &mut Document,
     page_id: ObjectId,
-    fonts: &[(&str, ObjectId)],
-    gstate: Option<(&str, ObjectId)>,
+    fonts: &[(String, ObjectId)],
+    gstates: &[(String, ObjectId)],
 ) -> ScanResult<()> {
     let mut res_dict = extract_page_resources_clone(doc, page_id);
     if !fonts.is_empty() {
@@ -318,17 +346,19 @@ fn attach_resources(
             _ => lopdf::Dictionary::new(),
         };
         for (name, id) in fonts {
-            font_dict.set(*name, Object::Reference(*id));
+            font_dict.set(name.as_str(), Object::Reference(*id));
         }
         res_dict.set("Font", Object::Dictionary(font_dict));
     }
-    if let Some((name, gsid)) = gstate {
+    if !gstates.is_empty() {
         let mut gs_dict = match res_dict.get(b"ExtGState") {
             Ok(Object::Dictionary(d)) => d.clone(),
             Ok(Object::Reference(r)) => doc.get_dictionary(*r).cloned().unwrap_or_default(),
             _ => lopdf::Dictionary::new(),
         };
-        gs_dict.set(name, Object::Reference(gsid));
+        for (name, gsid) in gstates {
+            gs_dict.set(name.as_str(), Object::Reference(*gsid));
+        }
         res_dict.set("ExtGState", Object::Dictionary(gs_dict));
     }
     let new_res_id = doc.add_object(Object::Dictionary(res_dict));

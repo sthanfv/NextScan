@@ -338,6 +338,7 @@ pub fn wrap_text_lines_to_width(
     widths: &[u16; 224],
 ) -> Vec<String> {
     let safe_max = max_width_pt.max(font_size_pt * 1.8);
+    let measure = |s: &str| measure_winansi_line_width(s, font_size_pt, char_spacing_pt, word_spacing_pt, widths);
     let mut lines = Vec::new();
     for raw_line in text.split('\n') {
         let trimmed = raw_line.trim_end();
@@ -347,18 +348,25 @@ pub fn wrap_text_lines_to_width(
         }
         let mut current = String::new();
         for word in trimmed.split_whitespace() {
-            let candidate = if current.is_empty() { word.to_string() } else { format!("{current} {word}") };
-            let width = measure_winansi_line_width(&candidate, font_size_pt, char_spacing_pt, word_spacing_pt, widths);
-            if current.is_empty() || width <= safe_max {
-                current = candidate;
-            } else {
+            if measure(word) > safe_max {
+                if !current.is_empty() { lines.push(std::mem::take(&mut current)); }
+                let mut piece = String::new();
+                for ch in word.chars() {
+                    let mut next = piece.clone();
+                    next.push(ch);
+                    if !piece.is_empty() && measure(&next) > safe_max { lines.push(std::mem::take(&mut piece)); }
+                    piece.push(ch);
+                }
+                current = piece;
+                continue;
+            }
+            let cand = if current.is_empty() { word.to_string() } else { format!("{current} {word}") };
+            if current.is_empty() || measure(&cand) <= safe_max { current = cand; } else {
                 lines.push(current);
                 current = word.to_string();
             }
         }
-        if !current.is_empty() {
-            lines.push(current);
-        }
+        if !current.is_empty() { lines.push(current); }
     }
     lines
 }

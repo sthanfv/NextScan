@@ -51,7 +51,8 @@ internal fun DocumentsLibraryTopHeader(
         color = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier.weight(1f),
       )
-      Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        ThemeModeQuickToggleButton(testTag = "btn_tema_biblioteca")
         IconButton(onClick = onToggleBiometricLock, modifier = Modifier.testTag("btn_candado_biometrico")) {
           Icon(
             imageVector = if (biometricLockEnabled) Icons.Rounded.Lock else Icons.Rounded.LockOpen,

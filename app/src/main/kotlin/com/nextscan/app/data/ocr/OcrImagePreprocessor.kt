@@ -110,8 +110,8 @@ object OcrImagePreprocessor {
     val baseH = page.height.coerceAtLeast(1)
     val safeMax = targetMaxSidePx.coerceAtLeast(MIN_SIDE_PX)
     val scale = safeMax.toFloat() / maxOf(baseW, baseH).toFloat()
-    val outW = (baseW * scale).toInt().coerceIn(MIN_SIDE_PX, safeMax)
-    val outH = (baseH * scale).toInt().coerceIn(MIN_SIDE_PX, safeMax)
+    val outW = (baseW * scale).toInt().coerceIn(64, safeMax)
+    val outH = (baseH * scale).toInt().coerceIn(64, safeMax)
 
     val target =
       if (isReusableFor(reusableBitmap, outW, outH) && reusableBitmap != null) {

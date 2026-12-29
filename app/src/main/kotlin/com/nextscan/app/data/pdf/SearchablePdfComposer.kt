@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.core.runCancelSafeCatching
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.ocr.HocrWordParser
 import com.nextscan.app.data.ocr.OcrImagePreprocessor
@@ -46,8 +47,7 @@ class SearchablePdfComposer(
     onProgress: (page1Based: Int, totalPages: Int) -> Unit = { _, _ -> },
   ): Result<SearchablePdfResult> =
     withContext(Dispatchers.Default) {
-      runCatching {
-        val pageCount = nativeEngine.inspectPdfPageCount(pdfBytes).getOrDefault(1).coerceAtLeast(1)
+      runCancelSafeCatching {
         val tmpPdf = File(context.cacheDir, "searchable_src_${System.nanoTime()}.pdf")
         var currentPdf = pdfBytes
         val allText = StringBuilder()
@@ -73,8 +73,8 @@ class SearchablePdfComposer(
                   withContext(Dispatchers.IO) {
                     renderer.openPage(idx).use { page ->
                       val scale = maxSide.toFloat() / maxOf(page.width, page.height).coerceAtLeast(1).toFloat()
-                      val w = (page.width * scale).toInt().coerceIn(240, maxSide)
-                      val h = (page.height * scale).toInt().coerceIn(240, maxSide)
+                      val w = (page.width * scale).toInt().coerceAtLeast(64)
+                      val h = (page.height * scale).toInt().coerceAtLeast(64)
                       Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { target ->
                         Canvas(target).drawColor(Color.WHITE)
                         page.render(target, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -114,7 +114,7 @@ class SearchablePdfComposer(
     onProgress: (page1Based: Int, totalPages: Int) -> Unit = { _, _ -> },
   ): Result<SearchablePdfResult> =
     withContext(Dispatchers.Default) {
-      runCatching {
+      runCancelSafeCatching {
         val total = jpegPages.size
         var currentPdf = basePdfBytes
         val allText = StringBuilder()
@@ -124,7 +124,7 @@ class SearchablePdfComposer(
         jpegPages.forEachIndexed { idx, jpgBytes ->
           currentCoroutineContext().ensureActive()
           onProgress(idx + 1, total)
-          val bmp = BitmapFactory.decodeByteArray(jpgBytes, 0, jpgBytes.size) ?: return@forEachIndexed
+          val bmp = decodeSampledBitmap(jpgBytes, maxSide) ?: return@forEachIndexed
           try {
             val hocr = ocrEngine.extractHocrFromBitmap(bmp, maxSide).getOrDefault("")
             val words = HocrWordParser.parseHocrWords(hocr, bmp.width, bmp.height)
@@ -142,4 +142,16 @@ class SearchablePdfComposer(
         SearchablePdfResult(currentPdf, allText.toString().trim(), embeddedWords)
       }
     }
+
+  private fun decodeSampledBitmap(bytes: ByteArray, maxSidePx: Int): Bitmap? {
+    if (bytes.isEmpty()) return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val opts = BitmapFactory.Options().apply {
+      inSampleSize = LocalMultiPagePdfCompiler.computeSampleSize(bounds.outWidth, bounds.outHeight, maxSidePx)
+      inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+  }
 }

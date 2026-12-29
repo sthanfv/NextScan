@@ -87,21 +87,8 @@ pub fn merge_pdfs(pdf_list: &[Vec<u8>]) -> ScanResult<Vec<u8>> {
             if let Some(&new_page_id) = id_map.get(&old_page_id) {
                 if let Ok(Object::Dictionary(page_dict)) = merged.get_object_mut(new_page_id) {
                     page_dict.set("Parent", Object::Reference(pages_root_id));
-                    if let Some((media_box, resources)) = inherited_props.get(&old_page_id) {
-                        if !page_dict.has(b"MediaBox") {
-                            if let Some(mb) = media_box {
-                                let mut mb_clone = mb.clone();
-                                remap_object_references(&mut mb_clone, &id_map);
-                                page_dict.set("MediaBox", mb_clone);
-                            }
-                        }
-                        if !page_dict.has(b"Resources") {
-                            if let Some(res) = resources {
-                                let mut res_clone = res.clone();
-                                remap_object_references(&mut res_clone, &id_map);
-                                page_dict.set("Resources", res_clone);
-                            }
-                        }
+                    if let Some(props) = inherited_props.get(&old_page_id) {
+                        apply_inherited_props(page_dict, props, Some(&id_map));
                     }
                 }
                 all_page_ids.push(new_page_id);
@@ -132,6 +119,7 @@ pub fn merge_pdfs(pdf_list: &[Vec<u8>]) -> ScanResult<Vec<u8>> {
     );
     merged.max_id = catalog_id.0;
     merged.trailer.set("Root", catalog_id);
+    merged.prune_objects();
     save_pdf_bytes(&mut merged)
 }
 
@@ -178,17 +166,8 @@ pub fn reorder_and_transform_pdf(pdf_bytes: &[u8], specs: &[PageTransformSpec]) 
 
         let mut cloned_dict = orig_dict;
         cloned_dict.set("Parent", Object::Reference(new_pages_root_id));
-        if let Some((media_box, resources)) = inherited_props.get(&orig_id) {
-            if !cloned_dict.has(b"MediaBox") {
-                if let Some(mb) = media_box {
-                    cloned_dict.set("MediaBox", mb.clone());
-                }
-            }
-            if !cloned_dict.has(b"Resources") {
-                if let Some(res) = resources {
-                    cloned_dict.set("Resources", res.clone());
-                }
-            }
+        if let Some(props) = inherited_props.get(&orig_id) {
+            apply_inherited_props(&mut cloned_dict, props, None);
         }
         let current_rot = cloned_dict
             .get(b"Rotate")
@@ -280,40 +259,60 @@ pub(crate) fn load_pdf_checked(pdf_bytes: &[u8], label: &str) -> ScanResult<Docu
     Ok(doc)
 }
 
+struct InheritedPageProps {
+    media_box: Option<Object>,
+    crop_box: Option<Object>,
+    resources: Option<Object>,
+    rotate: Option<Object>,
+}
+
+fn apply_inherited_props(
+    page_dict: &mut lopdf::Dictionary,
+    props: &InheritedPageProps,
+    id_map: Option<&HashMap<ObjectId, ObjectId>>,
+) {
+    let entries: [(&[u8], &str, &Option<Object>); 4] = [
+        (b"MediaBox", "MediaBox", &props.media_box),
+        (b"CropBox", "CropBox", &props.crop_box),
+        (b"Resources", "Resources", &props.resources),
+        (b"Rotate", "Rotate", &props.rotate),
+    ];
+    for (key_bytes, key_name, maybe_val) in entries {
+        if !page_dict.has(key_bytes) {
+            if let Some(val) = maybe_val {
+                let mut cloned = val.clone();
+                if let Some(map) = id_map {
+                    remap_object_references(&mut cloned, map);
+                }
+                page_dict.set(key_name, cloned);
+            }
+        }
+    }
+}
+
 fn collect_inherited_page_props(
     doc: &Document,
     pages_map: &BTreeMap<u32, ObjectId>,
-) -> HashMap<ObjectId, (Option<Object>, Option<Object>)> {
+) -> HashMap<ObjectId, InheritedPageProps> {
     let mut result = HashMap::new();
     for &page_id in pages_map.values() {
-        let mut media_box = None;
-        let mut resources = None;
+        let mut props = InheritedPageProps { media_box: None, crop_box: None, resources: None, rotate: None };
         let mut cursor = Some(page_id);
         let mut depth = 0;
         while let Some(curr_id) = cursor {
-            if depth > 16 {
-                break;
-            }
+            if depth > 16 { break; }
             depth += 1;
-            let Ok(dict) = doc.get_dictionary(curr_id) else {
-                break;
-            };
-            if media_box.is_none() {
-                if let Ok(mb) = dict.get(b"MediaBox") {
-                    media_box = Some(mb.clone());
-                }
-            }
-            if resources.is_none() {
-                if let Ok(res) = dict.get(b"Resources") {
-                    resources = Some(res.clone());
-                }
-            }
-            if media_box.is_some() && resources.is_some() {
+            let Ok(dict) = doc.get_dictionary(curr_id) else { break; };
+            if props.media_box.is_none() { props.media_box = dict.get(b"MediaBox").ok().cloned(); }
+            if props.crop_box.is_none() { props.crop_box = dict.get(b"CropBox").ok().cloned(); }
+            if props.resources.is_none() { props.resources = dict.get(b"Resources").ok().cloned(); }
+            if props.rotate.is_none() { props.rotate = dict.get(b"Rotate").ok().cloned(); }
+            if props.media_box.is_some() && props.crop_box.is_some() && props.resources.is_some() && props.rotate.is_some() {
                 break;
             }
             cursor = dict.get(b"Parent").ok().and_then(|o| o.as_reference().ok());
         }
-        result.insert(page_id, (media_box, resources));
+        result.insert(page_id, props);
     }
     result
 }

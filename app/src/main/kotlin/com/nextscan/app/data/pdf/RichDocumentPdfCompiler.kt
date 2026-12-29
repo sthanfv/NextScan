@@ -63,7 +63,7 @@ object RichDocumentPdfCompiler {
   }
 
   /** Compila el borrador estructurado en un archivo PDF 1.4 vectorial válido y seguro. */
-  fun compile(draft: RichDocumentDraft): Result<CompiledRichDocument> =
+  fun compile(draft: RichDocumentDraft, compressStreams: Boolean = false): Result<CompiledRichDocument> =
     runCatching {
       require(draft.blocks.isNotEmpty() && hasVisibleContent(draft.blocks)) {
         "Agrega al menos un bloque con texto, tabla o firma antes de crear el PDF."
@@ -99,7 +99,8 @@ object RichDocumentPdfCompiler {
           pageW = pageW, pageH = pageH, leftX = leftX, rightX = rightX,
           topMargin = m.topPt, bottomMargin = m.bottomPt, fontKey = regKey,
         )
-        val contentId = w.addStreamObject(acc.ops.toString().toByteArray(Charsets.ISO_8859_1))
+        val rawOps = acc.ops.toString().toByteArray(Charsets.ISO_8859_1)
+        val contentId = if (compressStreams) w.addCompressedStreamObject(rawOps) else w.addStreamObject(rawOps)
         val xObjPart =
           if (acc.xObjects.isEmpty()) ""
           else "/XObject << ${acc.xObjects.entries.joinToString(" ") { "/${it.key} ${it.value} 0 R" }} >> "
@@ -247,12 +248,13 @@ object RichDocumentPdfCompiler {
       s.curPage.ops.append(bgOp)
       s.curPage.ops.append(RichDocumentPdfPrimitives.fmt("q %.3f %.3f %.3f rg %.2f %.2f 3.50 %.2f re f Q\n", ar, ag, ab, s.leftX, botY, boxH))
       var innerY = s.curY - 8f
+      val safeBotY = (botY - 2f).coerceAtLeast(s.bottomLimitY)
       if (titleChunk.isNotEmpty()) {
         RichDocumentPdfPrimitives.drawLines(
           ops = s.curPage.ops, lines = titleChunk, xStart = s.leftX + 12f, maxWidth = s.contentW - 22f, startY = innerY,
           fontKey = RichDocumentPdfPrimitives.resolveFontKey(s.baseClass, true, false), fontPt = 11.5f, leading = 15f,
           alignment = ComposerTextAlignment.LEFT, colorRgb = block.accentRgb, underline = false, firstLineIndent = 0f,
-          onNeedNextPage = { s.curPage.ops to innerY }, onUpdateY = { innerY = it }, bottomLimitY = botY,
+          onNeedNextPage = { s.startNewPage(); s.curPage.ops to s.curY }, onUpdateY = { innerY = it }, bottomLimitY = safeBotY,
         )
       }
       if (bodyChunk.isNotEmpty()) {
@@ -260,7 +262,7 @@ object RichDocumentPdfCompiler {
           ops = s.curPage.ops, lines = bodyChunk, xStart = s.leftX + 12f, maxWidth = s.contentW - 22f, startY = innerY,
           fontKey = RichDocumentPdfPrimitives.resolveFontKey(s.baseClass, false, false), fontPt = 10.5f, leading = 14f,
           alignment = ComposerTextAlignment.JUSTIFY, colorRgb = 0x1E293B, underline = false, firstLineIndent = 0f,
-          onNeedNextPage = { s.curPage.ops to innerY }, onUpdateY = { innerY = it }, bottomLimitY = botY,
+          onNeedNextPage = { s.startNewPage(); s.curPage.ops to s.curY }, onUpdateY = { innerY = it }, bottomLimitY = safeBotY,
         )
       }
       s.curY = (botY - 8f).coerceAtLeast(s.bottomLimitY)

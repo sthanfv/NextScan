@@ -61,17 +61,30 @@ internal object LocalPdfVectorWriter {
     val fBI = w.addObject("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>")
     val fSerif = w.addObject("<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>")
     val fSerifB = w.addObject("<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>")
+    val fSerifI = w.addObject("<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding /WinAnsiEncoding >>")
+    val fSerifBI = w.addObject("<< /Type /Font /Subtype /Type1 /BaseFont /Times-BoldItalic /Encoding /WinAnsiEncoding >>")
     val fMono = w.addObject("<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>")
     val fMonoB = w.addObject("<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>")
+    val fMonoI = w.addObject("<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Oblique /Encoding /WinAnsiEncoding >>")
+    val fMonoBI = w.addObject("<< /Type /Font /Subtype /Type1 /BaseFont /Courier-BoldOblique /Encoding /WinAnsiEncoding >>")
 
     val gsHighlight = w.addObject("<< /Type /ExtGState /ca 0.35 /CA 0.35 >>")
-    val gsWatermark = w.addObject("<< /Type /ExtGState /ca 0.22 /CA 0.22 >>")
     val gsFill = w.addObject("<< /Type /ExtGState /ca 0.16 /CA 0.16 >>")
+    val dynGsCache = HashMap<Int, Pair<String, Int>>()
+
+    fun getAlphaGsName(alpha: Float): String {
+      val key = (alpha.coerceIn(0.02f, 1.0f) * 100f).roundToInt().coerceIn(2, 100)
+      return dynGsCache.getOrPut(key) {
+        val a = key / 100f
+        val name = "GSA$key"
+        name to w.addObject(fmt("<< /Type /ExtGState /ca %.2f /CA %.2f >>", a, a))
+      }.first
+    }
 
     val fontDict =
       "/FReg $fReg 0 R /FBold $fBold 0 R /FItal $fItal 0 R /FBI $fBI 0 R " +
-        "/FSerif $fSerif 0 R /FSerifB $fSerifB 0 R /FMono $fMono 0 R /FMonoB $fMonoB 0 R"
-    val gsDict = "/GSHi $gsHighlight 0 R /GSWm $gsWatermark 0 R /GSFill $gsFill 0 R"
+        "/FSerif $fSerif 0 R /FSerifB $fSerifB 0 R /FSerifI $fSerifI 0 R /FSerifBI $fSerifBI 0 R " +
+        "/FMono $fMono 0 R /FMonoB $fMonoB 0 R /FMonoI $fMonoI 0 R /FMonoBI $fMonoBI 0 R"
 
     val pageIds = ArrayList<Int>(pages.size)
     for (spec in pages) {
@@ -91,7 +104,13 @@ internal object LocalPdfVectorWriter {
         when (layer) {
           is PageComposerLayer.HighlightBox -> appendHighlightOps(ops, layer, pageW, pageH)
           is PageComposerLayer.TextBox -> appendTextBoxOps(ops, layer, pageW, pageH)
-          is PageComposerLayer.ShapeBox -> LocalPdfShapeOps.appendShapeOps(ops, layer, pageW, pageH)
+          is PageComposerLayer.ShapeBox -> {
+            val opq = layer.opacity.coerceIn(0.05f, 1f)
+            val strokeGs = if (opq < 0.99f) getAlphaGsName(opq) else null
+            val effFill = (layer.fillAlpha.coerceIn(0.02f, 1f) * opq).coerceIn(0.02f, 1f)
+            val fillGs = if (layer.filled) getAlphaGsName(effFill) else "GSFill"
+            LocalPdfShapeOps.appendShapeOps(ops, layer, pageW, pageH, strokeGs, fillGs)
+          }
           is PageComposerLayer.StampBox -> LocalPdfShapeOps.appendStampOps(ops, layer, pageW, pageH)
           is PageComposerLayer.ImageBox -> {
             encodeOverlayImage(layer.imageBytes, maxSidePx = 2200, preferAlpha = true)?.let { enc ->
@@ -117,7 +136,8 @@ internal object LocalPdfVectorWriter {
       }
 
       if (!spec.watermarkText.isNullOrBlank()) {
-        appendWatermarkOps(ops, spec.watermarkText, pageW, pageH)
+        val wmGs = getAlphaGsName(spec.watermarkOpacity.coerceIn(0.05f, 0.70f))
+        appendWatermarkOps(ops, spec.watermarkText, wmGs, pageW, pageH)
       }
       if (!spec.pageNumberLabel.isNullOrBlank()) {
         appendPageNumberOps(ops, spec.pageNumberLabel, pageW)
@@ -127,6 +147,8 @@ internal object LocalPdfVectorWriter {
       val xObjPart =
         if (xObjects.isEmpty()) ""
         else "/XObject << ${xObjects.entries.joinToString(" ") { "/${it.key} ${it.value} 0 R" }} >> "
+      val extraGs = dynGsCache.values.joinToString(" ") { "/${it.first} ${it.second} 0 R" }
+      val gsDict = "/GSHi $gsHighlight 0 R /GSFill $gsFill 0 R $extraGs".trim()
       val pageDict =
         "<< /Type /Page /Parent $pagesId 0 R /MediaBox [0 0 ${fmt("%.2f", pageW)} ${fmt("%.2f", pageH)}] " +
           "/Resources << /Font << $fontDict >> /ExtGState << $gsDict >> $xObjPart>> /Contents $contentId 0 R >>"
@@ -205,23 +227,30 @@ internal object LocalPdfVectorWriter {
 
   private fun writeImageXObject(w: LocalPdfStreamBuilder, img: EncodedImage): Int {
     if (img.isJpeg) {
+      val colorSpace = LocalPdfStreamBuilder.detectJpegColorSpace(img.bytes)
       val dict =
         "<< /Type /XObject /Subtype /Image /Width ${img.widthPx} /Height ${img.heightPx} " +
-          "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.size} >>"
+          "/ColorSpace /$colorSpace /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.size} >>"
       return w.addCustomStreamObject(dict, img.bytes)
     }
     val smaskPart =
       img.alphaMask?.let { mask ->
+        val cMask = LocalPdfStreamBuilder.deflateBytes(mask)?.takeIf { it.size < mask.size }
+        val maskBytes = cMask ?: mask
+        val filterPart = if (cMask != null) "/Filter /FlateDecode " else ""
         val maskDict =
           "<< /Type /XObject /Subtype /Image /Width ${img.widthPx} /Height ${img.heightPx} " +
-            "/ColorSpace /DeviceGray /BitsPerComponent 8 /Length ${mask.size} >>"
-        val smaskId = w.addCustomStreamObject(maskDict, mask)
+            "/ColorSpace /DeviceGray /BitsPerComponent 8 $filterPart/Length ${maskBytes.size} >>"
+        val smaskId = w.addCustomStreamObject(maskDict, maskBytes)
         "/SMask $smaskId 0 R "
       }.orEmpty()
+    val cRgb = LocalPdfStreamBuilder.deflateBytes(img.bytes)?.takeIf { it.size < img.bytes.size }
+    val rgbBytes = cRgb ?: img.bytes
+    val rgbFilter = if (cRgb != null) "/Filter /FlateDecode " else ""
     val dict =
       "<< /Type /XObject /Subtype /Image /Width ${img.widthPx} /Height ${img.heightPx} " +
-        "/ColorSpace /DeviceRGB /BitsPerComponent 8 $smaskPart/Length ${img.bytes.size} >>"
-    return w.addCustomStreamObject(dict, img.bytes)
+        "/ColorSpace /DeviceRGB /BitsPerComponent 8 $rgbFilter$smaskPart/Length ${rgbBytes.size} >>"
+    return w.addCustomStreamObject(dict, rgbBytes)
   }
 
   private fun appendHighlightOps(ops: StringBuilder, hi: PageComposerLayer.HighlightBox, pageW: Float, pageH: Float) {
@@ -244,10 +273,10 @@ internal object LocalPdfVectorWriter {
       val (cr, cg, cb) = rgbFloat(tb.coverRgb)
       ops.append(fmt("q %.3f %.3f %.3f rg %.2f %.2f %.2f %.2f re f Q\n", cr, cg, cb, boxX, botY, boxW, boxH))
     }
-    val clean = tb.text.replace("\r\n", "\n").filter { it == '\n' || !it.isISOControl() }.take(2400)
+    val clean = tb.text.replace("\r\n", "\n").filter { it == '\n' || !it.isISOControl() }.take(60_000)
     if (clean.isBlank()) return
 
-    val fontPt = tb.fontSizePt.coerceIn(6f, 72f)
+    val fontPt = tb.fontSizePt.coerceIn(6f, 200f)
     val leading = (fontPt * tb.lineSpacingMult.coerceIn(0.9f, 2.5f)).coerceAtLeast(6f)
     val fontKey = resolveFontResource(tb.familyClass, tb.isBold, tb.isItalic)
     val lines = LocalPdfStreamBuilder.wrapText(clean.trimEnd(), (boxW - 4f).coerceAtLeast(fontPt * 1.5f), fontPt)
@@ -255,9 +284,12 @@ internal object LocalPdfVectorWriter {
 
     ops.append("q\n")
     val usableW = (boxW - 4f).coerceAtLeast(fontPt * 1.5f)
-    lines.forEachIndexed { idx, line ->
-      if (line.isEmpty()) return@forEachIndexed
-      val baseY = (topY - fontPt * 0.86f - idx * leading).coerceIn(4f, pageH - 4f)
+    for (idx in lines.indices) {
+      val line = lines[idx]
+      if (line.isEmpty()) continue
+      val rawBaseY = topY - fontPt * 0.86f - idx * leading
+      if (rawBaseY < 4f) break
+      val baseY = rawBaseY.coerceAtMost(pageH - 4f)
       val estWidth = LocalPdfStreamBuilder.estimateLineWidthPt(line, fontPt)
       val isLastLineOfParagraph = idx == lines.lastIndex || lines.getOrNull(idx + 1).isNullOrEmpty()
       val spaces = line.count { it == ' ' }
@@ -307,7 +339,7 @@ internal object LocalPdfVectorWriter {
     ops.append(fmt("q %.2f 0 0 %.2f %.2f %.2f cm /%s Do Q\n", dw, dh, x, y, resName))
   }
 
-  private fun appendWatermarkOps(ops: StringBuilder, label: String, pageW: Float, pageH: Float) {
+  private fun appendWatermarkOps(ops: StringBuilder, label: String, gsName: String, pageW: Float, pageH: Float) {
     val clean = label.trim().take(60)
     if (clean.isEmpty()) return
     val angle = Math.toRadians(38.0)
@@ -317,7 +349,7 @@ internal object LocalPdfVectorWriter {
     val estW = LocalPdfStreamBuilder.estimateLineWidthPt(clean, fontSize)
     val cx = (pageW * 0.5f - estW * 0.35f).coerceAtLeast(36f)
     val cy = pageH * 0.42f
-    ops.append(fmt("q /GSWm gs 0.42 0.46 0.54 rg BT /FBold %.1f Tf %.3f %.3f %.3f %.3f %.2f %.2f Tm ", fontSize, c, s, -s, c, cx, cy))
+    ops.append(fmt("q /%s gs 0.42 0.46 0.54 rg BT /FBold %.1f Tf %.3f %.3f %.3f %.3f %.2f %.2f Tm ", gsName, fontSize, c, s, -s, c, cx, cy))
     ops.append(LocalPdfStreamBuilder.pdfWinAnsiLiteral(clean)).append(" Tj ET Q\n")
   }
 
@@ -330,8 +362,18 @@ internal object LocalPdfVectorWriter {
 
   private fun resolveFontResource(familyClass: String, bold: Boolean, italic: Boolean): String =
     when (familyClass.lowercase(Locale.ROOT)) {
-      "serif" -> if (bold) "FSerifB" else "FSerif"
-      "mono" -> if (bold) "FMonoB" else "FMono"
+      "serif" -> when {
+        bold && italic -> "FSerifBI"
+        bold -> "FSerifB"
+        italic -> "FSerifI"
+        else -> "FSerif"
+      }
+      "mono" -> when {
+        bold && italic -> "FMonoBI"
+        bold -> "FMonoB"
+        italic -> "FMonoI"
+        else -> "FMono"
+      }
       else -> when {
         bold && italic -> "FBI"
         bold -> "FBold"

@@ -256,7 +256,7 @@ internal class LocalPdfFallbackOperations(private val cacheDir: File) {
     require(pdfBytes.size >= 5 && String(pdfBytes.copyOfRange(0, minOf(1024, pdfBytes.size))).contains("%PDF-")) {
       "El documento no tiene una cabecera PDF válida."
     }
-    val rendered =
+    val renderResult =
       runCatching {
         val tmp = File(cacheDir, "fallback_render_${System.nanoTime()}.pdf")
         try {
@@ -269,8 +269,8 @@ internal class LocalPdfFallbackOperations(private val cacheDir: File) {
                   val pw = page.width.toFloat().coerceAtLeast(144f)
                   val ph = page.height.toFloat().coerceAtLeast(144f)
                   val scale = (maxSidePx.toFloat() / maxOf(pw, ph)).coerceIn(1f, 3f)
-                  val bmpW = (pw * scale).roundToInt().coerceIn(240, maxSidePx)
-                  val bmpH = (ph * scale).roundToInt().coerceIn(240, maxSidePx)
+                  val bmpW = (pw * scale).roundToInt().coerceAtLeast(64)
+                  val bmpH = (ph * scale).roundToInt().coerceAtLeast(64)
                   val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
                   try {
                     Canvas(bmp).drawColor(Color.WHITE)
@@ -293,11 +293,21 @@ internal class LocalPdfFallbackOperations(private val cacheDir: File) {
         } finally {
           runCatching { tmp.delete() }
         }
-      }.getOrNull()
+      }
 
+    val rendered = renderResult.getOrNull()
     if (!rendered.isNullOrEmpty()) return rendered
 
-    // Respaldo estructural ligero (entorno JVM/Robolectric donde PdfRenderer no decodifica páginas)
+    // Solo en pruebas JVM/Robolectric (sin motor PdfRenderer nativo) se permite respaldo estructural ligero;
+    // en un teléfono Android real, un fallo de renderizado jamás debe devolver páginas en blanco silenciosas.
+    val isRobolectric = android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+    if (!isRobolectric) {
+      throw IllegalStateException(
+        "No se pudieron renderizar las páginas del PDF original; la edición se detuvo para proteger tu documento.",
+        renderResult.exceptionOrNull(),
+      )
+    }
+
     val text = String(pdfBytes, Charsets.ISO_8859_1)
     val mediaBoxes =
       Regex("""/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*]""")
@@ -317,14 +327,19 @@ internal class LocalPdfFallbackOperations(private val cacheDir: File) {
   }
 
   private fun isPureWhitePage(bmp: Bitmap): Boolean {
-    val stepX = (bmp.width / 20).coerceAtLeast(1)
-    val stepY = (bmp.height / 20).coerceAtLeast(1)
+    val w = bmp.width
+    val h = bmp.height
+    if (w <= 0 || h <= 0) return true
+    val row = IntArray(w)
+    val stepY = if (h > 600) 4 else 2
+    val stepX = if (w > 600) 4 else 2
     var y = 0
-    while (y < bmp.height) {
+    while (y < h) {
+      bmp.getPixels(row, 0, w, 0, y, w, 1)
       var x = 0
-      while (x < bmp.width) {
-        val p = bmp.getPixel(x, y)
-        if (Color.red(p) < 252 || Color.green(p) < 252 || Color.blue(p) < 252) return false
+      while (x < w) {
+        val p = row[x]
+        if (Color.red(p) < 250 || Color.green(p) < 250 || Color.blue(p) < 250) return false
         x += stepX
       }
       y += stepY

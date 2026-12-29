@@ -4,8 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.pdf.PdfRenderer
@@ -44,44 +42,7 @@ class AndroidLocalFallbackEngine(
       val bmp = decodeSampled(inputBytes, maxSidePx = 320)
         ?: throw IllegalArgumentException("La imagen está dañada o tiene un formato no compatible.")
       try {
-        var sumLuma = 0L
-        var minLuma = 255
-        var maxLuma = 0
-        var samples = 0L
-        val step = (maxOf(bmp.width, bmp.height) / 48).coerceAtLeast(1)
-        var y = 0
-        while (y < bmp.height) {
-          var x = 0
-          while (x < bmp.width) {
-            val px = bmp.getPixel(x, y)
-            val luma = ((Color.red(px) * 77 + Color.green(px) * 150 + Color.blue(px) * 29) shr 8)
-            sumLuma += luma
-            if (luma < minLuma) minLuma = luma
-            if (luma > maxLuma) maxLuma = luma
-            samples++
-            x += step
-          }
-          y += step
-        }
-        val brightness = if (samples > 0L) sumLuma.toFloat() / samples.toFloat() else 128f
-        val contrast = (maxLuma - minLuma).toFloat().coerceAtLeast(0f)
-        val lowLight = brightness < 65f
-        val hazy = contrast < 55f
-        val advice =
-          when {
-            lowLight -> "Poca luz detectada: enciende la linterna o prueba el filtro «Realce Pro»."
-            hazy -> "Imagen con poco contraste: prueba el filtro «Realce Pro»."
-            else -> ""
-          }
-        OpticalDiagnosis(
-          suggestedQuad = com.nextscan.app.core.SobelEdgeDetector.detectQuadBitmap(bmp) ?: DocumentQuadModel(),
-          meanBrightness = brightness,
-          effectiveContrast = contrast,
-          sharpnessScore = contrast,
-          isLowLight = lowLight,
-          isHazyOrBlurry = hazy,
-          adviceEs = advice,
-        )
+        LocalDocumentImageProcessor.inspectOpticalBitmap(bmp)
       } finally {
         bmp.recycle()
       }
@@ -308,39 +269,6 @@ class AndroidLocalFallbackEngine(
     return out
   }
 
-  private fun applyFilterBitmap(src: Bitmap, mode: ScanFilterMode): Bitmap {
-    if (mode == ScanFilterMode.ORIGINAL) return src
-    val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
-    val cm =
-      when (mode) {
-        ScanFilterMode.MODO_LENTE_DIFICIL -> contrastColorMatrix(contrast = 1.38f, brightness = -18f)
-        ScanFilterMode.DOCUMENTO_COLOR -> contrastColorMatrix(contrast = 1.22f, brightness = -8f)
-        ScanFilterMode.ESCALA_GRISES ->
-          ColorMatrix().apply {
-            setSaturation(0f)
-            postConcat(contrastColorMatrix(contrast = 1.20f, brightness = -6f))
-          }
-        ScanFilterMode.DOCUMENTO_BLANCO_NEGRO ->
-          ColorMatrix().apply {
-            setSaturation(0f)
-            postConcat(contrastColorMatrix(contrast = 2.4f, brightness = -110f))
-          }
-        ScanFilterMode.ORIGINAL -> ColorMatrix()
-      }
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { colorFilter = ColorMatrixColorFilter(cm) }
-    Canvas(out).drawBitmap(src, 0f, 0f, paint)
-    return out
-  }
-
-  private fun contrastColorMatrix(contrast: Float, brightness: Float): ColorMatrix {
-    val t = (-.5f * contrast + .5f) * 255f + brightness
-    return ColorMatrix(
-      floatArrayOf(
-        contrast, 0f, 0f, 0f, t,
-        0f, contrast, 0f, 0f, t,
-        0f, 0f, contrast, 0f, t,
-        0f, 0f, 0f, 1f, 0f,
-      ),
-    )
-  }
+  private fun applyFilterBitmap(src: Bitmap, mode: ScanFilterMode): Bitmap =
+    LocalDocumentImageProcessor.applyDocumentFilter(src, mode)
 }

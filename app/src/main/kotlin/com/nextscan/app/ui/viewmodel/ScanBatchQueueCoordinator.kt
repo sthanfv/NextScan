@@ -2,8 +2,8 @@ package com.nextscan.app.ui.viewmodel
 
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.domain.model.ScanFilterMode
-import com.nextscan.app.domain.model.ScannedPageItem
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,10 +28,12 @@ internal class ScanBatchQueueCoordinator(
     val filter: ScanFilterMode,
     val isBook: Boolean,
     val replacePageId: String?,
+    val generation: Long,
   )
 
   private val channel = Channel<CaptureJob>(capacity = MAX_PENDING_QUEUE)
   private val pendingCount = AtomicInteger(0)
+  private val batchGeneration = AtomicLong(0L)
 
   init {
     scope.launch {
@@ -39,6 +41,7 @@ internal class ScanBatchQueueCoordinator(
       if (uiState.value.scannedPages.isEmpty()) repository.clearDrafts()
       for (job in channel) {
         try {
+          if (job.generation != batchGeneration.get()) continue
           val res =
             if (job.isBook && job.replacePageId == null) {
               scanOps.processBookSpread(job.rawBytes, job.filter)
@@ -47,13 +50,19 @@ internal class ScanBatchQueueCoordinator(
             }
           res.fold(
             onSuccess = { added ->
+              if (job.generation != batchGeneration.get()) {
+                repository.deleteDraftPaths(added.flatMap { listOf(it.rawImagePath, it.processedJpegPath) })
+                return@fold
+              }
               val oldReplaced = job.replacePageId?.let { id -> uiState.value.scannedPages.firstOrNull { it.id == id } }
               uiState.update { ScanBatchOperations.applyCapturedPages(it, added, job.isBook, job.filter, job.replacePageId) }
               if (oldReplaced != null) {
                 repository.deleteDraftPaths(listOf(oldReplaced.rawImagePath, oldReplaced.processedJpegPath))
               }
             },
-            onFailure = { err -> onFailure(err, "No se pudo procesar la página escaneada.") },
+            onFailure = { err ->
+              if (job.generation == batchGeneration.get()) onFailure(err, "No se pudo procesar la página escaneada.")
+            },
           )
         } finally {
           val left = pendingCount.decrementAndGet().coerceAtLeast(0)
@@ -80,10 +89,16 @@ internal class ScanBatchQueueCoordinator(
     }
     val chosen = filterOverride ?: cur.activeFilter
     val isBook = (bookModeOverride ?: cur.bookModeEnabled) && replaceId == null
-    val queued = channel.trySend(CaptureJob(rawBytes, chosen, isBook, replaceId)).isSuccess
+    val generation = batchGeneration.get()
+    val queued = channel.trySend(CaptureJob(rawBytes, chosen, isBook, replaceId, generation)).isSuccess
     if (!queued) return "Espera un instante: hay demasiadas fotos pendientes en la cola del escáner."
     publishPendingCount(pendingCount.incrementAndGet())
     return null
+  }
+
+  /** Invalida trabajos en vuelo del lote actual para evitar páginas zombi tras limpiar o exportar. */
+  fun invalidatePendingBatch() {
+    batchGeneration.incrementAndGet()
   }
 
   /** Devuelve cuántas capturas siguen pendientes en la cola óptica. */
@@ -127,6 +142,7 @@ internal class ScanBatchQueueCoordinator(
         null
       }
       BatchScanAction.ClearBatch -> {
+        batchGeneration.incrementAndGet()
         uiState.update {
           it.copy(scannedPages = emptyList(), retakingPageId = null, opticalAdvice = "", batchDocumentName = "", statusMessage = "Lote descartado.")
         }
@@ -179,10 +195,20 @@ internal class ScanBatchQueueCoordinator(
           pending == 1 -> "Mejorando óptica de página…"
           else -> ""
         }
+      val isQueueOwnedBusy =
+        s.busyMessage.isBlank() ||
+          s.busyMessage.startsWith("Procesando lote") ||
+          s.busyMessage == "Mejorando óptica de página…"
+      val keepExternalBusy = pending == 0 && s.isBusy && !isQueueOwnedBusy
       s.copy(
         pendingBatchCaptures = pending,
-        isBusy = pending > 0,
-        busyMessage = if (pending > 0) msg else "",
+        isBusy = pending > 0 || keepExternalBusy,
+        busyMessage =
+          when {
+            pending > 0 -> if (s.isBusy && !isQueueOwnedBusy) s.busyMessage else msg
+            keepExternalBusy -> s.busyMessage
+            else -> ""
+          },
       )
     }
   }

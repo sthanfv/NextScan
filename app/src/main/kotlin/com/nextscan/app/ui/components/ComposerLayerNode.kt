@@ -1,5 +1,6 @@
 package com.nextscan.app.ui.components
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,7 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,9 +40,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.nextscan.app.data.pdf.LocalMultiPagePdfCompiler
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.PageComposerLayer
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Nodo visual interactivo de una capa dentro del lienzo del **Compositor Visual Multi-Capa**:
@@ -56,6 +60,7 @@ internal fun ComposerLayerNode(
   resolveTextFont: (PageComposerLayer.TextBox) -> FontFamily,
   resolveStampFont: (PageComposerLayer.StampBox) -> FontFamily = { FontFamily.Default },
   layerZIndex: Float = 1f,
+  pageHeightPt: Float = 842f,
   onTap: () -> Unit,
   onDragStart: () -> Unit,
   onDragEnd: () -> Unit,
@@ -127,8 +132,11 @@ internal fun ComposerLayerNode(
     }
 
     is PageComposerLayer.TextBox -> {
-      val scaledSp = with(density) { ((layer.fontSizePt / 842f) * fittedRect.height).toSp() }
-      val safeFontSp = if (scaledSp.value >= 7f) scaledSp else 8.sp
+      val safePageHPt = pageHeightPt.coerceIn(144f, 2384f)
+      // Compensa fontScale del sistema para mantener paridad 1:1 WYSIWYG frente a los puntos PDF reales
+      val fontPx = (layer.fontSizePt / safePageHPt) * fittedRect.height
+      val scaledSp = (fontPx / (density.density * density.fontScale.coerceAtLeast(0.5f))).sp
+      val safeFontSp = if (scaledSp.value >= 6f) scaledSp else 7.sp
       val textAlign =
         when (layer.alignment) {
           ComposerTextAlignment.LEFT -> TextAlign.Start
@@ -162,14 +170,13 @@ internal fun ComposerLayerNode(
     }
 
     is PageComposerLayer.ImageBox -> {
-      val bmp =
-        remember(layer.id, layer.imageBytes) {
-          runCatching { BitmapFactory.decodeByteArray(layer.imageBytes, 0, layer.imageBytes.size) }.getOrNull()
-        }
+      val bmp by produceState<Bitmap?>(initialValue = null, layer.id, layer.imageBytes) {
+        value = withContext(Dispatchers.IO) { decodeSampledOverlayBitmap(layer.imageBytes, maxSidePx = 1024) }
+      }
       Box(modifier = baseModifier) {
-        if (bmp != null) {
+        bmp?.let { decoded ->
           Image(
-            bitmap = bmp.asImageBitmap(),
+            bitmap = decoded.asImageBitmap(),
             contentDescription = "Imagen insertada en la hoja",
             contentScale = if (layer.keepAspectRatio) ContentScale.Fit else ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize(),
@@ -179,14 +186,13 @@ internal fun ComposerLayerNode(
     }
 
     is PageComposerLayer.SignatureBox -> {
-      val sigBmp =
-        remember(layer.id, layer.signaturePng) {
-          runCatching { BitmapFactory.decodeByteArray(layer.signaturePng, 0, layer.signaturePng.size) }.getOrNull()
-        }
+      val sigBmp by produceState<Bitmap?>(initialValue = null, layer.id, layer.signaturePng) {
+        value = withContext(Dispatchers.IO) { decodeSampledOverlayBitmap(layer.signaturePng, maxSidePx = 1024) }
+      }
       Column(modifier = baseModifier.padding(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (sigBmp != null) {
+        sigBmp?.let { decoded ->
           Image(
-            bitmap = sigBmp.asImageBitmap(),
+            bitmap = decoded.asImageBitmap(),
             contentDescription = "Firma manuscrita en la hoja",
             contentScale = ContentScale.Fit,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -219,4 +225,18 @@ internal fun ComposerLayerNode(
       }
     }
   }
+}
+
+private fun decodeSampledOverlayBitmap(bytes: ByteArray, maxSidePx: Int): Bitmap? {
+  if (bytes.isEmpty()) return null
+  return runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val opts = BitmapFactory.Options().apply {
+      inSampleSize = LocalMultiPagePdfCompiler.computeSampleSize(bounds.outWidth, bounds.outHeight, maxSidePx)
+      inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+  }.getOrNull()
 }

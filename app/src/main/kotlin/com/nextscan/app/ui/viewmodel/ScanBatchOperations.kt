@@ -149,7 +149,7 @@ internal class ScanBatchOperations(
         target.copy(
           rawImagePath = newRawPath,
           processedJpegPath = newProcFile.absolutePath,
-          quad = DocumentQuadModel(),
+          quad = com.nextscan.app.ui.components.QuadStabilityTracker.rotateNormalizedQuad(target.quad, 90),
         ),
       )
     }
@@ -314,11 +314,19 @@ internal class ScanBatchOperations(
 
   private fun rotateJpegFile90(file: File, jpegQuality: Int): Result<ByteArray> =
     runCatching {
-      val bmp = BitmapFactory.decodeFile(file.absolutePath)
-        ?: throw IllegalStateException("No se pudo abrir la imagen para rotarla.")
+      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeFile(file.absolutePath, bounds)
+      val maxSide = adaptiveMaxSide(MAX_ROTATE_SIDE_PX)
+      val opts =
+        BitmapFactory.Options().apply {
+          inSampleSize =
+            if (bounds.outWidth > 0 && bounds.outHeight > 0) LocalMultiPagePdfCompiler.computeSampleSize(bounds.outWidth, bounds.outHeight, maxSide)
+            else 1
+          inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+      val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: throw IllegalStateException("No se pudo abrir la imagen para rotarla.")
       try {
-        val matrix = Matrix().apply { postRotate(90f) }
-        val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+        val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(90f) }, true)
         try {
           ByteArrayOutputStream().also { rotated.compress(Bitmap.CompressFormat.JPEG, jpegQuality.coerceIn(55, 95), it) }.toByteArray()
         } finally {
@@ -334,13 +342,10 @@ internal class ScanBatchOperations(
 
   companion object {
     const val MAX_BATCH_PAGES = 50
+    private const val MAX_ROTATE_SIDE_PX = 2800
 
     fun applyCapturedPages(
-      state: NextScanUiState,
-      added: List<ScannedPageItem>,
-      isBook: Boolean,
-      filter: ScanFilterMode,
-      replacePageId: String? = null,
+      state: NextScanUiState, added: List<ScannedPageItem>, isBook: Boolean, filter: ScanFilterMode, replacePageId: String? = null,
     ): NextScanUiState {
       val idx = if (replacePageId != null) state.scannedPages.indexOfFirst { it.id == replacePageId } else -1
       val nextPages =
@@ -353,11 +358,8 @@ internal class ScanBatchOperations(
           else -> "Página ${nextPages.size} lista en el lote (${added.first().filterMode.label})."
         }
       return state.copy(
-        scannedPages = nextPages,
-        retakingPageId = if (replacePageId != null) null else state.retakingPageId,
-        opticalAdvice = added.last().adviceEs,
-        errorMessage = null,
-        statusMessage = msg,
+        scannedPages = nextPages, retakingPageId = if (replacePageId != null) null else state.retakingPageId,
+        opticalAdvice = added.last().adviceEs, errorMessage = null, statusMessage = msg,
       )
     }
 
@@ -369,23 +371,14 @@ internal class ScanBatchOperations(
       )
     }
 
-    fun applyReprocessedPage(
-      state: NextScanUiState,
-      pageId: String,
-      updated: ScannedPageItem,
-      hasCustomQuad: Boolean,
-    ): NextScanUiState =
+    fun applyReprocessedPage(state: NextScanUiState, pageId: String, updated: ScannedPageItem, hasCustomQuad: Boolean): NextScanUiState =
       state.copy(
         isBusy = false, busyMessage = "", errorMessage = null,
         scannedPages = state.scannedPages.map { p -> if (p.id == pageId) updated else p },
         statusMessage = if (hasCustomQuad) "Recorte y filtro actualizados." else "Filtro: ${updated.filterMode.label}.",
       )
 
-    fun applyExportedPdf(
-      state: NextScanUiState,
-      docs: List<PdfDocumentEntry>,
-      entry: PdfDocumentEntry,
-    ): NextScanUiState =
+    fun applyExportedPdf(state: NextScanUiState, docs: List<PdfDocumentEntry>, entry: PdfDocumentEntry): NextScanUiState =
       state.copy(
         isBusy = false, busyMessage = "", scannedPages = emptyList(), opticalAdvice = "",
         pendingBatchCaptures = 0, retakingPageId = null, batchDocumentName = "", batchTargetFolder = "",

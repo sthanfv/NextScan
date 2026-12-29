@@ -135,6 +135,7 @@ class NextScanViewModel(
     launchBusyTask(busy, "No se pudo crear el archivo PDF.", {
       v2Ops.exportBatchWithOptionalOcr(scanOps, pages, documentName, idCardMode, s.exportProfile, targetFolder, embedSearchableOcr, ::updateBusyProgress)
     }) { entry ->
+      batchQueue.invalidatePendingBatch()
       repository.clearDrafts()
       val snap = vaultOps.loadSnapshot()
       _uiState.update { ScanBatchOperations.applyExportedPdf(it, snap.documents, entry).copy(ocrIndex = snap.ocrIndex) }
