@@ -94,7 +94,17 @@ data class PdfDocumentEntry(
   val sizeBytes: Long,
   val updatedAtMs: Long,
   val folder: String = "",
+  val isPinned: Boolean = false,
 )
+
+/** Filtro rápido virtual para documentos modificados o abiertos en los últimos 7 días. */
+const val LIBRARY_FILTER_RECENT = "__RECENT__"
+
+/** Filtro rápido virtual para documentos fijados/favoritos en la parte superior. */
+const val LIBRARY_FILTER_PINNED = "__PINNED__"
+
+/** Ventana temporal del filtro rápido de Recientes (7 días en milisegundos). */
+const val LIBRARY_RECENT_WINDOW_MS = 7L * 24L * 60L * 60L * 1000L
 
 /** Criterios de ordenación local de la biblioteca de documentos. */
 enum class DocumentSortOrder(val label: String) {

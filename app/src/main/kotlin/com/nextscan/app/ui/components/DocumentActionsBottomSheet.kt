@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,6 +82,7 @@ internal fun DocumentActionsBottomSheet(
   onExportSaf: () -> Unit,
   onShare: () -> Unit,
   onRequestDelete: () -> Unit,
+  onTogglePin: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -214,8 +216,15 @@ internal fun DocumentActionsBottomSheet(
         onDismiss(); onProtectWithPassword()
       }
       SheetActionRow(
+        Icons.Rounded.PushPin,
+        if (entry.isPinned) strings.tr("Quitar de fijados", "Unpin from top") else strings.tr("Fijar arriba", "Pin to top"),
+        modifier = Modifier.testTag("accion_doc_fijar"),
+      ) { onDismiss(); onTogglePin() }
+      SheetActionRow(
         Icons.AutoMirrored.Rounded.CallMerge,
-        if (isSelectedForMerge) strings.tr("Quitar de unión", "Remove from merge") else strings.tr("Seleccionar para unir", "Select to merge"),
+        if (isSelectedForMerge) strings.tr("Quitar de selección múltiple", "Remove from selection")
+        else strings.tr("Seleccionar (lote / unir)", "Select (batch / merge)"),
+        modifier = Modifier.testTag("accion_doc_seleccionar"),
       ) { onDismiss(); onToggleMerge() }
       SheetActionRow(Icons.Rounded.DriveFileRenameOutline, strings.actionRename) { onDismiss(); onRequestRename() }
       SheetActionRow(Icons.AutoMirrored.Rounded.DriveFileMove, strings.actionMoveFolder) { onDismiss(); onRequestMoveFolder() }

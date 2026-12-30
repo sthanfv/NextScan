@@ -1,7 +1,6 @@
 package com.nextscan.app.ui.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,20 +12,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -48,90 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.nextscan.app.data.storage.VaultMetadataStore
 import com.nextscan.app.domain.model.DEFAULT_DOCUMENT_FOLDERS
-import com.nextscan.app.domain.model.DocumentSortOrder
+import com.nextscan.app.domain.model.LIBRARY_FILTER_PINNED
+import com.nextscan.app.domain.model.LIBRARY_FILTER_RECENT
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.ui.theme.NextScanGlassCard
 import com.nextscan.app.ui.theme.nextScanStrings
-
-/** Barra horizontal de carpetas locales (*Todos, Personal, Trabajo, Trámites* y personalizadas) y orden. */
-@Composable
-fun LibraryFilterAndSortBar(
-  selectedFolder: String,
-  sortOrder: DocumentSortOrder,
-  onSelectFolder: (String) -> Unit,
-  onSelectSortOrder: (DocumentSortOrder) -> Unit,
-  availableFolders: List<String> = DEFAULT_DOCUMENT_FOLDERS,
-  modifier: Modifier = Modifier,
-) {
-  val s = nextScanStrings()
-  var sortMenuExpanded by remember { mutableStateOf(false) }
-
-  Row(
-    modifier = modifier.fillMaxWidth(),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-  ) {
-    Row(
-      modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      val folders = remember(availableFolders) { listOf("") + availableFolders.distinct() }
-      folders.forEach { folder ->
-        val selected = selectedFolder == folder
-        val tagKey = folder.ifBlank { "todos" }.lowercase()
-        val label = folder.ifBlank { s.tr("Todos", "All") }
-        FilterChip(
-          selected = selected,
-          onClick = { onSelectFolder(folder) },
-          label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-          modifier = Modifier.testTag("chip_carpeta_$tagKey"),
-        )
-      }
-    }
-
-    Box {
-      val sortLabel =
-        when (sortOrder) {
-          DocumentSortOrder.RECIENTES -> s.tr("Recientes", "Recent")
-          DocumentSortOrder.NOMBRE_AZ -> s.tr("Nombre A-Z", "Name A-Z")
-          DocumentSortOrder.PESO -> s.tr("Mayor peso", "Largest size")
-        }
-      IconButton(
-        onClick = { sortMenuExpanded = true },
-        modifier = Modifier.testTag("btn_ordenar_biblioteca"),
-      ) {
-        Icon(
-          Icons.AutoMirrored.Rounded.Sort,
-          contentDescription = s.tr("Ordenar por $sortLabel", "Sort by $sortLabel"),
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-      DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
-        DocumentSortOrder.entries.forEach { option ->
-          val optLabel =
-            when (option) {
-              DocumentSortOrder.RECIENTES -> s.tr("Recientes", "Recent")
-              DocumentSortOrder.NOMBRE_AZ -> s.tr("Nombre A-Z", "Name A-Z")
-              DocumentSortOrder.PESO -> s.tr("Mayor peso", "Largest size")
-            }
-          DropdownMenuItem(
-            text = { Text(optLabel) },
-            leadingIcon = {
-              if (option == sortOrder) {
-                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-              }
-            },
-            onClick = {
-              sortMenuExpanded = false
-              onSelectSortOrder(option)
-            },
-          )
-        }
-      }
-    }
-  }
-}
 
 private const val MAX_DOCUMENT_NAME_LENGTH = 72
 
@@ -293,7 +207,12 @@ fun DocumentsEmptyStateCard(
         text =
           when {
             !hasAnyDocuments -> s.tr("Sin documentos todavía", "No documents yet")
-            selectedFolder.isNotBlank() && searchQuery.isBlank() -> s.tr("Sin archivos en «$selectedFolder»", "No files in \"$selectedFolder\"")
+            selectedFolder == LIBRARY_FILTER_RECENT && searchQuery.isBlank() ->
+              s.tr("Sin documentos recientes (7 días)", "No recent documents (7 days)")
+            selectedFolder == LIBRARY_FILTER_PINNED && searchQuery.isBlank() ->
+              s.tr("No hay documentos fijados", "No pinned documents")
+            selectedFolder.isNotBlank() && searchQuery.isBlank() ->
+              s.tr("Sin archivos en «$selectedFolder»", "No files in \"$selectedFolder\"")
             else -> s.tr("Sin resultados para «$searchQuery»", "No results for \"$searchQuery\"")
           },
         style = MaterialTheme.typography.titleMedium,
@@ -393,5 +312,86 @@ private fun HeaderTappablePill(
   ) {
     content()
   }
+}
+
+/** Diálogo para mover varios PDFs seleccionados hacia una carpeta local o nueva. */
+@Composable
+fun BatchMoveToFolderDialog(
+  selectedCount: Int,
+  onDismiss: () -> Unit,
+  onSelectFolder: (String) -> Unit,
+  availableFolders: List<String> = DEFAULT_DOCUMENT_FOLDERS,
+) {
+  val s = nextScanStrings()
+  val options = remember(availableFolders) { listOf("") + availableFolders.distinct() }
+  var customFolder by remember { mutableStateOf("") }
+  val cleanCustom = VaultMetadataStore.sanitizeFolderName(customFolder)
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+    modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 480.dp),
+    title = { Text(s.tr("Mover $selectedCount documentos", "Move $selectedCount documents")) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        options.forEach { folder ->
+          val tagKey = folder.ifBlank { "sin carpeta" }.lowercase()
+          val label = folder.ifBlank { s.tr("Sin carpeta", "No folder") }
+          TextButton(
+            onClick = { onSelectFolder(folder) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_lote_carpeta_$tagKey"),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
+              Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+          }
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          OutlinedTextField(
+            value = customFolder, onValueChange = { customFolder = it.take(VaultMetadataStore.MAX_FOLDER_NAME_LENGTH) },
+            singleLine = true, label = { Text(s.tr("Nueva carpeta", "New folder")) }, modifier = Modifier.weight(1f),
+          )
+          TextButton(
+            enabled = cleanCustom.isNotEmpty(),
+            onClick = { onSelectFolder(cleanCustom) },
+            modifier = Modifier.heightIn(min = 48.dp),
+          ) { Text(s.actionCreate) }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(s.closeLabel) } },
+  )
+}
+
+/** Diálogo de confirmación antes de mover varios PDFs en lote a la papelera de 30 días. */
+@Composable
+fun BatchDeleteConfirmDialog(selectedCount: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+  val s = nextScanStrings()
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.tr("Mover $selectedCount a la papelera", "Move $selectedCount to trash")) },
+    text = {
+      Text(
+        s.tr(
+          "Los documentos seleccionados permanecerán en la papelera 30 días antes de borrarse definitivamente.",
+          "Selected documents will stay in Trash for 30 days before permanent deletion.",
+        ),
+      )
+    },
+    confirmButton = {
+      TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp).testTag("btn_confirmar_borrar_lote")) {
+        Text(s.actionMoveToTrash, color = MaterialTheme.colorScheme.error)
+      }
+    },
+    dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(s.cancelButton) } },
+  )
 }
 

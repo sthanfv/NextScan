@@ -81,6 +81,7 @@ internal fun ComposerStampLayerContent(
   stamp: PageComposerLayer.StampBox,
   boxHeightPx: Float,
   fontFamily: FontFamily? = null,
+  rotationOverrideDeg: Float? = null,
   modifier: Modifier = Modifier,
 ) {
   val accent = Color(0xFF000000L or stamp.colorRgb.toLong())
@@ -96,7 +97,7 @@ internal fun ComposerStampLayerContent(
     modifier =
       modifier
         .fillMaxSize()
-        .graphicsLayer { rotationZ = if (stamp.tilted) -12f else 0f }
+        .graphicsLayer { rotationZ = rotationOverrideDeg ?: if (stamp.tilted) -12f else 0f }
         .padding(2.dp),
   ) {
     Surface(

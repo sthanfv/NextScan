@@ -130,6 +130,67 @@ internal class VaultLibraryOperations(
   /** Resuelve acciones asíncronas de bóveda (ZIP, OCR, papelera) en transformaciones puras de estado. */
   fun resolveVaultTask(action: LibraryAction, currentState: NextScanUiState): VaultTaskSpec? =
     when (action) {
+      is LibraryAction.TogglePinDocument ->
+        VaultTaskSpec("Actualizando fijado…", "No se pudo actualizar el estado fijado.", queueIfBusy = true) {
+          runCatching {
+            val nowPinned = repository.toggleDocumentPinned(action.document.id)
+            nowPinned to loadSnapshot()
+          }.map { (nowPinned, snap) ->
+            val msg =
+              if (nowPinned) "Fijado arriba: «${action.document.displayName}»."
+              else "Quitado de fijados: «${action.document.displayName}»."
+            { s: NextScanUiState ->
+              s.copy(
+                isBusy = false, busyMessage = "", documents = snap.documents, trashedDocuments = snap.trashedDocuments,
+                ocrIndex = snap.ocrIndex, statusMessage = msg, errorMessage = null,
+              )
+            }
+          }
+        }
+      is LibraryAction.MoveSelectedToFolder ->
+        VaultTaskSpec("Moviendo documentos…", "No se pudieron mover los documentos seleccionados.", queueIfBusy = true) {
+          runCatching {
+            val targets = currentState.documents.filter { it.id in action.docIds }
+            if (targets.isEmpty()) throw IllegalArgumentException("Selecciona al menos un documento para mover.")
+            targets.forEach { doc -> repository.setDocumentFolder(doc.id, action.folder) }
+            targets.size to loadSnapshot()
+          }.map { (count, snap) ->
+            val label = action.folder.ifBlank { "Sin carpeta" }
+            val msg =
+              if (count == 1) "1 documento movido a: $label."
+              else "$count documentos movidos a: $label."
+            { s: NextScanUiState ->
+              s.copy(
+                isBusy = false, busyMessage = "", documents = snap.documents, trashedDocuments = snap.trashedDocuments,
+                ocrIndex = snap.ocrIndex, selectedMergeIds = emptySet(), statusMessage = msg, errorMessage = null,
+              )
+            }
+          }
+        }
+      is LibraryAction.DeleteSelectedToTrash ->
+        VaultTaskSpec("Moviendo a la papelera…", "No se pudieron mover los documentos a la papelera.", queueIfBusy = true) {
+          runCatching {
+            val targets = currentState.documents.filter { it.id in action.docIds }
+            if (targets.isEmpty()) throw IllegalArgumentException("Selecciona al menos un documento para eliminar.")
+            targets.forEach { doc -> repository.moveDocumentToTrash(doc).getOrThrow() }
+            targets.mapTo(HashSet()) { it.id } to loadSnapshot()
+          }.map { (removedIds, snap) ->
+            val msg =
+              if (removedIds.size == 1) "1 documento movido a la papelera."
+              else "${removedIds.size} documentos movidos a la papelera."
+            { s: NextScanUiState ->
+              s.copy(
+                isBusy = false, busyMessage = "", documents = snap.documents, trashedDocuments = snap.trashedDocuments,
+                ocrIndex = snap.ocrIndex, selectedMergeIds = emptySet(),
+                viewerRequest = s.viewerRequest?.takeUnless { it.document.id in removedIds },
+                editorDocument = s.editorDocument?.takeUnless { it.id in removedIds },
+                editorSourceDocument = s.editorSourceDocument?.takeUnless { it.id in removedIds },
+                editorPages = if (s.editorDocument?.id in removedIds) emptyList() else s.editorPages,
+                statusMessage = msg, errorMessage = null,
+              )
+            }
+          }
+        }
       is LibraryAction.ExportZipBackup ->
         VaultTaskSpec("Creando respaldo local ZIP…", "No se pudo exportar el respaldo ZIP.") {
           repository.exportVaultToZipUri(action.destUri).map { count ->

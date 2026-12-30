@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.nextscan.app.data.ocr.OcrLanguageManager
+import com.nextscan.app.data.ocr.SecureOcrLanguageGateway
 import com.nextscan.app.domain.model.AppLanguageOption
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.ui.components.AppLanguagePickerSheet
@@ -57,6 +58,8 @@ internal fun rememberAndHostV2Dialogs(
   var showLanguageSheet by remember { mutableStateOf(false) }
   var showOcrLanguagesSheet by remember { mutableStateOf(false) }
   var ocrPacksVersion by remember { mutableIntStateOf(0) }
+  var downloadingOcrCode by remember { mutableStateOf<String?>(null) }
+  var ocrDownloadProgress by remember { mutableIntStateOf(0) }
   var protectTargetDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
   var redactTargetPage1Based by remember { mutableStateOf<Int?>(null) }
 
@@ -180,6 +183,29 @@ internal fun rememberAndHostV2Dialogs(
         )
       },
       onDismiss = { showOcrLanguagesSheet = false },
+      downloadingCode = downloadingOcrCode,
+      downloadProgressPct = ocrDownloadProgress,
+      onDownloadOfficialPack = { code ->
+        if (downloadingOcrCode == null) {
+          downloadingOcrCode = code
+          ocrDownloadProgress = 0
+          scope.launch {
+            SecureOcrLanguageGateway.downloadAndInstallPack(context, code, ocrLanguageManager) { pct ->
+              ocrDownloadProgress = pct
+            }.fold(
+              onSuccess = { pack ->
+                ocrPacksVersion++
+                viewModel.reportNotice("Diccionario OCR «${pack.displayName}» instalado y activado.", isError = false)
+              },
+              onFailure = { err ->
+                viewModel.reportNotice(err.message ?: "No se pudo descargar el diccionario OCR.", isError = true)
+              },
+            )
+            downloadingOcrCode = null
+            ocrDownloadProgress = 0
+          }
+        }
+      },
     )
   }
 

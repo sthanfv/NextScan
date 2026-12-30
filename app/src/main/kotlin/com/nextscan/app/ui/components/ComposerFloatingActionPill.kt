@@ -1,11 +1,12 @@
 package com.nextscan.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -36,10 +38,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,8 +57,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.nextscan.app.core.GlassTier
 import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.tr
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -92,6 +98,7 @@ internal fun ComposerFloatingActionPill(
   onToggleLock: () -> Unit,
   onBringForward: () -> Unit,
   onSendBackward: () -> Unit,
+  onStartMultiSelect: (() -> Unit)? = null,
 ) {
   var pillVisible by remember(selectedLayer.id) { mutableStateOf(!isInteracting) }
   var showScopeMenu by remember(selectedLayer.id) { mutableStateOf(false) }
@@ -139,19 +146,19 @@ internal fun ComposerFloatingActionPill(
         .zIndex(1002f)
         .offset { IntOffset(pillX.roundToInt(), pillY.roundToInt()) },
   ) {
+    val pillGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
     AnimatedVisibility(
       visible = pillVisible,
-      enter = fadeIn() + scaleIn(initialScale = 0.92f),
+      enter = fadeIn() + scaleIn(initialScale = 0.90f, animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium)),
       exit = fadeOut() + scaleOut(targetScale = 0.92f),
     ) {
-      Surface(
+      NextScanGlassSurface(
         shape = RoundedCornerShape(24.dp),
-        color = Color(0xFF16181F),
-        contentColor = Color(0xFFF3F5FA),
-        shadowElevation = 10.dp,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        overrideTier = pillGlassTier,
+        forceDark = true,
         modifier = Modifier.testTag("capsula_flotante_capa"),
       ) {
+        CompositionLocalProvider(LocalContentColor provides Color(0xFFF3F5FA)) {
         Row(
           modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
           verticalAlignment = Alignment.CenterVertically,
@@ -269,6 +276,14 @@ internal fun ComposerFloatingActionPill(
                   onClick = { showMoreMenu = false; onSendBackward() },
                 )
               }
+              if (onStartMultiSelect != null) {
+                DropdownMenuItem(
+                  text = { Text(tr("Seleccionar varias capas", "Select multiple layers")) },
+                  leadingIcon = { Icon(Icons.Rounded.Layers, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                  onClick = { showMoreMenu = false; onStartMultiSelect() },
+                  modifier = Modifier.testTag("menu_pill_multicapa"),
+                )
+              }
               if (hasDetectedText) {
                 val hidden = selectionMode == PageSelectionMode.HIDDEN
                 DropdownMenuItem(
@@ -284,6 +299,7 @@ internal fun ComposerFloatingActionPill(
               }
             }
           }
+        }
         }
       }
     }

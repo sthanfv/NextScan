@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Segment
@@ -50,8 +51,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.core.GlassTier
 import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.tr
 import java.util.Locale
 
@@ -75,9 +79,16 @@ internal fun PageComposerHeaderBar(
   applicableCount: Int = 0,
   isBusyApplying: Boolean = false,
   onConfirmApply: (() -> Unit)? = null,
+  onOpenQuickGuide: (() -> Unit)? = null,
 ) {
+  val headerGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
+  NextScanGlassSurface(
+    shape = RoundedCornerShape(20.dp),
+    overrideTier = headerGlassTier,
+    modifier = Modifier.fillMaxWidth().testTag("cabecera_cristal_compositor"),
+  ) {
   Row(
-    modifier = Modifier.fillMaxWidth(),
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(2.dp),
   ) {
@@ -121,6 +132,18 @@ internal fun PageComposerHeaderBar(
       )
     }
     PageStepper(page = page, total = totalPages, onChange = onChangePage)
+    if (onOpenQuickGuide != null) {
+      IconButton(
+        onClick = onOpenQuickGuide,
+        modifier = Modifier.size(38.dp).testTag("btn_composer_guia"),
+      ) {
+        Icon(
+          Icons.AutoMirrored.Rounded.HelpOutline,
+          contentDescription = tr("Guía rápida del editor", "Quick editor guide"),
+          modifier = Modifier.size(19.dp),
+        )
+      }
+    }
     if (onConfirmApply != null) {
       Button(
         enabled = applicableCount > 0 && !isBusyApplying,
@@ -135,6 +158,7 @@ internal fun PageComposerHeaderBar(
         Text(text = label, fontWeight = FontWeight.SemiBold, maxLines = 1)
       }
     }
+  }
   }
 }
 

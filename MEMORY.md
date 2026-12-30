@@ -1480,3 +1480,169 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ **`BUILD SUCCESSFUL in 12m 10s`** (**`157/157` pruebas aprobadas**, `:app:verifyNativeLibsPresentForRelease` OK, Detekt `0` incidencias, `lintDebug` + `lintVitalRelease` + R8 Full Mode limpios).
 - **APK oficial firmado listo localmente (`CN=sthanfv`, pendiente confirmación final del usuario para push/release en GitHub):**
   - `NextScan-v2.4.2-R8-instalable.apk`: `22,836,607` bytes (`21.78 MB`) | SHA-256 `3E15D65BE71AC4480BAF87E41451EA8675DAFD70D887DF38795BF3583210DB9B`.
+
+
+---
+
+## Registro de Avance — Bloque A «Cristal Vivo» (Plan Maestro A → E, sin publicar aún)
+
+### Qué cambió y por qué
+1. **Motor visual nativo «Cristal Vivo» (Windows 11 Mica + HyperOS 4 + iOS 26 Liquid Glass) respetando la preferencia del usuario (`Automático / Dinámico / Translúcido / Sólido`):**
+   - `NextScanGlassTokens.kt`: calibrados tintes translúcidos (`0.74f`), radio de desenfoque nativo `24 dp`, arista especular superior (`borderBrush`) y velo luminoso superior (`topSheenBrush`) como instancias pre-alocadas (cero GC en scroll 120 Hz) verificadas por contraste matemático WCAG 2.1 AA (`≥ 4.5:1` sobre blanco y negro puros).
+   - `NextScanGlass.kt`: añadido lienzo ambiental GPU en un solo pase `Modifier.micaAmbientCanvas(isDark)`, micro-animación física `Modifier.nextScanSpringPress(interactionSource)` y el contenedor estándar **`NextScanGlassSurface`**, que aísla la capa de vidrio en un `Box(Modifier.matchParentSize().nextScanGlass(...))` detrás de los controles interactivos para evitar que el recorte/blur interfiera con los toques táctiles o invalide el shader en cada onda *ripple*.
+   - `NextScanTheme.kt`: `NextScanLiquidBackdrop` migrado a `micaAmbientCanvas(isDark)` en niveles `LITE` y `REAL`, manteniendo `FLAT` 100 % sólido y sin costo extra de GPU.
+2. **Aplicación uniforme en toda la interfaz sin tocar las áreas de trabajo (hojas PDF, miniaturas, recorte, firma y lupa siguen 100 % planas y nítidas):**
+   - `DocumentsLibraryScreen.kt`: cabecera flotante `cabecera_cristal_biblioteca` con capa de vidrio aislada sobre el scroll de portadas (`hazeSource` en `REAL`, degradado translúcido en `LITE`, sólido en `FLAT`).
+   - `PageComposerToolbar.kt`, `PageComposerUnifiedDock.kt`, `ComposerFloatingActionPill.kt` y `RichDocumentWriterChrome.kt`: todas las barras superiores, inferiores y la cápsula flotante contextual usan `NextScanGlassSurface` con transición consistente entre `FLAT` y `LITE` (sin desenfoque costoso encima del lienzo de edición).
+3. **Pruebas y verificación:**
+   - `GlassSkinStandardsTest.kt`: ampliadas las pruebas con verificación de identidad referencial de `topSheenBrush`, visibilidad de `cabecera_cristal_biblioteca` y nueva prueba `superficieCristalVivoAislaToquesEnTodosLosTiersYRespetaPreferencia` validando clics dentro de `NextScanGlassSurface` en `REAL`, `LITE` y `FLAT`.
+   - `.\gradlew.bat verifyAll --console=plain`: ✅ **`BUILD SUCCESSFUL`** (Detekt `0` incidencias, **`158/158` pruebas en verde** incluyendo `GlassSkinStandardsTest`, `NextScanVaultV110Test`, `NextScanPolishV242Test` y `ArchitectureStandardsTest`, `lintDebug` limpio).
+
+### Archivos afectados
+- **Producción Kotlin:** `ui/theme/NextScanGlassTokens.kt`, `ui/theme/NextScanGlass.kt`, `ui/theme/NextScanTheme.kt`, `ui/screens/DocumentsLibraryScreen.kt`, `ui/components/PageComposerToolbar.kt`, `ui/components/PageComposerUnifiedDock.kt`, `ui/components/ComposerFloatingActionPill.kt`, `ui/components/RichDocumentWriterChrome.kt`.
+- **Pruebas:** `app/src/test/kotlin/com/nextscan/app/GlassSkinStandardsTest.kt`.
+- **Documentación:** `MEMORY.md`, `hoja_de_ruta_evolucion_nextscan.md`.
+
+### Decisiones técnicas tomadas
+- **Aislamiento de la capa de vidrio (`NextScanGlassSurface`):** al diagnosticar un fallo de `performClick()` en los botones de la cabecera flotante durante las pruebas reales de Compose/Robolectric, se comprobó que aplicar `.nextScanGlass(...)` directamente sobre un contenedor padre con `IconButton` hijos podía interferir con el *hit-testing*. Separar el vidrio en un nodo hermano `Modifier.matchParentSize().nextScanGlass(...)` detrás del contenido interactivo resolvió la causa raíz al 100 % y mejora el rendimiento GPU al evitar que las ondas táctiles invaliden el desenfoque.
+
+### Estado actual del sistema
+- **Bloque A:** ✅ Completado y validado localmente (`verifyAll` en verde, sin commit ni release aún a la espera de avanzar al **Bloque B** o agrupar según el plan maestro).
+
+## Bloque B — Biblioteca inteligente y bilingüe total (2026-12-29)
+
+### Qué cambió y por qué
+1. **Favoritos / Fijados arriba con persistencia atómica y respaldo ZIP:**
+   - `ScanModels.kt`: añadido `isPinned: Boolean = false` a `PdfDocumentEntry` y los filtros virtuales `LIBRARY_FILTER_RECENT` (últimos 7 días), `LIBRARY_FILTER_PINNED` y `LIBRARY_RECENT_WINDOW_MS`.
+   - `VaultMetadataStore.kt`: ampliado `.vault_meta.json` con la clave `"pinned"` (array JSON) manteniendo retrocompatibilidad con archivos que solo tengan `"folders"`; lectura/escritura atómica `.tmp → rename`, migración en `renameDocId` y limpieza en `removeDocId`.
+   - `VaultBackupManager.kt` y `DocumentVaultRepository.kt`: incluidos los fijados en el manifiesto ZIP (`nextscan_manifest.json`) y en la restauración; añadidos `setDocumentPinned`, `toggleDocumentPinned` y `createShareMultiplePdfsIntent` (`Intent.ACTION_SEND_MULTIPLE` con `ClipData` y `FLAG_GRANT_READ_URI_PERMISSION`).
+   - `PublicDownloadsExporter.kt`: añadido `saveMultiplePdfsToDownloads` cooperativo (`ensureActive()` + `yield()`) para guardar varios PDFs en lote en `Descargas/NextScan/`.
+2. **Selección múltiple en lote y filtros rápidos en la biblioteca:**
+   - `NextScanUiState.kt`, `VaultLibraryOperations.kt` y `NextScanViewModel.kt`: añadidas `TogglePinDocument`, `ClearBatchSelection`, `SelectAllVisible`, `MoveSelectedToFolder` y `DeleteSelectedToTrash` (cerrando visor/editor si el documento abierto se mueve a la papelera).
+   - `LibrarySelectionAndFilters.kt` (nuevo): `filterAndSortLibraryDocuments` (siempre fijados arriba), `LibraryFilterAndSortBar` con chips **Todos**, **Recientes** (`chip_filtro_recientes`), **Fijados** (`chip_filtro_favoritos`, visible cuando hay fijados o está activo) y carpetas, más la barra contextual «Cristal Vivo» `LibraryBatchSelectionBar` (Compartir, Carpeta, Descargas, Unir ≥ 2 y Papelera, objetivos `≥ 48 dp` con scroll horizontal para `360 dp`).
+   - `DocumentLibraryDialogs.kt`, `DocumentLibraryComponents.kt`, `DocumentActionsBottomSheet.kt` y `DocumentsLibraryScreen.kt`: trasladada `LibraryFilterAndSortBar` para mantener `≤ 400` líneas, añadidos `BatchMoveToFolderDialog`, `BatchDeleteConfirmDialog`, insignia de fijado `doc_pinned_badge_<id>` y opción **Fijar arriba / Quitar de fijados** en el menú `⋮`.
+3. **Traducción ES/EN al 100 % de avisos del `ViewModel`, errores y progreso:**
+   - `NextScanNoticeTranslator.kt` (nuevo): traductor centralizado con mapa exacto, reglas `Regex` precompiladas y conservación de sufijos de cola `(+N en cola)` → `(+N queued)` para todos los avisos de `NextScanViewModel`, `VaultLibraryOperations`, `DraftSessionCoordinator`, `PdfEditorMutationResolver`, `V2SecurityAndOcrOperations`, `ScanBatchOperations`, `ScanBatchQueueCoordinator`, `PdfDocumentOperations`, `MainActivity`, `NextScanRootHelpers`, `DocumentSecurityValidator`, `OfflineOcrEngine`, `DocumentVaultRepository` y `PdfViewerSession`.
+   - `NextScanRootScreen.kt` y `MainActivity.kt`: aplicados `NextScanNoticeTranslator.localize(...)` en snackbars, barra de progreso y `BiometricLockGate`, conectado `onShareMultiplePdfs` y los callbacks de selección múltiple / fijado / descargas en lote.
+
+### Archivos afectados
+- **Modelos y almacenamiento:** `domain/model/ScanModels.kt`, `data/storage/VaultMetadataStore.kt`, `data/storage/VaultBackupManager.kt`, `data/storage/DocumentVaultRepository.kt`, `data/storage/PublicDownloadsExporter.kt`.
+- **Estado y ViewModel:** `ui/viewmodel/NextScanUiState.kt`, `ui/viewmodel/VaultLibraryOperations.kt`, `ui/viewmodel/NextScanViewModel.kt`.
+- **Tema e interfaz:** `ui/theme/NextScanNoticeTranslator.kt` (nuevo), `ui/components/LibrarySelectionAndFilters.kt` (nuevo), `ui/components/DocumentLibraryDialogs.kt`, `ui/components/DocumentLibraryComponents.kt`, `ui/components/DocumentActionsBottomSheet.kt`, `ui/screens/DocumentsLibraryScreen.kt`, `NextScanRootScreen.kt`, `MainActivity.kt`.
+- **Pruebas:** `app/src/test/kotlin/com/nextscan/app/NextScanSmartLibraryBlockBTest.kt` (nuevo).
+- **Documentación:** `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- Para mantener `NextScanRootScreen.kt` (`395` líneas), `DocumentLibraryDialogs.kt` y `LibrarySelectionAndFilters.kt` estrictamente bajo `400` líneas, se reubicaron `LibraryFilterAndSortBar` en `LibrarySelectionAndFilters.kt` y los diálogos de lote en `DocumentLibraryDialogs.kt`.
+- El chip **Fijados** solo aparece cuando existe al menos un documento fijado o el filtro está seleccionado, manteniendo limpia la barra superior cuando no se usa.
+
+### Estado actual del sistema
+- **Bloque B:** ✅ Completado y validado localmente con pruebas dirigidas (sin `verifyAll`, sin `assembleRelease`, sin `commit`/`push` según modo ahorro de cuota):
+  - `ArchitectureStandardsTest`, `NextScanVaultV110Test`, `NextScanPolishV242Test`: ✅ aprobados (`13/13`).
+  - `NextScanSmartLibraryBlockBTest`: ✅ aprobado (`5/5`) — total **`18/18` pruebas en verde**.
+- **Siguiente paso:** Bloque C (Editor de hojas nivel profesional).
+
+## Bloque C — Editor de hojas nivel profesional (2026-12-29)
+
+### Qué cambió y por qué
+1. **Rotación y escala real con 2 dedos en imágenes, sellos y firmas:**
+   - `PageComposerModels.kt`: añadido `rotationDeg: Float = 0f` (incluido en `equals`/`hashCode`) a `ImageBox`, `SignatureBox` y `StampBox`, además de `onStartMultiSelect` en `ComposerFloatingActions`.
+   - `LocalPdfVectorWriter.kt` y `LocalPdfShapeOps.kt`: emitida matriz PDF `cm` rotada alrededor del centro `(cx, cy)` cuando `|rotationDeg| > 0.1f`, preservando el ángulo clásico `tilted` de los sellos cuando `rotationDeg == 0f`.
+   - `ResilientScanEngine.kt`: delega automáticamente al respaldo vectorial puro Kotlin cuando un lote contiene capas con rotación personalizada, asegurando paridad exacta sin recompilar los `.so` todavía.
+2. **Herramientas profesionales (`ComposerProTools.kt`, nuevo):**
+   - Gestos de 2 dedos (`supportsTwoFingerTransform`, `effectiveLayerRotationDeg`, `normalizeAngleDeg`, `applyTwoFingerTransformToLayer`) acotados dentro de la hoja y sin afectar texto fijo.
+   - Selección múltiple de capas (`moveLayersGroupNorm`, `duplicateLayersGroup`, `deleteLayersGroup` preservando parches de borrado de texto PDF original) + barra «Cristal Vivo» `ComposerMultiLayerBar` (`≥ 48 dp`, 100 % bilingüe ES/EN).
+   - Historial unificado **Deshacer / Rehacer entre páginas** (`MultiPageComposerHistory` + `MultiPageHistoryEntry` simétrico con `page`, `beforeLayers` y `afterLayers`, hasta `30` pasos): al deshacer o rehacer salta automáticamente a la hoja exacta donde ocurrió cada edición.
+   - **Guía rápida opcional de 3 pasos** (`ComposerGuidePreferences`, `ComposerQuickGuideBanner` no bloqueante y `ComposerQuickGuideDialog` reabrible con el botón `?` de la cabecera).
+3. **Integración en el Compositor Visual:**
+   - `ComposerLayerNode.kt`, `ComposerVectorLayerRenderers.kt`, `DirectStudioCanvas.kt`, `PageComposerToolbar.kt`, `PageComposerUnifiedDock.kt`, `ComposerFloatingActionPill.kt`, `ComposerSelectionOverlay.kt` y `DirectPageStudioDialog.kt` (`392` líneas, `≤ 400`).
+
+### Archivos afectados
+- **Modelos y motor PDF:** `domain/model/PageComposerModels.kt`, `data/pdf/LocalPdfVectorWriter.kt`, `data/pdf/LocalPdfShapeOps.kt`, `data/nativebridge/ResilientScanEngine.kt`.
+- **Interfaz del Compositor:** `ui/components/ComposerProTools.kt` (nuevo), `ui/components/ComposerLayerNode.kt`, `ui/components/ComposerVectorLayerRenderers.kt`, `ui/components/DirectStudioCanvas.kt`, `ui/components/PageComposerToolbar.kt`, `ui/components/PageComposerUnifiedDock.kt`, `ui/components/ComposerFloatingActionPill.kt`, `ui/components/ComposerSelectionOverlay.kt`, `ui/components/DirectPageStudioDialog.kt`.
+- **Pruebas:** `app/src/test/kotlin/com/nextscan/app/NextScanProEditorBlockCTest.kt` (nuevo).
+- **Documentación:** `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Historial simétrico entre páginas:** al ejecutar `NextScanProEditorBlockCTest`, se detectó que guardar solo `(currentPage, layers)` al hacer `undo()` provocaba que `redo()` no regresara a la hoja original del cambio. Se corrigió usando `MultiPageHistoryEntry(page, beforeLayers, afterLayers)`.
+- **Guía no bloqueante:** se presenta como banner discreto solo mientras la hoja está vacía y el usuario no la haya cerrado, evitando interrumpir flujos existentes o pruebas Compose.
+
+### Estado actual del sistema
+- **Bloque C:** ✅ Completado y validado localmente con pruebas dirigidas (sin `verifyAll`, sin `assembleRelease`, sin `commit`/`push`):
+  - `ArchitectureStandardsTest`, `NextScanComposerAndEditorV115Test`, `NextScanPolishV242Test`: ✅ aprobados (`14/14`).
+  - `NextScanProEditorBlockCTest`: ✅ aprobado (`4/4`) — total **`18/18` pruebas en verde**.
+- **Siguiente paso:** Bloque D (Escáner más inteligente y descarga OCR en 1 toque).
+
+## Bloque D — Escáner más inteligente y descarga OCR en 1 toque (2026-12-29)
+
+### Qué cambió y por qué
+1. **Mejor detección de bordes en mesas claras (paridad Kotlin + Rust):**
+   - `SobelEdgeDetector.kt` y `rust/nextscan-core/src/edge_detector.rs`: añadido segundo pase suave `detectLightSurfaceQuad` / `detect_light_surface_quad` para superficies claras (`borderBg >= 135`) con estirado de contraste `p5..p95 → 0..255`, Sobel percentil `88` (mín. `30`) y filtro de continuidad de ≥ 2 vecinos 8-conectados para eliminar ruido de veta/sensor.
+   - `contrastFallback` / `detect_contrast_quad_fallback`: umbral adaptativo en fondos claros (`borderBg >= 145`: `(mad * 2 + 10).coerceIn(14, 26)`), manteniendo `28` en fondos oscuros.
+2. **Pasarela HTTPS *fail-closed* para descarga OCR en 1 toque (`SecureOcrLanguageGateway.kt`, nuevo):**
+   - Catálogo oficial `OFFICIAL_CATALOG` (`eng`, `por`, `fra`, `deu`, `ita`, `cat`) apuntando exclusivamente a `https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/<code>.traineddata`.
+   - TLS 1.2/1.3 explícito, `instanceFollowRedirects = false` (máx. 2 saltos solo a hosts oficiales de GitHub), rechazo de `text/html`/`application/json`, lectura acotada `100 KB .. 25 MB` con reporte de progreso, verificación de firma Tessdata y tabla de offsets antes de instalar de forma atómica con `OcrLanguageManager.importTrainedDataBytes`.
+   - Añadido `"SecureOcrLanguageGateway.kt"` a `allowedNetworkFiles` en `ArchitectureStandardsTest.kt`.
+3. **UI de descarga en 1 toque y traducciones ES/EN:**
+   - `LanguageAndOcrSheets.kt`: sección **«Descargar idiomas oficiales (1 toque)»** en `OcrLanguagesManagerSheet` con progreso por paquete, botones `≥ 48 dp` y ocultamiento automático de paquetes ya instalados.
+   - `NextScanV2DialogsHost.kt` y `NextScanNoticeTranslator.kt`: cableada la descarga en segundo plano y añadidas las traducciones ES/EN de todos los avisos del gestor OCR.
+
+### Archivos afectados
+- **Detección de bordes:** `core/SobelEdgeDetector.kt`, `rust/nextscan-core/src/edge_detector.rs`.
+- **Descarga OCR:** `data/ocr/SecureOcrLanguageGateway.kt` (nuevo), `ui/components/LanguageAndOcrSheets.kt`, `NextScanV2DialogsHost.kt`, `ui/theme/NextScanNoticeTranslator.kt`.
+- **Pruebas:** `app/src/test/kotlin/com/nextscan/app/ArchitectureStandardsTest.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanScannerAndOcrBlockDTest.kt` (nuevo).
+- **Documentación:** `MEMORY.md`.
+
+### Estado actual del sistema
+- **Bloque D:** ✅ Completado y validado localmente en el primer intento (sin `verifyAll`, sin `assembleRelease`, sin `commit`/`push`):
+  - Rust (`cargo test`): ✅ **`17/17` pruebas en verde**.
+  - Android dirigido (`NextScanScannerAndOcrBlockDTest`, `ArchitectureStandardsTest`, `NextScanV200CoreAndCryptoTest`, `NextScanV200UiAndE2ETest`): ✅ **`BUILD SUCCESSFUL`**.
+- **Siguiente paso:** Bloque E (Pruebas instrumentadas en teléfono físico vía ADB y perfilado 60 fps) o cierre final con recompilación `.so` + `verifyAll :app:assembleRelease`.
+
+## Bloque E — Pruebas instrumentadas en teléfono físico y perfilado (2026-12-29)
+
+### Hardware real validado
+- **Dispositivo:** Samsung Galaxy J7 Prime **`SM-G610F`** (serial ADB `3300aebadc113449`).
+- **Sistema:** Android `9` (API `28`), ABI **`armeabi-v7a`** (32-bit), RAM total `2,881,584 kB` (~`2.8 GB`).
+- **Nota:** El Redmi Note 10 Pro (`583dcc77`) no estaba conectado vía ADB en esta sesión.
+
+### Qué se creó y ejecutó
+1. **`NextScanDevicePipelineInstrumentedTest.kt` (nuevo en `app/src/androidTest/`):**
+   - `jniRustProcesaDeteccionBordesEnVivoYComponePdfValido`: verifica carga real de `libnextscan_core.so` en `armeabi-v7a`, detección Sobel en plano Y sobre Rust JNI y validación de seguridad del PDF generado.
+   - `visorYMiniaturasRenderizanPdfMultipaginaConPdfRendererReal`: renderiza 2 páginas con texto/forma/sello rotado usando `PdfViewerSession` + `PdfThumbnailLoader` reales.
+   - `tesseractRealExtraeTextoEspanolYLiberaMemoriaSinFallos`: ejecuta `OfflineOcrEngine` real sobre un PDF temporal en `filesDir/documents/` (con limpieza en `finally`) y libera recursos nativos.
+   - `bovedaFijadosYLoteFuncionanEnAlmacenamientoRealDelTelefono`: verifica guardado atómico, fijado arriba y `ACTION_SEND_MULTIPLE` real en el teléfono con limpieza en `finally`.
+2. **Resultado `:app:connectedDebugAndroidTest`:**
+   - ✅ **`7/7` pruebas aprobadas (`0` fallos, `0` omitidas)** sumando `NextScanHardwareSmokeTest` (3) y `NextScanDevicePipelineInstrumentedTest` (4).
+   - **Nota:** en la primera corrida `tesseractRealExtraeTextoEspanolYLiberaMemoriaSinFallos` confirmó el escudo de seguridad real de `OfflineOcrEngine` al rechazar `cacheDir` (`SecurityException`). Se reubicó el temporal de prueba a `filesDir/documents/` con borrado en `finally`.
+3. **Perfilado real ADB (`dumpsys gfxinfo` sobre APK Debug sin R8):**
+   - Arranque en frío (`am start -W`): `WaitTime = 10215 ms` (`Status: timeout`).
+   - Cuadros iniciales: `Total frames rendered: 4`, `Janky frames: 4 (100.00%)`, `50th: 350 ms`, `90th/95th/99th: 3300 ms`, `Number Missed Vsync: 2`, `Number Slow UI thread: 3`, `Number Slow bitmap uploads: 0`.
+   - **Diagnóstico:** métricas tomadas en **build Debug sin R8 ni compilación AOT** sobre Exynos 7870 (2016) recién instalado; conviene repetir `gfxinfo` tras compilar el APK **Release R8** (y opcionalmente en `583dcc77` cuando se conecte).
+
+### Archivos afectados
+- `app/src/androidTest/kotlin/com/nextscan/app/NextScanDevicePipelineInstrumentedTest.kt` (nuevo).
+- `MEMORY.md`.
+
+### Estado actual del sistema
+- **Bloques A, B, C, D y E:** ✅ Completados y validados localmente (sin `commit`, `push` ni release final en GitHub todavía).
+- **Pendiente para publicación final (cuando el usuario lo indique):** recompilar `libnextscan_core.so` (`.\scripts\build_rust_android.ps1` para incluir los cambios del Bloque D en `edge_detector.rs`), correr `verifyAll :app:assembleRelease`, repetir medición `gfxinfo` sobre Release R8, y hacer commit/push/release.
+
+## Cierre Release local — NextScan `v2.5.0` (`versionCode = 41`, 2026-12-29)
+
+### Qué se actualizó y compiló
+- Versión subida a **`2.5.0` (`VERSION_CODE = 41`)** en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` (idéntico) y `README.md`.
+- Librerías nativas Rust recompiladas con `.\scripts\build_rust_android.ps1` (incluyendo detección mejorada en mesas claras del Bloque D):
+  - `arm64-v8a/libnextscan_core.so`: `2,142,288` bytes.
+  - `armeabi-v7a/libnextscan_core.so`: `1,370,092` bytes.
+- Ajustes de estilo Detekt (`MaxLineLength <= 160`) y modularidad (`<= 400` líneas):
+  - Extraídos `NextScanLibraryRoute.kt` (desde `NextScanRootScreen.kt`) y `DirectStudioBottomAreaHost.kt` (desde `DirectPageStudioDialog.kt`, quedando en `397` líneas).
+  - Ajustados saltos de línea en `MainActivity.kt`, `LanguageAndOcrSheets.kt`, `DocumentLibraryDialogs.kt`, `LocalPdfVectorWriter.kt` y `NextScanProEditorBlockCTest.kt`.
+
+### Validaciones ejecutadas
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ **`BUILD SUCCESSFUL in 28m 38s`** (`:app:detekt` `0` errores, `:app:testDebugUnitTest` completo en verde, `:app:lintDebug` + `:app:lintVitalRelease` limpios, `:app:verifyNativeLibsPresentForRelease` OK y R8 Full Mode).
+
+### Artefacto APK Release listo localmente (sin commit, push ni GitHub Release todavía)
+- **Ruta:** `C:\workspace\NextScan\app\build\outputs\apk\release\app-release.apk`
+- **Tamaño:** `22,886,731` bytes (~`21.8 MB`)
+- **SHA-256:** `FF329482323728DB8FB6C8CB9F073DEE25632D164405165FA7E449DFCDE25AE7`

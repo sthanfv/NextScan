@@ -92,9 +92,89 @@ fn detect_quad_from_grid(grid: &[u8], gw: usize, gh: usize) -> Option<DocumentQu
     if let Some(quad) = quad_from_points(&edge_pts, gw, gh) {
         return Some(quad);
     }
-
+    if let Some(quad) = detect_light_surface_quad(&smoothed, gw, gh) {
+        return Some(quad);
+    }
     // Respaldo adaptativo por diferencia absoluta respecto al borde (cubre hojas oscuras o claras)
     detect_contrast_quad_fallback(&smoothed, gw, gh)
+}
+
+/// Segundo pase para mesas claras (`border_bg >= 135`): estira contraste `p5..p95`, ejecuta Sobel
+/// suave y exige al menos 2 vecinos 8-conectados continuos para descartar ruido de veta/sensor.
+fn detect_light_surface_quad(smoothed: &[u8], gw: usize, gh: usize) -> Option<DocumentQuad> {
+    let (bg, _) = compute_border_stats(smoothed, gw, gh)?;
+    if bg < 135 {
+        return None;
+    }
+    let stretched = stretch_contrast_p5_p95(smoothed);
+    let mags = sobel_magnitude(&stretched, gw, gh);
+    let threshold = adaptive_percentile_threshold(&mags, 88).max(30);
+    let mut continuous_pts = Vec::with_capacity(gw * 3);
+    for y in 2..(gh.saturating_sub(2)) {
+        let row = y * gw;
+        for x in 2..(gw.saturating_sub(2)) {
+            if mags[row + x] >= threshold && count_edge_neighbors8(&mags, gw, x, y, threshold) >= 2 {
+                continuous_pts.push(GridPoint { x: x as i32, y: y as i32 });
+            }
+        }
+    }
+    quad_from_points(&continuous_pts, gw, gh)
+}
+
+fn stretch_contrast_p5_p95(src: &[u8]) -> Vec<u8> {
+    let mut hist = [0u32; 256];
+    for &v in src {
+        hist[v as usize] += 1;
+    }
+    let total = src.len().max(1) as u64;
+    let p5_target = (total * 5) / 100;
+    let p95_target = (total * 95) / 100;
+    let (mut acc, mut p5, mut p95, mut found_p5) = (0u64, 0i32, 255i32, false);
+    for (i, &cnt) in hist.iter().enumerate() {
+        acc += cnt as u64;
+        if !found_p5 && acc >= p5_target { p5 = i as i32; found_p5 = true; }
+        if acc >= p95_target { p95 = i as i32; break; }
+    }
+    let span = p95 - p5;
+    if span < 10 {
+        return src.to_vec();
+    }
+    src.iter().map(|&v| (((v as i32 - p5) * 255) / span).clamp(0, 255) as u8).collect()
+}
+
+fn count_edge_neighbors8(mags: &[u16], gw: usize, x: usize, y: usize, threshold: u16) -> u8 {
+    let mut count = 0u8;
+    for dy in -1i32..=1 {
+        let ny = (y as i32 + dy) as usize;
+        let row = ny * gw;
+        for dx in -1i32..=1 {
+            if (dx != 0 || dy != 0) && mags[row + (x as i32 + dx) as usize] >= threshold {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+fn compute_border_stats(grid: &[u8], gw: usize, gh: usize) -> Option<(i32, i32)> {
+    let (mut border_sum, mut border_cnt) = (0u64, 0u64);
+    for x in 0..gw {
+        border_sum += grid[x] as u64 + grid[(gh - 1) * gw + x] as u64;
+        border_cnt += 2;
+    }
+    for y in 0..gh {
+        border_sum += grid[y * gw] as u64 + grid[y * gw + (gw - 1)] as u64;
+        border_cnt += 2;
+    }
+    let bg = border_sum.checked_div(border_cnt)? as i32;
+    let mut mad_sum = 0u64;
+    for x in 0..gw {
+        mad_sum += (grid[x] as i32 - bg).unsigned_abs() as u64 + (grid[(gh - 1) * gw + x] as i32 - bg).unsigned_abs() as u64;
+    }
+    for y in 0..gh {
+        mad_sum += (grid[y * gw] as i32 - bg).unsigned_abs() as u64 + (grid[y * gw + (gw - 1)] as i32 - bg).unsigned_abs() as u64;
+    }
+    Some((bg, mad_sum.checked_div(border_cnt)? as i32))
 }
 
 fn gaussian_blur_3x3(src: &[u8], w: usize, h: usize) -> Vec<u8> {
@@ -260,24 +340,14 @@ fn convex_hull(points: &[GridPoint]) -> Vec<GridPoint> {
 }
 
 fn detect_contrast_quad_fallback(grid: &[u8], gw: usize, gh: usize) -> Option<DocumentQuad> {
-    let mut border_sum = 0u64;
-    let mut border_cnt = 0u64;
-    for x in 0..gw {
-        border_sum += grid[x] as u64 + grid[(gh - 1) * gw + x] as u64;
-        border_cnt += 2;
-    }
-    for y in 0..gh {
-        border_sum += grid[y * gw] as u64 + grid[y * gw + (gw - 1)] as u64;
-        border_cnt += 2;
-    }
-    let bg = border_sum.checked_div(border_cnt)? as i32;
+    let (bg, mad) = compute_border_stats(grid, gw, gh)?;
+    let min_diff = if bg >= 145 { (mad * 2 + 10).clamp(14, 26) } else { 28 };
 
     let mut fg_pts = Vec::new();
     for y in 2..(gh.saturating_sub(2)) {
         let row = y * gw;
         for x in 2..(gw.saturating_sub(2)) {
-            let diff = (grid[row + x] as i32 - bg).abs();
-            if diff > 28 {
+            if (grid[row + x] as i32 - bg).abs() > min_diff {
                 fg_pts.push(GridPoint { x: x as i32, y: y as i32 });
             }
         }

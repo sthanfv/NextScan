@@ -20,13 +20,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -42,6 +45,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.core.MemoryGuard
+import com.nextscan.app.data.ocr.OfficialOcrPackOption
+import com.nextscan.app.data.ocr.SecureOcrLanguageGateway
 import com.nextscan.app.domain.model.AppLanguageOption
 import com.nextscan.app.domain.model.OcrLanguagePack
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
@@ -128,6 +133,10 @@ fun OcrLanguagesManagerSheet(
   onImportDictionary: () -> Unit,
   onDeletePack: (String) -> Unit,
   onDismiss: () -> Unit,
+  downloadablePacks: List<OfficialOcrPackOption> = SecureOcrLanguageGateway.OFFICIAL_CATALOG,
+  downloadingCode: String? = null,
+  downloadProgressPct: Int = 0,
+  onDownloadOfficialPack: ((String) -> Unit)? = null,
 ) {
   val strings = nextScanStrings()
   @Suppress("DEPRECATION")
@@ -197,6 +206,55 @@ fun OcrLanguagesManagerSheet(
                   contentDescription = strings.tr("Eliminar idioma ${pack.displayName}", "Remove language ${pack.displayName}"),
                   tint = MaterialTheme.colorScheme.error,
                 )
+              }
+            }
+          }
+        }
+      }
+
+      if (onDownloadOfficialPack != null) {
+        val installedCodes = packs.mapTo(HashSet()) { it.code.lowercase() }
+        val availableDownloads = downloadablePacks.filter { it.code.lowercase() !in installedCodes }
+        if (availableDownloads.isNotEmpty()) {
+          Text(
+            text = strings.tr("Descargar idiomas oficiales (1 toque)", "Download official packs (1 tap)"),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 6.dp),
+          )
+          availableDownloads.forEach { opt ->
+            val isThisDownloading = downloadingCode == opt.code
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.tr(opt.nameEs, opt.nameEn), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(
+                      "${opt.code}.traineddata • ${opt.approxSizeLabel}",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
+                  FilledTonalButton(
+                    enabled = downloadingCode == null,
+                    onClick = { onDownloadOfficialPack(opt.code) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_descargar_ocr_${opt.code}"),
+                  ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isThisDownloading) "$downloadProgressPct%" else strings.tr("Descargar", "Download"), maxLines = 1)
+                  }
+                }
+                if (isThisDownloading) {
+                  LinearProgressIndicator(
+                    progress = { (downloadProgressPct / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().testTag("progreso_descarga_ocr_${opt.code}"),
+                  )
+                }
               }
             }
           }

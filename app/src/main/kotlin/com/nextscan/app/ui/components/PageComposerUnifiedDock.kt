@@ -1,6 +1,7 @@
 package com.nextscan.app.ui.components
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material3.Icon
@@ -25,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -32,7 +35,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.core.GlassTier
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.NextScanGlassSurface
+import com.nextscan.app.ui.theme.nextScanSpringPress
 import com.nextscan.app.ui.theme.tr
 
 /**
@@ -53,13 +60,16 @@ internal fun PageComposerUnifiedBottomDock(
   onAddBlankPage: () -> Unit,
   onOpenTextBubble: () -> Unit,
   onOpenStylePanel: () -> Unit,
+  layerCount: Int = 0,
+  multiSelectActive: Boolean = false,
+  onToggleMultiSelect: (() -> Unit)? = null,
 ) {
   val isVectorSelected = selectedLayer is PageComposerLayer.ShapeBox || selectedLayer is PageComposerLayer.StampBox
-  Surface(
-    shape = RoundedCornerShape(18.dp),
-    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    tonalElevation = 2.dp,
-    modifier = Modifier.fillMaxWidth(),
+  val dockGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
+  NextScanGlassSurface(
+    shape = RoundedCornerShape(22.dp),
+    overrideTier = dockGlassTier,
+    modifier = Modifier.fillMaxWidth().testTag("dock_unificado_compositor"),
   ) {
     Row(
       modifier =
@@ -119,6 +129,15 @@ internal fun PageComposerUnifiedBottomDock(
         onClick = onAddSignature,
         modifier = Modifier.testTag("btn_composer_add_signature"),
       )
+      if (layerCount >= 2 && onToggleMultiSelect != null) {
+        DockToolButton(
+          icon = Icons.Rounded.Layers,
+          label = tr("Capas", "Layers"),
+          highlighted = multiSelectActive,
+          onClick = onToggleMultiSelect,
+          modifier = Modifier.testTag("btn_composer_multicapa"),
+        )
+      }
       if (canAddBlankPage) {
         DockToolButton(
           icon = Icons.AutoMirrored.Rounded.NoteAdd,
@@ -146,12 +165,14 @@ private fun DockToolButton(
   val contentColor =
     if (highlighted) MaterialTheme.colorScheme.onSecondaryContainer
     else MaterialTheme.colorScheme.onSurface
+  val interaction = remember { MutableInteractionSource() }
   Surface(
     onClick = onClick,
+    interactionSource = interaction,
     shape = RoundedCornerShape(14.dp),
     color = containerColor,
     contentColor = contentColor,
-    modifier = modifier.heightIn(min = 48.dp),
+    modifier = modifier.heightIn(min = 48.dp).nextScanSpringPress(interaction),
   ) {
     Column(
       modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp),

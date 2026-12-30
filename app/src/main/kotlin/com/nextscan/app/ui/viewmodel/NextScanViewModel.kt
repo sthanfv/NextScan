@@ -248,6 +248,8 @@ class NextScanViewModel(
     when (action) {
       is LibraryAction.SelectFolder -> _uiState.update { it.copy(selectedFolder = action.folder) }
       is LibraryAction.SelectSortOrder -> _uiState.update { it.copy(sortOrder = action.sortOrder) }
+      LibraryAction.ClearBatchSelection -> _uiState.update { it.copy(selectedMergeIds = emptySet()) }
+      is LibraryAction.SelectAllVisible -> _uiState.update { it.copy(selectedMergeIds = action.docIds) }
       is LibraryAction.SetBiometricLockEnabled -> _uiState.update { it.copy(biometricLockEnabled = action.enabled) }
       LibraryAction.ResumeRecoverableDraft ->
         _uiState.value.recoverableDraft?.let { info -> _uiState.update { PdfEditorMutationResolver.applyRecoveredDraftState(it, info) } }

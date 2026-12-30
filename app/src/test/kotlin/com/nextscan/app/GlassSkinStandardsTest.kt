@@ -3,9 +3,13 @@ package com.nextscan.app
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +35,8 @@ import com.nextscan.app.ui.components.VisualEffectsBottomSheet
 import com.nextscan.app.ui.screens.DocumentsLibraryScreen
 import com.nextscan.app.ui.theme.NextScanGlassCard
 import com.nextscan.app.ui.theme.NextScanGlassPalette
+import com.nextscan.app.ui.theme.NextScanGlassSurface
+import com.nextscan.app.ui.theme.NextScanLiquidBackdrop
 import com.nextscan.app.ui.theme.NextScanTheme
 import com.nextscan.app.ui.theme.nextScanGlass
 import org.junit.Assert.assertEquals
@@ -125,6 +131,14 @@ class GlassSkinStandardsTest {
     }
     assertSame(NextScanGlassPalette.realHazeStyle(true), NextScanGlassPalette.realHazeStyle(true))
     assertSame(NextScanGlassPalette.realHazeStyle(false), NextScanGlassPalette.realHazeStyle(false))
+    assertSame(
+      NextScanGlassPalette.forTier(GlassTier.REAL, isDark = true).topSheenBrush,
+      NextScanGlassPalette.forTier(GlassTier.REAL, isDark = true).topSheenBrush,
+    )
+    assertSame(
+      NextScanGlassPalette.forTier(GlassTier.REAL, isDark = false).topSheenBrush,
+      NextScanGlassPalette.forTier(GlassTier.REAL, isDark = false).topSheenBrush,
+    )
   }
 
   @Test
@@ -210,7 +224,8 @@ class GlassSkinStandardsTest {
     }
     composeRule.waitForIdle()
 
-    // Debajo de Documentos solo va el conteo limpio de archivos (sin píldoras de versión ni modo gráfico)
+    // Debajo de Documentos solo va el conteo limpio de archivos dentro de la cabecera flotante Cristal Vivo
+    composeRule.onNodeWithTag("cabecera_cristal_biblioteca").assertIsDisplayed()
     composeRule.onNodeWithTag("txt_conteo_documentos").assertIsDisplayed()
 
     val minTouchPx = with(composeRule.density) { 48.dp.toPx() }
@@ -231,5 +246,43 @@ class GlassSkinStandardsTest {
     composeRule.onNodeWithTag("opcion_skin_lite").assertHasClickAction().performSemanticsAction(SemanticsActions.OnClick)
     composeRule.waitForIdle()
     assertEquals(GlassPreference.LITE, selected)
+  }
+
+  @Test
+  fun superficieCristalVivoAislaToquesEnTodosLosTiersYRespetaPreferencia() {
+    val clicksPorTier = mutableMapOf(GlassTier.REAL to 0, GlassTier.LITE to 0, GlassTier.FLAT to 0)
+    composeRule.setContent {
+      NextScanTheme(darkTheme = true, glassTier = GlassTier.REAL) {
+        NextScanLiquidBackdrop {
+          Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            GlassTier.entries.forEach { tier ->
+              NextScanGlassSurface(
+                shape = RoundedCornerShape(20.dp),
+                overrideTier = tier,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("cristal_tier_${tier.name}"),
+              ) {
+                Button(
+                  onClick = { clicksPorTier[tier] = (clicksPorTier[tier] ?: 0) + 1 },
+                  modifier = Modifier.testTag("btn_cristal_${tier.name}"),
+                ) {
+                  Text("Acción ${tier.name}")
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    composeRule.waitForIdle()
+
+    GlassTier.entries.forEach { tier ->
+      composeRule.onNodeWithTag("cristal_tier_${tier.name}").assertIsDisplayed()
+      composeRule.onNodeWithTag("btn_cristal_${tier.name}").assertIsDisplayed().performClick()
+    }
+    composeRule.waitForIdle()
+
+    GlassTier.entries.forEach { tier ->
+      assertEquals("El clic dentro de NextScanGlassSurface debe dispararse en $tier", 1, clicksPorTier[tier])
+    }
   }
 }

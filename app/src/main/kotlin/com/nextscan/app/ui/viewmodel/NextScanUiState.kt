@@ -171,6 +171,11 @@ sealed interface LibraryAction {
   data class SelectSortOrder(val sortOrder: DocumentSortOrder) : LibraryAction
   data class RenameDocument(val document: PdfDocumentEntry, val newName: String) : LibraryAction
   data class MoveToFolder(val document: PdfDocumentEntry, val folder: String) : LibraryAction
+  data class TogglePinDocument(val document: PdfDocumentEntry) : LibraryAction
+  data object ClearBatchSelection : LibraryAction
+  data class SelectAllVisible(val docIds: Set<String>) : LibraryAction
+  data class MoveSelectedToFolder(val docIds: Set<String>, val folder: String) : LibraryAction
+  data class DeleteSelectedToTrash(val docIds: Set<String>) : LibraryAction
   data class CompressDocument(
     val document: PdfDocumentEntry,
     val profile: PdfExportProfile = PdfExportProfile.LIGERA,

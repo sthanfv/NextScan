@@ -105,7 +105,7 @@ class ArchitectureStandardsTest {
     assertTrue("Debe prohibir tráfico HTTP sin cifrar", netXml.contains("cleartextTrafficPermitted=\"false\""))
 
     // Prohibición de «colados» de red: ningún archivo Kotlin/Rust salvo las dos pasarelas manuales puede abrir sockets/HTTP
-    val allowedNetworkFiles = setOf("SecureGoogleFontGateway.kt", "SecureAppUpdateChecker.kt")
+    val allowedNetworkFiles = setOf("SecureGoogleFontGateway.kt", "SecureAppUpdateChecker.kt", "SecureOcrLanguageGateway.kt")
     val networkApis = listOf("HttpsURLConnection", "HttpURLConnection", ".openConnection(", "java.net.Socket")
     val unauthorizedNetworkFiles = mutableListOf<String>()
     File(root, "app/src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->

@@ -114,16 +114,17 @@ internal object LocalPdfVectorWriter {
           is PageComposerLayer.StampBox -> LocalPdfShapeOps.appendStampOps(ops, layer, pageW, pageH)
           is PageComposerLayer.ImageBox -> {
             encodeOverlayImage(layer.imageBytes, maxSidePx = 2200, preferAlpha = true)?.let { enc ->
-              val name = "ImL${imgIdx++}"
-              xObjects[name] = writeImageXObject(w, enc)
-              appendImageOps(ops, name, enc, layer.xNorm, layer.yNorm, layer.widthNorm, layer.heightNorm, layer.keepAspectRatio, pageW, pageH)
+              val name = "ImL${imgIdx++}"; xObjects[name] = writeImageXObject(w, enc)
+              appendImageOps(
+                ops, name, enc, layer.xNorm, layer.yNorm, layer.widthNorm, layer.heightNorm,
+                layer.keepAspectRatio, pageW, pageH, layer.rotationDeg,
+              )
             }
           }
           is PageComposerLayer.SignatureBox -> {
             encodeOverlayImage(layer.signaturePng, maxSidePx = 1400, preferAlpha = true)?.let { enc ->
-              val name = "ImS${imgIdx++}"
-              xObjects[name] = writeImageXObject(w, enc)
-              appendImageOps(ops, name, enc, layer.xNorm, layer.yNorm, layer.widthNorm, layer.heightNorm, true, pageW, pageH)
+              val name = "ImS${imgIdx++}"; xObjects[name] = writeImageXObject(w, enc)
+              appendImageOps(ops, name, enc, layer.xNorm, layer.yNorm, layer.widthNorm, layer.heightNorm, true, pageW, pageH, layer.rotationDeg)
               if (!layer.dateLabel.isNullOrBlank()) {
                 val dateX = (pageW * layer.xNorm).coerceIn(8f, pageW - 24f)
                 val dateY = (pageH * (1f - layer.yNorm - layer.heightNorm) - 11f).coerceIn(8f, pageH - 12f)
@@ -312,31 +313,28 @@ internal object LocalPdfVectorWriter {
   }
 
   private fun appendImageOps(
-    ops: StringBuilder,
-    resName: String,
-    img: EncodedImage,
-    xNorm: Float,
-    yNorm: Float,
-    widthNorm: Float,
-    heightNorm: Float,
-    keepAspect: Boolean,
-    pageW: Float,
-    pageH: Float,
+    ops: StringBuilder, resName: String, img: EncodedImage,
+    xNorm: Float, yNorm: Float, widthNorm: Float, heightNorm: Float,
+    keepAspect: Boolean, pageW: Float, pageH: Float, rotationDeg: Float = 0f,
   ) {
     val boxW = (pageW * widthNorm).coerceAtLeast(16f)
     val boxH = (pageH * heightNorm).coerceAtLeast(16f)
     val (dw, dh, dx, dy) =
       if (keepAspect) {
         val sc = min(boxW / img.widthPx.coerceAtLeast(1), boxH / img.heightPx.coerceAtLeast(1))
-        val w = (img.widthPx * sc).coerceAtLeast(12f)
-        val h = (img.heightPx * sc).coerceAtLeast(12f)
+        val w = (img.widthPx * sc).coerceAtLeast(12f); val h = (img.heightPx * sc).coerceAtLeast(12f)
         Quad(w, h, (boxW - w) * 0.5f, (boxH - h) * 0.5f)
-      } else {
-        Quad(boxW, boxH, 0f, 0f)
-      }
+      } else Quad(boxW, boxH, 0f, 0f)
     val x = (pageW * xNorm + dx).coerceIn(0f, (pageW - dw).coerceAtLeast(0f))
     val y = (pageH * (1f - yNorm) - dh - dy).coerceIn(0f, (pageH - dh).coerceAtLeast(0f))
-    ops.append(fmt("q %.2f 0 0 %.2f %.2f %.2f cm /%s Do Q\n", dw, dh, x, y, resName))
+    if (kotlin.math.abs(rotationDeg) > 0.1f) {
+      val rad = Math.toRadians(-rotationDeg.toDouble())
+      val c = cos(rad).toFloat(); val s = sin(rad).toFloat()
+      val cx = x + dw * 0.5f; val cy = y + dh * 0.5f
+      ops.append(fmt("q %.4f %.4f %.4f %.4f %.2f %.2f cm %.2f 0 0 %.2f %.2f %.2f cm /%s Do Q\n", c, s, -s, c, cx, cy, dw, dh, -dw * 0.5f, -dh * 0.5f, resName))
+    } else {
+      ops.append(fmt("q %.2f 0 0 %.2f %.2f %.2f cm /%s Do Q\n", dw, dh, x, y, resName))
+    }
   }
 
   private fun appendWatermarkOps(ops: StringBuilder, label: String, gsName: String, pageW: Float, pageH: Float) {

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Transform
@@ -174,6 +175,7 @@ fun DocumentRowCard(
   onOpenConverter: () -> Unit = {},
   onMakeSearchableOcr: () -> Unit = {},
   onProtectWithPassword: () -> Unit = {},
+  onTogglePin: () -> Unit = {},
   isOcrIndexed: Boolean = false,
   ocrMatch: OcrSearchMatch? = null,
   modifier: Modifier = Modifier,
@@ -231,13 +233,24 @@ fun DocumentRowCard(
       Spacer(modifier = Modifier.width(12.dp))
 
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(
-          text = entry.displayName,
-          style = MaterialTheme.typography.titleSmall,
-          fontWeight = FontWeight.SemiBold,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          if (entry.isPinned) {
+            Icon(
+              Icons.Rounded.PushPin,
+              contentDescription = nextScanStrings().tr("Fijado arriba", "Pinned to top"),
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(14.dp).testTag("doc_pinned_badge_${entry.id}"),
+            )
+          }
+          Text(
+            text = entry.displayName,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+          )
+        }
         val s = nextScanStrings()
         val timeLabel = DocumentTimeFormatter.formatActivityTimestamp(entry.updatedAtMs)
         val vaultTag = if (entry.folder.isNotBlank()) " • ${entry.folder}" else " • ${s.tr("Bóveda", "Vault")}"
@@ -287,6 +300,7 @@ fun DocumentRowCard(
       onExportSaf = onExportSaf,
       onShare = onShare,
       onRequestDelete = onRequestDelete,
+      onTogglePin = onTogglePin,
     )
   }
 }

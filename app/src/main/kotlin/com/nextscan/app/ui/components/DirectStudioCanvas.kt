@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -84,6 +85,8 @@ internal fun DirectPageInteractiveCanvas(
   onResizeSelectedNorm: (dwNorm: Float, dhNorm: Float) -> Unit,
   onSetSelectedBoundsNorm: ((Float, Float, Float, Float) -> Unit)? = null,
   pageHeightPt: Float = 842f,
+  multiSelectedIds: Set<String> = emptySet(),
+  onTransformSelectedLayer: ((scaleFactor: Float, deltaAngleDeg: Float) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
@@ -115,6 +118,7 @@ internal fun DirectPageInteractiveCanvas(
 
   val selectedLayer = remember(layers, selectedLayerId) { layers.firstOrNull { it.id == selectedLayerId } }
   val latestSelectedLayer by rememberUpdatedState(selectedLayer)
+  val latestOnTransform by rememberUpdatedState(onTransformSelectedLayer)
 
   // Calibración exacta teniendo en cuenta el zoom activo y las guías magnéticas de centro/márgenes
   val beginMoveGesture: (PageComposerLayer?) -> Unit = { target ->
@@ -195,16 +199,17 @@ internal fun DirectPageInteractiveCanvas(
             do {
               val event = awaitPointerEvent()
               if (event.changes.count { it.pressed } >= 2) {
-                val z = (canvasZoom * event.calculateZoom()).coerceIn(1f, 3.5f)
-                val p = event.calculatePan()
-                canvasZoom = z
-                if (z <= 1.02f) {
-                  panX = 0f; panY = 0f
+                val active = latestSelectedLayer; val transformCb = latestOnTransform
+                if (active != null && supportsTwoFingerTransform(active) && !floatingActions.isLocked && transformCb != null) {
+                  val z = event.calculateZoom(); val rot = event.calculateRotation()
+                  if (kotlin.math.abs(z - 1f) > 0.002f || kotlin.math.abs(rot) > 0.1f) transformCb(z, rot)
                 } else {
-                  val maxX = previewBoxSize.width * (z - 1f) * 0.5f
-                  val maxY = previewBoxSize.height * (z - 1f) * 0.5f
-                  panX = (panX + p.x).coerceIn(-maxX, maxX)
-                  panY = (panY + p.y).coerceIn(-maxY, maxY)
+                  val z = (canvasZoom * event.calculateZoom()).coerceIn(1f, 3.5f)
+                  val p = event.calculatePan(); canvasZoom = z
+                  if (z <= 1.02f) { panX = 0f; panY = 0f } else {
+                    val maxX = previewBoxSize.width * (z - 1f) * 0.5f; val maxY = previewBoxSize.height * (z - 1f) * 0.5f
+                    panX = (panX + p.x).coerceIn(-maxX, maxX); panY = (panY + p.y).coerceIn(-maxY, maxY)
+                  }
                 }
                 event.changes.forEach { it.consume() }
               }
@@ -331,6 +336,7 @@ internal fun DirectPageInteractiveCanvas(
             resolveStampFont = resolveStampFont,
             layerZIndex = (idx + 1).toFloat(),
             pageHeightPt = pageHeightPt,
+            isMultiSelected = layer.id in multiSelectedIds,
             onTap = {
               if (isSelected) onTapSelectedLayer(layer) else onSelectLayer(layer.id)
             },

@@ -35,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -45,10 +44,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.core.GlassTier
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.RichDocBlock
 import com.nextscan.app.domain.model.RichDocumentDraft
 import com.nextscan.app.domain.model.RichDocumentTemplate
+import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.nextScanStrings
 
 /**
@@ -77,8 +79,14 @@ internal fun RichDocTopBar(
       "AMPLIO" -> "Wide"
       else -> "Normal"
     }
+  val barGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
+  NextScanGlassSurface(
+    shape = RoundedCornerShape(20.dp),
+    overrideTier = barGlassTier,
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).testTag("cabecera_cristal_redactor"),
+  ) {
   Row(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(2.dp),
   ) {
@@ -137,6 +145,7 @@ internal fun RichDocTopBar(
         Text(s.tr("Crear PDF", "Create PDF"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
+  }
   }
 }
 
@@ -203,9 +212,14 @@ internal fun RichDocInsertBlockBar(
   onAppendBlock: (block: RichDocBlock, openEditor: Boolean) -> Unit,
 ) {
   val s = nextScanStrings()
-  Surface(tonalElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
+  val dockGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
+  NextScanGlassSurface(
+    shape = RoundedCornerShape(20.dp),
+    overrideTier = dockGlassTier,
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).testTag("barra_bloques_cristal_redactor"),
+  ) {
     Row(
-      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       InsertBlockChip(s.tr("+ Párrafo", "+ Paragraph"), Icons.AutoMirrored.Rounded.Notes, "btn_doc_add_paragraph") {

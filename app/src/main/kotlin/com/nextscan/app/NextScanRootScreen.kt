@@ -64,19 +64,16 @@ import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfExportProfile
 import com.nextscan.app.ui.components.OcrResultDialog
 import com.nextscan.app.ui.components.UniversalConverterBottomSheet
-import com.nextscan.app.ui.screens.DocumentsLibraryScreen
 import com.nextscan.app.ui.screens.PdfEditorScreen
 import com.nextscan.app.ui.screens.PdfViewerDialog
 import com.nextscan.app.ui.screens.RichDocumentWriterDialog
 import com.nextscan.app.ui.theme.LocalNextScanStrings
 import com.nextscan.app.ui.theme.NextScanLiquidBackdrop
+import com.nextscan.app.ui.theme.NextScanNoticeTranslator
 import com.nextscan.app.ui.theme.provideNextScanStrings
 import com.nextscan.app.ui.viewmodel.LibraryAction
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
 import com.nextscan.app.ui.viewmodel.PdfEditorToolAction
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /** Raíz de interfaz adaptable de NextScan: biblioteca, visor HD, editor directo, escáner y seguridad v2.0.0. */
 @Composable
@@ -98,6 +95,7 @@ fun NextScanRootScreen(
   ocrLanguageManager: OcrLanguageManager? = null,
   appLanguage: AppLanguageOption = AppLanguageOption.SPANISH,
   onSelectAppLanguage: (AppLanguageOption) -> Unit = {},
+  onShareMultiplePdfs: (List<PdfDocumentEntry>) -> Unit = { list -> list.firstOrNull()?.let(onSharePdf) },
 ) {
   val context = LocalContext.current; val scope = rememberCoroutineScope()
   val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -135,9 +133,12 @@ fun NextScanRootScreen(
       fontCountVersion++
     }
 
-  LaunchedEffect(state.statusMessage, state.errorMessage) {
+  LaunchedEffect(state.statusMessage, state.errorMessage, strings.isEnglish) {
     val msg = state.errorMessage ?: state.statusMessage
-    if (!msg.isNullOrBlank()) { snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short); viewModel.clearNotifications() }
+    if (!msg.isNullOrBlank()) {
+      snackbarHostState.showSnackbar(NextScanNoticeTranslator.localize(msg, strings.isEnglish), duration = SnackbarDuration.Short)
+      viewModel.clearNotifications()
+    }
   }
 
   CompositionLocalProvider(LocalNextScanStrings provides strings) {
@@ -187,7 +188,8 @@ fun NextScanRootScreen(
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 if (state.busyMessage.isNotBlank()) {
                   Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-                    Text(state.busyMessage, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    val localizedBusy = NextScanNoticeTranslator.localize(state.busyMessage, strings.isEnglish)
+                    Text(localizedBusy, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                   }
                 }
               }
@@ -200,56 +202,26 @@ fun NextScanRootScreen(
               ) { tab ->
                 when (tab) {
                   NextScanTab.DOCUMENTOS ->
-                    DocumentsLibraryScreen(
-                      documents = state.documents,
-                      selectedMergeIds = state.selectedMergeIds,
+                    NextScanLibraryRoute(
+                      context = context,
+                      scope = scope,
+                      state = state,
+                      viewModel = viewModel,
                       thumbnailLoader = thumbnailLoader,
                       isWideLayout = isWideLayout,
-                      selectedFolder = state.selectedFolder,
-                      sortOrder = state.sortOrder,
-                      biometricLockEnabled = state.biometricLockEnabled,
-                      onImportPdf = launchers.launchPdfImport,
-                      onOpenViewer = { entry -> viewModel.openViewer(entry) },
-                      onOpenEditor = viewModel::openInEditor,
-                      onToggleMerge = viewModel::toggleMergeSelection,
-                      onMergeSelected = viewModel::mergeSelectedDocuments,
-                      onExportSaf = launchers.launchExportPdfSaf,
-                      onShare = onSharePdf,
-                      onDelete = viewModel::deleteDocument,
-                      onSelectFolder = { folder -> viewModel.performLibraryAction(LibraryAction.SelectFolder(folder)) },
-                      onSelectSortOrder = { order -> viewModel.performLibraryAction(LibraryAction.SelectSortOrder(order)) },
-                      onRenameDocument = { doc, name -> viewModel.performLibraryAction(LibraryAction.RenameDocument(doc, name)) },
-                      onMoveDocumentToFolder = { doc, folder -> viewModel.performLibraryAction(LibraryAction.MoveToFolder(doc, folder)) },
-                      onCompressDocument = { doc -> viewModel.performLibraryAction(LibraryAction.CompressDocument(doc, PdfExportProfile.LIGERA)) },
-                      onExportZipBackup = {
-                        val zipName = "NextScan_Respaldo_${SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}.zip"
-                        launchers.launchExportZipSaf(zipName)
-                      },
-                      onRestoreZipBackup = launchers.launchRestoreZipSaf,
-                      onIndexDocumentOcr = { doc -> viewModel.performLibraryAction(LibraryAction.IndexDocumentOcr(doc)) },
-                      onIndexPendingOcr = { viewModel.performLibraryAction(LibraryAction.IndexPendingOcr) },
-                      trashedDocuments = state.trashedDocuments,
-                      ocrIndex = state.ocrIndex,
-                      onOpenViewerAtPage = { entry, page0 -> viewModel.openViewer(entry, initialPageIndex = page0) },
-                      onRestoreFromTrash = { id -> viewModel.performLibraryAction(LibraryAction.RestoreFromTrash(id)) },
-                      onDeleteTrashedPermanently = { id -> viewModel.performLibraryAction(LibraryAction.DeleteTrashedPermanently(id)) },
-                      onEmptyTrash = { viewModel.performLibraryAction(LibraryAction.EmptyTrash) },
-                      onToggleBiometricLock = onToggleBiometricLock,
+                      launchers = launchers,
+                      v2Host = v2Host,
                       glassPreference = glassPreference,
                       glassDecision = glassDecision,
+                      fontsSummary = fontsSummary,
+                      appLanguage = appLanguage,
+                      isEnglish = strings.isEnglish,
                       onSelectGlassPreference = onSelectGlassPreference,
-                      installedFontsSummary = fontsSummary,
-                      onOpenAddFontFromSettings = { showGlobalFontDialog = true },
-                      recoverableDraft = state.recoverableDraft,
-                      onResumeRecoverableDraft = { viewModel.performLibraryAction(LibraryAction.ResumeRecoverableDraft) },
-                      onDiscardRecoverableDraft = { viewModel.performLibraryAction(LibraryAction.DiscardRecoverableDraft) },
-                      onOpenConverterForDoc = { doc -> converterTargetDoc = doc },
-                      onMakeDocumentSearchableOcr = { doc -> viewModel.performLibraryAction(LibraryAction.MakeDocumentSearchableOcr(doc)) },
-                      onProtectDocumentWithPassword = v2Host.openProtectPdf,
-                      appLanguageSummary = if (strings.isEnglish) appLanguage.labelEn else appLanguage.labelEs,
-                      ocrLanguagesSummary = v2Host.ocrLanguagesSummary,
-                      onOpenLanguagePickerFromSettings = v2Host.openLanguagePicker,
-                      onOpenOcrLanguagesFromSettings = v2Host.openOcrLanguagesManager,
+                      onToggleBiometricLock = onToggleBiometricLock,
+                      onOpenAddFont = { showGlobalFontDialog = true },
+                      onOpenConverter = { doc -> converterTargetDoc = doc },
+                      onSharePdf = onSharePdf,
+                      onShareMultiplePdfs = onShareMultiplePdfs,
                     )
                   NextScanTab.ESCANEAR ->
                     RootScannerTabContent(

@@ -167,7 +167,16 @@ class ResilientScanEngine(
         it is com.nextscan.app.domain.model.PageComposerLayer.TextBox &&
           it.alignment != com.nextscan.app.domain.model.ComposerTextAlignment.LEFT
       }
-    if (hasNonLeft && !primaryRust.supportsNativeTextAlignment) {
+    val hasCustomRotation =
+      batch.layers.any {
+        when (it) {
+          is com.nextscan.app.domain.model.PageComposerLayer.ImageBox -> kotlin.math.abs(it.rotationDeg) > 0.1f
+          is com.nextscan.app.domain.model.PageComposerLayer.SignatureBox -> kotlin.math.abs(it.rotationDeg) > 0.1f
+          is com.nextscan.app.domain.model.PageComposerLayer.StampBox -> kotlin.math.abs(it.rotationDeg) > 0.1f
+          else -> false
+        }
+      }
+    if ((hasNonLeft && !primaryRust.supportsNativeTextAlignment) || hasCustomRotation) {
       return fallbackAndroid.composePageLayersOnPdf(pdfBytes, batch)
     }
     return runWithNativeFallback(

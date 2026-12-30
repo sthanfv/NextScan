@@ -64,6 +64,7 @@ class DocumentVaultRepository(
         ?.sortedByDescending { it.lastModified() }
         .orEmpty()
       val folderMap = metadataStore.loadFolders()
+      val pinnedIds = metadataStore.loadPinnedIds()
       val activeKeys = HashSet<String>(files.size)
       val entries = ArrayList<PdfDocumentEntry>(files.size)
       for (file in files) {
@@ -90,6 +91,7 @@ class DocumentVaultRepository(
             sizeBytes = file.length(),
             updatedAtMs = file.lastModified(),
             folder = folderMap[file.name].orEmpty(),
+            isPinned = file.name in pinnedIds,
           ),
         )
       }
@@ -180,6 +182,14 @@ class DocumentVaultRepository(
   /** Asigna o quita una carpeta local para un documento de la biblioteca. */
   suspend fun setDocumentFolder(docId: String, folder: String) =
     withContext(Dispatchers.IO) { metadataStore.setFolder(docId, folder) }
+
+  /** Marca o desmarca un documento como fijado/favorito arriba en la biblioteca. */
+  suspend fun setDocumentPinned(docId: String, pinned: Boolean) =
+    withContext(Dispatchers.IO) { metadataStore.setPinned(docId, pinned) }
+
+  /** Alterna el estado fijado/favorito de un documento de forma atómica. */
+  suspend fun toggleDocumentPinned(docId: String): Boolean =
+    withContext(Dispatchers.IO) { metadataStore.togglePinned(docId) }
 
   /** Renombra de forma atómica y segura un documento PDF conservando su carpeta y caché de páginas. */
   suspend fun renameDocument(entry: PdfDocumentEntry, newName: String): Result<PdfDocumentEntry> =
@@ -296,6 +306,42 @@ class DocumentVaultRepository(
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
       }
     }
+
+  /** Construye un Intent seguro para compartir uno o varios PDFs en lote vía `FileProvider`. */
+  fun createShareMultiplePdfsIntent(entries: List<PdfDocumentEntry>): Result<Intent> {
+    if (entries.isEmpty()) {
+      return Result.failure(IllegalArgumentException("Selecciona al menos un documento para compartir."))
+    }
+    if (entries.size == 1) return createSharePdfIntent(entries.first())
+    return runCatching {
+      val uris = ArrayList<Uri>(entries.size)
+      var clip: ClipData? = null
+      for (entry in entries) {
+        val file = VaultPdfFileIo.requireConfinedDocumentFile(docsDir, entry.filePath)
+        DocumentSecurityValidator.validatePdfFile(file).getOrThrow()
+        val uri = shareUriResolver(SharedPdfCacheHelper.stagePdfForSharing(context, file, entry.displayName))
+        uris.add(uri)
+        clip =
+          if (clip == null) {
+            ClipData.newRawUri(entry.displayName, uri)
+          } else {
+            clip.apply { addItem(ClipData.Item(uri)) }
+          }
+      }
+      val send =
+        Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+          type = "application/pdf"
+          putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+          putExtra(Intent.EXTRA_SUBJECT, "${entries.size} PDFs")
+          clipData = clip
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+      Intent.createChooser(send, "Compartir ${entries.size} PDFs").apply {
+        clipData = clip
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+    }
+  }
 
   companion object {
     const val MAX_URI_BYTES = 45 * 1024 * 1024

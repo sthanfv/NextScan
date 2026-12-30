@@ -229,6 +229,7 @@ internal fun ComposerSelectionOverlay(
       onToggleLock = floatingActions.onToggleLock,
       onBringForward = floatingActions.onBringForward,
       onSendBackward = floatingActions.onSendBackward,
+      onStartMultiSelect = floatingActions.onStartMultiSelect,
     )
   }
 }

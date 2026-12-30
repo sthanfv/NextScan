@@ -11,7 +11,10 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 
 /**
  * Respaldo nativo directo a `Descargas/NextScan/` (`MediaStore.Downloads` en Android 10+,
@@ -33,6 +36,27 @@ object PublicDownloadsExporter {
           src.inputStream().use { input -> input.copyTo(out) }
         }
         "Descargas/$SUBDIR/$fileName"
+      }
+    }
+
+  /** Guarda copias visibles de varios PDFs en `Descargas/NextScan/` en lote y devuelve el total exportado. */
+  suspend fun saveMultiplePdfsToDownloads(
+    context: Context,
+    entries: List<PdfDocumentEntry>,
+  ): Result<Int> =
+    withContext(Dispatchers.IO) {
+      if (entries.isEmpty()) {
+        return@withContext Result.failure(IllegalArgumentException("Selecciona al menos un documento para guardar."))
+      }
+      runCatching {
+        var exported = 0
+        for (entry in entries) {
+          currentCoroutineContext().ensureActive()
+          savePdfToDownloads(context, entry).getOrThrow()
+          exported++
+          yield()
+        }
+        exported
       }
     }
 

@@ -4,6 +4,19 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.5.0] - 2026-12-29
+
+### Añadido
+- **Interfaz «Cristal Vivo» uniforme (`NextScanGlassSurface`):** capa de vidrio aislada detrás de los controles interactivos en la cabecera flotante de Biblioteca, Compositor Visual, Cápsula Flotante y Redactor Multipágina, respetando la preferencia de Ajustes (*Automático / Dinámico / Translúcido / Sólido*) y manteniendo las hojas PDF, recorte, lupa y firma 100 % planos y nítidos.
+- **Biblioteca inteligente con selección múltiple, fijados y filtro de Recientes:** permite fijar documentos arriba con persistencia atómica y respaldo ZIP, filtrar rápidamente por **Recientes** (7 días) y **Fijados**, y compartir, mover de carpeta, guardar copias en `Descargas/NextScan`, unir o mover a papelera varios PDFs en lote.
+- **Editor de hojas nivel profesional:** gira y escala con **2 dedos** imágenes, sellos y firmas (con matriz PDF `cm` real), selecciona y manipula varias capas a la vez, deshace y rehace cambios **entre distintas páginas** con historial simétrico (30 pasos), e incluye una **guía rápida opcional de 3 pasos**.
+- **Descarga de idiomas OCR en 1 toque (*fail-closed*):** pasarela HTTPS endurecida (`SecureOcrLanguageGateway`) para descargar paquetes oficiales `tessdata_fast` (`eng`, `por`, `fra`, `deu`, `ita`, `cat`) con verificación estricta de host, tamaño (`100 KB .. 25 MB`), firma binaria y barra de progreso.
+- **Suite instrumentada de pipeline real (`androidTest`):** validada en hardware físico `SM-G610F` (Android 9, `armeabi-v7a`, ~2.8 GB RAM): JNI Rust + Sobel en vivo, `PdfRenderer` multipágina, `Tesseract4Android` OCR offline y bóveda con fijados y envío múltiple (`7/7` pruebas en verde).
+
+### Cambiado
+- **Traducción ES/EN al 100 % en avisos del `ViewModel`:** nuevo `NextScanNoticeTranslator` que traduce al inglés todos los mensajes de estado, progreso, sufijos de cola y errores emitidos desde el núcleo lógico y la bóveda.
+- **Detección de bordes más inteligente en mesas claras:** segundo pase suave (`p5..p95`, Sobel percentil `88` y continuidad de vecinos 8-conectados) y umbral adaptativo en `contrastFallback` con paridad Kotlin + Rust.
+
 ## [2.4.2] - 2026-12-29
 
 ### Añadido
@@ -387,6 +400,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sthanfv/NextScan/compare/v1.6.4...v1.7.0
 [1.6.4]: https://github.com/sthanfv/NextScan/compare/v1.6.3...v1.6.4
+[2.5.0]: https://github.com/sthanfv/NextScan/compare/v2.4.2...v2.5.0
 [1.6.3]: https://github.com/sthanfv/NextScan/compare/v1.6.2...v1.6.3
 [1.6.2]: https://github.com/sthanfv/NextScan/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/sthanfv/NextScan/compare/v1.4.0...v1.6.1

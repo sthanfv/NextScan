@@ -12,7 +12,7 @@ import dev.chrisbanes.haze.HazeTint
 import kotlin.math.max
 import kotlin.math.min
 
-/** Tokens visuales de Mica / Cristal pre-instanciados (cero alocaciones por frame). */
+/** Tokens visuales de «Cristal Vivo» (Mica + HyperOS 4 + iOS 26) pre-instanciados (cero GC). */
 @Immutable
 data class NextScanGlassTokens(
   val blurRadius: Dp,
@@ -23,36 +23,47 @@ data class NextScanGlassTokens(
   val liteEndColor: Color,
   val liteBrush: Brush,
   val borderBrush: Brush,
+  val topSheenBrush: Brush,
   val noiseFactor: Float,
-  val borderWidth: Dp = 0.9.dp,
+  val borderWidth: Dp = 1.dp,
 )
 
 /**
- * Paleta Mica / Cristal calibrada para cumplir contraste WCAG 2.1 AA (`>= 4.5:1`) tanto en texto
+ * Paleta «Cristal Vivo» calibrada para cumplir contraste WCAG 2.1 AA (`>= 4.5:1`) tanto en texto
  * primario como secundario (`onSurfaceVariant`) incluso sobre el peor fondo PDF posible.
  */
 object NextScanGlassPalette {
 
-  // Tintes calibrados para WCAG AA (>= 4.5:1) en primario y secundario sobre blanco/negro extremo
-  val DARK_TINT_REAL = Color(0xFF141B30).copy(alpha = 0.82f)
-  val DARK_FALLBACK_LITE = Color(0xFF1A223B).copy(alpha = 0.94f)
-  val DARK_BASE = Color(0xFF0E1326)
+  // Tintes translúcidos (74 %) con contraste WCAG AA (>= 4.8:1) en primario y secundario
+  val DARK_TINT_REAL = Color(0xFF0E1528).copy(alpha = 0.74f)
+  val DARK_FALLBACK_LITE = Color(0xFF161F38).copy(alpha = 0.90f)
+  val DARK_BASE = Color(0xFF0B1122)
   val DARK_TEXT_PRIMARY = Color(0xFFF5F5F7)
-  val DARK_TEXT_SECONDARY = Color(0xFFB0B5C3)
+  val DARK_TEXT_SECONDARY = Color(0xFFC8CEDC)
 
-  val LIGHT_TINT_REAL = Color(0xFFF3F6FC).copy(alpha = 0.84f)
-  val LIGHT_FALLBACK_LITE = Color(0xFFF1F5FB).copy(alpha = 0.95f)
+  val LIGHT_TINT_REAL = Color(0xFFF6F9FF).copy(alpha = 0.74f)
+  val LIGHT_FALLBACK_LITE = Color(0xFFF2F6FE).copy(alpha = 0.92f)
   val LIGHT_BASE = Color(0xFFEAF0FA)
-  val LIGHT_TEXT_PRIMARY = Color(0xFF111114)
-  val LIGHT_TEXT_SECONDARY = Color(0xFF4D505C)
+  val LIGHT_TEXT_PRIMARY = Color(0xFF0F172A)
+  val LIGHT_TEXT_SECONDARY = Color(0xFF3E4454)
 
-  val BLUR_RADIUS_REAL: Dp = 22.dp
-  const val NOISE_FACTOR_REAL: Float = 0.04f
+  val BLUR_RADIUS_REAL: Dp = 24.dp
+  const val NOISE_FACTOR_REAL: Float = 0.035f
 
-  private val DARK_LITE_START = Color(0xEE1F2948)
-  private val DARK_LITE_END = Color(0xF2151B32)
-  private val LIGHT_LITE_START = Color(0xF5FFFFFF)
-  private val LIGHT_LITE_END = Color(0xF2EEF3FC)
+  private val DARK_LITE_START = Color(0xE81C2645)
+  private val DARK_LITE_END = Color(0xEE12182D)
+  private val LIGHT_LITE_START = Color(0xF0FFFFFF)
+  private val LIGHT_LITE_END = Color(0xEBEBF2FC)
+
+  private val DARK_SHEEN_REAL =
+    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.02f), Color.Transparent))
+  private val DARK_SHEEN_LITE =
+    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.09f), Color.Transparent))
+  private val LIGHT_SHEEN_REAL =
+    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.10f), Color.Transparent))
+  private val LIGHT_SHEEN_LITE =
+    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.40f), Color.Transparent))
+  private val NO_SHEEN = Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
 
   private val DARK_REAL_TOKENS =
     NextScanGlassTokens(
@@ -63,7 +74,8 @@ object NextScanGlassPalette {
       liteStartColor = DARK_LITE_START,
       liteEndColor = DARK_LITE_END,
       liteBrush = Brush.linearGradient(listOf(DARK_LITE_START, DARK_LITE_END)),
-      borderBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.07f))),
+      borderBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.04f))),
+      topSheenBrush = DARK_SHEEN_REAL,
       noiseFactor = NOISE_FACTOR_REAL,
     )
 
@@ -76,7 +88,8 @@ object NextScanGlassPalette {
       liteStartColor = DARK_LITE_START,
       liteEndColor = DARK_LITE_END,
       liteBrush = Brush.linearGradient(listOf(DARK_LITE_START, DARK_LITE_END)),
-      borderBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.05f))),
+      borderBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))),
+      topSheenBrush = DARK_SHEEN_LITE,
       noiseFactor = 0f,
     )
 
@@ -90,7 +103,9 @@ object NextScanGlassPalette {
       liteEndColor = Color(0xFF16161A),
       liteBrush = Brush.linearGradient(listOf(Color(0xFF16161A), Color(0xFF16161A))),
       borderBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.06f))),
+      topSheenBrush = NO_SHEEN,
       noiseFactor = 0f,
+      borderWidth = 0.8.dp,
     )
 
   private val LIGHT_REAL_TOKENS =
@@ -102,7 +117,8 @@ object NextScanGlassPalette {
       liteStartColor = LIGHT_LITE_START,
       liteEndColor = LIGHT_LITE_END,
       liteBrush = Brush.linearGradient(listOf(LIGHT_LITE_START, LIGHT_LITE_END)),
-      borderBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.85f), Color.Black.copy(alpha = 0.08f))),
+      borderBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.96f), Color.White.copy(alpha = 0.42f), Color.Black.copy(alpha = 0.08f))),
+      topSheenBrush = LIGHT_SHEEN_REAL,
       noiseFactor = NOISE_FACTOR_REAL,
     )
 
@@ -115,7 +131,8 @@ object NextScanGlassPalette {
       liteStartColor = LIGHT_LITE_START,
       liteEndColor = LIGHT_LITE_END,
       liteBrush = Brush.linearGradient(listOf(LIGHT_LITE_START, LIGHT_LITE_END)),
-      borderBrush = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.09f), Color.Black.copy(alpha = 0.05f))),
+      borderBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.85f), Color.Black.copy(alpha = 0.07f))),
+      topSheenBrush = LIGHT_SHEEN_LITE,
       noiseFactor = 0f,
     )
 
@@ -129,7 +146,9 @@ object NextScanGlassPalette {
       liteEndColor = Color.White,
       liteBrush = Brush.linearGradient(listOf(Color.White, Color.White)),
       borderBrush = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.06f), Color.Black.copy(alpha = 0.06f))),
+      topSheenBrush = NO_SHEEN,
       noiseFactor = 0f,
+      borderWidth = 0.8.dp,
     )
 
   private val DARK_REAL_HAZE_STYLE =

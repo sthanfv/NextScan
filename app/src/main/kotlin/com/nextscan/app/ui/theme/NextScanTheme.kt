@@ -178,11 +178,11 @@ fun NextScanLiquidBackdrop(
     val bgModifier =
       when (tier) {
         GlassTier.FLAT -> Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-        GlassTier.LITE -> Modifier.fillMaxSize().background(micaBackdropBrush(isDark))
+        GlassTier.LITE -> Modifier.fillMaxSize().micaAmbientCanvas(isDark)
         GlassTier.REAL ->
           Modifier
             .fillMaxSize()
-            .background(micaBackdropBrush(isDark))
+            .micaAmbientCanvas(isDark)
             .hazeSource(state = backdropHazeState)
       }
     Box(modifier = bgModifier)

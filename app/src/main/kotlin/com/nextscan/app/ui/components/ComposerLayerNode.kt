@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -62,6 +63,7 @@ internal fun ComposerLayerNode(
   resolveStampFont: (PageComposerLayer.StampBox) -> FontFamily = { FontFamily.Default },
   layerZIndex: Float = 1f,
   pageHeightPt: Float = 842f,
+  isMultiSelected: Boolean = false,
   onTap: () -> Unit,
   onDragStart: () -> Unit,
   onDragEnd: () -> Unit,
@@ -88,8 +90,13 @@ internal fun ComposerLayerNode(
     return
   }
 
-  val borderColor = if (isSelected) primary else primary.copy(alpha = 0.35f)
-  val borderWidth = if (isSelected) 1.8.dp else 0.9.dp
+  val borderColor =
+    when {
+      isMultiSelected -> MaterialTheme.colorScheme.tertiary
+      isSelected -> primary
+      else -> primary.copy(alpha = 0.35f)
+    }
+  val borderWidth = if (isSelected || isMultiSelected) 2.dp else 0.9.dp
   val sizeModifier =
     if (layer is PageComposerLayer.TextBox && layer.text.isNotBlank()) {
       Modifier.width(boxW).heightIn(min = boxH)
@@ -106,6 +113,13 @@ internal fun ComposerLayerNode(
       .zIndex(layerZIndex)
       .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
       .then(sizeModifier)
+      .then(
+        if (layer is PageComposerLayer.ImageBox || layer is PageComposerLayer.SignatureBox) {
+          Modifier.graphicsLayer { rotationZ = effectiveLayerRotationDeg(layer) }
+        } else {
+          Modifier
+        },
+      )
       .border(borderWidth, borderColor, RoundedCornerShape(3.dp))
       .clickable { currentOnTap() }
       .pointerInput(layer.id) {
@@ -222,6 +236,7 @@ internal fun ComposerLayerNode(
           stamp = layer,
           boxHeightPx = heightPx,
           fontFamily = resolveStampFont(layer),
+          rotationOverrideDeg = effectiveLayerRotationDeg(layer),
         )
       }
     }

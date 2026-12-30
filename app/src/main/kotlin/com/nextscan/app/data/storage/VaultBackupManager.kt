@@ -17,6 +17,7 @@ import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.yield
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -35,6 +36,7 @@ class VaultBackupManager(
 
   private data class ParsedManifest(
     val folders: Map<String, String>,
+    val pinnedIds: Set<String>,
     val ocrDocs: Map<String, IndexedDocumentText>,
   )
 
@@ -174,10 +176,15 @@ class VaultBackupManager(
     metadataStore.loadFolders().forEach { (docId, folder) ->
       if (docId in activeIds && folder.isNotBlank()) foldersJson.put(docId, folder)
     }
+    val pinnedJson = JSONArray()
+    metadataStore.loadPinnedIds().forEach { docId ->
+      if (docId in activeIds) pinnedJson.put(docId)
+    }
     val activeOcr = ocrIndexStore.loadAll().filterKeys { it in activeIds }
     return JSONObject()
       .put(KEY_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION)
       .put(KEY_FOLDERS, foldersJson)
+      .put(KEY_PINNED, pinnedJson)
       .put(KEY_OCR_INDEX, VaultOcrIndexStore.encodeToJson(activeOcr))
   }
 
@@ -193,8 +200,15 @@ class VaultBackupManager(
           if (v.isNotEmpty()) folders[k] = v
         }
       }
+      val pinnedIds = LinkedHashSet<String>()
+      root.optJSONArray(KEY_PINNED)?.let { arr ->
+        for (i in 0 until arr.length()) {
+          val id = arr.optString(i, "").trim()
+          if (id.isNotEmpty()) pinnedIds.add(id)
+        }
+      }
       val ocrDocs = root.optJSONObject(KEY_OCR_INDEX)?.let { VaultOcrIndexStore.decodeFromJson(it) }.orEmpty()
-      ParsedManifest(folders = folders, ocrDocs = ocrDocs)
+      ParsedManifest(folders = folders, pinnedIds = pinnedIds, ocrDocs = ocrDocs)
     }.getOrNull()
 
   private fun applyManifestToRestoredDocs(
@@ -211,6 +225,9 @@ class VaultBackupManager(
       if (!folder.isNullOrBlank()) {
         metadataStore.setFolder(savedDoc.id, folder)
         foldersApplied++
+      }
+      if (originalName in manifest.pinnedIds) {
+        metadataStore.setPinned(savedDoc.id, true)
       }
       val indexed = manifest.ocrDocs[originalName]
       if (indexed != null && indexed.pages.isNotEmpty()) {
@@ -285,6 +302,7 @@ class VaultBackupManager(
     private const val MANIFEST_SCHEMA_VERSION = 1
     private const val KEY_SCHEMA_VERSION = "schemaVersion"
     private const val KEY_FOLDERS = "folders"
+    private const val KEY_PINNED = "pinned"
     private const val KEY_OCR_INDEX = "ocrIndex"
 
     /** Bloquea intentos de *Zip Slip*, rutas anidadas, caracteres nulos y prefijos de unidad. */

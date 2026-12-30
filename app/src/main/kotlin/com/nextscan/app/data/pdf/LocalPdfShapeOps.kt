@@ -136,7 +136,8 @@ internal object LocalPdfShapeOps {
     val (r, g, b) = rgb(stamp.colorRgb)
 
     // Inclinación clásica de sello (-12° en pantalla equivale a +12° antihorario en eje Y ascendente PDF)
-    val angleRad = Math.toRadians(if (stamp.tilted) 12.0 else 0.0)
+    val effectiveDeg = if (kotlin.math.abs(stamp.rotationDeg) > 0.1f) -stamp.rotationDeg.toDouble() else if (stamp.tilted) 12.0 else 0.0
+    val angleRad = Math.toRadians(effectiveDeg)
     val c = cos(angleRad).toFloat()
     val s = sin(angleRad).toFloat()
     val hw = boxW * 0.5f

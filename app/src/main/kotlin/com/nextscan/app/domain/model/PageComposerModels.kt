@@ -66,6 +66,7 @@ data class ComposerFloatingActions(
   val onToggleLock: () -> Unit = {},
   val onBringForward: () -> Unit = {},
   val onSendBackward: () -> Unit = {},
+  val onStartMultiSelect: () -> Unit = {},
 )
 
 /**
@@ -184,6 +185,7 @@ sealed interface PageComposerLayer {
     override val heightNorm: Float = 0.30f,
     val imageBytes: ByteArray,
     val keepAspectRatio: Boolean = true,
+    val rotationDeg: Float = 0f,
   ) : PageComposerLayer {
     override fun withBounds(xNorm: Float, yNorm: Float, widthNorm: Float, heightNorm: Float): ImageBox =
       copy(xNorm = xNorm, yNorm = yNorm, widthNorm = widthNorm, heightNorm = heightNorm)
@@ -200,6 +202,7 @@ sealed interface PageComposerLayer {
         widthNorm == other.widthNorm &&
         heightNorm == other.heightNorm &&
         keepAspectRatio == other.keepAspectRatio &&
+        rotationDeg == other.rotationDeg &&
         imageBytes.contentEquals(other.imageBytes)
     }
 
@@ -207,6 +210,7 @@ sealed interface PageComposerLayer {
       var res = id.hashCode()
       res = 31 * res + xNorm.hashCode()
       res = 31 * res + yNorm.hashCode()
+      res = 31 * res + rotationDeg.hashCode()
       res = 31 * res + imageBytes.contentHashCode()
       return res
     }
@@ -222,6 +226,7 @@ sealed interface PageComposerLayer {
     override val heightNorm: Float = 0.11f,
     val signaturePng: ByteArray,
     val dateLabel: String? = null,
+    val rotationDeg: Float = 0f,
   ) : PageComposerLayer {
     override fun withBounds(xNorm: Float, yNorm: Float, widthNorm: Float, heightNorm: Float): SignatureBox =
       copy(xNorm = xNorm, yNorm = yNorm, widthNorm = widthNorm, heightNorm = heightNorm)
@@ -238,12 +243,14 @@ sealed interface PageComposerLayer {
         widthNorm == other.widthNorm &&
         heightNorm == other.heightNorm &&
         dateLabel == other.dateLabel &&
+        rotationDeg == other.rotationDeg &&
         signaturePng.contentEquals(other.signaturePng)
     }
 
     override fun hashCode(): Int {
       var res = id.hashCode()
       res = 31 * res + xNorm.hashCode()
+      res = 31 * res + rotationDeg.hashCode()
       res = 31 * res + signaturePng.contentHashCode()
       return res
     }
@@ -301,6 +308,7 @@ sealed interface PageComposerLayer {
     val fontId: String? = null,
     val familyClass: String = "sans",
     val customTtfBytes: ByteArray? = null,
+    val rotationDeg: Float = 0f,
   ) : PageComposerLayer {
     override fun withBounds(xNorm: Float, yNorm: Float, widthNorm: Float, heightNorm: Float): StampBox =
       copy(xNorm = xNorm, yNorm = yNorm, widthNorm = widthNorm, heightNorm = heightNorm)
@@ -317,6 +325,7 @@ sealed interface PageComposerLayer {
         colorRgb == other.colorRgb &&
         dateLabel == other.dateLabel &&
         tilted == other.tilted &&
+        rotationDeg == other.rotationDeg &&
         fontId == other.fontId &&
         familyClass == other.familyClass &&
         ((customTtfBytes == null && other.customTtfBytes == null) ||
@@ -327,6 +336,7 @@ sealed interface PageComposerLayer {
       var res = id.hashCode()
       res = 31 * res + label.hashCode()
       res = 31 * res + colorRgb
+      res = 31 * res + rotationDeg.hashCode()
       res = 31 * res + (fontId?.hashCode() ?: 0)
       res = 31 * res + familyClass.hashCode()
       res = 31 * res + (customTtfBytes?.contentHashCode() ?: 0)

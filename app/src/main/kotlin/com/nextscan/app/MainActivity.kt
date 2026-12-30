@@ -33,6 +33,7 @@ import com.nextscan.app.domain.model.AppLanguageOption
 import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.ui.components.BiometricLockGate
 import com.nextscan.app.ui.theme.LocalNextScanStrings
+import com.nextscan.app.ui.theme.NextScanNoticeTranslator
 import com.nextscan.app.ui.theme.NextScanTheme
 import com.nextscan.app.ui.theme.provideNextScanStrings
 import com.nextscan.app.ui.viewmodel.LibraryAction
@@ -137,7 +138,7 @@ class MainActivity : FragmentActivity() {
             // Aislamiento estricto: la bóveda y su árbol semántico no se montan mientras el candado esté activo
             if (!isVaultUnlocked) {
               BiometricLockGate(
-                errorMessage = biometricError,
+                errorMessage = biometricError?.let { NextScanNoticeTranslator.localize(it, strings.isEnglish) },
                 onUnlockClick = ::triggerUnlockPrompt,
               )
             } else {
@@ -165,15 +166,24 @@ class MainActivity : FragmentActivity() {
                   container.documentRepository.createSharePdfIntent(entry).fold(
                     onSuccess = { shareIntent ->
                       grantSystemPickerRelockGrace()
-                      runCatching { startActivity(shareIntent) }
-                        .onFailure {
-                          suppressRelockUntilElapsedMs = 0L
-                          viewModel.reportNotice("No hay aplicaciones disponibles en tu teléfono para compartir este PDF.", isError = true)
-                        }
+                      runCatching { startActivity(shareIntent) }.onFailure {
+                        suppressRelockUntilElapsedMs = 0L
+                        viewModel.reportNotice("No hay aplicaciones disponibles en tu teléfono para compartir este PDF.", isError = true)
+                      }
                     },
-                    onFailure = { err ->
-                      viewModel.reportNotice(err.message ?: "No se pudo preparar el documento para compartir.", isError = true)
+                    onFailure = { err -> viewModel.reportNotice(err.message ?: "No se pudo preparar el documento para compartir.", isError = true) },
+                  )
+                },
+                onShareMultiplePdfs = { entries ->
+                  container.documentRepository.createShareMultiplePdfsIntent(entries).fold(
+                    onSuccess = { shareIntent ->
+                      grantSystemPickerRelockGrace()
+                      runCatching { startActivity(shareIntent) }.onFailure {
+                        suppressRelockUntilElapsedMs = 0L
+                        viewModel.reportNotice("No hay aplicaciones disponibles en tu teléfono para compartir este PDF.", isError = true)
+                      }
                     },
+                    onFailure = { err -> viewModel.reportNotice(err.message ?: "No se pudieron compartir los documentos.", isError = true) },
                   )
                 },
               )
@@ -279,6 +289,7 @@ class MainActivity : FragmentActivity() {
   private fun handleToggleBiometricLock() {
     if (promptInFlight) return
     val currentlyEnabled = BiometricLockHelper.isLockEnabled(this)
+    val en = AppLanguagePreferences.resolveIsEnglish(appLanguage)
     if (currentlyEnabled) {
       if (!BiometricLockHelper.canAuthenticate(this)) {
         disableBiometricLock()
@@ -287,8 +298,10 @@ class MainActivity : FragmentActivity() {
       promptInFlight = true
       BiometricLockHelper.authenticate(
         activity = this,
-        title = "Desactivar bloqueo biométrico",
-        subtitle = "Confirma tu identidad para quitar la protección de tus documentos.",
+        title = if (en) "Disable biometric lock" else "Desactivar bloqueo biométrico",
+        subtitle =
+          if (en) "Confirm your identity to remove protection from your documents."
+          else "Confirma tu identidad para quitar la protección de tus documentos.",
         onSuccess = {
           promptInFlight = false
           disableBiometricLock()
@@ -310,8 +323,8 @@ class MainActivity : FragmentActivity() {
     promptInFlight = true
     BiometricLockHelper.authenticate(
       activity = this,
-      title = "Activar bloqueo biométrico",
-      subtitle = "Confirma tu identidad para proteger tus documentos locales.",
+      title = if (en) "Enable biometric lock" else "Activar bloqueo biométrico",
+      subtitle = if (en) "Confirm your identity to protect your local documents." else "Confirma tu identidad para proteger tus documentos locales.",
       onSuccess = {
         promptInFlight = false
         BiometricLockHelper.setLockEnabled(this, true)

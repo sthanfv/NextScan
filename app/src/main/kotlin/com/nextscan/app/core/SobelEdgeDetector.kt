@@ -81,7 +81,85 @@ object SobelEdgeDetector {
       }
     }
     quadFromPoints(edgePts, gw, gh)?.let { return it }
+    detectLightSurfaceQuad(smoothed, gw, gh)?.let { return it }
     return contrastFallback(smoothed, gw, gh)
+  }
+
+  /**
+   * Segundo pase específico para mesas claras o de bajo contraste (`borderBg >= 135`):
+   * estira el rango `p5..p95` a `0..255`, aplica Sobel suave y filtra píxeles aislados exigiendo
+   * continuidad de al menos 2 vecinos 8-conectados antes de extraer la envolvente convexa.
+   */
+  private fun detectLightSurfaceQuad(smoothed: IntArray, gw: Int, gh: Int): DocumentQuadModel? {
+    val (borderBg, _) = computeBorderStats(smoothed, gw, gh)
+    if (borderBg < 135) return null
+    val stretched = stretchContrastP5P95(smoothed)
+    val mags = sobelMagnitude(stretched, gw, gh)
+    val threshold = adaptivePercentileThreshold(mags, 88).coerceAtLeast(30)
+    val continuousPts = ArrayList<GridPoint>(gw * 3)
+    for (y in 2 until (gh - 2)) {
+      val row = y * gw
+      for (x in 2 until (gw - 2)) {
+        if (mags[row + x] >= threshold && countEdgeNeighbors8(mags, gw, x, y, threshold) >= 2) {
+          continuousPts.add(GridPoint(x, y))
+        }
+      }
+    }
+    return quadFromPoints(continuousPts, gw, gh)
+  }
+
+  private fun stretchContrastP5P95(src: IntArray): IntArray {
+    val hist = IntArray(256)
+    for (v in src) hist[v.coerceIn(0, 255)]++
+    val total = src.size.coerceAtLeast(1)
+    val p5Target = (total * 5L) / 100L
+    val p95Target = (total * 95L) / 100L
+    var acc = 0L
+    var p5 = 0
+    var p95 = 255
+    var foundP5 = false
+    for (i in 0..255) {
+      acc += hist[i]
+      if (!foundP5 && acc >= p5Target) { p5 = i; foundP5 = true }
+      if (acc >= p95Target) { p95 = i; break }
+    }
+    val span = (p95 - p5)
+    if (span < 10) return src
+    return IntArray(src.size) { idx -> (((src[idx] - p5) * 255) / span).coerceIn(0, 255) }
+  }
+
+  private fun countEdgeNeighbors8(mags: IntArray, gw: Int, x: Int, y: Int, threshold: Int): Int {
+    var count = 0
+    for (dy in -1..1) {
+      val row = (y + dy) * gw
+      for (dx in -1..1) {
+        if ((dx != 0 || dy != 0) && mags[row + x + dx] >= threshold) count++
+      }
+    }
+    return count
+  }
+
+  private fun computeBorderStats(grid: IntArray, gw: Int, gh: Int): Pair<Int, Int> {
+    var borderSum = 0L
+    var borderCnt = 0L
+    for (x in 0 until gw) {
+      borderSum += grid[x] + grid[(gh - 1) * gw + x]
+      borderCnt += 2
+    }
+    for (y in 0 until gh) {
+      borderSum += grid[y * gw] + grid[y * gw + (gw - 1)]
+      borderCnt += 2
+    }
+    if (borderCnt == 0L) return 0 to 0
+    val bg = (borderSum / borderCnt).toInt()
+    var madSum = 0L
+    for (x in 0 until gw) {
+      madSum += abs(grid[x] - bg) + abs(grid[(gh - 1) * gw + x] - bg)
+    }
+    for (y in 0 until gh) {
+      madSum += abs(grid[y * gw] - bg) + abs(grid[y * gw + (gw - 1)] - bg)
+    }
+    return bg to (madSum / borderCnt).toInt()
   }
 
   private fun gaussianBlur3x3(src: IntArray, w: Int, h: Int): IntArray {
@@ -217,23 +295,14 @@ object SobelEdgeDetector {
   }
 
   private fun contrastFallback(grid: IntArray, gw: Int, gh: Int): DocumentQuadModel? {
-    var borderSum = 0L
-    var borderCnt = 0L
-    for (x in 0 until gw) {
-      borderSum += grid[x] + grid[(gh - 1) * gw + x]
-      borderCnt += 2
-    }
-    for (y in 0 until gh) {
-      borderSum += grid[y * gw] + grid[y * gw + (gw - 1)]
-      borderCnt += 2
-    }
-    if (borderCnt == 0L) return null
-    val bg = (borderSum / borderCnt).toInt()
+    val (bg, mad) = computeBorderStats(grid, gw, gh)
+    if (gw <= 0 || gh <= 0) return null
+    val minDiff = if (bg >= 145) (mad * 2 + 10).coerceIn(14, 26) else 28
     val fg = ArrayList<GridPoint>()
     for (y in 2 until (gh - 2)) {
       val row = y * gw
       for (x in 2 until (gw - 2)) {
-        if (abs(grid[row + x] - bg) > 28) fg.add(GridPoint(x, y))
+        if (abs(grid[row + x] - bg) > minDiff) fg.add(GridPoint(x, y))
       }
     }
     val total = (gw * gh).coerceAtLeast(1)
