@@ -4,6 +4,16 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.5.1] - 2026-12-30
+
+### Añadido
+- **Perfil de arranque optimizado (`Baseline Profile`):** añadido el módulo `baselineprofile/` y el perfil `app/src/main/baseline-prof.txt` para acelerar la apertura en frío y mejorar la fluidez en equipos modestos y modernos.
+- **Reglas automáticas de calidad propias (`detekt-rules/`):** incorporadas las reglas `MaxFileLines` (máx. 400 líneas) y `NoSemicolons`, ejecutadas automáticamente en `verifyAll` y en el nuevo flujo de integración continua (`.github/workflows/ci.yml`).
+
+### Cambiado
+- **Escáner, editor y motor PDF más claros y modulares:** refactorizados `DirectPageStudioDialog`, `ScannerScreen`, `LiveQuadOverlay`, `PdfRawObjectCodec`, `EditorWorkingDraftManager`, `PdfEditorMutationResolver`, `NextScanViewModel` y `SecureOcrLanguageGateway` manteniendo 100 % cobertura de pruebas y cero incidencias de Detekt.
+- **Auditoría y políticas endurecidas:** actualizados `PRIVACY.md`, `SECURITY.md`, `NOTICE.md`, `ARCHITECTURE.md` y el flujo de verificación automática de release en CI.
+
 ## [2.5.0] - 2026-12-29
 
 ### Añadido
@@ -400,6 +410,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sthanfv/NextScan/compare/v1.6.4...v1.7.0
 [1.6.4]: https://github.com/sthanfv/NextScan/compare/v1.6.3...v1.6.4
+[2.5.1]: https://github.com/sthanfv/NextScan/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/sthanfv/NextScan/compare/v2.4.2...v2.5.0
 [1.6.3]: https://github.com/sthanfv/NextScan/compare/v1.6.2...v1.6.3
 [1.6.2]: https://github.com/sthanfv/NextScan/compare/v1.6.1...v1.6.2

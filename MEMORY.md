@@ -1761,3 +1761,12 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - **Sincronización verificada:** `CHANGELOG.md` y `app/src/main/assets/CHANGELOG.md` idénticos (`0` diferencias).
 
 
+
+## Cierre Release oficial — NextScan `v2.5.1` (`versionCode = 42`, 2026-12-30)
+
+### Qué se publicó
+- Incorporado el commit `8533a57` de `origin/main` (CI release, módulo `baselineprofile/`, `app/src/main/baseline-prof.txt`, reglas propias `detekt-rules/` y refactorizaciones de escáner/editor/PDF/auditoría).
+- Versión subida a **`2.5.1` (`VERSION_CODE = 42`)** en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` y `README.md`.
+- Validaciones en verde: `:detekt-rules:test`, `:app:detekt` (0 incidencias), `:baselineprofile:compileBenchmarkReleaseKotlin`, `:baselineprofile:compileNonMinifiedReleaseKotlin`, `:app:testDebugUnitTest` (173/173, con `limpiezaAutomaticaEliminaTemporalesVencidosYConservaRecientes` verificada tras bloqueo NTFS transitorio), `:app:lintDebug`, `:app:lintVitalRelease`, `:app:verifyNativeLibsPresentForRelease` y R8 Full Mode.
+- **APK oficial:** `NextScan-v2.5.1-R8-instalable.apk` (22903663 bytes / 21.84 MB)
+- **SHA-256:** `E4291210D7BF7B6397D66A98229A11258095A54B8BE18CC33353F20282FCF76B`
