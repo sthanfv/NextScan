@@ -54,7 +54,8 @@ internal object PdfDictionaryTokenScanner {
         ch == '(' -> i = skipBalancedLiteral(bytes, i)
         ch == '<' && i + 1 < n && bytes[i + 1] == '<'.code.toByte() -> {
           if (dictDepth < dictStarts.size) dictStarts[dictDepth] = i
-          dictDepth++; i += 2
+          dictDepth++
+          i += 2
         }
         ch == '>' && i + 1 < n && bytes[i + 1] == '>'.code.toByte() -> {
           if (dictDepth > 0 && --dictDepth == 0) lastClosedDictStart = dictStarts[0]
@@ -63,7 +64,12 @@ internal object PdfDictionaryTokenScanner {
         ch == 's' && matchesAscii(bytes, i, "stream") && precedesDictClose(bytes, i) -> {
           val headerStart = if (lastClosedDictStart >= 0) lastClosedDictStart else dictStarts[0]
           val nextPos = processStreamAt(bytes, i, headerStart, st)
-          if (nextPos >= 0) { lastClosedDictStart = -1; i = nextPos } else i++
+          if (nextPos >= 0) {
+            lastClosedDictStart = -1
+            i = nextPos
+          } else {
+            i++
+          }
         }
         ch == '/' -> i = processSlashToken(bytes, i + 1, st)
         else -> i++
@@ -192,7 +198,10 @@ internal object PdfDictionaryTokenScanner {
       when {
         ch == '%' -> while (p < n && bytes[p] != '\n'.code.toByte() && bytes[p] != '\r'.code.toByte()) p++
         ch == '(' -> p = skipBalancedLiteral(bytes, p)
-        ch == '<' && p + 1 < n && bytes[p + 1] == '<'.code.toByte() -> { depth++; p += 2 }
+        ch == '<' && p + 1 < n && bytes[p + 1] == '<'.code.toByte() -> {
+          depth++
+          p += 2
+        }
         ch == '>' && p + 1 < n && bytes[p + 1] == '>'.code.toByte() -> {
           depth--
           p += 2
@@ -240,7 +249,10 @@ internal object PdfDictionaryTokenScanner {
     var p = start
     val n = bytes.size
     while (p < n) {
-      if (isWhitespace(bytes[p])) { p++; continue }
+      if (isWhitespace(bytes[p])) {
+        p++
+        continue
+      }
       if (bytes[p] == '%'.code.toByte()) {
         while (p < n && bytes[p] != '\n'.code.toByte() && bytes[p] != '\r'.code.toByte()) p++
         continue
@@ -318,10 +330,15 @@ internal object PdfDictionaryTokenScanner {
   }
 
   fun skipBalancedLiteral(bytes: ByteArray, openIdx: Int): Int {
-    var depth = 0; var p = openIdx; val n = bytes.size
+    var depth = 0
+    var p = openIdx
+    val n = bytes.size
     while (p < n) {
       val ch = bytes[p].toInt().toChar()
-      if (ch == '\\') { p += 2; continue }
+      if (ch == '\\') {
+        p += 2
+        continue
+      }
       if (ch == '(') depth++ else if (ch == ')' && --depth <= 0) return p + 1
       p++
     }
@@ -329,14 +346,22 @@ internal object PdfDictionaryTokenScanner {
   }
 
   fun readPdfNameToken(bytes: ByteArray, start: Int): Pair<String, Int> {
-    val sb = StringBuilder(24); var pos = start; val n = bytes.size
+    val sb = StringBuilder(24)
+    var pos = start
+    val n = bytes.size
     while (pos < n && !isPdfDelimiter(bytes[pos]) && sb.length < 32) {
       val ch = bytes[pos].toInt() and 0xFF
       if (ch == '#'.code && pos + 2 < n) {
-        val hi = hexDigit(bytes[pos + 1]); val lo = hexDigit(bytes[pos + 2])
-        if (hi >= 0 && lo >= 0) { sb.append(((hi shl 4) or lo).toChar()); pos += 3; continue }
+        val hi = hexDigit(bytes[pos + 1])
+        val lo = hexDigit(bytes[pos + 2])
+        if (hi >= 0 && lo >= 0) {
+          sb.append(((hi shl 4) or lo).toChar())
+          pos += 3
+          continue
+        }
       }
-      sb.append(ch.toChar()); pos++
+      sb.append(ch.toChar())
+      pos++
     }
     return sb.toString() to pos
   }

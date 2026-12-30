@@ -151,7 +151,11 @@ object RichDocumentPdfCompiler {
         s.curY = RichDocumentPdfPrimitives.renderVectorTable(
           table = block, baseClass = s.baseClass, leftX = s.leftX, contentW = s.contentW,
           startY = s.curY, topStartY = s.topStartY, bottomLimitY = s.bottomLimitY,
-          currentOps = { s.curPage.ops }, onNewPage = { s.startNewPage(); s.curY },
+          currentOps = { s.curPage.ops },
+          onNewPage = {
+            s.startNewPage()
+            s.curY
+          },
         ) - 8f
       }
       is RichDocBlock.SignatureBlock -> emitSignature(s, block)
@@ -173,7 +177,12 @@ object RichDocumentPdfCompiler {
     }
 
   private fun emitHeading(s: CompilerSession, block: RichDocBlock.Heading) {
-    val fontPt = when (block.level) { 1 -> 17f; 2 -> 13.5f; else -> 12f }
+    val fontPt =
+      when (block.level) {
+        1 -> 17f
+        2 -> 13.5f
+        else -> 12f
+      }
     val leading = fontPt * 1.30f
     val lines = LocalPdfStreamBuilder.wrapText(RichDocumentPdfPrimitives.sanitizeText(block.text), s.contentW, fontPt)
     if (lines.isEmpty()) return
@@ -185,14 +194,21 @@ object RichDocumentPdfCompiler {
       fontKey = RichDocumentPdfPrimitives.resolveFontKey(s.baseClass, bold = true, italic = false),
       fontPt = fontPt, leading = leading, alignment = block.alignment, colorRgb = block.colorRgb,
       underline = false, firstLineIndent = 0f,
-      onNeedNextPage = { s.startNewPage(); s.curPage.ops to s.curY }, onUpdateY = { s.curY = it }, bottomLimitY = s.bottomLimitY,
+      onNeedNextPage = {
+        s.startNewPage()
+        s.curPage.ops to s.curY
+      },
+      onUpdateY = { s.curY = it }, bottomLimitY = s.bottomLimitY,
     )
     s.curY -= if (block.level == 1) 8f else 5f
   }
 
   private fun emitParagraph(s: CompilerSession, block: RichDocBlock.Paragraph) {
     val clean = RichDocumentPdfPrimitives.sanitizeText(block.text)
-    if (clean.isBlank()) { s.curY -= 8f; return }
+    if (clean.isBlank()) {
+      s.curY -= 8f
+      return
+    }
     val fontPt = if (block.fontSizePt.isFinite()) block.fontSizePt.coerceIn(8f, 28f) else 11.5f
     val mult = if (block.lineSpacingMult.isFinite()) block.lineSpacingMult.coerceIn(1.05f, 2.2f) else 1.35f
     val leading = fontPt * mult
@@ -207,7 +223,11 @@ object RichDocumentPdfCompiler {
           ops = s.curPage.ops, lines = lines, xStart = s.leftX, maxWidth = s.contentW, startY = s.curY,
           fontKey = fontKey, fontPt = fontPt, leading = leading, alignment = block.alignment,
           colorRgb = block.colorRgb, underline = block.isUnderline, firstLineIndent = indent,
-          onNeedNextPage = { s.startNewPage(); s.curPage.ops to s.curY }, onUpdateY = { s.curY = it }, bottomLimitY = s.bottomLimitY,
+          onNeedNextPage = {
+            s.startNewPage()
+            s.curPage.ops to s.curY
+          },
+          onUpdateY = { s.curY = it }, bottomLimitY = s.bottomLimitY,
         )
       }
     }
@@ -231,7 +251,11 @@ object RichDocumentPdfCompiler {
         ops = s.curPage.ops, lines = itemLines, xStart = s.leftX + markerW, maxWidth = (s.contentW - markerW).coerceAtLeast(80f),
         startY = s.curY, fontKey = fontKey, fontPt = fontPt, leading = leading, alignment = block.alignment,
         colorRgb = 0x111114, underline = false, firstLineIndent = 0f,
-        onNeedNextPage = { s.startNewPage(); s.curPage.ops to s.curY }, onUpdateY = { s.curY = it }, bottomLimitY = s.bottomLimitY,
+        onNeedNextPage = {
+          s.startNewPage()
+          s.curPage.ops to s.curY
+        },
+        onUpdateY = { s.curY = it }, bottomLimitY = s.bottomLimitY,
       )
       s.curY -= 3f
     }
@@ -269,7 +293,11 @@ object RichDocumentPdfCompiler {
           ops = s.curPage.ops, lines = titleChunk, xStart = s.leftX + 12f, maxWidth = s.contentW - 22f, startY = innerY,
           fontKey = RichDocumentPdfPrimitives.resolveFontKey(s.baseClass, true, false), fontPt = 11.5f, leading = 15f,
           alignment = ComposerTextAlignment.LEFT, colorRgb = block.accentRgb, underline = false, firstLineIndent = 0f,
-          onNeedNextPage = { s.startNewPage(); s.curPage.ops to s.curY }, onUpdateY = { innerY = it }, bottomLimitY = safeBotY,
+          onNeedNextPage = {
+            s.startNewPage()
+            s.curPage.ops to s.curY
+          },
+          onUpdateY = { innerY = it }, bottomLimitY = safeBotY,
         )
       }
       if (bodyChunk.isNotEmpty()) {
@@ -277,7 +305,11 @@ object RichDocumentPdfCompiler {
           ops = s.curPage.ops, lines = bodyChunk, xStart = s.leftX + 12f, maxWidth = s.contentW - 22f, startY = innerY,
           fontKey = RichDocumentPdfPrimitives.resolveFontKey(s.baseClass, false, false), fontPt = 10.5f, leading = 14f,
           alignment = ComposerTextAlignment.JUSTIFY, colorRgb = 0x1E293B, underline = false, firstLineIndent = 0f,
-          onNeedNextPage = { s.startNewPage(); s.curPage.ops to s.curY }, onUpdateY = { innerY = it }, bottomLimitY = safeBotY,
+          onNeedNextPage = {
+            s.startNewPage()
+            s.curPage.ops to s.curY
+          },
+          onUpdateY = { innerY = it }, bottomLimitY = safeBotY,
         )
       }
       s.curY = (botY - 8f).coerceAtLeast(s.bottomLimitY)

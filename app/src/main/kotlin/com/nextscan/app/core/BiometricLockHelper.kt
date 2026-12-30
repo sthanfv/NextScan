@@ -19,6 +19,15 @@ object BiometricLockHelper {
 
   private const val PREFS_NAME = "nextscan_security"
   private const val KEY_LOCK_ENABLED = "lock_enabled"
+  @Volatile
+  private var activeCancellationSignal: CancellationSignal? = null
+
+  /** Cancela cualquier diálogo biométrico en curso al pasar a segundo plano o destruir la actividad. */
+  fun cancelActivePrompt() {
+    val signal = activeCancellationSignal
+    activeCancellationSignal = null
+    runCatching { signal?.cancel() }
+  }
 
   /** Devuelve la máscara de autenticadores compatible (incluye huella fuerte, rostro y PIN/patrón). */
   internal fun allowedAuthenticators(sdkInt: Int = Build.VERSION.SDK_INT): Int =
@@ -90,7 +99,9 @@ object BiometricLockHelper {
     onSuccess: () -> Unit,
     onError: (String) -> Unit,
   ) {
+    cancelActivePrompt()
     val cancellation = CancellationSignal()
+    activeCancellationSignal = cancellation
     runCatching {
       val prompt =
         android.hardware.biometrics.BiometricPrompt.Builder(activity)
@@ -107,10 +118,16 @@ object BiometricLockHelper {
         ContextCompat.getMainExecutor(activity),
         object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
           override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) {
+            if (activeCancellationSignal === cancellation) activeCancellationSignal = null
             onSuccess()
           }
 
+          override fun onAuthenticationFailed() {
+            // Reintento silencioso gestionado por el diálogo del sistema; no desbloquea ni libera promptInFlight.
+          }
+
           override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+            if (activeCancellationSignal === cancellation) activeCancellationSignal = null
             val isCancel =
               errorCode == android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ||
                 errorCode == android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_CANCELED
@@ -125,6 +142,7 @@ object BiometricLockHelper {
         },
       )
     }.onFailure { err ->
+      if (activeCancellationSignal === cancellation) activeCancellationSignal = null
       onError(err.message ?: "No se pudo iniciar la verificación del sistema.")
     }
   }

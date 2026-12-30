@@ -142,8 +142,16 @@ class NextScanVaultV110Test {
   @Test
   fun papelera30DiasRestauraCarpetaYOcrYPurgaEntradasVencidas() = runBlocking {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
-    val docsDir = File(ctx.filesDir, "documents").apply { deleteRecursively(); mkdirs() }
-    val trashDir = File(ctx.filesDir, "trash").apply { deleteRecursively(); mkdirs() }
+    val docsDir =
+      File(ctx.filesDir, "documents").apply {
+        deleteRecursively()
+        mkdirs()
+      }
+    val trashDir =
+      File(ctx.filesDir, "trash").apply {
+        deleteRecursively()
+        mkdirs()
+      }
     val metaStore = VaultMetadataStore { docsDir }
     val ocrStore = VaultOcrIndexStore { docsDir }
     val engine = AndroidLocalFallbackEngine(ctx.cacheDir)

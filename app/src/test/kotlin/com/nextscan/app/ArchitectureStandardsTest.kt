@@ -25,13 +25,20 @@ class ArchitectureStandardsTest {
   @Test
   fun todosLosArchivosFuenteKotlinYRustCumplenLimiteDe400LineasYCeroUnwrapEnRust() {
     val root = projectRoot()
-    val kotlinDir = File(root, "app/src/main/kotlin")
+    val kotlinDirs =
+      listOf(
+        File(root, "app/src/main/kotlin"),
+        File(root, "baselineprofile/src"),
+        File(root, "detekt-rules/src"),
+      )
     val rustDir = File(root, "rust/nextscan-core/src")
 
     val violations = mutableListOf<String>()
-    kotlinDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
-      val lines = file.readLines().size
-      if (lines > 400) violations += "${file.name}: $lines líneas (> 400)"
+    kotlinDirs.filter { it.exists() }.forEach { dir ->
+      dir.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+        val lines = file.readLines().size
+        if (lines > 400) violations += "${file.name}: $lines líneas (> 400)"
+      }
     }
     rustDir.walkTopDown().filter { it.isFile && it.extension == "rs" }.forEach { file ->
       val text = file.readText()
@@ -171,5 +178,100 @@ class ArchitectureStandardsTest {
         }
       }
     assertTrue("Literales UI en español sin traducción ES/EN:\n${violations.joinToString("\n")}", violations.isEmpty())
+  }
+
+  @Test
+  fun redPermitidaSoloDeclaraLosSeisDominiosDeLasTresPasarelasManuales() {
+    val root = projectRoot()
+    val netXml = File(root, "app/src/main/res/xml/network_security_config.xml").readText()
+    val expectedDomains =
+      listOf(
+        "fonts.googleapis.com",
+        "fonts.gstatic.com",
+        "api.github.com",
+        "raw.githubusercontent.com",
+        "github.com",
+        "objects.githubusercontent.com",
+      )
+    val missing = expectedDomains.filterNot { netXml.contains(it) }
+    assertTrue("Faltan dominios HTTPS autorizados en network_security_config.xml: $missing", missing.isEmpty())
+  }
+
+  @Test
+  fun funcionesSuspendNoUsanRunCatchingCrudoParaPreservarCancelacionCooperativa() {
+    val root = projectRoot()
+    val kotlinDir = File(root, "app/src/main/kotlin")
+    val suspendFunRegex = Regex("""\bsuspend\s+fun\b""")
+    val violations = mutableListOf<String>()
+
+    kotlinDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+      var inSuspend = false
+      var awaitingBody = false
+      var braceDepth = 0
+      file.readLines().forEachIndexed { idx, line ->
+        val trimmed = line.trim()
+        val isComment = trimmed.startsWith("//") || trimmed.startsWith("*")
+        val isTaskSpec = line.contains("VaultTaskSpec(")
+        if (!isComment && (suspendFunRegex.containsMatchIn(line) || isTaskSpec)) {
+          inSuspend = true
+          braceDepth = line.count { it == '{' } - line.count { it == '}' }
+          awaitingBody = braceDepth == 0 && !trimmed.endsWith(";")
+          if (line.contains("runCatching(") || line.contains("runCatching {") || line.contains("runCatching{")) {
+            violations += "${file.name}:${idx + 1}"
+          }
+          if (!awaitingBody && braceDepth <= 0) inSuspend = false
+        } else if (inSuspend) {
+          if (!isComment && (line.contains("runCatching(") || line.contains("runCatching {") || line.contains("runCatching{"))) {
+            violations += "${file.name}:${idx + 1}"
+          }
+          val openCount = line.count { it == '{' }
+          val closeCount = line.count { it == '}' }
+          if (awaitingBody && openCount > 0) awaitingBody = false
+          braceDepth += openCount - closeCount
+          if (!awaitingBody && braceDepth <= 0) inSuspend = false
+        }
+      }
+    }
+    assertTrue(
+      "Usa runSuspendCatching/runCancelSafeCatching en funciones suspend para no suprimir CancellationException: $violations",
+      violations.isEmpty(),
+    )
+  }
+
+  @Test
+  fun archivosModularizadosNoContienenSentenciasEmpaquetadasConPuntoYComa() {
+    val root = projectRoot()
+    val targets =
+      listOf(
+        "app/src/main/kotlin/com/nextscan/app/ui/components/DirectPageStudioDialog.kt",
+        "app/src/main/kotlin/com/nextscan/app/ui/components/DirectStudioStateHolder.kt",
+        "app/src/main/kotlin/com/nextscan/app/ui/components/DirectStudioOverlaysBridge.kt",
+        "app/src/main/kotlin/com/nextscan/app/ui/components/DirectStudioActionBuilders.kt",
+        "app/src/main/kotlin/com/nextscan/app/ui/components/DirectStudioCanvas.kt",
+        "app/src/main/kotlin/com/nextscan/app/ui/components/DirectStudioCanvasGestures.kt",
+        "app/src/main/kotlin/com/nextscan/app/data/pdf/PdfRawObjectCodec.kt",
+        "app/src/main/kotlin/com/nextscan/app/data/pdf/PdfRawObjectParserHelpers.kt",
+        "app/src/main/kotlin/com/nextscan/app/ui/screens/ScannerScreen.kt",
+        "app/src/main/kotlin/com/nextscan/app/ui/components/ScannerDialogsHost.kt",
+        "app/src/main/kotlin/com/nextscan/app/ui/components/EditorToolsBottomSheet.kt",
+        "app/src/main/kotlin/com/nextscan/app/ui/components/DocumentActionsBottomSheet.kt",
+        "app/src/main/kotlin/com/nextscan/app/ui/components/LiveQuadOverlay.kt",
+      )
+    val violations = mutableListOf<String>()
+    targets.forEach { rel ->
+      val file = File(root, rel)
+      assertTrue("Debe existir $rel", file.exists())
+      file.readLines().forEachIndexed { idx, line ->
+        val trimmed = line.trim()
+        if (!trimmed.startsWith("//") && !trimmed.startsWith("*")) {
+          // Elimina literales entre comillas para no marcar signos de puntuación dentro de cadenas UI
+          val codeOnly = trimmed.replace(Regex("\"([^\"\\\\]|\\\\.)*\""), "")
+          if (codeOnly.contains(";")) {
+            violations += "${file.name}:${idx + 1} -> $trimmed"
+          }
+        }
+      }
+    }
+    assertTrue("Sentencias empaquetadas con ';' detectadas:\n${violations.joinToString("\n")}", violations.isEmpty())
   }
 }

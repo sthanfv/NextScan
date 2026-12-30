@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -97,7 +99,8 @@ fun NextScanRootScreen(
   onSelectAppLanguage: (AppLanguageOption) -> Unit = {},
   onShareMultiplePdfs: (List<PdfDocumentEntry>) -> Unit = { list -> list.firstOrNull()?.let(onSharePdf) },
 ) {
-  val context = LocalContext.current; val scope = rememberCoroutineScope()
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   val activeFontCatalog = remember(fontCatalog, context) { fontCatalog ?: PdfFontCatalogManager(context) }
@@ -144,7 +147,7 @@ fun NextScanRootScreen(
   CompositionLocalProvider(LocalNextScanStrings provides strings) {
   val v2Host = rememberAndHostV2Dialogs(context, scope, state, viewModel, activeOcrLangMgr, appLanguage, onSelectAppLanguage, onSystemPickerLaunching)
   NextScanLiquidBackdrop {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
       val isWideLayout = maxWidth >= 600.dp
       val isFullScreenCamera = state.selectedTab == NextScanTab.ESCANEAR && !isWideLayout
 
@@ -339,14 +342,20 @@ fun NextScanRootScreen(
     showCreateMenu = showCreateMenuSheet, selectedFolder = state.selectedFolder, existingFolders = distinctFolders,
     onDismissCreateMenu = { showCreateMenuSheet = false }, onStartRichWriter = { showRichWriterDialog = true },
     onStartCameraScan = { viewModel.selectTab(NextScanTab.ESCANEAR) }, onImportPdf = launchers.launchPdfImport,
-    onImportPhotos = { viewModel.selectTab(NextScanTab.ESCANEAR); launchers.launchImageImport() },
+    onImportPhotos = {
+      viewModel.selectTab(NextScanTab.ESCANEAR)
+      launchers.launchImageImport()
+    },
     onConfirmBlankPdf = { spec -> viewModel.performLibraryAction(LibraryAction.CreateBlankPdf(spec)) },
   )
   if (showRichWriterDialog) {
     RichDocumentWriterDialog(
       initialFolder = state.selectedFolder, existingFolders = distinctFolders, savedSignaturePng = state.savedSignature?.bytes,
       onDismiss = { showRichWriterDialog = false },
-      onPdfCompiled = { t, f, b, p -> showRichWriterDialog = false; viewModel.performLibraryAction(LibraryAction.SaveCompiledRichPdf(t, f, b, p)) },
+      onPdfCompiled = { t, f, b, p ->
+        showRichWriterDialog = false
+        viewModel.performLibraryAction(LibraryAction.SaveCompiledRichPdf(t, f, b, p))
+      },
       onError = { msg -> viewModel.reportNotice(msg, isError = true) },
     )
   }

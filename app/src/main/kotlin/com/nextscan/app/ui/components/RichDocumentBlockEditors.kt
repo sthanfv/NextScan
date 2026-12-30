@@ -248,7 +248,12 @@ private fun blockBadgeLabel(block: RichDocBlock): String =
 private fun RichDocBlockVisualBody(block: RichDocBlock, composeFont: FontFamily) {
   when (block) {
     is RichDocBlock.Heading -> {
-      val sz = when (block.level) { 1 -> 18.sp; 2 -> 15.sp; else -> 13.5.sp }
+      val sz =
+        when (block.level) {
+          1 -> 18.sp
+          2 -> 15.sp
+          else -> 13.5.sp
+        }
       Text(
         text = block.text.ifBlank { tr("(Título vacío — toca para escribir)", "(Empty heading — tap to write)") },
         fontFamily = composeFont,

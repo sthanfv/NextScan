@@ -159,7 +159,9 @@ internal fun GlobalFontManagementDialogHost(
     },
     onDownloadFromGoogleFonts = { query ->
       if (isDownloading) return@AddFontChoiceDialog
-      isDownloading = true; activeFamily = query; statusNotice = null
+      isDownloading = true
+      activeFamily = query
+      statusNotice = null
       scope.launch {
         fontGateway.downloadAndVerifyFontFamily(query).fold(
           onSuccess = { desc ->
@@ -249,7 +251,8 @@ internal fun rememberRootSystemLaunchers(
   }
   val conversionInFlight = remember { AtomicBoolean(false) }
   val convertSaf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { destUri ->
-    val spec = viewModel.safStaging.consumeConversion(); val conv = universalConverter
+    val spec = viewModel.safStaging.consumeConversion()
+    val conv = universalConverter
     if (destUri != null && spec != null && conv != null && conversionInFlight.compareAndSet(false, true)) {
       viewModel.reportNotice("Convirtiendo a ${spec.second.titleEs}…", isError = false)
       scope.launch {
@@ -272,9 +275,16 @@ internal fun rememberRootSystemLaunchers(
           stream.use { DocumentSecurityValidator.readStreamBounded(it, SfntFontValidator.MAX_FONT_BYTES, "La fuente supera el límite de 2 MB.") }
         }
       }
-      val bytes = readRes.getOrElse { e -> viewModel.reportNotice(e.message ?: "No se pudo leer el archivo de fuente.", true); return@launch }
+      val bytes =
+        readRes.getOrElse { e ->
+          viewModel.reportNotice(e.message ?: "No se pudo leer el archivo de fuente.", true)
+          return@launch
+        }
       fontCatalog.registerVerifiedFont(bytes).fold(
-        onSuccess = { d -> onFontInstalled(); viewModel.reportNotice("Fuente «${d.displayName}» instalada.", false) },
+        onSuccess = { d ->
+          onFontInstalled()
+          viewModel.reportNotice("Fuente «${d.displayName}» instalada.", false)
+        },
         onFailure = { e -> viewModel.reportNotice(e.message ?: "Fuente no válida.", true) },
       )
     }
@@ -313,7 +323,10 @@ internal fun rememberRootSystemLaunchers(
       viewModel.safStaging.stageExportDocument(entry)
       onSystemPickerLaunching()
       runCatching { exportPdf.launch("${entry.displayName}.pdf") }
-        .onFailure { viewModel.safStaging.clearExportDocument(); exporter.savePdfToDownloadsFallback(entry) }
+        .onFailure {
+          viewModel.safStaging.clearExportDocument()
+          exporter.savePdfToDownloadsFallback(entry)
+        }
     },
     launchExportZipSaf = { zipName ->
       onSystemPickerLaunching()
@@ -335,64 +348,10 @@ internal fun rememberRootSystemLaunchers(
       onSystemPickerLaunching()
       val suggestedName = "${doc.displayName}.${format.extension}"
       runCatching { convertSaf.launch(suggestedName) }
-        .onFailure { viewModel.safStaging.clearConversion(); viewModel.reportNotice("Sin selector de archivos para guardar la conversión.", true) }
+        .onFailure {
+          viewModel.safStaging.clearConversion()
+          viewModel.reportNotice("Sin selector de archivos para guardar la conversión.", true)
+        }
     },
-  )
-}
-
-/** Anfitrión de la hoja del punto de entrada unificado «Crear» (Nuevo PDF en blanco, Escáner, Importar). */
-@Composable
-internal fun RootCreateDocumentDialogsHost(
-  showCreateMenu: Boolean,
-  selectedFolder: String,
-  existingFolders: List<String>,
-  onDismissCreateMenu: () -> Unit,
-  onStartRichWriter: () -> Unit,
-  onStartCameraScan: () -> Unit,
-  onImportPdf: () -> Unit,
-  onImportPhotos: () -> Unit,
-  onConfirmBlankPdf: (BlankPdfCreationSpec) -> Unit,
-) {
-  if (!showCreateMenu) return
-  CreateActionBottomSheet(
-    initialFolder = selectedFolder, existingFolders = existingFolders, onDismiss = onDismissCreateMenu,
-    onConfirmBlankPdf = onConfirmBlankPdf, onStartCameraScan = onStartCameraScan,
-    onImportPdf = onImportPdf, onImportPhotos = onImportPhotos, onStartRichWriter = onStartRichWriter,
-  )
-}
-
-/** Contenido de la pestaña Escáner conectado al Modo Lote continuo del ViewModel. */
-@Composable
-internal fun RootScannerTabContent(
-  state: com.nextscan.app.ui.viewmodel.NextScanUiState,
-  viewModel: NextScanViewModel,
-  thumbnailLoader: com.nextscan.app.data.pdf.PdfThumbnailLoader,
-  isWideLayout: Boolean,
-  onImportFromGallery: () -> Unit,
-  liveQuadAnalyzer: ((ByteArray, Int, Int) -> com.nextscan.app.domain.model.DocumentQuadModel?)?,
-) {
-  com.nextscan.app.ui.screens.ScannerScreen(
-    scannedPages = state.scannedPages, activeFilter = state.activeFilter, exportProfile = state.exportProfile,
-    opticalAdvice = state.opticalAdvice, isBusy = state.isBusy, thumbnailLoader = thumbnailLoader,
-    isWideLayout = isWideLayout, batchModeEnabled = state.batchModeEnabled, pendingBatchCaptures = state.pendingBatchCaptures,
-    retakingPageId = state.retakingPageId, batchDocName = state.batchDocumentName, batchTargetFolder = state.batchTargetFolder,
-    existingFolders = state.documents.map { it.folder }.filter { it.isNotBlank() }.distinct(),
-    bookModeEnabled = state.bookModeEnabled, autoCaptureEnabled = state.autoCaptureEnabled,
-    onBack = { viewModel.selectTab(NextScanTab.DOCUMENTOS) },
-    onSelectFilter = { mode -> viewModel.updateScanConfig(filter = mode) },
-    onSelectExportProfile = { prof -> viewModel.updateScanConfig(exportProfile = prof) },
-    onBatchDocNameChange = { name -> viewModel.updateScanConfig(batchDocName = name) },
-    onSelectBatchFolder = { folder -> viewModel.updateScanConfig(batchFolder = folder) },
-    onToggleBatchMode = { viewModel.updateScanConfig(batchMode = !state.batchModeEnabled) },
-    onToggleBookMode = { viewModel.updateScanConfig(bookMode = !state.bookModeEnabled) },
-    onToggleAutoCapture = { viewModel.updateScanConfig(autoCapture = !state.autoCaptureEnabled) },
-    onBatchAction = viewModel::performBatchAction, onCapturedImageBytes = { bytes -> viewModel.addImageBytesToScanBatch(bytes) },
-    onImportFromGallery = onImportFromGallery, onReprocessPage = viewModel::reprocessScannedPage,
-    onMovePage = viewModel::moveScannedPage, onRemovePage = viewModel::removeScannedPage,
-    onExportPdf = { name, idCard -> viewModel.exportScanBatchToPdf(name, idCard) },
-    onCameraError = { err -> viewModel.reportNotice(err, isError = true) },
-    embedSearchableOcr = state.embedSearchableOcrOnBatch,
-    onToggleEmbedSearchableOcr = { enabled -> viewModel.updateScanConfig(embedSearchableOcr = enabled) },
-    liveQuadAnalyzer = liveQuadAnalyzer,
   )
 }

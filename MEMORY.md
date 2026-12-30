@@ -1646,3 +1646,118 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - **Ruta:** `C:\workspace\NextScan\app\build\outputs\apk\release\app-release.apk`
 - **Tamaño:** `22,886,731` bytes (~`21.8 MB`)
 - **SHA-256:** `FF329482323728DB8FB6C8CB9F073DEE25632D164405165FA7E449DFCDE25AE7`
+
+## Endurecimiento de los 5 puntos de auditoría técnica (2026-12-30)
+
+### Qué cambió y por qué
+1. **Punto 1 — Sincronización de documentación y política de red (`v2.5.0`):**
+   - Actualizados `PRIVACY.md`, `SECURITY.md`, `ARCHITECTURE.md`, `README.md`, `docs/AUDITORIA_BRECHAS_RELEASE_PUBLICO.md`, `app/src/main/AndroidManifest.xml` y `app/src/main/res/xml/network_security_config.xml` para reflejar de forma consistente `v2.5.0`, las 3 pasarelas HTTPS manuales (`SecureGoogleFontGateway`, `SecureAppUpdateChecker`, `SecureOcrLanguageGateway`) y los 6 dominios autorizados con `cleartextTrafficPermitted="false"`.
+2. **Punto 2 — Integridad inmutable de diccionarios OCR:**
+   - `SecureOcrLanguageGateway.kt` fijado al commit inmutable `65727574dfcd264acbb0c3e07860e4e9e9b22185` (tag `4.1.0` de `tesseract-ocr/tessdata_fast`).
+   - Verificación *fail-closed* de huella SHA-256 real para los 6 idiomas oficiales (`eng`, `por`, `fra`, `deu`, `ita`, `cat`), traducción EN en `NextScanNoticeTranslator.kt` y pruebas unitarias actualizadas en `NextScanScannerAndOcrBlockDTest.kt` (incluyendo rechazo de payload alterado y rechazo de rama móvil `main`).
+3. **Punto 3 — Modularización `≤ 400` líneas sin sentencias empaquetadas con `;`:**
+   - Extraídos `DirectStudioStateHolder.kt` (`200L`), `DirectStudioOverlaysBridge.kt` (`139L`), `DirectStudioActionBuilders.kt` (`97L`), `DirectStudioCanvasGestures.kt` (`78L`), `PdfRawObjectParserHelpers.kt` (`168L`) y `ScannerDialogsHost.kt` (`232L`, incluyendo `captureScannerPhotoToBytes`).
+   - Reescritos/expandidos sin sentencias empaquetadas con `;`: `DirectPageStudioDialog.kt` (`388L`), `DirectStudioCanvas.kt` (`382L`), `PdfRawObjectCodec.kt` (`280L`), `ScannerScreen.kt` (`372L`), `EditorToolsBottomSheet.kt` (`372L`) y `DocumentActionsBottomSheet.kt` (`279L`).
+   - Guardia automatizada añadida en `ArchitectureStandardsTest.kt` para verificar cero `;` en código de estos 12 archivos y el cumplimiento de `≤ 400` líneas.
+4. **Punto 4 — Cancelación cooperativa segura en corrutinas:**
+   - Migradas las llamadas `runCatching` dentro de funciones `suspend` en los 12 archivos afectados (`PdfUniversalConverter.kt`, `PdfFontCatalogManager.kt`, `OfflineOcrEngine.kt`, `PageLayoutAnalyzer.kt`, `PdfExportAndPrintHelper.kt`, `PdfThumbnailLoader.kt`, `PdfViewerSession.kt`, `DocumentVaultRepository.kt`, `EditorWorkingDraftManager.kt`, `PublicDownloadsExporter.kt`, `ScanBatchOperations.kt`, `V2SecurityAndOcrOperations.kt`) a `runCancelSafeCatching` / `runSuspendCatching`.
+   - Guardia automatizada añadida en `ArchitectureStandardsTest.kt` (`funcionesSuspendNoUsanRunCatchingCrudoParaPreservarCancelacionCooperativa`).
+5. **Punto 5 — Pipeline CI Release ARM + Baseline Profile:**
+   - `.github/workflows/ci.yml`: añadido job `release-build` dependiente de `rust-core` y `android-verify` que instala Android NDK r27 LTS (`27.2.12479018`), `cargo-ndk 4.1.2`, compila `libnextscan_core.so` (`./scripts/build_rust_android.sh`), ejecuta `./gradlew :app:assembleRelease --console=plain` y publica el APK Release junto con `release-sha256.txt`.
+   - `app/src/main/baseline-prof.txt`: creado perfil ART (sintaxis HRF `L...` / `HSPL...`) con rutas críticas de arranque en frío, tema Glass, Biblioteca, repositorio y miniaturas PDF.
+
+### Decisiones técnicas tomadas
+- Se conservó la regla estricta `≤ 400` líneas modularizando sin punto y coma en los archivos críticos priorizados por el plan.
+- Las 6 huellas SHA-256 de `tessdata_fast` se calcularon directamente contra el commit `65727574dfcd264acbb0c3e07860e4e9e9b22185` (sin inventar hashes).
+- Se evitó añadir `androidx.profileinstaller` como dependencia extra para preservar el APK mínimo y la reproducibilidad F-Droid; AGP procesa `app/src/main/baseline-prof.txt` de forma nativa.
+
+### Validaciones ejecutadas y estado actual
+- `./gradlew :app:detekt :app:testDebugUnitTest --console=plain`: ✅ **`BUILD SUCCESSFUL`** (Detekt limpio y toda la suite de pruebas en verde, incluyendo las 3 nuevas guardias en `ArchitectureStandardsTest.kt` y las pruebas SHA-256 de `NextScanScannerAndOcrBlockDTest.kt`).
+- Escaneo Python de `runCatching` en funciones `suspend` dentro de `app/src/main/kotlin`: ✅ **`0` ocurrencias**.
+- Escaneo Python de límite de líneas en `app/src/main/kotlin`: ✅ **`0` archivos > 400 líneas**.
+- **Pendientes manuales fuera de este entorno cloud:** compilación cruzada Rust/NDK en runner con NDK o máquina local (`release-build` en CI) y medición física `dumpsys gfxinfo` sobre APK Release R8 en un segundo equipo ARM64.
+
+## Animaciones de escaneo en vivo y auditoría forense de seguridad/QA (2026-12-30)
+
+### Qué cambió y por qué
+1. **Animaciones ópticas fluidas en el visor de cámara (`LiveQuadOverlay.kt`):**
+   - Añadido barrido láser continuo recortado estrictamente dentro del cuadrilátero detectado (`clipPath` + `Brush.verticalGradient` + `rememberInfiniteTransition`).
+   - Añadido halo respiratorio pulsante alrededor del contorno, interpolación de las 4 esquinas con resorte (`DampingRatioLowBouncy`), escuadras luminosas en cada vértice y línea discontinua en Modo Libro.
+   - Añadida retícula guía animada con línea de búsqueda suave cuando no hay hoja detectada (`drawIdleSearchReticle`) y anillo de enfoque táctil con escala animada.
+   - Reemplazados literales fijos en español del indicador de auto-captura por `tr(...)` bilingüe ES/EN y añadidos `testTag` (`overlay_escaneo_vivo`, `pill_estado_autocaptura`).
+2. **Auditoría forense defensiva (estado, inyección/FFI, concurrencia/QA y exposición en producción) y remediaciones aplicadas:**
+   - **Cancelación cooperativa en `suspend`:** corregidos `runCatching` crudos que habían evadido la guardia previa en `VaultBackupManager.kt` (`restoreVaultFromZipUri`, expression-body) y `VaultLibraryOperations.kt` (`TogglePinDocument`, `MoveSelectedToFolder`, `DeleteSelectedToTrash` dentro de `VaultTaskSpec`). Guardia endurecida en `ArchitectureStandardsTest.kt`.
+   - **Higiene de claves en memoria JVM:** limpieza explícita con `fill(0)` de `userKey` (si falla), `recoveredUserPwd`, `ownerDerivedKey` (si falla) en `PdfPasswordCryptoEngine.kt`, y de `prevK`, `e` y `k` en `PdfAes256Crypto.kt`.
+   - **Cola de tareas y limpieza de contraseñas:** añadido `onDropped` en `VaultTaskSpec` / `NextScanViewModel.kt` / `V2SecurityAndOcrOperations.kt` para sobrescribir `passwordChars` con ceros si una tarea `ExportProtectedPdf` se descarta con cola llena.
+   - **Ciclo de vida biométrico:** `BiometricLockHelper.kt` retiene y cancela `CancellationSignal` (`cancelActivePrompt()`), implementa `onAuthenticationFailed()` y `MainActivity.kt` cancela el diálogo y reinicia `promptInFlight` en `onStop()`/`onDestroy()`.
+   - **Saneamiento de `Intent`s consumidos:** `IncomingIntentParser.kt` limpia `action`, `data`, `clipData` y `Intent.EXTRA_STREAM` al consumir el `Intent`.
+   - **Validación de manifiesto ZIP:** `VaultBackupManager.kt` (`parseManifest`) aplica `isSafeRootEntryName` y acota `folders` y `pinnedIds` a `MAX_ZIP_ENTRIES`.
+
+### Archivos afectados
+- `app/src/main/kotlin/com/nextscan/app/ui/components/LiveQuadOverlay.kt` (`355L`).
+- `app/src/main/kotlin/com/nextscan/app/data/storage/VaultBackupManager.kt` (`320L`).
+- `app/src/main/kotlin/com/nextscan/app/ui/viewmodel/VaultLibraryOperations.kt` (`317L`).
+- `app/src/main/kotlin/com/nextscan/app/data/pdf/PdfPasswordCryptoEngine.kt` (`290L`).
+- `app/src/main/kotlin/com/nextscan/app/data/pdf/PdfAes256Crypto.kt` (`180L`).
+- `app/src/main/kotlin/com/nextscan/app/IncomingIntentParser.kt` (`86L`).
+- `app/src/main/kotlin/com/nextscan/app/core/BiometricLockHelper.kt` (`188L`).
+- `app/src/main/kotlin/com/nextscan/app/MainActivity.kt` (`400L`).
+- `app/src/main/kotlin/com/nextscan/app/ui/viewmodel/NextScanViewModel.kt` (`388L`).
+- `app/src/main/kotlin/com/nextscan/app/ui/viewmodel/V2SecurityAndOcrOperations.kt` (`390L`).
+- `app/src/test/kotlin/com/nextscan/app/ArchitectureStandardsTest.kt`.
+- `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- Se mantuvieron las funciones `PdfSecurityDialogs.kt` con `OutlinedTextField` para evitar regresiones visuales/API en Material 3, documentando la limitación de inmutabilidad de `String` en Compose y las recomendaciones de endurecimiento (`BasicSecureTextField` cuando aplique, `EncryptedSharedPreferences`/Keystore para `lock_enabled`, `FLAG_SECURE` opcional independiente del candado y revisión de la ventana de gracia SAF de 45 s).
+- Se confirmó ausencia de secretos hardcodeados, URLs HTTP en texto plano, `TODO`/`FIXME`/`HACK`, `Log.*`, `println`, `WebView`, `ProcessBuilder` y `unsafe`/`.unwrap()`/`.expect()` en Rust.
+- Todos los archivos modificados cumplen el límite `≤ 400` líneas (incluyendo `MainActivity.kt` exactamente en `400L`).
+
+### Validaciones ejecutadas y estado actual
+- `./gradlew :app:detekt :app:testDebugUnitTest --console=plain`: ✅ **`BUILD SUCCESSFUL`** (Detekt limpio y suite completa de pruebas en verde).
+- Compilación de verificación final (`compile_applet`) pendiente de registro en la respuesta final de cierre.
+- **Pendiente de mejora opcional futura:** migrar `lock_enabled` a preferencia respaldada por Keystore, evaluar `BasicSecureTextField` en diálogos de contraseña PDF, reducir/configurar `SYSTEM_PICKER_GRACE_MS` y verificar purga/retención de `cacheDir/shared_docs/` y lectura en *streaming* para restauraciones ZIP en equipos de `2.8 GB`.
+
+## Módulos `:baselineprofile` y `:detekt-rules` (2026-12-30)
+
+### Qué cambió y por qué
+1. **Módulo `:baselineprofile` (`androidx.baselineprofile 1.5.0` + `profileinstaller 1.4.1`):**
+   - Creado `baselineprofile/` (`com.android.test`, `targetProjectPath = ":app"`, `useConnectedDevices = true`) con `BaselineProfileGenerator.kt` (`includeInStartupProfile = true`, arranque en frío, filtros `chip_filtro_recientes`/`chip_carpeta_todos`, desplazamiento vertical en Compose y apertura de `sheet_menu_crear` desde `btn_crear_menu`) y `StartupBenchmarks.kt` (`MacrobenchmarkRule` con `CompilationMode.None()` vs `Partial(BaselineProfileMode.Require)` y `FrameTimingMetric()`).
+   - Añadido `Modifier.semantics { testTagsAsResourceId = true }` en la raíz `BoxWithConstraints` de `NextScanRootScreen.kt` para exponer los `testTag` a UIAutomator.
+   - Configurado `filter { include("com.nextscan.app.**") }`, `implementation(libs.androidx.profileinstaller)` y `baselineProfile(project(":baselineprofile"))` en `:app/build.gradle.kts`, preservando intactos `app/src/main/baseline-prof.txt`, `signingConfigs` y `verifyNativeLibsPresentForRelease`.
+   - Corregido `setGestureMargin` en `BaselineProfileGenerator.kt` y `StartupBenchmarks.kt` para invocarlo sobre `UiObject2` (`listArea` / `scrollable`) en lugar de `UiDevice`.
+2. **Módulo `:detekt-rules` (Detekt `2.0.0-alpha.8`):**
+   - Creadas `MaxFileLines.kt` (`maxLines = 400`, `wc -l`), `NoSemicolons.kt` (análisis PSI que prohíbe `KtTokens.SEMICOLON` y `KtTokens.DOUBLE_SEMICOLON`, salvo el terminador obligatorio único tras entradas de `enum class` con miembros) y `NextScanRuleSetProvider.kt` (`ruleSetId = "nextscan"`).
+   - Activadas las reglas en `config/detekt/detekt.yml`, conectado `detektPlugins(project(":detekt-rules"))` en `:app/build.gradle.kts` e incluido `:detekt-rules:test` en `verifyAll` (ejecutado también por `.github/workflows/ci.yml`).
+   - Descubierto mediante volcado PSI real que Kotlin tokeniza `;;` como `KtTokens.DOUBLE_SEMICOLON` dentro de `PsiErrorElement`; actualizada `NoSemicolons.kt` para reportar siempre `DOUBLE_SEMICOLON` y excluirlo de `isEnumMemberDeclaration`.
+3. **Remediación integral de estilo y modularidad (`0` incidencias en todo el repo):**
+   - Eliminados todos los `;` en archivos de `app/src/main/kotlin` y `app/src/test/kotlin` y extraídos módulos cohesivos (`NextScanRootTabs.kt`, `CreateOptionCard.kt`, `PdfRedactionConfirmDialog.kt`, `NextScanStabilizationUiTest.kt`, `ScanPipelineAuditRegressionTest.kt`).
+   - Refactorizados los 3 últimos archivos sobre `400L`: `EditorWorkingDraftManager.kt` (`writeTempAndCommit`), `PdfEditorMutationResolver.kt` (simplificación de `when`) y `NextScanViewModel.kt` (compactación de `launchBusyTask` y `performLibraryAction`).
+   - Restauradas 4 importaciones faltantes en `ThemeAndAuditRegressionTest.kt` (`Context`, `DocumentQuadModel`, `ScannedPageItem`, `BatchScanAction`).
+
+### Archivos afectados
+- **Configuración:** `settings.gradle.kts`, `gradle/libs.versions.toml`, `build.gradle.kts`, `config/detekt/detekt.yml`, `app/build.gradle.kts`.
+- **Nuevos módulos:** `baselineprofile/` (`build.gradle.kts`, `AndroidManifest.xml`, `BaselineProfileGenerator.kt`, `StartupBenchmarks.kt`), `detekt-rules/` (`build.gradle.kts`, `NextScanRuleSetProvider.kt`, `MaxFileLines.kt`, `NoSemicolons.kt`, `META-INF/services/dev.detekt.api.RuleSetProvider`, `NextScanRulesTest.kt`).
+- **App y pruebas actualizadas:** `NextScanRootScreen.kt`, `NextScanRootTabs.kt`, `CreateOptionCard.kt`, `PdfRedactionConfirmDialog.kt`, `EditorWorkingDraftManager.kt`, `PdfEditorMutationResolver.kt`, `NextScanViewModel.kt`, `ThemeAndAuditRegressionTest.kt`, `NextScanStabilizationUiTest.kt`, `ScanPipelineAuditRegressionTest.kt` y los demás archivos `.kt` limpiados de `;`.
+- **Documentación:** `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Compatibilidad de metadatos Detekt 2.0:** aplicado `-Xskip-metadata-version-check` exclusivamente en `:detekt-rules/build.gradle.kts` para consumir `detekt-api:2.0.0-alpha.8` (metadatos Kotlin 2.5.0) sin alterar la versión raíz de Kotlin (`2.3.20`).
+- **Filtro de Baseline Profile en el consumidor:** declarado `filter { include("com.nextscan.app.**") }` en `:app/build.gradle.kts` siguiendo el contrato de `androidx.baselineprofile 1.5.0`.
+- **Entorno sin emulador ni ADB:** este entorno cloud no dispone de dispositivo/emulador Android; por ello la recolección física del perfil ART (`./gradlew :app:generateBaselineProfile`) y la ejecución de benchmarks (`./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest`) quedan listas y documentadas para ejecutarse en hardware real o emulador API 33+.
+
+### Validaciones ejecutadas y estado actual
+- Conteo `wc -l` en `app/src/main/kotlin`, `app/src/test/kotlin`, `detekt-rules/src` y `baselineprofile/src`: ✅ **`0` archivos `.kt` > 400 líneas**.
+- `./gradlew :detekt-rules:test :app:detekt :app:testDebugUnitTest :baselineprofile:compileBenchmarkReleaseKotlin :baselineprofile:compileNonMinifiedReleaseKotlin --console=plain`: ✅ **`BUILD SUCCESSFUL`** (`detekt-rules`: `9/9`, `app`: `173/173`, `:app:detekt`: `0` incidencias, ambos variants de `:baselineprofile` compilados sin errores).
+- `compile_applet`: ✅ **`Build succeeded - the applet is compiled`**.
+- **Pendiente fuera de este entorno cloud:** ejecutar `./gradlew :app:generateBaselineProfile` y `./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest` en un dispositivo físico o emulador API 33+ para generar y medir el perfil ART actualizado.
+
+### Auditoría final pre-repositorio (2026-12-30)
+- **Qué se endureció:**
+  - `.gitignore`: añadidos `.kotlin/`, `baselineprofile/build/` y `detekt-rules/build/` para evitar subir cachés de compilación.
+  - `build.gradle.kts` (`verifyAll`): añadidos `:baselineprofile:compileBenchmarkReleaseKotlin` y `:baselineprofile:compileNonMinifiedReleaseKotlin` para que `./gradlew verifyAll` y CI (`android-verify`) validen los 3 módulos en cada push/PR.
+  - `NOTICE.md`: acreditada `androidx.profileinstaller:profileinstaller` bajo Apache License 2.0.
+  - `ArchitectureStandardsTest.kt`: ampliada la guardia de `≤ 400` líneas para cubrir también `baselineprofile/src` y `detekt-rules/src`.
+- **Verificación de CI Release (`--dry-run`):** `./gradlew :app:assembleRelease --dry-run` confirmó que `assembleRelease` procesa el perfil ART (`mergeReleaseArtProfile`/`compileReleaseArtProfile`) y ejecuta `verifyNativeLibsPresentForRelease` sin requerir emulador ni dispositivo conectado.
+- **Sincronización verificada:** `CHANGELOG.md` y `app/src/main/assets/CHANGELOG.md` idénticos (`0` diferencias).
+
+

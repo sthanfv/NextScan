@@ -6,6 +6,8 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import com.nextscan.app.core.MemoryGuard
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.core.runCancelSafeCatching
+import com.nextscan.app.core.runSuspendCatching
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import java.io.File
@@ -106,7 +108,7 @@ class OfflineOcrEngine internal constructor(
     val targetSide = OcrImagePreprocessor.resolveTargetSidePx(maxSidePx, isLowRamTier)
     val gray =
       withContext(ocrDispatcher) {
-        runCatching { OcrImagePreprocessor.bitmapToGrayscaleBytes(bitmap, targetSide) }
+        runCancelSafeCatching { OcrImagePreprocessor.bitmapToGrayscaleBytes(bitmap, targetSide) }
       }.getOrElse { return Result.failure(it) }
     return withWarmSession { session ->
       session.setGrayscaleImage(gray.bytes, gray.width, gray.height)
@@ -135,7 +137,7 @@ class OfflineOcrEngine internal constructor(
     val targetSide = OcrImagePreprocessor.resolveTargetSidePx(maxRenderSidePx, isLowRamTier)
     val gray =
       withContext(Dispatchers.IO) {
-        runCatching { OcrImagePreprocessor.renderSinglePageToGrayscale(File(filePath), pageIndex0Based, targetSide) }
+        runCancelSafeCatching { OcrImagePreprocessor.renderSinglePageToGrayscale(File(filePath), pageIndex0Based, targetSide) }
       }.getOrElse { return Result.failure(it) }
     return runGrayscaleUtf8(gray)
   }
@@ -173,7 +175,7 @@ class OfflineOcrEngine internal constructor(
         val embedded =
           cachedPdfBytes?.let { bytes ->
             withContext(Dispatchers.Default) {
-              runCatching { nativeEngine?.extractPdfPageText(bytes, pageIdx + 1)?.getOrNull()?.trim() }.getOrNull()
+              runCancelSafeCatching { nativeEngine?.extractPdfPageText(bytes, pageIdx + 1)?.getOrNull()?.trim() }.getOrNull()
             }
           }
         if (!embedded.isNullOrBlank()) {
@@ -199,7 +201,7 @@ class OfflineOcrEngine internal constructor(
         val targetSide = OcrImagePreprocessor.resolveTargetSidePx(OcrImagePreprocessor.STANDARD_MAX_SIDE_PX, isLowRamTier)
         val grayRes =
           withContext(Dispatchers.IO) {
-            runCatching {
+            runCancelSafeCatching {
               activeRenderer.openPage(pageIdx).use { page ->
                 val bmp = OcrImagePreprocessor.renderPdfPageIntoBitmap(page, targetSide, reusableBitmap)
                 reusableBitmap = bmp
@@ -231,7 +233,7 @@ class OfflineOcrEngine internal constructor(
         if (target.exists() && target.length() > MIN_MODEL_BYTES) return@withLock Result.success(target)
         val assetPath = "$TESSDATA_DIR_NAME/$SPANISH_MODEL_FILE"
         val tmp = File(tessDataDir, "$SPANISH_MODEL_FILE.tmp")
-        runCatching {
+        runCancelSafeCatching {
           context.assets.open(assetPath).use { input -> tmp.outputStream().use { out -> input.copyTo(out) } }
           if (tmp.length() <= MIN_MODEL_BYTES) {
             tmp.delete()
@@ -243,7 +245,7 @@ class OfflineOcrEngine internal constructor(
           }
           target
         }.recoverCatching {
-          runCatching { tmp.delete() }
+          runCancelSafeCatching { tmp.delete() }
           throw IOException(MISSING_MODEL_MESSAGE)
         }
       }
@@ -257,12 +259,12 @@ class OfflineOcrEngine internal constructor(
     return withContext(ocrDispatcher) {
       currentCoroutineContext().ensureActive()
       val outcome =
-        runCatching {
+        runSuspendCatching {
           warmMutex.withLock {
             currentCoroutineContext().ensureActive()
             idleEvictJob?.cancel()
             releaseRequested.set(false)
-            val activeLang = runCatching { languageManager.getActiveTesseractLanguageSpec() }.getOrDefault(DEFAULT_LANGUAGE)
+            val activeLang = runCancelSafeCatching { languageManager.getActiveTesseractLanguageSpec() }.getOrDefault(DEFAULT_LANGUAGE)
             if (warmSession != null && warmLanguageSpec != activeLang) {
               recycleWarmLocked()
             }
@@ -346,14 +348,14 @@ class OfflineOcrEngine internal constructor(
 
   private suspend fun loadDigitalBytesOnce(file: File): ByteArray? {
     if (nativeEngine == null || file.length() > MAX_EMBEDDED_EXTRACT_BYTES || MemoryGuard.isHeapPressureHigh()) return null
-    return withContext(Dispatchers.IO) { runCatching { file.readBytes() }.getOrNull() }
+    return withContext(Dispatchers.IO) { runCancelSafeCatching { file.readBytes() }.getOrNull() }
   }
 
   private suspend fun tryExtractEmbeddedPdfText(file: File, pageIndex0Based: Int): String? {
     val engine = nativeEngine ?: return null
     if (!file.exists() || file.length() > MAX_EMBEDDED_EXTRACT_BYTES || MemoryGuard.isHeapPressureHigh()) return null
     return withContext(Dispatchers.IO) {
-      runCatching { engine.extractPdfPageText(file.readBytes(), pageIndex0Based + 1).getOrNull()?.trim() }.getOrNull()
+      runCancelSafeCatching { engine.extractPdfPageText(file.readBytes(), pageIndex0Based + 1).getOrNull()?.trim() }.getOrNull()
     }
   }
 

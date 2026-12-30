@@ -86,31 +86,69 @@ class NextScanScannerAndOcrBlockDTest {
   @Test
   fun pasarelaOcrAplicaValidacionFailClosedDeUrlsRedireccionesYPayload() {
     val mgr = OcrLanguageManager(context())
+    val commit = SecureOcrLanguageGateway.PINNED_TESSDATA_COMMIT
 
-    // URLs canónicas autorizadas vs rechazadas
+    // URLs canónicas ancladas al commit inmutable vs rechazadas
     assertEquals(
-      "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata",
+      "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$commit/eng.traineddata",
       SecureOcrLanguageGateway.canonicalUrlForCode("eng"),
     )
     assertNull(SecureOcrLanguageGateway.canonicalUrlForCode("spa"))
     assertNull(SecureOcrLanguageGateway.canonicalUrlForCode("../etc"))
     assertNull(SecureOcrLanguageGateway.canonicalUrlForCode("xyz"))
 
-    // Reglas estrictas de URL
-    assertTrue(SecureOcrLanguageGateway.isAllowedDownloadUrl("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/por.traineddata"))
-    assertFalse(SecureOcrLanguageGateway.isAllowedDownloadUrl("http://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/por.traineddata"))
+    // Reglas estrictas de URL (rechaza rama móvil main, HTTP plano y query strings)
+    assertTrue(
+      SecureOcrLanguageGateway.isAllowedDownloadUrl(
+        "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$commit/por.traineddata",
+      ),
+    )
+    assertFalse(
+      SecureOcrLanguageGateway.isAllowedDownloadUrl(
+        "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/por.traineddata",
+      ),
+    )
+    assertFalse(
+      SecureOcrLanguageGateway.isAllowedDownloadUrl(
+        "http://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$commit/por.traineddata",
+      ),
+    )
     assertFalse(SecureOcrLanguageGateway.isAllowedDownloadUrl("https://evil.example.com/por.traineddata"))
-    assertFalse(SecureOcrLanguageGateway.isAllowedDownloadUrl("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/por.traineddata?x=1"))
-    assertTrue(SecureOcrLanguageGateway.isAllowedDownloadUrl("https://objects.githubusercontent.com/file/eng.traineddata", isRedirect = true))
+    assertFalse(
+      SecureOcrLanguageGateway.isAllowedDownloadUrl(
+        "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$commit/por.traineddata?x=1",
+      ),
+    )
+    assertTrue(
+      SecureOcrLanguageGateway.isAllowedDownloadUrl(
+        "https://objects.githubusercontent.com/file/eng.traineddata",
+        isRedirect = true,
+      ),
+    )
     assertFalse(SecureOcrLanguageGateway.isAllowedDownloadUrl("https://evil.example.com/eng.traineddata", isRedirect = true))
 
-    // Validación de payload binario
+    // Validación de payload binario y huella SHA-256 exacta (fail-closed)
     assertTrue(SecureOcrLanguageGateway.validateDownloadedPayload("<html>404</html>".toByteArray(), mgr).isFailure)
     assertTrue(SecureOcrLanguageGateway.validateDownloadedPayload("{\"err\":true}".toByteArray(), mgr).isFailure)
     assertTrue(SecureOcrLanguageGateway.validateDownloadedPayload(validTessdataStub(1024), mgr).isFailure)
     assertTrue(SecureOcrLanguageGateway.validateDownloadedPayload(validTessdataStub(120 * 1024, entryCount = 0), mgr).isFailure)
     assertTrue(SecureOcrLanguageGateway.validateDownloadedPayload(validTessdataStub(120 * 1024, entryCount = 99), mgr).isFailure)
-    assertTrue(SecureOcrLanguageGateway.validateDownloadedPayload(validTessdataStub(120 * 1024, entryCount = 4), mgr).isSuccess)
+
+    val validPayload = validTessdataStub(120 * 1024, entryCount = 4)
+    val expectedHash = SecureOcrLanguageGateway.computeSha256Hex(validPayload)
+    assertTrue(
+      SecureOcrLanguageGateway.validateDownloadedPayload(validPayload, mgr, expectedSha256 = expectedHash).isSuccess,
+    )
+    val tampered = validPayload.copyOf().also { it[it.lastIndex] = (it[it.lastIndex].toInt() xor 0xFF).toByte() }
+    assertTrue(
+      "Cualquier byte alterado debe fallar la verificación SHA-256",
+      SecureOcrLanguageGateway.validateDownloadedPayload(tampered, mgr, expectedSha256 = expectedHash).isFailure,
+    )
+    // Todos los idiomas del catálogo deben declarar SHA-256 hexadecimal de 64 caracteres
+    val hex64 = Regex("^[0-9A-F]{64}$")
+    SecureOcrLanguageGateway.OFFICIAL_CATALOG.forEach { option ->
+      assertTrue("SHA-256 inválido para ${option.code}", hex64.matches(option.expectedSha256))
+    }
   }
 
   @Test

@@ -226,8 +226,18 @@ class MainActivity : FragmentActivity() {
     }
     suppressRelockUntilElapsedMs = 0L
     if (!isChangingConfigurations && !pickerGraceActive && BiometricLockHelper.isLockEnabled(this)) {
+      BiometricLockHelper.cancelActivePrompt()
+      promptInFlight = false
       lockVaultImmediately()
     }
+  }
+
+  override fun onDestroy() {
+    if (!isChangingConfigurations) {
+      BiometricLockHelper.cancelActivePrompt()
+      promptInFlight = false
+    }
+    super.onDestroy()
   }
 
   private fun lockVaultImmediately() {

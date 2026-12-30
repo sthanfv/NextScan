@@ -18,6 +18,7 @@ import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.provider.MediaStore
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.core.runSuspendCatching
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PdfDocumentEntry
@@ -58,7 +59,7 @@ object PdfExportAndPrintHelper {
     losslessPng300Dpi: Boolean = false,
   ): Result<Int> {
     val work: suspend () -> Result<Int> = {
-      runCatching {
+      runSuspendCatching {
         val file = requireConfinedVaultFile(context, doc.filePath)
         require(file.exists() && file.length() > 0L) { "No se encontró el archivo PDF para exportar." }
         var exportedCount = 0

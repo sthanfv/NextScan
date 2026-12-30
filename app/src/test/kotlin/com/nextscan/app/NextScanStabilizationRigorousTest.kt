@@ -3,18 +3,6 @@ package com.nextscan.app
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import com.nextscan.app.core.DocumentSecurityValidator
 import com.nextscan.app.data.pdf.RichDocumentPdfCompiler
@@ -24,16 +12,6 @@ import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.RichDocBlock
 import com.nextscan.app.domain.model.RichDocumentDraft
-import com.nextscan.app.ui.components.DocumentsLibraryTopHeader
-import com.nextscan.app.ui.components.EditorFloatingActionBar
-import com.nextscan.app.ui.components.EditorMinimalHeader
-import com.nextscan.app.ui.components.RichDocTopBar
-import com.nextscan.app.ui.components.ScannerTopFloatingBar
-import com.nextscan.app.ui.components.ViewerTopGlassCapsule
-import com.nextscan.app.ui.theme.EnglishNextScanStrings
-import com.nextscan.app.ui.theme.LocalNextScanStrings
-import com.nextscan.app.ui.theme.NextScanTheme
-import com.nextscan.app.ui.theme.SpanishNextScanStrings
 import com.nextscan.app.ui.viewmodel.DraftSessionCoordinator
 import com.nextscan.app.ui.viewmodel.NextScanUiState
 import java.io.ByteArrayOutputStream
@@ -48,7 +26,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -62,9 +39,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w360dp-h740dp-xxhdpi")
 class NextScanStabilizationRigorousTest {
-
-  @get:Rule
-  val composeRule = createComposeRule()
 
   @Test
   fun borradorVivoRespetaPresupuestoEnDiscoYRestauraBytesExactosEnUndoRedo(): Unit = runBlocking {
@@ -146,14 +120,35 @@ class NextScanStabilizationRigorousTest {
     val oldTime = System.currentTimeMillis() - (8L * 60L * 60L * 1000L)
     val freshTime = System.currentTimeMillis() - (60L * 1000L)
 
-    val staleCapture = File(cache, "capture_old_1.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)); setLastModified(oldTime) }
-    val staleCamera = File(cache, "camera_old_2.jpg").apply { writeBytes(byteArrayOf(4, 5, 6)); setLastModified(oldTime) }
-    val staleTmp = File(cache, "draft_orphan.tmp").apply { writeBytes(byteArrayOf(7, 8)); setLastModified(oldTime) }
-    val staleShared = File(sharedDir, "vencido.pdf").apply { writeBytes(byteArrayOf(9, 10)); setLastModified(oldTime) }
+    val staleCapture = File(cache, "capture_old_1.jpg").apply {
+      writeBytes(byteArrayOf(1, 2, 3))
+      setLastModified(oldTime)
+    }
+    val staleCamera = File(cache, "camera_old_2.jpg").apply {
+      writeBytes(byteArrayOf(4, 5, 6))
+      setLastModified(oldTime)
+    }
+    val staleTmp = File(cache, "draft_orphan.tmp").apply {
+      writeBytes(byteArrayOf(7, 8))
+      setLastModified(oldTime)
+    }
+    val staleShared = File(sharedDir, "vencido.pdf").apply {
+      writeBytes(byteArrayOf(9, 10))
+      setLastModified(oldTime)
+    }
 
-    val freshCapture = File(cache, "capture_fresh.jpg").apply { writeBytes(byteArrayOf(11, 12)); setLastModified(freshTime) }
-    val freshShared = File(sharedDir, "reciente.pdf").apply { writeBytes(byteArrayOf(13, 14)); setLastModified(freshTime) }
-    val unrelated = File(cache, "keep_custom_cache.dat").apply { writeBytes(byteArrayOf(15, 16)); setLastModified(oldTime) }
+    val freshCapture = File(cache, "capture_fresh.jpg").apply {
+      writeBytes(byteArrayOf(11, 12))
+      setLastModified(freshTime)
+    }
+    val freshShared = File(sharedDir, "reciente.pdf").apply {
+      writeBytes(byteArrayOf(13, 14))
+      setLastModified(freshTime)
+    }
+    val unrelated = File(cache, "keep_custom_cache.dat").apply {
+      writeBytes(byteArrayOf(15, 16))
+      setLastModified(oldTime)
+    }
 
     val deleted = SharedPdfCacheHelper.cleanupOrphanedTempFiles(ctx)
 
@@ -314,147 +309,6 @@ class NextScanStabilizationRigorousTest {
       assertEquals("Exportando…", coordinator.formatBusyWithQueue("Exportando…"))
     } finally {
       scope.cancel()
-    }
-  }
-
-  @Test
-  fun interfazBilingueInglesEn360dpConFontScale13SinEtiquetasEnProgresoYTouchTargets48dp() {
-    // 1. Verificar ausencia total de marcadores «en progreso» / «in progress» en ambos diccionarios
-    assertFalse(SpanishNextScanStrings.languageEnglish.contains("progreso", ignoreCase = true))
-    assertFalse(EnglishNextScanStrings.languageEnglish.contains("progress", ignoreCase = true))
-    assertEquals("English", EnglishNextScanStrings.languageEnglish)
-
-    val dummyDoc =
-      PdfDocumentEntry(
-        id = "doc_iso_long.pdf",
-        displayName = "Extremely_Long_Corporate_Audit_Contract_2026_Final_v9",
-        filePath = "/tmp/doc_iso_long.pdf",
-        pageCount = 12,
-        sizeBytes = 2_400_000L,
-        updatedAtMs = System.currentTimeMillis(),
-      )
-    val dummyDraft =
-      RichDocumentDraft(
-        title = "Quarterly Report 2026",
-        blocks = listOf(RichDocBlock.Paragraph(text = "Hello world")),
-      )
-
-    composeRule.setContent {
-      val baseDensity = LocalDensity.current
-      CompositionLocalProvider(
-        LocalDensity provides Density(density = baseDensity.density, fontScale = 1.3f),
-        LocalNextScanStrings provides EnglishNextScanStrings,
-      ) {
-        NextScanTheme(darkTheme = false, dynamicColor = false) {
-          Column(modifier = Modifier.fillMaxSize()) {
-            DocumentsLibraryTopHeader(
-              documentCount = 5,
-              trashedCount = 1,
-              biometricLockEnabled = false,
-              onToggleBiometricLock = {},
-              onOpenVaultTools = {},
-              onOpenSettings = {},
-              onOpenTrash = {},
-            )
-            ScannerTopFloatingBar(
-              opticalAdvice = "Good lighting detected",
-              torchEnabled = false,
-              onBack = {},
-              onToggleTorch = {},
-            )
-            EditorMinimalHeader(
-              document = dummyDoc,
-              activePageCount = 12,
-              isBusy = false,
-              onBack = {},
-              onSaveEdited = {},
-              onOpenRange = {},
-              onOpenAppend = {},
-              onOpenSignature = {},
-              onOpenTextAnnotate = {},
-              onOpenHighlight = {},
-              onOpenWatermark = {},
-              onAddPageNumbers = {},
-              onExportImages = {},
-              onPrintPdf = {},
-              onStripMetadata = {},
-            )
-            EditorFloatingActionBar(
-              canMoveUp = true,
-              canMoveDown = true,
-              canDelete = true,
-              onOpenViewer = {},
-              onMoveUp = {},
-              onMoveDown = {},
-              onRotate = {},
-              onDuplicate = {},
-              onDelete = {},
-              onOpenDirectStudio = {},
-            )
-            ViewerTopGlassCapsule(
-              title = dummyDoc.displayName,
-              currentPage1Based = 1,
-              totalPages = 12,
-              zoom = 1.0f,
-              onResetZoom = {},
-              onOpenEditor = {},
-              onShare = {},
-              onPrint = {},
-              onDismiss = {},
-            )
-            RichDocTopBar(
-              draft = dummyDraft,
-              estWords = 42,
-              estPages = 2,
-              canUndo = true,
-              canRedo = false,
-              isCompiling = false,
-              onClose = {},
-              onUndo = {},
-              onRedo = {},
-              onOpenPageSetup = {},
-              onCompilePdf = {},
-            )
-          }
-        }
-      }
-    }
-    composeRule.waitForIdle()
-
-    // 2. Comprobar renderizado real en inglés sin cadenas residuales en español
-    composeRule.onNodeWithText("Documents").assertIsDisplayed()
-    composeRule.onNodeWithText("Batch").assertIsDisplayed()
-    composeRule.onNodeWithText("Book").assertIsDisplayed()
-    composeRule.onNodeWithText("Save").assertIsDisplayed()
-    composeRule.onNodeWithText("Edit page").assertIsDisplayed()
-    composeRule.onNodeWithText("View").assertIsDisplayed()
-    composeRule.onNodeWithText("Rotate").assertIsDisplayed()
-    composeRule.onNodeWithText("Page").assertIsDisplayed()
-    composeRule.onNodeWithText("Delete").assertIsDisplayed()
-    composeRule.onNodeWithText("Create PDF").assertIsDisplayed()
-
-    composeRule.onNodeWithText("Documentos").assertDoesNotExist()
-    composeRule.onNodeWithText("Guardar").assertDoesNotExist()
-    composeRule.onNodeWithText("Editar hoja").assertDoesNotExist()
-    composeRule.onNodeWithText("Crear PDF").assertDoesNotExist()
-
-    // 3. Validar áreas táctiles mínimas de accesibilidad (≥ 48 dp) incluso con fuente a 1.3x
-    val criticalTags =
-      listOf(
-        "btn_ajustes_app",
-        "chip_modo_lote",
-        "btn_volver_editor",
-        "btn_editor_direct_studio",
-        "btn_editor_rotate",
-        "btn_editor_del",
-        "visor_zoom_pill",
-      )
-    criticalTags.forEach { tag ->
-      val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
-      assertTrue(
-        "El control '$tag' debe mantener altura táctil >= 48 dp (actual=${bounds.height})",
-        bounds.height.value >= 47.5f,
-      )
     }
   }
 

@@ -95,7 +95,11 @@ internal object SignatureInkProcessor {
       if (pts.size == 1) {
         val cx = (pts[0].x - cropLeft) * scale
         val cy = (pts[0].y - cropTop) * scale
-        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = inkColorArgb; style = Paint.Style.FILL }
+        val dotPaint =
+          Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkColorArgb
+            style = Paint.Style.FILL
+          }
         canvas.drawCircle(cx, cy, strokePx * 0.55f, dotPaint)
       } else {
         val path =

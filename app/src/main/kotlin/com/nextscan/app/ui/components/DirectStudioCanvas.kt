@@ -1,18 +1,10 @@
 package com.nextscan.app.ui.components
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateRotation
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +32,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -59,10 +50,10 @@ import com.nextscan.app.ui.theme.nextScanStrings
 import kotlin.math.roundToInt
 
 /**
- * Lienzo interactivo multi-capa del Compositor Visual de Página (`v1.13.0`):
+ * Lienzo interactivo multi-capa del Compositor Visual de Página (`v2.5.0`):
  * - Renderiza múltiples capas simultáneas (resaltados, cuadros de texto con alineación, imágenes y firmas).
  * - Calibra el desplazamiento y redimensión por `canvasZoom` (`1×..3.5×`) para precisión exacta con zoom.
- * - Muestra guías magnéticas de centrado y asegura objetivo táctil `48×48 dp` en el tirador de esquina.
+ * - Muestra guías magnéticas de centrado y delega los gestos táctiles a `composerCanvasGestures`.
  */
 @Composable
 internal fun DirectPageInteractiveCanvas(
@@ -104,31 +95,35 @@ internal fun DirectPageInteractiveCanvas(
   var panX by remember(pageNumber) { mutableFloatStateOf(0f) }
   var panY by remember(pageNumber) { mutableFloatStateOf(0f) }
 
-  val fittedRect =
-    remember(previewBoxSize, pageBmp, paddingPx) {
-      if (previewBoxSize.width > 0 && previewBoxSize.height > 0) {
-        computeFittedContentRect(
-          Size(previewBoxSize.width.toFloat(), previewBoxSize.height.toFloat()),
-          pageBmp?.width ?: 595,
-          pageBmp?.height ?: 842,
-          paddingPx,
-        )
-      } else Rect.Zero
+  val fittedRect = remember(previewBoxSize, pageBmp, paddingPx) {
+    if (previewBoxSize.width > 0 && previewBoxSize.height > 0) {
+      computeFittedContentRect(
+        Size(previewBoxSize.width.toFloat(), previewBoxSize.height.toFloat()),
+        pageBmp?.width ?: 595,
+        pageBmp?.height ?: 842,
+        paddingPx,
+      )
+    } else {
+      Rect.Zero
     }
+  }
 
   val selectedLayer = remember(layers, selectedLayerId) { layers.firstOrNull { it.id == selectedLayerId } }
   val latestSelectedLayer by rememberUpdatedState(selectedLayer)
   val latestOnTransform by rememberUpdatedState(onTransformSelectedLayer)
 
-  // Calibración exacta teniendo en cuenta el zoom activo y las guías magnéticas de centro/márgenes
   val beginMoveGesture: (PageComposerLayer?) -> Unit = { target ->
     (target ?: latestSelectedLayer)?.let { active ->
-      rawMoveX = active.xNorm; rawMoveY = active.yNorm
+      rawMoveX = active.xNorm
+      rawMoveY = active.yNorm
       activeGuideState = snapMoveToMagneticGuides(active.xNorm, active.yNorm, active.widthNorm, active.heightNorm)
     }
     isInteracting = true
   }
-  val endInteractiveGesture: () -> Unit = { isInteracting = false; activeGuideState = null }
+  val endInteractiveGesture: () -> Unit = {
+    isInteracting = false
+    activeGuideState = null
+  }
 
   val moveByPx: (Float, Float) -> Unit = { dx, dy ->
     if (!floatingActions.isLocked) {
@@ -159,7 +154,8 @@ internal fun DirectPageInteractiveCanvas(
       if (onSetSelectedBoundsNorm != null && active != null) {
         if (active is PageComposerLayer.ImageBox && active.keepAspectRatio) {
           val (nextW, nextH) = DirectStudioFontActions.computeAspectLockedImageResize(active, rawResizeW, dwN, dhN)
-          rawResizeW = nextW; rawResizeH = nextH
+          rawResizeW = nextW
+          rawResizeH = nextH
           onSetSelectedBoundsNorm(active.xNorm, active.yNorm, nextW, nextH)
         } else {
           rawResizeW += dwN
@@ -181,46 +177,31 @@ internal fun DirectPageInteractiveCanvas(
         .clipToBounds()
         .background(Color(0xFF0B0B0D), RoundedCornerShape(12.dp))
         .onSizeChanged { previewBoxSize = it }
-        .pointerInput(pageNumber) {
-          detectTapGestures(
-            onTap = { onSelectLayer(null) },
-            onDoubleTap = {
-              if (canvasZoom > 1.05f) {
-                canvasZoom = 1f; panX = 0f; panY = 0f
-              } else {
-                canvasZoom = 2.0f
-              }
-            },
-          )
-        }
-        .pointerInput(pageNumber, fittedRect) {
-          awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false)
-            do {
-              val event = awaitPointerEvent()
-              if (event.changes.count { it.pressed } >= 2) {
-                val active = latestSelectedLayer; val transformCb = latestOnTransform
-                if (active != null && supportsTwoFingerTransform(active) && !floatingActions.isLocked && transformCb != null) {
-                  val z = event.calculateZoom(); val rot = event.calculateRotation()
-                  if (kotlin.math.abs(z - 1f) > 0.002f || kotlin.math.abs(rot) > 0.1f) transformCb(z, rot)
-                } else {
-                  val z = (canvasZoom * event.calculateZoom()).coerceIn(1f, 3.5f)
-                  val p = event.calculatePan(); canvasZoom = z
-                  if (z <= 1.02f) { panX = 0f; panY = 0f } else {
-                    val maxX = previewBoxSize.width * (z - 1f) * 0.5f; val maxY = previewBoxSize.height * (z - 1f) * 0.5f
-                    panX = (panX + p.x).coerceIn(-maxX, maxX); panY = (panY + p.y).coerceIn(-maxY, maxY)
-                  }
-                }
-                event.changes.forEach { it.consume() }
-              }
-            } while (event.changes.any { it.pressed })
-          }
-        },
+        .composerCanvasGestures(
+          pageNumber = pageNumber,
+          fittedRect = fittedRect,
+          previewBoxSize = previewBoxSize,
+          canvasZoom = { canvasZoom },
+          panX = { panX },
+          panY = { panY },
+          selectedLayer = { latestSelectedLayer },
+          isLayerLocked = { floatingActions.isLocked },
+          onTransformSelected = { latestOnTransform },
+          onUpdateTransform = { z, px, py ->
+            canvasZoom = z
+            panX = px
+            panY = py
+          },
+          onClearSelection = { onSelectLayer(null) },
+        ),
   ) {
     Box(
       modifier =
         Modifier.fillMaxSize().graphicsLayer {
-          scaleX = canvasZoom; scaleY = canvasZoom; translationX = panX; translationY = panY
+          scaleX = canvasZoom
+          scaleY = canvasZoom
+          translationX = panX
+          translationY = panY
         },
     ) {
       if (pageBmp != null) {
@@ -231,7 +212,6 @@ internal fun DirectPageInteractiveCanvas(
           modifier = Modifier.fillMaxSize().padding(6.dp).zIndex(-1f),
         )
       } else if (fittedRect.width > 1f && fittedRect.height > 1f) {
-        // Hoja blanca de respaldo con indicador de carga visible para equipos lentos
         Box(
           contentAlignment = Alignment.Center,
           modifier =
@@ -253,7 +233,6 @@ internal fun DirectPageInteractiveCanvas(
       }
 
       if (fittedRect.width > 1f && fittedRect.height > 1f) {
-        // Parches en vivo que limpian la posición original del texto PDF cuando el usuario lo mueve
         layers.forEach { layer ->
           val tb = layer as? PageComposerLayer.TextBox ?: return@forEach
           val origin = tb.originBounds ?: return@forEach
@@ -276,7 +255,9 @@ internal fun DirectPageInteractiveCanvas(
           val useParagraphs = selectionMode == PageSelectionMode.PARAGRAPHS && detectedParagraphs.isNotEmpty() && onSelectDetectedParagraph != null
           if (useParagraphs) {
             detectedParagraphs.forEachIndexed { idx, para ->
-              if (DirectStudioFontActions.isGuideCoveredByLayers(para.xNorm, para.yNorm, para.widthNorm, para.heightNorm, layers)) return@forEachIndexed
+              if (DirectStudioFontActions.isGuideCoveredByLayers(para.xNorm, para.yNorm, para.widthNorm, para.heightNorm, layers)) {
+                return@forEachIndexed
+              }
               val lx = (fittedRect.left + para.xNorm * fittedRect.width).roundToInt()
               val ly = (fittedRect.top + para.yNorm * fittedRect.height).roundToInt()
               val lw = with(density) { (fittedRect.width * para.widthNorm).toDp().coerceAtLeast(18.dp) }
@@ -295,7 +276,9 @@ internal fun DirectPageInteractiveCanvas(
             }
           } else {
             detectedLines.forEachIndexed { idx, ln ->
-              if (DirectStudioFontActions.isGuideCoveredByLayers(ln.xNorm, ln.yNorm, ln.widthNorm, ln.heightNorm, layers)) return@forEachIndexed
+              if (DirectStudioFontActions.isGuideCoveredByLayers(ln.xNorm, ln.yNorm, ln.widthNorm, ln.heightNorm, layers)) {
+                return@forEachIndexed
+              }
               val lx = (fittedRect.left + ln.xNorm * fittedRect.width).roundToInt()
               val ly = (fittedRect.top + ln.yNorm * fittedRect.height).roundToInt()
               val lw = with(density) { (fittedRect.width * ln.widthNorm).toDp().coerceAtLeast(14.dp) }
@@ -315,13 +298,19 @@ internal fun DirectPageInteractiveCanvas(
           }
         }
 
-        // Marco azul suave de márgenes seguros de impresión + guías magnéticas centrales
         if (isInteracting && selectedLayer != null) {
           val guideSnapshot =
-            activeGuideState ?: snapMoveToMagneticGuides(selectedLayer.xNorm, selectedLayer.yNorm, selectedLayer.widthNorm, selectedLayer.heightNorm)
+            activeGuideState ?: snapMoveToMagneticGuides(
+              selectedLayer.xNorm,
+              selectedLayer.yNorm,
+              selectedLayer.widthNorm,
+              selectedLayer.heightNorm,
+            )
           ComposerMagneticGuidesOverlay(
-            fittedRect = fittedRect, guideState = guideSnapshot,
-            guideBlueColor = MaterialTheme.colorScheme.primary, centerGuideColor = MaterialTheme.colorScheme.tertiary,
+            fittedRect = fittedRect,
+            guideState = guideSnapshot,
+            guideBlueColor = MaterialTheme.colorScheme.primary,
+            centerGuideColor = MaterialTheme.colorScheme.tertiary,
           )
         }
 
@@ -337,9 +326,7 @@ internal fun DirectPageInteractiveCanvas(
             layerZIndex = (idx + 1).toFloat(),
             pageHeightPt = pageHeightPt,
             isMultiSelected = layer.id in multiSelectedIds,
-            onTap = {
-              if (isSelected) onTapSelectedLayer(layer) else onSelectLayer(layer.id)
-            },
+            onTap = { if (isSelected) onTapSelectedLayer(layer) else onSelectLayer(layer.id) },
             onDragStart = {
               if (!isSelected) onSelectLayer(layer.id)
               beginMoveGesture(layer)
@@ -364,13 +351,12 @@ internal fun DirectPageInteractiveCanvas(
             onBeginResize = {
               rawResizeW = selectedLayer.widthNorm
               rawResizeH = selectedLayer.heightNorm
-              activeGuideState =
-                snapResizeToMagneticGuides(
-                  selectedLayer.xNorm,
-                  selectedLayer.yNorm,
-                  selectedLayer.widthNorm,
-                  selectedLayer.heightNorm,
-                )
+              activeGuideState = snapResizeToMagneticGuides(
+                selectedLayer.xNorm,
+                selectedLayer.yNorm,
+                selectedLayer.widthNorm,
+                selectedLayer.heightNorm,
+              )
               isInteracting = true
             },
             onEndGesture = endInteractiveGesture,

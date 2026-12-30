@@ -8,8 +8,8 @@ Gracias por contribuir a la seguridad de **NextScan** (`com.nextscan.app`).
 
 | Versión | Estado de soporte |
 | --- | --- |
-| `2.0.x` | Soporte activo (correcciones de seguridad y estabilidad) |
-| `< 2.0.0` | Sin soporte — se recomienda actualizar a la última versión publicada |
+| `2.5.x` | Soporte activo (correcciones de seguridad y estabilidad) |
+| `< 2.5.0` | Sin soporte — se recomienda actualizar a la última versión publicada |
 
 ---
 
@@ -42,6 +42,7 @@ Incluye en tu reporte:
 El proyecto aplica controles verificados automáticamente por `ArchitectureStandardsTest`, `Detekt`, `Android Lint` y `cargo clippy`:
 - Cero `.unwrap()` / `.expect()` en código de producción Rust (`rust/nextscan-core/src/`).
 - Escáner lineal de diccionarios PDF (`PdfDictionaryTokenScanner`) con protección contra *smuggling* e inspección acotada de `/ObjStm`.
-- Conexiones de red confinadas exclusivamente a `SecureGoogleFontGateway.kt` sobre HTTPS sin tráfico en texto plano.
+- Conexiones de red confinadas exclusivamente a `SecureGoogleFontGateway.kt`, `SecureAppUpdateChecker.kt` y `SecureOcrLanguageGateway.kt` sobre HTTPS sin tráfico en texto plano, con verificación SHA-256 *fail-closed* sobre paquetes OCR anclados a un commit inmutable (`tessdata_fast` `4.1.0`).
 - Exclusión total de copias en la nube (`data_extraction_rules.xml` y `fullBackupContent="false"`).
 - Eliminación de `Log.v/d/i` en compilaciones Release mediante R8 Full Mode.
+- Prohibición automatizada de `runCatching` dentro de funciones `suspend` para preservar la cancelación cooperativa.

@@ -9,6 +9,7 @@ import com.nextscan.app.domain.model.OcrLanguagePack
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.security.MessageDigest
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
@@ -27,37 +28,75 @@ data class OfficialOcrPackOption(
   val nameEs: String,
   val nameEn: String,
   val approxSizeLabel: String,
+  val expectedSha256: String,
 )
 
 /**
  * Pasarela HTTPS endurecida *fail-closed* para descargar en 1 toque diccionarios oficiales
- * `.traineddata` (`tesseract-ocr/tessdata_fast`), únicamente cuando el usuario lo solicita:
- * - Host estricto (`raw.githubusercontent.com`), redirecciones acotadas (`<= 2`) a hosts oficiales
- *   de GitHub, TLS 1.2/1.3, sin caché ni cookies.
+ * `.traineddata` (`tesseract-ocr/tessdata_fast` tag `4.1.0`), únicamente cuando el usuario lo solicita:
+ * - Commit inmutable (`65727574dfcd264acbb0c3e07860e4e9e9b22185`), host estricto (`raw.githubusercontent.com`),
+ *   redirecciones acotadas (`<= 2`) a hosts oficiales de GitHub, TLS 1.2/1.3, sin caché ni cookies.
  * - Validación rigurosa del payload: tamaño (`100 KB .. 25 MB`), sin prefijos HTML/JSON, cabecera
- *   binaria Tessdata y tabla de offsets coherente antes de instalar de forma atómica.
+ *   binaria Tessdata, tabla de offsets coherente y **huella SHA-256 exacta** antes de instalar.
  */
 object SecureOcrLanguageGateway {
 
   const val MIN_OFFICIAL_PACK_BYTES = 100 * 1024
   const val MAX_OFFICIAL_PACK_BYTES = 25 * 1024 * 1024
+  const val PINNED_TESSDATA_COMMIT = "65727574dfcd264acbb0c3e07860e4e9e9b22185"
   private const val CONNECT_TIMEOUT_MS = 10_000
   private const val READ_TIMEOUT_MS = 20_000
   private const val MAX_REDIRECTS = 2
-  private const val BASE_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/"
+  private const val BASE_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$PINNED_TESSDATA_COMMIT/"
   private const val PRIMARY_HOST = "raw.githubusercontent.com"
   private val ALLOWED_REDIRECT_HOSTS = setOf("raw.githubusercontent.com", "github.com", "objects.githubusercontent.com")
-  private val PRIMARY_PATH_REGEX = Regex("""^/tesseract-ocr/tessdata_fast/main/[a-z]{3}\.traineddata$""")
+  private val PRIMARY_PATH_REGEX = Regex("""^/tesseract-ocr/tessdata_fast/$PINNED_TESSDATA_COMMIT/[a-z]{3}\.traineddata$""")
 
-  /** Catálogo curado de paquetes oficiales ligeros (`tessdata_fast`). */
+  /** Catálogo curado de paquetes oficiales ligeros (`tessdata_fast` `4.1.0` con SHA-256 verificado). */
   val OFFICIAL_CATALOG: List<OfficialOcrPackOption> =
     listOf(
-      OfficialOcrPackOption("eng", "Inglés (English)", "English", "~4.1 MB"),
-      OfficialOcrPackOption("por", "Portugués (Português)", "Portuguese", "~1.9 MB"),
-      OfficialOcrPackOption("fra", "Francés (Français)", "French", "~2.0 MB"),
-      OfficialOcrPackOption("deu", "Alemán (Deutsch)", "German", "~2.3 MB"),
-      OfficialOcrPackOption("ita", "Italiano", "Italian", "~2.5 MB"),
-      OfficialOcrPackOption("cat", "Catalán", "Catalan", "~1.8 MB"),
+      OfficialOcrPackOption(
+        code = "eng",
+        nameEs = "Inglés (English)",
+        nameEn = "English",
+        approxSizeLabel = "~4.1 MB",
+        expectedSha256 = "7D4322BD2A7749724879683FC3912CB542F19906C83BCC1A52132556427170B2",
+      ),
+      OfficialOcrPackOption(
+        code = "por",
+        nameEs = "Portugués (Português)",
+        nameEn = "Portuguese",
+        approxSizeLabel = "~2.0 MB",
+        expectedSha256 = "C4932B937207A9514B7514D518B931A99938C02A28A5A5A553F8599ED58B7DEB",
+      ),
+      OfficialOcrPackOption(
+        code = "fra",
+        nameEs = "Francés (Français)",
+        nameEn = "French",
+        approxSizeLabel = "~1.1 MB",
+        expectedSha256 = "CED037562E8C80C13122DECE28DD477D399AF80911A28791A66A63AC1E3445CA",
+      ),
+      OfficialOcrPackOption(
+        code = "deu",
+        nameEs = "Alemán (Deutsch)",
+        nameEn = "German",
+        approxSizeLabel = "~1.5 MB",
+        expectedSha256 = "19D219BBB6672C869D20A9636C6816A81EB9A71796CB93EBE0CB1530E2CDB22D",
+      ),
+      OfficialOcrPackOption(
+        code = "ita",
+        nameEs = "Italiano",
+        nameEn = "Italian",
+        approxSizeLabel = "~2.7 MB",
+        expectedSha256 = "B8F89E1E785118DAC4D51AE042C029A64EDB5C3EE42EF73027A6D412748D8827",
+      ),
+      OfficialOcrPackOption(
+        code = "cat",
+        nameEs = "Catalán",
+        nameEn = "Catalan",
+        approxSizeLabel = "~1.1 MB",
+        expectedSha256 = "250DB73CD5B380D2798581295DC12F20D0828CDB335A65D833D12DFDBF57117D",
+      ),
     )
 
   /** Construye la URL canónica oficial únicamente para códigos presentes en [OFFICIAL_CATALOG]. */
@@ -80,11 +119,25 @@ object SecureOcrLanguageGateway {
     }
   }
 
-  /** Verifica tamaño, ausencia de HTML/JSON, firma Tessdata y coherencia de tabla de offsets. */
+  /** Calcula la huella SHA-256 en hexadecimal en mayúsculas de un arreglo de bytes. */
+  fun computeSha256Hex(bytes: ByteArray): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+    val hex = CharArray(digest.size * 2)
+    val alphabet = "0123456789ABCDEF"
+    for (i in digest.indices) {
+      val v = digest[i].toInt() and 0xFF
+      hex[i * 2] = alphabet[v ushr 4]
+      hex[i * 2 + 1] = alphabet[v and 0x0F]
+    }
+    return String(hex)
+  }
+
+  /** Verifica tamaño, ausencia de HTML/JSON, firma Tessdata, tabla de offsets y huella SHA-256 opcional. */
   fun validateDownloadedPayload(
     bytes: ByteArray,
     manager: OcrLanguageManager,
     minBytes: Int = MIN_OFFICIAL_PACK_BYTES,
+    expectedSha256: String? = null,
   ): Result<Unit> =
     runCatching {
       require(bytes.size >= minBytes) { "El diccionario descargado es demasiado pequeño o está incompleto." }
@@ -104,9 +157,15 @@ object SecureOcrLanguageGateway {
       require(entryCount in 1..32 && 4L + entryCount.toLong() * 8L <= bytes.size.toLong()) {
         "La tabla interna del diccionario OCR está corrupta."
       }
+      if (!expectedSha256.isNullOrBlank()) {
+        val actual = computeSha256Hex(bytes)
+        require(actual.equals(expectedSha256.trim(), ignoreCase = true)) {
+          "La huella SHA-256 del diccionario OCR no coincide. Se descartó por seguridad."
+        }
+      }
     }
 
-  /** Descarga, verifica e instala de forma atómica un diccionario oficial `tessdata_fast`. */
+  /** Descarga, verifica (incluyendo SHA-256 *fail-closed*) e instala atómicamente un diccionario oficial. */
   suspend fun downloadAndInstallPack(
     context: Context,
     code: String,
@@ -115,13 +174,20 @@ object SecureOcrLanguageGateway {
   ): Result<OcrLanguagePack> =
     withContext(Dispatchers.IO) {
       val cleanCode = code.trim().lowercase()
+      val option =
+        OFFICIAL_CATALOG.firstOrNull { it.code == cleanCode }
+          ?: return@withContext Result.failure(IllegalArgumentException("Idioma OCR no autorizado para descarga automática."))
       val initialUrl =
         canonicalUrlForCode(cleanCode)
           ?: return@withContext Result.failure(IllegalArgumentException("Idioma OCR no autorizado para descarga automática."))
       val res =
         runCancelSafeCatching {
           val bytes = fetchBytesBounded(initialUrl, onProgress)
-          validateDownloadedPayload(bytes, manager).getOrThrow()
+          validateDownloadedPayload(
+            bytes = bytes,
+            manager = manager,
+            expectedSha256 = option.expectedSha256,
+          ).getOrThrow()
           manager.importTrainedDataBytes(cleanCode, bytes).getOrThrow()
         }
       res.recoverCatching { err ->
@@ -142,7 +208,10 @@ object SecureOcrLanguageGateway {
         conn.hostnameVerifier = HttpsURLConnection.getDefaultHostnameVerifier()
         runCancelSafeCatching { SSLContext.getInstance("TLSv1.3") }
           .recoverCatching { SSLContext.getInstance("TLSv1.2") }
-          .onSuccess { ctx -> ctx.init(null, null, null); conn.sslSocketFactory = ctx.socketFactory }
+          .onSuccess { ctx ->
+            ctx.init(null, null, null)
+            conn.sslSocketFactory = ctx.socketFactory
+          }
         conn.requestMethod = "GET"
         conn.connectTimeout = CONNECT_TIMEOUT_MS
         conn.readTimeout = READ_TIMEOUT_MS
@@ -186,7 +255,10 @@ object SecureOcrLanguageGateway {
             out.write(buffer, 0, n)
             if (contentLen > 0L) {
               val pct = ((total * 100L) / contentLen).toInt().coerceIn(0, 99)
-              if (pct != lastPct) { lastPct = pct; onProgress(pct) }
+              if (pct != lastPct) {
+                lastPct = pct
+                onProgress(pct)
+              }
             }
           }
         }

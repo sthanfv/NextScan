@@ -7,6 +7,7 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.util.LruCache
 import com.nextscan.app.core.DocumentSecurityValidator
+import com.nextscan.app.core.runCancelSafeCatching
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -47,7 +48,7 @@ class PdfViewerSession private constructor(
         pageCache.get(pageIndex)?.let { cached ->
           if (!cached.isRecycled) return@withLock Result.success(cached)
         }
-        runCatching {
+        runCancelSafeCatching {
           renderer.openPage(pageIndex).use { page ->
             val srcW = page.width.coerceAtLeast(1).toFloat()
             val srcH = page.height.coerceAtLeast(1).toFloat()
@@ -72,8 +73,8 @@ class PdfViewerSession private constructor(
         if (closed) return@withLock
         closed = true
         pageCache.evictAll()
-        runCatching { renderer.close() }
-        runCatching { pfd.close() }
+        runCancelSafeCatching { renderer.close() }
+        runCancelSafeCatching { pfd.close() }
       }
     }
   }
@@ -88,17 +89,17 @@ class PdfViewerSession private constructor(
 
     suspend fun open(pdfFile: File): Result<PdfViewerSession> =
       withContext(Dispatchers.IO) {
-        runCatching {
+        runCancelSafeCatching {
           DocumentSecurityValidator.validatePdfFile(pdfFile).getOrThrow()
           val descriptor = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
           val renderer =
             try {
               PdfRenderer(descriptor)
             } catch (sec: SecurityException) {
-              runCatching { descriptor.close() }
+              runCancelSafeCatching { descriptor.close() }
               throw SecurityException(ENCRYPTED_PDF_MESSAGE, sec)
             } catch (err: Throwable) {
-              runCatching { descriptor.close() }
+              runCancelSafeCatching { descriptor.close() }
               throw IllegalStateException("No se pudo abrir el documento (puede estar dañado o protegido).", err)
             }
           PdfViewerSession(descriptor, renderer)

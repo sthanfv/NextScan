@@ -57,8 +57,14 @@ internal class DraftSessionCoordinator(
   fun stepEditorHistory(isUndo: Boolean) {
     val s = uiState.value
     if (s.isBusy) return
-    if (isUndo && s.editorUndoStack.isNotEmpty()) { uiState.update { it.undoEditorPages() }; return }
-    if (!isUndo && s.editorRedoStack.isNotEmpty()) { uiState.update { it.redoEditorPages() }; return }
+    if (isUndo && s.editorUndoStack.isNotEmpty()) {
+      uiState.update { it.undoEditorPages() }
+      return
+    }
+    if (!isUndo && s.editorRedoStack.isNotEmpty()) {
+      uiState.update { it.redoEditorPages() }
+      return
+    }
     val dm = draftManager ?: return
     val src = s.editorSourceDocument ?: return
     val busyMsg = if (isUndo) "Deshaciendo última edición…" else "Rehaciendo edición…"

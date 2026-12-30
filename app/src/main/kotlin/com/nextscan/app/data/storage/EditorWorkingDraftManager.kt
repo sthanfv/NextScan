@@ -5,6 +5,7 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.runtime.Immutable
 import com.nextscan.app.core.DocumentSecurityValidator
+import com.nextscan.app.core.runCancelSafeCatching
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import java.io.File
 import java.util.UUID
@@ -88,7 +89,7 @@ class EditorWorkingDraftManager(
   suspend fun startSession(source: PdfDocumentEntry): Result<PdfDocumentEntry> =
     withContext(Dispatchers.IO) {
       mutex.withLock {
-        runCatching {
+        runCancelSafeCatching {
           clearSnapshotsInternal()
           val srcFile = File(source.filePath)
           require(srcFile.exists() && srcFile.length() > 0L) { "No se encontró el documento original." }
@@ -117,7 +118,7 @@ class EditorWorkingDraftManager(
   ): Result<PdfDocumentEntry> =
     withContext(Dispatchers.IO) {
       mutex.withLock {
-        runCatching {
+        runCancelSafeCatching {
           clearSnapshotsInternal()
           writeBytesAtomic(activePdfFile, blankPdfBytes)
           DocumentSecurityValidator.validateOutputPdfFile(
@@ -149,7 +150,7 @@ class EditorWorkingDraftManager(
   ): Result<PdfDocumentEntry> =
     withContext(Dispatchers.IO) {
       mutex.withLock {
-        runCatching {
+        runCancelSafeCatching {
           val pages = pageCounter(newPdfBytes).coerceAtLeast(1)
           if (activePdfFile.exists() && activePdfFile.length() > 0L) {
             val snap = File(draftDir, "undo_${System.nanoTime()}_${UUID.randomUUID()}.pdf")
@@ -189,7 +190,7 @@ class EditorWorkingDraftManager(
   ): Result<PdfDocumentEntry> =
     withContext(Dispatchers.IO) {
       mutex.withLock {
-        runCatching {
+        runCancelSafeCatching {
           clearSnapshotsInternal()
           val pages = pageCounter(newPdfBytes).coerceAtLeast(1)
           writeBytesAtomic(activePdfFile, newPdfBytes)
@@ -219,7 +220,7 @@ class EditorWorkingDraftManager(
     withContext(Dispatchers.IO) {
       mutex.withLock {
         if (undoHistory.isEmpty()) return@withContext null
-        runCatching {
+        runCancelSafeCatching {
           val prevSnap = undoHistory.removeLast()
           if (activePdfFile.exists()) {
             val redoSnap = File(draftDir, "redo_${System.nanoTime()}.pdf")
@@ -227,7 +228,7 @@ class EditorWorkingDraftManager(
             redoHistory.addLast(redoSnap)
           }
           copyAtomic(prevSnap, activePdfFile)
-          runCatching { prevSnap.delete() }
+          runCancelSafeCatching { prevSnap.delete() }
           enforceSnapshotBudget()
           val pages = countActivePdfPagesLightweight()
           val steps = (currentStepCount - 1).coerceAtLeast(0)
@@ -243,7 +244,7 @@ class EditorWorkingDraftManager(
     withContext(Dispatchers.IO) {
       mutex.withLock {
         if (redoHistory.isEmpty()) return@withContext null
-        runCatching {
+        runCancelSafeCatching {
           val nextSnap = redoHistory.removeLast()
           if (activePdfFile.exists()) {
             val undoSnap = File(draftDir, "undo_${System.nanoTime()}.pdf")
@@ -251,7 +252,7 @@ class EditorWorkingDraftManager(
             undoHistory.addLast(undoSnap)
           }
           copyAtomic(nextSnap, activePdfFile)
-          runCatching { nextSnap.delete() }
+          runCancelSafeCatching { nextSnap.delete() }
           enforceSnapshotBudget()
           val pages = countActivePdfPagesLightweight()
           val steps = currentStepCount + 1
@@ -277,13 +278,13 @@ class EditorWorkingDraftManager(
   suspend fun peekRecoverableSession(): RecoverableDraftInfo? =
     withContext(Dispatchers.IO) {
       mutex.withLock {
-        runCatching {
-          if (!metaFile.exists() || !activePdfFile.exists()) return@runCatching null
+        runCancelSafeCatching {
+          if (!metaFile.exists() || !activePdfFile.exists()) return@runCancelSafeCatching null
           val validOut =
             DocumentSecurityValidator.validateOutputPdfFile(activePdfFile, expectedSizeBytes = activePdfFile.length())
-          if (validOut.isFailure) return@runCatching null
+          if (validOut.isFailure) return@runCancelSafeCatching null
           val obj = JSONObject(metaFile.readText())
-          if (!obj.optBoolean("dirty", false)) return@runCatching null
+          if (!obj.optBoolean("dirty", false)) return@runCancelSafeCatching null
           RecoverableDraftInfo(
             sourceDocId = obj.getString("sourceId"),
             sourceDisplayName = obj.getString("displayName"),
@@ -305,8 +306,8 @@ class EditorWorkingDraftManager(
     withContext(Dispatchers.IO) {
       mutex.withLock {
         clearSnapshotsInternal()
-        runCatching { activePdfFile.delete() }
-        runCatching { metaFile.delete() }
+        runCancelSafeCatching { activePdfFile.delete() }
+        runCancelSafeCatching { metaFile.delete() }
       }
     }
 
@@ -332,9 +333,7 @@ class EditorWorkingDraftManager(
         .put("pages", pageCount).put("dirty", dirty)
         .put("steps", editSteps).put("isNewDocument", isNewDocument)
         .put("savedAt", System.currentTimeMillis())
-    val tmp = File(draftDir, "$META_FILE_NAME.tmp")
-    tmp.writeText(json.toString())
-    if (!tmp.renameTo(metaFile)) { tmp.copyTo(metaFile, overwrite = true); tmp.delete() }
+    writeTempAndCommit(metaFile) { it.writeText(json.toString()) }
   }
 
   /** Poda instantáneas antiguas por cantidad y presupuesto máximo de bytes en disco. */
@@ -367,16 +366,19 @@ class EditorWorkingDraftManager(
     while (queue.isNotEmpty()) runCatching { queue.removeFirst().delete() }
   }
 
-  private fun copyAtomic(src: File, dst: File) {
-    val tmp = File(dst.parentFile, "${dst.name}.tmp")
-    src.inputStream().use { input -> tmp.outputStream().use { out -> input.copyTo(out) } }
-    if (!tmp.renameTo(dst)) { tmp.copyTo(dst, overwrite = true); tmp.delete() }
-  }
+  private fun copyAtomic(src: File, dst: File) =
+    writeTempAndCommit(dst) { tmp -> src.inputStream().use { input -> tmp.outputStream().use { out -> input.copyTo(out) } } }
 
-  private fun writeBytesAtomic(dst: File, bytes: ByteArray) {
+  private fun writeBytesAtomic(dst: File, bytes: ByteArray) =
+    writeTempAndCommit(dst) { it.writeBytes(bytes) }
+
+  private fun writeTempAndCommit(dst: File, writer: (File) -> Unit) {
     val tmp = File(dst.parentFile, "${dst.name}.tmp")
-    tmp.writeBytes(bytes)
-    if (!tmp.renameTo(dst)) { tmp.copyTo(dst, overwrite = true); tmp.delete() }
+    writer(tmp)
+    if (!tmp.renameTo(dst)) {
+      tmp.copyTo(dst, overwrite = true)
+      tmp.delete()
+    }
   }
 
   companion object {

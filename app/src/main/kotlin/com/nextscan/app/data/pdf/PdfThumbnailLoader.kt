@@ -8,6 +8,7 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.util.LruCache
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.core.runCancelSafeCatching
 import java.io.File
 import java.util.LinkedHashMap
 import kotlinx.coroutines.Dispatchers
@@ -152,7 +153,7 @@ class PdfThumbnailLoader(
     runBoundedIo {
       val file = File(filePath)
       if (!file.exists() || file.length() == 0L) return@runBoundedIo null
-      runCatching {
+      runCancelSafeCatching {
         val opts = BitmapFactory.Options().apply {
           inSampleSize = sampleSize.coerceAtLeast(1)
           inPreferredConfig = Bitmap.Config.RGB_565
@@ -166,7 +167,7 @@ class PdfThumbnailLoader(
     runBoundedIo {
       val file = File(filePath)
       if (!file.exists() || file.length() == 0L) return@runBoundedIo null
-      runCatching {
+      runCancelSafeCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         val longest = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)

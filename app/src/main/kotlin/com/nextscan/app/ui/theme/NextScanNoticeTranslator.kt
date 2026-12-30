@@ -120,6 +120,8 @@ object NextScanNoticeTranslator {
       "Debe permanecer al menos un idioma OCR activo." to "At least one OCR language must remain active.",
       "No se pudo importar el diccionario OCR." to "Could not import OCR dictionary.",
       "No se pudo descargar el diccionario OCR." to "Could not download OCR dictionary.",
+      "La huella SHA-256 del diccionario OCR no coincide. Se descartó por seguridad." to
+        "The OCR dictionary SHA-256 checksum does not match. Discarded for safety.",
       "No se pudo eliminar el diccionario." to "Could not remove dictionary.",
       "No se pudo convertir el documento." to "Could not convert document.",
       "No se pudo abrir el archivo de fuente seleccionado." to "Could not open the selected font file.",

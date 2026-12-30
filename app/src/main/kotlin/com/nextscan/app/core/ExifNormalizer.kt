@@ -70,9 +70,15 @@ object ExifNormalizer {
       ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> Matrix().apply { postScale(-1f, 1f) }
       ExifInterface.ORIENTATION_ROTATE_180 -> Matrix().apply { postRotate(180f) }
       ExifInterface.ORIENTATION_FLIP_VERTICAL -> Matrix().apply { postScale(1f, -1f) }
-      ExifInterface.ORIENTATION_TRANSPOSE -> Matrix().apply { postRotate(90f); postScale(-1f, 1f) }
+      ExifInterface.ORIENTATION_TRANSPOSE -> Matrix().apply {
+        postRotate(90f)
+        postScale(-1f, 1f)
+      }
       ExifInterface.ORIENTATION_ROTATE_90 -> Matrix().apply { postRotate(90f) }
-      ExifInterface.ORIENTATION_TRANSVERSE -> Matrix().apply { postRotate(270f); postScale(-1f, 1f) }
+      ExifInterface.ORIENTATION_TRANSVERSE -> Matrix().apply {
+        postRotate(270f)
+        postScale(-1f, 1f)
+      }
       ExifInterface.ORIENTATION_ROTATE_270 -> Matrix().apply { postRotate(270f) }
       else -> null
     }

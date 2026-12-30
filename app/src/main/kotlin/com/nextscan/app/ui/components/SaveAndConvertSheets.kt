@@ -176,7 +176,10 @@ fun SaveOrExportDraftBottomSheet(
             )
           },
         modifier = Modifier.testTag("btn_guardar_reemplazar_original"),
-      ) { onDismiss(); onOverwriteOriginal() }
+      ) {
+        onDismiss()
+        onOverwriteOriginal()
+      }
 
       SheetActionRow(
         icon = Icons.Rounded.CopyAll,
@@ -192,14 +195,20 @@ fun SaveOrExportDraftBottomSheet(
         title = s.tr("Compartir PDF ahora", "Share PDF now"),
         subtitle = s.tr("Envía el documento editado por WhatsApp, correo o Drive", "Send the edited PDF via messaging, email or Drive"),
         modifier = Modifier.testTag("btn_compartir_borrador"),
-      ) { onDismiss(); onShareCurrentPdf() }
+      ) {
+        onDismiss()
+        onShareCurrentPdf()
+      }
 
       SheetActionRow(
         icon = Icons.Rounded.Transform,
         title = s.tr("Convertir a Word, Presentación o PNG HD…", "Convert to Word, Slides or HD PNG…"),
         subtitle = s.tr("Exporta a .DOCX editable, .PPTX panorámico o imágenes 300 DPI", "Export to editable .DOCX, widescreen .PPTX or 300 DPI images"),
         modifier = Modifier.testTag("btn_abrir_convertidor_universal"),
-      ) { onDismiss(); onOpenConverter() }
+      ) {
+        onDismiss()
+        onOpenConverter()
+      }
 
       Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
       Spacer(modifier = Modifier.height(20.dp))
@@ -223,7 +232,12 @@ fun SaveOrExportDraftBottomSheet(
       confirmButton = {
         TextButton(
           enabled = copyName.trim().isNotEmpty(),
-          onClick = { val chosen = copyName.trim(); showCopyNameDialog = false; onDismiss(); onSaveAsNewCopy(chosen) },
+          onClick = {
+            val chosen = copyName.trim()
+            showCopyNameDialog = false
+            onDismiss()
+            onSaveAsNewCopy(chosen)
+          },
           modifier = Modifier.testTag("btn_confirmar_nombre_copia"),
         ) { Text(s.actionSaveCopy) }
       },
@@ -279,42 +293,60 @@ fun UniversalConverterBottomSheet(
         title = s.tr(ExportConversionFormat.WORD_DOCX.titleEs, "Word Document (.docx)"),
         subtitle = s.tr(ExportConversionFormat.WORD_DOCX.subtitleEs, "Editable text, paragraphs and layout"),
         modifier = Modifier.testTag("opcion_convertir_WORD_DOCX"),
-      ) { onDismiss(); onSelectSafFormat(ExportConversionFormat.WORD_DOCX) }
+      ) {
+        onDismiss()
+        onSelectSafFormat(ExportConversionFormat.WORD_DOCX)
+      }
 
       SheetActionRow(
         icon = Icons.Rounded.Slideshow,
         title = s.tr(ExportConversionFormat.PRESENTACION_PPTX.titleEs, "Presentation (.pptx)"),
         subtitle = s.tr(ExportConversionFormat.PRESENTACION_PPTX.subtitleEs, "Widescreen 16:9 HD slides"),
         modifier = Modifier.testTag("opcion_convertir_PRESENTACION_PPTX"),
-      ) { onDismiss(); onSelectSafFormat(ExportConversionFormat.PRESENTACION_PPTX) }
+      ) {
+        onDismiss()
+        onSelectSafFormat(ExportConversionFormat.PRESENTACION_PPTX)
+      }
 
       SheetActionRow(
         icon = Icons.Rounded.HighQuality,
         title = s.tr("Guardar páginas PNG 300 DPI en Galería", "Save 300 DPI PNG pages to Gallery"),
         subtitle = s.tr("Imágenes sin pérdida de máxima nitidez en Pictures/NextScan", "Lossless crisp images saved to Pictures/NextScan"),
         modifier = Modifier.testTag("opcion_convertir_png_galeria"),
-      ) { onDismiss(); onExportGalleryPng300Dpi() }
+      ) {
+        onDismiss()
+        onExportGalleryPng300Dpi()
+      }
 
       SheetActionRow(
         icon = Icons.Rounded.HighQuality,
         title = s.tr(ExportConversionFormat.PNG_300DPI_ZIP.titleEs, "300 DPI PNG package (.zip)"),
         subtitle = s.tr(ExportConversionFormat.PNG_300DPI_ZIP.subtitleEs, "All pages lossless in a single ZIP archive"),
         modifier = Modifier.testTag("opcion_convertir_PNG_300DPI_ZIP"),
-      ) { onDismiss(); onSelectSafFormat(ExportConversionFormat.PNG_300DPI_ZIP) }
+      ) {
+        onDismiss()
+        onSelectSafFormat(ExportConversionFormat.PNG_300DPI_ZIP)
+      }
 
       SheetActionRow(
         icon = Icons.Rounded.Image,
         title = s.tr("Guardar páginas JPG ligeras en Galería", "Save lightweight JPG pages to Gallery"),
         subtitle = s.tr("Ideal para enviar hojas sueltas rápido por mensajería", "Great for sharing individual pages quickly"),
         modifier = Modifier.testTag("opcion_convertir_jpg_galeria"),
-      ) { onDismiss(); onExportGalleryJpg() }
+      ) {
+        onDismiss()
+        onExportGalleryJpg()
+      }
 
       SheetActionRow(
         icon = Icons.AutoMirrored.Rounded.Article,
         title = s.tr(ExportConversionFormat.MARKDOWN_MD.titleEs, "Plain Markdown text (.md)"),
         subtitle = s.tr(ExportConversionFormat.MARKDOWN_MD.subtitleEs, "Clean extracted text ready for notes or docs"),
         modifier = Modifier.testTag("opcion_convertir_MARKDOWN_MD"),
-      ) { onDismiss(); onSelectSafFormat(ExportConversionFormat.MARKDOWN_MD) }
+      ) {
+        onDismiss()
+        onSelectSafFormat(ExportConversionFormat.MARKDOWN_MD)
+      }
 
       Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
       Spacer(modifier = Modifier.height(20.dp))

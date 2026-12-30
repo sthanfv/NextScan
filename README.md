@@ -17,13 +17,13 @@ Combina una interfaz nativa **Content-First** con **Skin Adaptativo «Mica / Cri
 
 ## Principios de Ingeniería y Privacidad
 
-- **Privacidad local estricta y red confinada bajo tu permiso:** tus cédulas, facturas, contratos y firmas nunca salen del teléfono. Sin anuncios, sin rastreadores y sin Google Play Services; la red HTTPS cifrada únicamente se activa si tú pulsas explícitamente descargar una fuente en Google Fonts (`SecureGoogleFontGateway`) o comprobar actualizaciones oficiales en GitHub Releases (`SecureAppUpdateChecker`, verificación *fail-closed*).
+- **Privacidad local estricta y red confinada bajo tu permiso:** tus cédulas, facturas, contratos y firmas nunca salen del teléfono. Sin anuncios, sin rastreadores y sin Google Play Services; la red HTTPS cifrada únicamente se activa si tú pulsas explícitamente descargar una fuente en Google Fonts (`SecureGoogleFontGateway`), comprobar actualizaciones oficiales en GitHub Releases (`SecureAppUpdateChecker`, verificación *fail-closed*) o descargar un diccionario OCR oficial verificado por SHA-256 (`SecureOcrLanguageGateway`, `tessdata_fast` `4.1.0`).
 - **Concurrencia controlada sin saturar el procesador:** `ProcessingScheduler` dosifica tareas de CPU y E/S según el hardware real (`Semaphore` + `limitedParallelism`), cede tiempo entre páginas pesadas (`yield` / respiro térmico ante presión de heap), protege equipos de baja RAM ante PDFs gigantes (`> 40 MB`) y compila PDFs multipágina en *streaming*.
 - **Cero consumo en segundo plano:** cada módulo arranca solo cuando lo usas, verifica su resultado y se detiene al terminar (`ON_STOP` y `DisposableEffect` desvinculan CameraX y liberan memoria al instante).
 - **Cero fallas silenciosas:** el motor Rust prohíbe `.unwrap()`/`.expect()` en producción; PDFs protegidos por contraseña, imágenes rotadas por EXIF o modelos OCR ausentes se gestionan con mensajes claros y recuperables en español.
 - **Escudo estricto de entradas y salidas (`DocumentSecurityValidator` + `PdfDictionaryTokenScanner`):** valida firma real, integridad (`%PDF-`/`%%EOF` y conteo exacto de bytes), dimensiones seguras de fotos (`≤ 64 MP`), esquemas de URIs entrantes, inspecciona `/ObjStm` comprimidos (máx. `16 MB`, *fail-closed*), escanea archivos grandes en *streaming* (`> 45 MB` hasta `180 MB`), bloquea smuggling por comentarios/literales y contenido activo (`/JavaScript`, `/JS`, ofuscación `#XX`, `/Launch`, `/SubmitForm`, `/RichMedia`, `/XFA`, `/OpenAction`+`/URI`), confina el intercambio temporal a `cacheDir/shared_docs/` y desactiva extracción/backup en la nube (`data_extraction_rules.xml`).
 - **Accesos directos Android con colas seguras:** integración directa con otras apps y almacenamiento del equipo mediante selectores nativos multiarchivo (`OpenMultipleDocuments`, `PickMultipleVisualMedia`, `CreateDocument`, `FileProvider`, `ACTION_VIEW`/`ACTION_SEND`/`ACTION_SEND_MULTIPLE`) con colas FIFO serializadas y estado transitorio retenido en `ViewModel` (`SafExportStagingHolder`).
-- **Calidad estricta:** límite inmutable **`≤ 400` líneas** por archivo `.kt` y `.rs`, versionado aislado en [`version.properties`](version.properties), análisis estático (`Detekt` + `Android Lint` + `cargo clippy`) y pruebas reales de comportamiento y seguridad (`cargo test` + JUnit/Robolectric/Compose UI).
+- **Calidad estricta:** límite inmutable **`≤ 400` líneas** y prohibición de punto y coma (`;`/`;;`) por archivo `.kt` mediante reglas personalizadas de **Detekt 2.0** (`:detekt-rules`: `MaxFileLines` y `NoSemicolons`), además de **`≤ 400` líneas** en `.rs`, versionado aislado en [`version.properties`](version.properties), análisis estático (`Detekt` + `Android Lint` + `cargo clippy`) y pruebas reales de comportamiento y seguridad (`cargo test` + JUnit/Robolectric/Compose UI).
 
 ---
 
@@ -82,16 +82,20 @@ cargo clippy -- -D warnings
 # 3. (Opcional OCR offline) Copiar el diccionario spa.traineddata (tessdata_fast):
 # app/src/main/assets/tessdata/spa.traineddata
 
-# 4. Validación Android (Detekt + pruebas unitarias + Lint + Release R8):
+# 4. Validación Android (pruebas de :detekt-rules + Detekt + pruebas unitarias + Lint):
 cd ../..
 ./gradlew verifyAll
 ./gradlew :app:assembleRelease
+
+# 5. Baseline Profile y Macrobenchmarks (requiere dispositivo físico o emulador API 33+):
+./gradlew :app:generateBaselineProfile
+./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest
 ```
 
 ### ABIs nativas publicadas y red opcional
 
 - **ABIs en el APK oficial:** `arm64-v8a` y `armeabi-v7a` (alineación ELF de 16 KB para Android 15+). Los equipos `x86_64` funcionan mediante el respaldo puro en Kotlin o pueden compilar `libnextscan_core.so` con `./scripts/build_rust_android.sh --include-x86_64`.
-- **Permiso `INTERNET`:** NextScan nunca sube tus documentos ni realiza conexiones automáticas en segundo plano. La red solo se usa si pulsas **Descargar fuente** (`SecureGoogleFontGateway`, Google Fonts con verificación SFNT) o **Buscar actualizaciones** (`SecureAppUpdateChecker`, GitHub Releases con verificación *fail-closed* de propietario y SHA-256); también puedes importar fuentes `.TTF` / `.OTF` sin conexión. Consulta [`PRIVACY.md`](PRIVACY.md).
+- **Permiso `INTERNET`:** NextScan nunca sube tus documentos ni realiza conexiones automáticas en segundo plano. La red solo se usa si pulsas **Descargar fuente** (`SecureGoogleFontGateway`, Google Fonts con verificación SFNT), **Buscar actualizaciones** (`SecureAppUpdateChecker`, GitHub Releases con verificación *fail-closed* de propietario y SHA-256) o **Descargar idioma OCR** (`SecureOcrLanguageGateway`, `tessdata_fast` `4.1.0` anclado a commit inmutable y verificado por SHA-256); también puedes importar fuentes `.TTF` / `.OTF` y diccionarios `.traineddata` sin conexión. Consulta [`PRIVACY.md`](PRIVACY.md).
 
 ---
 

@@ -120,8 +120,14 @@ object SobelEdgeDetector {
     var foundP5 = false
     for (i in 0..255) {
       acc += hist[i]
-      if (!foundP5 && acc >= p5Target) { p5 = i; foundP5 = true }
-      if (acc >= p95Target) { p95 = i; break }
+      if (!foundP5 && acc >= p5Target) {
+        p5 = i
+        foundP5 = true
+      }
+      if (acc >= p95Target) {
+        p95 = i
+        break
+      }
     }
     val span = (p95 - p5)
     if (span < 10) return src

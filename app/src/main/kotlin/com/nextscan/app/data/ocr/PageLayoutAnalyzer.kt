@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.core.runCancelSafeCatching
+import com.nextscan.app.core.runSuspendCatching
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.domain.model.DetectedPdfTextLine
@@ -39,7 +41,7 @@ class PageLayoutAnalyzer(
     // 1. Intento instantáneo sobre capa digital PDF en Rust bajo presupuesto de E/S
     if (file.length() <= MAX_DIGITAL_INSPECT_BYTES) {
       val readDigital: suspend () -> List<DetectedPdfTextLine> = {
-        runCatching {
+        runCancelSafeCatching {
           nativeEngine.inspectPdfPageLayout(file.readBytes(), page1Based).getOrDefault(emptyList())
         }.getOrDefault(emptyList())
       }
@@ -51,7 +53,7 @@ class PageLayoutAnalyzer(
     val bmp = renderedPageBitmap ?: return emptyList()
     val ocr = ocrEngine ?: return emptyList()
     if (ocr.ensureSpanishModelReady().isFailure) return emptyList()
-    return runCatching { extractScannedLinesViaHocr(bmp) }.getOrDefault(emptyList())
+    return runSuspendCatching { extractScannedLinesViaHocr(bmp) }.getOrDefault(emptyList())
   }
 
   private suspend fun extractScannedLinesViaHocr(bitmap: Bitmap): List<DetectedPdfTextLine> {
@@ -155,13 +157,17 @@ class PageLayoutAnalyzer(
           val b = Color.blue(px)
           // Ignorar trazos de tinta oscura en el borde al calcular el tono del papel
           if (r + g + b >= 360) {
-            rs += r; gs += g; bs += b
+            rs += r
+            gs += g
+            bs += b
           }
         }
         x += stepX
       }
       if (rs.size < 4) return 0xFFFFFF
-      rs.sort(); gs.sort(); bs.sort()
+      rs.sort()
+      gs.sort()
+      bs.sort()
       val mid = rs.size / 2
       return ((rs[mid] and 0xFF) shl 16) or ((gs[mid] and 0xFF) shl 8) or (bs[mid] and 0xFF)
     }
@@ -188,7 +194,9 @@ class PageLayoutAnalyzer(
         var x = x0
         while (x <= x1) {
           val px = bmp.getPixel(x, y)
-          val r = Color.red(px); val g = Color.green(px); val b = Color.blue(px)
+          val r = Color.red(px)
+          val g = Color.green(px)
+          val b = Color.blue(px)
           val luma = (r * 77 + g * 150 + b * 29) shr 8
           if (luma < bestLuma) {
             bestLuma = luma

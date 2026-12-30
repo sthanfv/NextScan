@@ -10,6 +10,7 @@ NextScan está licenciado bajo **GNU General Public License v3.0 (GPL-3.0)** y u
 - **AndroidX Biometric (`androidx.biometric:biometric`)** — Apache License 2.0
 - **Tesseract4Android (`cz.adaptech.tesseract4android:tesseract4android`)** — Apache License 2.0
 - **Haze (`dev.chrisbanes.haze:haze`)** — Apache License 2.0 (desenfoque GPU en Android 12+ con respaldo translúcido).
+- **AndroidX ProfileInstaller (`androidx.profileinstaller:profileinstaller`)** — Apache License 2.0 (instalación del Baseline Profile ART en tiempo de ejecución).
 
 ## Dependencias Rust (`rust/nextscan-core`)
 - **`image`** — MIT / Apache License 2.0

@@ -219,9 +219,19 @@ internal object RichDocumentPdfPrimitives {
 
   fun resolveFontKey(familyClass: String, bold: Boolean, italic: Boolean): String =
     when (familyClass) {
-      "serif" -> when { bold && italic -> "FSerifBI"; bold -> "FSerifB"; italic -> "FSerifI"; else -> "FSerif" }
+      "serif" -> when {
+        bold && italic -> "FSerifBI"
+        bold -> "FSerifB"
+        italic -> "FSerifI"
+        else -> "FSerif"
+      }
       "mono" -> if (bold) "FMonoB" else "FMono"
-      else -> when { bold && italic -> "FBI"; bold -> "FBold"; italic -> "FItal"; else -> "FReg" }
+      else -> when {
+        bold && italic -> "FBI"
+        bold -> "FBold"
+        italic -> "FItal"
+        else -> "FReg"
+      }
     }
 
   fun writeEncodedImageObject(w: LocalPdfStreamBuilder, img: LocalPdfVectorWriter.EncodedImage): Int {

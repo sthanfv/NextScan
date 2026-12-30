@@ -161,3 +161,11 @@ style:
     active: true
   WildcardImport:
     active: true
+
+nextscan:
+  active: true
+  MaxFileLines:
+    active: true
+    maxLines: 400
+  NoSemicolons:
+    active: true

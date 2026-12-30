@@ -263,18 +263,28 @@ object PdfPasswordCryptoEngine {
         encryptMetadata = encryptMetadata,
       )
     if (PdfCryptoCodec.verifyUserKey(userKey, fileId, uBytes, revision)) return userKey
+    userKey.fill(0)
 
     val recoveredUserPwd = PdfCryptoCodec.recoverUserPasswordFromOwner(pwdBytes, oBytes, revision, keyLenBytes)
-    val ownerDerivedKey =
-      PdfCryptoCodec.computeFileEncryptionKey(
-        userPwd = recoveredUserPwd,
-        ownerValue = oBytes,
-        permissions = permissions,
-        fileIdFirst = fileId,
-        revision = revision,
-        keyLengthBytes = keyLenBytes,
-        encryptMetadata = encryptMetadata,
-      )
-    return if (PdfCryptoCodec.verifyUserKey(ownerDerivedKey, fileId, uBytes, revision)) ownerDerivedKey else null
+    return try {
+      val ownerDerivedKey =
+        PdfCryptoCodec.computeFileEncryptionKey(
+          userPwd = recoveredUserPwd,
+          ownerValue = oBytes,
+          permissions = permissions,
+          fileIdFirst = fileId,
+          revision = revision,
+          keyLengthBytes = keyLenBytes,
+          encryptMetadata = encryptMetadata,
+        )
+      if (PdfCryptoCodec.verifyUserKey(ownerDerivedKey, fileId, uBytes, revision)) {
+        ownerDerivedKey
+      } else {
+        ownerDerivedKey.fill(0)
+        null
+      }
+    } finally {
+      recoveredUserPwd.fill(0)
+    }
   }
 }

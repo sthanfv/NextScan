@@ -73,8 +73,15 @@ class NextScanSmartLibraryBlockBTest {
       .getOrThrow()
 
   private fun freshRepository(ctx: Context): DocumentVaultRepository {
-    val docsDir = File(ctx.filesDir, "documents").apply { deleteRecursively(); mkdirs() }
-    File(ctx.filesDir, "trash").apply { deleteRecursively(); mkdirs() }
+    val docsDir =
+      File(ctx.filesDir, "documents").apply {
+        deleteRecursively()
+        mkdirs()
+      }
+    File(ctx.filesDir, "trash").apply {
+      deleteRecursively()
+      mkdirs()
+    }
     return DocumentVaultRepository(
       context = ctx,
       engine = AndroidLocalFallbackEngine(ctx.cacheDir),

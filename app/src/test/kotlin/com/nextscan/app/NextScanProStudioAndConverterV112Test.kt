@@ -230,7 +230,11 @@ class NextScanProStudioAndConverterV112Test {
         ),
       )
     val converter = PdfUniversalConverter(context = ctx, nativeEngine = engine)
-    val outDir = File(ctx.cacheDir, "conv_tests_v112").apply { deleteRecursively(); mkdirs() }
+    val outDir =
+      File(ctx.cacheDir, "conv_tests_v112").apply {
+        deleteRecursively()
+        mkdirs()
+      }
 
     // 1. Word editable (.docx) con texto, tildes y fuente reales
     val docxFile = File(outDir, "salida.docx")
@@ -261,7 +265,10 @@ class NextScanProStudioAndConverterV112Test {
       }.toByteArray()
     val names = mutableSetOf<String>()
     ZipInputStream(pptxBytes.inputStream()).use { zis ->
-      while (true) { val e = zis.nextEntry ?: break; names += e.name }
+      while (true) {
+        val e = zis.nextEntry ?: break
+        names += e.name
+      }
     }
     listOf(
       "[Content_Types].xml", "ppt/presentation.xml", "ppt/slideMasters/slideMaster1.xml",

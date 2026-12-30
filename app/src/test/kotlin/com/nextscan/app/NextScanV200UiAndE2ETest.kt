@@ -171,7 +171,10 @@ class NextScanV200UiAndE2ETest {
           onExportPdf = { _, _ -> },
           onDismiss = {},
           embedSearchableOcr = checked,
-          onToggleEmbedSearchableOcr = { next -> checked = next; searchableState = next },
+          onToggleEmbedSearchableOcr = { next ->
+            checked = next
+            searchableState = next
+          },
         )
       }
     }

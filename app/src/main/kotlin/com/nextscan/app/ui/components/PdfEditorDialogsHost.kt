@@ -94,9 +94,18 @@ fun PdfEditorDialogsHost(
         onVisibilityChange(visibility.copy(showAppendDialog = false))
         onAppendImageWithConfig(scale, keepOrig)
       },
-      onAppendExternalPdf = { onVisibilityChange(visibility.copy(showAppendDialog = false)); onAppendExternalPdf() },
-      onAppendBlankPage = { onVisibilityChange(visibility.copy(showAppendDialog = false)); onAppendBlankPage() },
-      onAppendScanBatch = { onVisibilityChange(visibility.copy(showAppendDialog = false)); onAppendScanBatch() },
+      onAppendExternalPdf = {
+        onVisibilityChange(visibility.copy(showAppendDialog = false))
+        onAppendExternalPdf()
+      },
+      onAppendBlankPage = {
+        onVisibilityChange(visibility.copy(showAppendDialog = false))
+        onAppendBlankPage()
+      },
+      onAppendScanBatch = {
+        onVisibilityChange(visibility.copy(showAppendDialog = false))
+        onAppendScanBatch()
+      },
     )
   }
   if (visibility.showSignatureDialog) {
@@ -123,7 +132,10 @@ fun PdfEditorDialogsHost(
         layoutAnalyzer = layoutAnalyzer,
         savedSignaturePng = savedSignaturePng,
         isNewBlankDocument = isNewDocument,
-        onAddBlankPage = { onVisibilityChange(visibility.copy(showDirectStudio = false)); onAppendBlankPage() },
+        onAddBlankPage = {
+          onVisibilityChange(visibility.copy(showDirectStudio = false))
+          onAppendBlankPage()
+        },
         onSystemPickerLaunching = onSystemPickerLaunching,
         onNotice = onReportNotice,
         onDismiss = { onVisibilityChange(visibility.copy(showDirectStudio = false)) },
@@ -133,12 +145,18 @@ fun PdfEditorDialogsHost(
         },
         onApplyComposedLayers =
           onApplyPageComposition?.let { handler ->
-            { batch -> onVisibilityChange(visibility.copy(showDirectStudio = false)); handler(batch) }
+            { batch ->
+              onVisibilityChange(visibility.copy(showDirectStudio = false))
+              handler(batch)
+            }
           },
         onApplyComposedLayersKeepOpen = onApplyPageComposition,
         onApplyAutoPaginatedText =
           onApplyAutoPaginatedText?.let { handler ->
-            { batch -> onVisibilityChange(visibility.copy(showDirectStudio = false)); handler(batch) }
+            { batch ->
+              onVisibilityChange(visibility.copy(showDirectStudio = false))
+              handler(batch)
+            }
           },
       )
     } else {
@@ -224,10 +242,18 @@ fun PdfEditorDialogsHost(
       },
       dismissButton = {
         TextButton(
-          onClick = { onVisibilityChange(visibility.copy(showExitGuardDialog = false)); onDiscardSession() },
+          onClick = {
+            onVisibilityChange(visibility.copy(showExitGuardDialog = false))
+            onDiscardSession()
+          },
           modifier = Modifier.testTag("btn_descartar_al_salir"),
         ) { Text(tr("Descartar", "Discard"), color = MaterialTheme.colorScheme.error) }
-        TextButton(onClick = { onVisibilityChange(visibility.copy(showExitGuardDialog = false)); onGoToLibrary() }) {
+        TextButton(
+          onClick = {
+            onVisibilityChange(visibility.copy(showExitGuardDialog = false))
+            onGoToLibrary()
+          },
+        ) {
           Text(tr("Salir sin guardar", "Exit without saving"))
         }
       },

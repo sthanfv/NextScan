@@ -108,6 +108,9 @@ internal object VaultPdfFileIo {
     runCancelSafeCatching {
       val out = context.contentResolver.openOutputStream(destUri)
         ?: throw IOException("No se pudo guardar en la carpeta elegida.")
-      out.use { it.write(bytes); it.flush() }
+      out.use {
+        it.write(bytes)
+        it.flush()
+      }
     }
 }

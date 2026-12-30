@@ -3,6 +3,7 @@ package com.nextscan.app.data.storage
 import android.content.Context
 import android.net.Uri
 import com.nextscan.app.core.DocumentSecurityValidator
+import com.nextscan.app.core.runCancelSafeCatching
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.ZipRestoreSummary
 import java.io.ByteArrayOutputStream
@@ -83,7 +84,7 @@ class VaultBackupManager(
     savePdfAtomic: suspend (suggestedName: String, pdfBytes: ByteArray, initialFolder: String) -> Result<PdfDocumentEntry>,
     onProgress: (String) -> Unit = {},
   ): Result<ZipRestoreSummary> =
-    runCatching {
+    runCancelSafeCatching {
       DocumentSecurityValidator
         .validateIncomingUris(context, listOf(zipUri), maxCount = 1, allowPrivateFileScheme = true)
         .getOrThrow()
@@ -194,17 +195,19 @@ class VaultBackupManager(
       val folders = LinkedHashMap<String, String>()
       root.optJSONObject(KEY_FOLDERS)?.let { obj ->
         val keys = obj.keys()
-        while (keys.hasNext()) {
+        while (keys.hasNext() && folders.size < MAX_ZIP_ENTRIES) {
           val k = keys.next()
+          if (!isSafeRootEntryName(k)) continue
           val v = VaultMetadataStore.sanitizeFolderName(obj.optString(k, ""))
           if (v.isNotEmpty()) folders[k] = v
         }
       }
       val pinnedIds = LinkedHashSet<String>()
       root.optJSONArray(KEY_PINNED)?.let { arr ->
-        for (i in 0 until arr.length()) {
+        val limit = minOf(arr.length(), MAX_ZIP_ENTRIES)
+        for (i in 0 until limit) {
           val id = arr.optString(i, "").trim()
-          if (id.isNotEmpty()) pinnedIds.add(id)
+          if (id.isNotEmpty() && isSafeRootEntryName(id)) pinnedIds.add(id)
         }
       }
       val ocrDocs = root.optJSONObject(KEY_OCR_INDEX)?.let { VaultOcrIndexStore.decodeFromJson(it) }.orEmpty()

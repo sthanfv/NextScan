@@ -21,16 +21,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.TextSnippet
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Print
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Transform
@@ -122,14 +122,18 @@ fun EditorToolsBottomSheet(
               "Full visual editor: aligned text, whiteout, shapes, stamps & highlighter",
             ),
             modifier = Modifier.testTag("accion_editar_texto_directo"),
-          ) { onDismiss(); onOpenTextAnnotate() }
+          ) {
+            onDismiss()
+            onOpenTextAnnotate()
+          }
           SheetRowDivider()
           SheetActionRow(
             Icons.Rounded.Draw,
             strings.tr("Firmar rápido", "Quick sign"),
             strings.tr("Estampa tu firma manuscrita con fecha en 1 paso", "Stamp your handwritten signature with date in 1 step"),
           ) {
-            onDismiss(); onOpenSignature()
+            onDismiss()
+            onOpenSignature()
           }
           SheetRowDivider()
           SheetActionRow(
@@ -137,7 +141,8 @@ fun EditorToolsBottomSheet(
             strings.tr("Extraer texto (PDF / OCR)", "Extract text (PDF / OCR)"),
             strings.tr("Copia texto digital o escaneado sin conexión", "Copy digital or scanned text offline"),
           ) {
-            onDismiss(); onExtractOcr()
+            onDismiss()
+            onExtractOcr()
           }
           SheetRowDivider()
           SheetActionRow(
@@ -145,7 +150,8 @@ fun EditorToolsBottomSheet(
             strings.tr("Resaltar varias líneas", "Highlight multiple lines"),
             strings.tr("Marca múltiples líneas seguidas con marcador translúcido", "Mark consecutive lines with a translucent highlighter"),
           ) {
-            onDismiss(); onOpenHighlight()
+            onDismiss()
+            onOpenHighlight()
           }
           SheetRowDivider()
           SheetActionRow(
@@ -153,7 +159,10 @@ fun EditorToolsBottomSheet(
             strings.tr("Insertar foto suelta", "Insert standalone photo"),
             strings.tr("Coloca una imagen individual sin abrir el editor completo", "Place a single image without opening the full editor"),
             modifier = Modifier.testTag("accion_insertar_imagen_pagina"),
-          ) { onDismiss(); onOpenImageOverlay() }
+          ) {
+            onDismiss()
+            onOpenImageOverlay()
+          }
         }
       }
 
@@ -164,7 +173,8 @@ fun EditorToolsBottomSheet(
             strings.tr("Añadir páginas", "Add pages"),
             strings.tr("Hoja en blanco, imagen, otro PDF o lote del escáner", "Blank page, image, another PDF, or scanner batch"),
           ) {
-            onDismiss(); onOpenAppend()
+            onDismiss()
+            onOpenAppend()
           }
           SheetRowDivider()
           SheetActionRow(
@@ -172,7 +182,8 @@ fun EditorToolsBottomSheet(
             strings.tr("Extraer rango", "Extract page range"),
             strings.tr("Crea un nuevo PDF con páginas específicas", "Create a new PDF with specific pages"),
           ) {
-            onDismiss(); onOpenRange()
+            onDismiss()
+            onOpenRange()
           }
           SheetRowDivider()
           SheetActionRow(
@@ -180,7 +191,8 @@ fun EditorToolsBottomSheet(
             strings.tr("Numerar páginas", "Number pages"),
             strings.tr("Agrega numeración 1 / N al pie de todas las hojas", "Add 1 / N page numbering to all pages"),
           ) {
-            onDismiss(); onAddPageNumbers()
+            onDismiss()
+            onAddPageNumbers()
           }
           SheetRowDivider()
           SheetActionRow(
@@ -188,7 +200,8 @@ fun EditorToolsBottomSheet(
             strings.tr("Marca de agua", "Watermark"),
             strings.tr("Texto diagonal semitransparente en todo el documento", "Semi-transparent diagonal text across the document"),
           ) {
-            onDismiss(); onOpenWatermark()
+            onDismiss()
+            onOpenWatermark()
           }
         }
       }
@@ -200,7 +213,8 @@ fun EditorToolsBottomSheet(
             strings.tr("Comprimir PDF (< 2 MB)", "Compress PDF (< 2 MB)"),
             strings.tr("Reduce peso manteniendo la nitidez del documento", "Reduce file size while preserving clarity"),
           ) {
-            onDismiss(); onCompressPdf()
+            onDismiss()
+            onCompressPdf()
           }
           SheetRowDivider()
           SheetActionRow(
@@ -208,21 +222,28 @@ fun EditorToolsBottomSheet(
             strings.tr("Convertir a Word, PPTX o PNG 300 DPI", "Convert to Word, PPTX, or 300 DPI PNG"),
             strings.tr("Exporta a .DOCX editable, presentación HD o imágenes sin pérdida", "Export to editable .DOCX, HD presentation, or lossless images"),
             modifier = Modifier.testTag("accion_convertir_universal"),
-          ) { onDismiss(); onOpenUniversalConverter() }
+          ) {
+            onDismiss()
+            onOpenUniversalConverter()
+          }
           SheetRowDivider()
           SheetActionRow(
             Icons.Rounded.FindInPage,
             strings.toolMakeSearchableTitle,
             strings.toolMakeSearchableSubtitle,
             modifier = Modifier.testTag("accion_hacer_pdf_buscable"),
-          ) { onDismiss(); onMakeSearchableOcr() }
+          ) {
+            onDismiss()
+            onMakeSearchableOcr()
+          }
           SheetRowDivider()
           SheetActionRow(
             Icons.Rounded.Image,
             strings.tr("Exportar hojas JPG", "Export pages as JPG"),
             strings.tr("Guarda todas las páginas en la Galería", "Save all pages to Gallery"),
           ) {
-            onDismiss(); onExportImages()
+            onDismiss()
+            onExportImages()
           }
           SheetRowDivider()
           SheetActionRow(
@@ -230,7 +251,8 @@ fun EditorToolsBottomSheet(
             strings.tr("Imprimir PDF", "Print PDF"),
             strings.tr("Envía el documento al servicio de impresión", "Send document to print service"),
           ) {
-            onDismiss(); onPrintPdf()
+            onDismiss()
+            onPrintPdf()
           }
         }
       }
@@ -243,21 +265,30 @@ fun EditorToolsBottomSheet(
             subtitle = strings.toolRedactSubtitle,
             tint = MaterialTheme.colorScheme.error,
             modifier = Modifier.testTag("accion_censura_irreversible"),
-          ) { onDismiss(); onOpenDestructiveRedaction() }
+          ) {
+            onDismiss()
+            onOpenDestructiveRedaction()
+          }
           SheetRowDivider()
           SheetActionRow(
             icon = Icons.Rounded.Lock,
             title = strings.toolProtectPdfTitle,
             subtitle = strings.toolProtectPdfSubtitle,
             modifier = Modifier.testTag("accion_proteger_pdf_clave"),
-          ) { onDismiss(); onOpenProtectPdfPassword() }
+          ) {
+            onDismiss()
+            onOpenProtectPdfPassword()
+          }
           SheetRowDivider()
           SheetActionRow(
             icon = Icons.Rounded.PrivacyTip,
             title = strings.tr("Limpiar metadatos", "Strip metadata"),
             subtitle = strings.tr("Elimina autor, equipo y datos ocultos", "Remove author, device, and hidden metadata"),
             modifier = Modifier.testTag("accion_limpiar_metadatos"),
-          ) { onDismiss(); onStripMetadata() }
+          ) {
+            onDismiss()
+            onStripMetadata()
+          }
         }
       }
 

@@ -244,7 +244,11 @@ fun SignaturePadDialog(
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
-              onClick = { strokes.clear(); currentStroke = emptyList(); photoError = null },
+              onClick = {
+                strokes.clear()
+                currentStroke = emptyList()
+                photoError = null
+              },
               modifier = Modifier.weight(1f),
             ) { Text(tr("Limpiar", "Clear")) }
 

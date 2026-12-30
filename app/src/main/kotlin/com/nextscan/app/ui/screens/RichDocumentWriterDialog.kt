@@ -137,11 +137,15 @@ fun RichDocumentWriterDialog(
           onClose = onDismiss,
           onUndo = {
             val prev = undoStack.lastOrNull() ?: return@RichDocTopBar
-            redoStack = (redoStack + draft).takeLast(20); undoStack = undoStack.dropLast(1); draft = prev
+            redoStack = (redoStack + draft).takeLast(20)
+            undoStack = undoStack.dropLast(1)
+            draft = prev
           },
           onRedo = {
             val next = redoStack.lastOrNull() ?: return@RichDocTopBar
-            undoStack = (undoStack + draft).takeLast(20); redoStack = redoStack.dropLast(1); draft = next
+            undoStack = (undoStack + draft).takeLast(20)
+            redoStack = redoStack.dropLast(1)
+            draft = next
           },
           onOpenPageSetup = { showPageSetup = true },
           onCompilePdf = {
@@ -212,14 +216,16 @@ fun RichDocumentWriterDialog(
                 onMoveUp = {
                   if (idx > 0) {
                     val list = draft.blocks.toMutableList()
-                    val item = list.removeAt(idx); list.add(idx - 1, item)
+                    val item = list.removeAt(idx)
+                    list.add(idx - 1, item)
                     commitDraft(draft.copy(blocks = list))
                   }
                 },
                 onMoveDown = {
                   if (idx < draft.blocks.lastIndex) {
                     val list = draft.blocks.toMutableList()
-                    val item = list.removeAt(idx); list.add(idx + 1, item)
+                    val item = list.removeAt(idx)
+                    list.add(idx + 1, item)
                     commitDraft(draft.copy(blocks = list))
                   }
                 },

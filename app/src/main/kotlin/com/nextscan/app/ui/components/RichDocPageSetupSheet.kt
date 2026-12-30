@@ -144,7 +144,13 @@ internal fun RichDocPageSetupSheet(
       }
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         TextButton(onClick = onDismiss) { Text(tr("Cancelar", "Cancel")) }
-        Button(onClick = { onApply(current); onDismiss() }, modifier = Modifier.testTag("btn_aplicar_diseno_pagina")) { Text(tr("Aplicar", "Apply")) }
+        Button(
+          onClick = {
+            onApply(current)
+            onDismiss()
+          },
+          modifier = Modifier.testTag("btn_aplicar_diseno_pagina"),
+        ) { Text(tr("Aplicar", "Apply")) }
       }
       Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
       Spacer(modifier = Modifier.height(10.dp))

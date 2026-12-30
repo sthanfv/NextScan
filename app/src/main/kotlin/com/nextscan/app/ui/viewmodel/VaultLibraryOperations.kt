@@ -2,6 +2,7 @@ package com.nextscan.app.ui.viewmodel
 
 import android.net.Uri
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.core.runCancelSafeCatching
 import com.nextscan.app.data.ocr.OcrBatchIndexResult
 import com.nextscan.app.data.ocr.OfflineOcrEngine
 import com.nextscan.app.data.ocr.VaultOcrIndexer
@@ -132,7 +133,7 @@ internal class VaultLibraryOperations(
     when (action) {
       is LibraryAction.TogglePinDocument ->
         VaultTaskSpec("Actualizando fijado…", "No se pudo actualizar el estado fijado.", queueIfBusy = true) {
-          runCatching {
+          runCancelSafeCatching {
             val nowPinned = repository.toggleDocumentPinned(action.document.id)
             nowPinned to loadSnapshot()
           }.map { (nowPinned, snap) ->
@@ -149,7 +150,7 @@ internal class VaultLibraryOperations(
         }
       is LibraryAction.MoveSelectedToFolder ->
         VaultTaskSpec("Moviendo documentos…", "No se pudieron mover los documentos seleccionados.", queueIfBusy = true) {
-          runCatching {
+          runCancelSafeCatching {
             val targets = currentState.documents.filter { it.id in action.docIds }
             if (targets.isEmpty()) throw IllegalArgumentException("Selecciona al menos un documento para mover.")
             targets.forEach { doc -> repository.setDocumentFolder(doc.id, action.folder) }
@@ -169,7 +170,7 @@ internal class VaultLibraryOperations(
         }
       is LibraryAction.DeleteSelectedToTrash ->
         VaultTaskSpec("Moviendo a la papelera…", "No se pudieron mover los documentos a la papelera.", queueIfBusy = true) {
-          runCatching {
+          runCancelSafeCatching {
             val targets = currentState.documents.filter { it.id in action.docIds }
             if (targets.isEmpty()) throw IllegalArgumentException("Selecciona al menos un documento para eliminar.")
             targets.forEach { doc -> repository.moveDocumentToTrash(doc).getOrThrow() }
@@ -310,6 +311,7 @@ internal data class VaultTaskSpec(
   val busyLabel: String,
   val fallbackError: String,
   val queueIfBusy: Boolean = false,
+  val onDropped: () -> Unit = {},
   val execute: suspend ((String) -> Unit) -> Result<(NextScanUiState) -> NextScanUiState>,
 )
 

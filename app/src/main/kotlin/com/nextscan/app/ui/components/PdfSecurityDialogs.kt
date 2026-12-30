@@ -241,7 +241,12 @@ fun ProtectPdfPasswordDialog(
   var confirm by remember { mutableStateOf("") }
   var visible by remember { mutableStateOf(false) }
   var submitted by remember { mutableStateOf(false) }
-  DisposableEffect(Unit) { onDispose { password = ""; confirm = "" } }
+  DisposableEffect(Unit) {
+    onDispose {
+      password = ""
+      confirm = ""
+    }
+  }
 
   val validationError =
     when {
@@ -318,76 +323,6 @@ fun ProtectPdfPasswordDialog(
       TextButton(onClick = onDismiss, enabled = !isBusy && !submitted, modifier = Modifier.heightIn(min = 48.dp)) {
         Text(strings.cancelButton)
       }
-    },
-  )
-}
-
-/**
- * Diálogo de confirmación para censura irreversible con selección rápida de zona o ajuste preciso
- * sobre la página actual.
- */
-@Composable
-fun DestructiveRedactionConfirmDialog(
-  page1Based: Int,
-  onConfirmRedact: (List<PdfRedactionRect>) -> Unit,
-  onDismiss: () -> Unit,
-  isBusy: Boolean = false,
-) {
-  val strings = nextScanStrings()
-  var xNorm by remember { mutableFloatStateOf(0.08f) }
-  var yNorm by remember { mutableFloatStateOf(0.18f) }
-  var wNorm by remember { mutableFloatStateOf(0.84f) }
-  var hNorm by remember { mutableFloatStateOf(0.12f) }
-  var submitted by remember(page1Based) { mutableStateOf(false) }
-
-  AlertDialog(
-    onDismissRequest = { if (!isBusy && !submitted) onDismiss() },
-    properties = DialogProperties(usePlatformDefaultWidth = false),
-    modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 480.dp).testTag("dialog_confirmar_censura"),
-    icon = { Icon(Icons.Rounded.Block, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-    title = { Text("${strings.redactDialogTitle} (${strings.ocrPagePrefix.lowercase()} $page1Based)", fontWeight = FontWeight.Bold) },
-    text = {
-      Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(strings.redactDialogWarning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-          FilterChip(
-            selected = yNorm < 0.25f, label = { Text(strings.zoneTop) }, modifier = Modifier.heightIn(min = 48.dp),
-            onClick = { xNorm = 0.08f; yNorm = 0.10f; wNorm = 0.84f; hNorm = 0.14f },
-          )
-          FilterChip(
-            selected = yNorm in 0.25f..0.65f, label = { Text(strings.zoneCenter) }, modifier = Modifier.heightIn(min = 48.dp),
-            onClick = { xNorm = 0.08f; yNorm = 0.42f; wNorm = 0.84f; hNorm = 0.16f },
-          )
-          FilterChip(
-            selected = yNorm > 0.65f, label = { Text(strings.zoneBottom) }, modifier = Modifier.heightIn(min = 48.dp),
-            onClick = { xNorm = 0.08f; yNorm = 0.76f; wNorm = 0.84f; hNorm = 0.14f },
-          )
-        }
-        Text("${strings.verticalPositionLabel}: ${(yNorm * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall)
-        Slider(value = yNorm, onValueChange = { yNorm = it.coerceIn(0.02f, 0.90f) }, valueRange = 0.02f..0.88f, enabled = !isBusy && !submitted)
-        Text("${strings.stripHeightLabel}: ${(hNorm * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall)
-        Slider(value = hNorm, onValueChange = { hNorm = it.coerceIn(0.04f, 0.45f) }, valueRange = 0.04f..0.45f, enabled = !isBusy && !submitted)
-      }
-    },
-    confirmButton = {
-      Button(
-        onClick = {
-          if (!submitted && !isBusy) {
-            submitted = true
-            onConfirmRedact(listOf(PdfRedactionRect(xNorm, yNorm, wNorm.coerceAtMost(1f - xNorm), hNorm.coerceAtMost(1f - yNorm))))
-          }
-        },
-        enabled = !isBusy && !submitted,
-        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_aplicar_censura_irreversible"),
-      ) {
-        Icon(Icons.Rounded.Block, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(strings.redactConfirmButton)
-      }
-    },
-    dismissButton = {
-      TextButton(onClick = onDismiss, enabled = !isBusy && !submitted, modifier = Modifier.heightIn(min = 48.dp)) { Text(strings.cancelButton) }
     },
   )
 }

@@ -9,6 +9,7 @@ import com.nextscan.app.core.DocumentSecurityValidator
 import com.nextscan.app.core.ExifNormalizer
 import com.nextscan.app.core.MemoryGuard
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.core.runCancelSafeCatching
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.pdf.LocalMultiPagePdfCompiler
 import com.nextscan.app.data.storage.DocumentVaultRepository
@@ -109,7 +110,7 @@ internal class ScanBatchOperations(
     newQuad: DocumentQuadModel?,
   ): Result<ScannedPageItem> =
     scheduler.runCpuTask {
-      val rawBytes = runCatching { File(target.rawImagePath).readBytes() }
+      val rawBytes = runCancelSafeCatching { File(target.rawImagePath).readBytes() }
         .getOrElse { return@runCpuTask Result.failure(IllegalStateException("El borrador original ya no existe.")) }
       val quad = newQuad ?: target.quad
       val effectiveSide = adaptiveMaxSide(perfProfile.recommendedMaxScanSidePx)
@@ -304,7 +305,10 @@ internal class ScanBatchOperations(
           val dstW = (working.width * scale).toInt().coerceAtLeast(1)
           val dstH = (working.height * scale).toInt().coerceAtLeast(1)
           val scaled = Bitmap.createScaledBitmap(working, dstW, dstH, true)
-          if (scaled !== working) { working.recycle(); working = scaled }
+          if (scaled !== working) {
+            working.recycle()
+            working = scaled
+          }
         }
         ByteArrayOutputStream().also { working.compress(Bitmap.CompressFormat.JPEG, jpegQuality.coerceIn(50, 95), it) }.toByteArray()
       } finally {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Configuración estricta de seguridad de red: prohíbe HTTP sin cifrar en toda la aplicación
-     y confina TLS exclusivamente a consultas tipográficas autorizadas por el usuario. -->
+     y declara los dominios TLS de las 3 pasarelas manuales (Google Fonts, GitHub Releases y tessdata_fast). -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
@@ -11,5 +11,8 @@
         <domain includeSubdomains="false">fonts.googleapis.com</domain>
         <domain includeSubdomains="false">fonts.gstatic.com</domain>
         <domain includeSubdomains="false">api.github.com</domain>
+        <domain includeSubdomains="false">raw.githubusercontent.com</domain>
+        <domain includeSubdomains="false">github.com</domain>
+        <domain includeSubdomains="false">objects.githubusercontent.com</domain>
     </domain-config>
 </network-security-config>

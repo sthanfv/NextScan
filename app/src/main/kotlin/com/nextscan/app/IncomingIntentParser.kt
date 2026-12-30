@@ -40,7 +40,12 @@ object IncomingIntentParser {
         mime.startsWith("image/", ignoreCase = true) -> IncomingSharePayload.ImageUris(uris)
         else -> null
       }
-    if (payload != null) intent.action = null
+    if (payload != null) {
+      intent.action = null
+      intent.data = null
+      intent.clipData = null
+      intent.removeExtra(Intent.EXTRA_STREAM)
+    }
     return payload
   }
 

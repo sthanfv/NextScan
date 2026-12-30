@@ -26,4 +26,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "NextScan"
-include(":app")
+include(":app", ":baselineprofile", ":detekt-rules")

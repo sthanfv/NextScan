@@ -2,7 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Cámara local para escanear documentos e INTERNET usado únicamente cuando el usuario
-         autoriza explícitamente descargar una fuente tipográfica verificada (HTTPS TLS, cero telemetría) -->
+         solicita manualmente fuentes (Google Fonts), actualizaciones (GitHub Releases) o
+         diccionarios OCR verificados por SHA-256 (tessdata_fast), siempre bajo HTTPS TLS y cero telemetría. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />

@@ -262,7 +262,10 @@ class NextScanV200CoreAndCryptoTest {
     // Importa archivo binario Tessdata válido (>= 8 KB)
     val validTess = File(context.cacheDir, "eng.traineddata").apply {
       val data = ByteArray(10_240) { (it % 251).toByte() }
-      data[0] = 0x10; data[1] = 0x00; data[2] = 0x00; data[3] = 0x00
+      data[0] = 0x10
+      data[1] = 0x00
+      data[2] = 0x00
+      data[3] = 0x00
       writeBytes(data)
     }
     val imported = manager.importDictionaryFromUri(Uri.fromFile(validTess)).getOrThrow()

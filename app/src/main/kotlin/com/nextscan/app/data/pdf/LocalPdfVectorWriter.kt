@@ -114,7 +114,8 @@ internal object LocalPdfVectorWriter {
           is PageComposerLayer.StampBox -> LocalPdfShapeOps.appendStampOps(ops, layer, pageW, pageH)
           is PageComposerLayer.ImageBox -> {
             encodeOverlayImage(layer.imageBytes, maxSidePx = 2200, preferAlpha = true)?.let { enc ->
-              val name = "ImL${imgIdx++}"; xObjects[name] = writeImageXObject(w, enc)
+              val name = "ImL${imgIdx++}"
+              xObjects[name] = writeImageXObject(w, enc)
               appendImageOps(
                 ops, name, enc, layer.xNorm, layer.yNorm, layer.widthNorm, layer.heightNorm,
                 layer.keepAspectRatio, pageW, pageH, layer.rotationDeg,
@@ -123,7 +124,8 @@ internal object LocalPdfVectorWriter {
           }
           is PageComposerLayer.SignatureBox -> {
             encodeOverlayImage(layer.signaturePng, maxSidePx = 1400, preferAlpha = true)?.let { enc ->
-              val name = "ImS${imgIdx++}"; xObjects[name] = writeImageXObject(w, enc)
+              val name = "ImS${imgIdx++}"
+              xObjects[name] = writeImageXObject(w, enc)
               appendImageOps(ops, name, enc, layer.xNorm, layer.yNorm, layer.widthNorm, layer.heightNorm, true, pageW, pageH, layer.rotationDeg)
               if (!layer.dateLabel.isNullOrBlank()) {
                 val dateX = (pageW * layer.xNorm).coerceIn(8f, pageW - 24f)
@@ -183,7 +185,10 @@ internal object LocalPdfVectorWriter {
       if (longest > maxSidePx) {
         val ratio = maxSidePx.toFloat() / longest.toFloat()
         val scaled = Bitmap.createScaledBitmap(bmp, (bmp.width * ratio).roundToInt().coerceAtLeast(1), (bmp.height * ratio).roundToInt().coerceAtLeast(1), true)
-        if (scaled !== bmp) { bmp.recycle(); bmp = scaled }
+        if (scaled !== bmp) {
+          bmp.recycle()
+          bmp = scaled
+        }
       }
       val hasAlpha =
         preferAlpha && (bmp.hasAlpha() || bmp.config == Bitmap.Config.ARGB_8888) && hasNonOpaquePixel(bmp)
@@ -322,15 +327,18 @@ internal object LocalPdfVectorWriter {
     val (dw, dh, dx, dy) =
       if (keepAspect) {
         val sc = min(boxW / img.widthPx.coerceAtLeast(1), boxH / img.heightPx.coerceAtLeast(1))
-        val w = (img.widthPx * sc).coerceAtLeast(12f); val h = (img.heightPx * sc).coerceAtLeast(12f)
+        val w = (img.widthPx * sc).coerceAtLeast(12f)
+        val h = (img.heightPx * sc).coerceAtLeast(12f)
         Quad(w, h, (boxW - w) * 0.5f, (boxH - h) * 0.5f)
       } else Quad(boxW, boxH, 0f, 0f)
     val x = (pageW * xNorm + dx).coerceIn(0f, (pageW - dw).coerceAtLeast(0f))
     val y = (pageH * (1f - yNorm) - dh - dy).coerceIn(0f, (pageH - dh).coerceAtLeast(0f))
     if (kotlin.math.abs(rotationDeg) > 0.1f) {
       val rad = Math.toRadians(-rotationDeg.toDouble())
-      val c = cos(rad).toFloat(); val s = sin(rad).toFloat()
-      val cx = x + dw * 0.5f; val cy = y + dh * 0.5f
+      val c = cos(rad).toFloat()
+      val s = sin(rad).toFloat()
+      val cx = x + dw * 0.5f
+      val cy = y + dh * 0.5f
       ops.append(fmt("q %.4f %.4f %.4f %.4f %.2f %.2f cm %.2f 0 0 %.2f %.2f %.2f cm /%s Do Q\n", c, s, -s, c, cx, cy, dw, dh, -dw * 0.5f, -dh * 0.5f, resName))
     } else {
       ops.append(fmt("q %.2f 0 0 %.2f %.2f %.2f cm /%s Do Q\n", dw, dh, x, y, resName))

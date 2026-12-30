@@ -89,11 +89,23 @@ fun CreateActionBottomSheet(
     if (!showBlankPdfForm) {
       CreateActionMenuStep(
         onDismiss = onDismiss,
-        onStartRichWriter = { onDismiss(); onStartRichWriter() },
+        onStartRichWriter = {
+          onDismiss()
+          onStartRichWriter()
+        },
         onSelectBlankPdf = { showBlankPdfForm = true },
-        onStartCameraScan = { onDismiss(); onStartCameraScan() },
-        onImportPdf = { onDismiss(); onImportPdf() },
-        onImportPhotos = { onDismiss(); onImportPhotos() },
+        onStartCameraScan = {
+          onDismiss()
+          onStartCameraScan()
+        },
+        onImportPdf = {
+          onDismiss()
+          onImportPdf()
+        },
+        onImportPhotos = {
+          onDismiss()
+          onImportPhotos()
+        },
       )
     } else {
       NewBlankPdfSheetStep(
@@ -101,7 +113,10 @@ fun CreateActionBottomSheet(
         existingFolders = existingFolders,
         onBack = { showBlankPdfForm = false },
         onDismiss = onDismiss,
-        onConfirm = { spec -> onDismiss(); onConfirmBlankPdf(spec) },
+        onConfirm = { spec ->
+          onDismiss()
+          onConfirmBlankPdf(spec)
+        },
       )
     }
   }
@@ -183,58 +198,6 @@ private fun CreateActionMenuStep(
 
     Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     Spacer(modifier = Modifier.height(8.dp))
-  }
-}
-
-@Composable
-private fun CreateOptionCard(
-  icon: ImageVector,
-  title: String,
-  subtitle: String,
-  highlight: Boolean,
-  tag: String,
-  onClick: () -> Unit,
-) {
-  val cs = MaterialTheme.colorScheme
-  Surface(
-    onClick = onClick,
-    shape = RoundedCornerShape(18.dp),
-    color = if (highlight) cs.primaryContainer.copy(alpha = 0.72f) else cs.surfaceContainerHigh,
-    modifier = Modifier.fillMaxWidth().testTag(tag),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-      Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (highlight) cs.primary else cs.secondaryContainer,
-        modifier = Modifier.size(44.dp),
-      ) {
-        Box(contentAlignment = Alignment.Center) {
-          Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (highlight) cs.onPrimary else cs.onSecondaryContainer,
-            modifier = Modifier.size(22.dp),
-          )
-        }
-      }
-      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-          text = title,
-          style = MaterialTheme.typography.titleSmall,
-          fontWeight = FontWeight.SemiBold,
-          color = if (highlight) cs.onPrimaryContainer else cs.onSurface,
-        )
-        Text(
-          text = subtitle,
-          style = MaterialTheme.typography.bodySmall,
-          color = if (highlight) cs.onPrimaryContainer.copy(alpha = 0.85f) else cs.onSurfaceVariant,
-        )
-      }
-    }
   }
 }
 

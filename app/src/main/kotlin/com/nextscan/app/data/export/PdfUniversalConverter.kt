@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import com.nextscan.app.core.MemoryGuard
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.core.runCancelSafeCatching
+import com.nextscan.app.core.runSuspendCatching
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.ocr.OfflineOcrEngine
 import com.nextscan.app.data.pdf.PdfViewerSession
@@ -82,7 +84,7 @@ class PdfUniversalConverter(
       try {
         convertToFile(doc, format, tmpOut, onProgress).getOrElse { return@withContext Result.failure(it) }
         val written =
-          runCatching {
+          runCancelSafeCatching {
             context.contentResolver.openOutputStream(destUri)?.use { out ->
               tmpOut.inputStream().use { input -> input.copyTo(out) }
             } ?: throw IllegalStateException("No se pudo abrir el archivo de destino elegido.")
@@ -101,7 +103,7 @@ class PdfUniversalConverter(
     onProgress: (String) -> Unit = {},
   ): Result<File> {
     val task: suspend () -> Result<File> = {
-      runCatching {
+      runSuspendCatching {
         if (!DocumentVaultRepository.isPathConfinedToVault(context, doc.filePath)) {
           throw SecurityException("Ruta fuera de la biblioteca privada de NextScan.")
         }
@@ -199,7 +201,7 @@ class PdfUniversalConverter(
     onProgress: (String) -> Unit,
   ) {
     val maxSlideSide = if (isLowRamTier || MemoryGuard.isHeapPressureHigh()) 1360 else 1920
-    val pdfBytes = if (pdfFile.length() <= 20L * 1024 * 1024) runCatching { pdfFile.readBytes() }.getOrNull() else null
+    val pdfBytes = if (pdfFile.length() <= 20L * 1024 * 1024) runCancelSafeCatching { pdfFile.readBytes() }.getOrNull() else null
     val slides = ArrayList<PptxSlideAsset>()
     ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
       val renderer =

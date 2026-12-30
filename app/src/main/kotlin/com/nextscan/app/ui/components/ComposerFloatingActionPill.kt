@@ -202,7 +202,10 @@ internal fun ComposerFloatingActionPill(
                   },
                   leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Segment, contentDescription = null, modifier = Modifier.size(18.dp)) },
                   trailingIcon = { if (selectionMode == PageSelectionMode.PARAGRAPHS) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) },
-                  onClick = { showScopeMenu = false; onSelectMode(PageSelectionMode.PARAGRAPHS) },
+                  onClick = {
+                    showScopeMenu = false
+                    onSelectMode(PageSelectionMode.PARAGRAPHS)
+                  },
                 )
                 DropdownMenuItem(
                   text = {
@@ -213,7 +216,10 @@ internal fun ComposerFloatingActionPill(
                   },
                   leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ShortText, contentDescription = null, modifier = Modifier.size(18.dp)) },
                   trailingIcon = { if (selectionMode == PageSelectionMode.LINES) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) },
-                  onClick = { showScopeMenu = false; onSelectMode(PageSelectionMode.LINES) },
+                  onClick = {
+                    showScopeMenu = false
+                    onSelectMode(PageSelectionMode.LINES)
+                  },
                 )
                 HorizontalDivider()
                 DropdownMenuItem(
@@ -224,7 +230,10 @@ internal fun ComposerFloatingActionPill(
                     }
                   },
                   leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                  onClick = { showScopeMenu = false; onSelectAllPageText() },
+                  onClick = {
+                    showScopeMenu = false
+                    onSelectAllPageText()
+                  },
                 )
               }
             }
@@ -259,28 +268,40 @@ internal fun ComposerFloatingActionPill(
                 leadingIcon = {
                   Icon(if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
-                onClick = { showMoreMenu = false; onToggleLock() },
+                onClick = {
+                  showMoreMenu = false
+                  onToggleLock()
+                },
                 modifier = Modifier.testTag("menu_pill_bloquear"),
               )
               if (canBringForward) {
                 DropdownMenuItem(
                   text = { Text(tr("Traer al frente", "Bring forward")) },
                   leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                  onClick = { showMoreMenu = false; onBringForward() },
+                  onClick = {
+                    showMoreMenu = false
+                    onBringForward()
+                  },
                 )
               }
               if (canSendBackward) {
                 DropdownMenuItem(
                   text = { Text(tr("Enviar atrás", "Send backward")) },
                   leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                  onClick = { showMoreMenu = false; onSendBackward() },
+                  onClick = {
+                    showMoreMenu = false
+                    onSendBackward()
+                  },
                 )
               }
               if (onStartMultiSelect != null) {
                 DropdownMenuItem(
                   text = { Text(tr("Seleccionar varias capas", "Select multiple layers")) },
                   leadingIcon = { Icon(Icons.Rounded.Layers, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                  onClick = { showMoreMenu = false; onStartMultiSelect() },
+                  onClick = {
+                    showMoreMenu = false
+                    onStartMultiSelect()
+                  },
                   modifier = Modifier.testTag("menu_pill_multicapa"),
                 )
               }

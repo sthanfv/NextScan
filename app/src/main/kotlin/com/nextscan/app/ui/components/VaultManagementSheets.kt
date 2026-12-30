@@ -296,7 +296,10 @@ fun TrashBottomSheet(
       },
       confirmButton = {
         TextButton(
-          onClick = { confirmEmpty = false; onEmptyTrash() },
+          onClick = {
+            confirmEmpty = false
+            onEmptyTrash()
+          },
           modifier = Modifier.testTag("btn_confirmar_vaciar_papelera"),
         ) { Text(s.tr("Vaciar", "Empty"), color = MaterialTheme.colorScheme.error) }
       },

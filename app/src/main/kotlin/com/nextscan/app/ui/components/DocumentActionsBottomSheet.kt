@@ -122,7 +122,6 @@ internal fun DocumentActionsBottomSheet(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
 
-      // Ficha explícita de dónde está guardado el PDF y botón de 1 toque para dejar copia en Descargas/NextScan
       Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -203,39 +202,75 @@ internal fun DocumentActionsBottomSheet(
         }
       }
 
-      SheetActionRow(Icons.Rounded.EditNote, strings.actionEditPdf) { onDismiss(); onOpenEditor() }
-      SheetActionRow(Icons.Rounded.Transform, strings.actionConvert) { onDismiss(); onOpenConverter() }
+      SheetActionRow(Icons.Rounded.EditNote, strings.actionEditPdf) {
+        onDismiss()
+        onOpenEditor()
+      }
+      SheetActionRow(Icons.Rounded.Transform, strings.actionConvert) {
+        onDismiss()
+        onOpenConverter()
+      }
       SheetActionRow(
         Icons.Rounded.FindInPage,
         if (isOcrIndexed) strings.tr("Re-indexar texto OCR", "Re-index OCR text") else strings.tr("Indexar texto OCR", "Index OCR text"),
-      ) { onDismiss(); onIndexOcr() }
+      ) {
+        onDismiss()
+        onIndexOcr()
+      }
       SheetActionRow(Icons.Rounded.FindInPage, strings.toolMakeSearchableTitle, modifier = Modifier.testTag("accion_doc_pdf_buscable")) {
-        onDismiss(); onMakeSearchableOcr()
+        onDismiss()
+        onMakeSearchableOcr()
       }
       SheetActionRow(Icons.Rounded.Lock, strings.toolProtectPdfTitle, modifier = Modifier.testTag("accion_doc_proteger_clave")) {
-        onDismiss(); onProtectWithPassword()
+        onDismiss()
+        onProtectWithPassword()
       }
       SheetActionRow(
         Icons.Rounded.PushPin,
         if (entry.isPinned) strings.tr("Quitar de fijados", "Unpin from top") else strings.tr("Fijar arriba", "Pin to top"),
         modifier = Modifier.testTag("accion_doc_fijar"),
-      ) { onDismiss(); onTogglePin() }
+      ) {
+        onDismiss()
+        onTogglePin()
+      }
       SheetActionRow(
         Icons.AutoMirrored.Rounded.CallMerge,
-        if (isSelectedForMerge) strings.tr("Quitar de selección múltiple", "Remove from selection")
-        else strings.tr("Seleccionar (lote / unir)", "Select (batch / merge)"),
+        if (isSelectedForMerge) {
+          strings.tr("Quitar de selección múltiple", "Remove from selection")
+        } else {
+          strings.tr("Seleccionar (lote / unir)", "Select (batch / merge)")
+        },
         modifier = Modifier.testTag("accion_doc_seleccionar"),
-      ) { onDismiss(); onToggleMerge() }
-      SheetActionRow(Icons.Rounded.DriveFileRenameOutline, strings.actionRename) { onDismiss(); onRequestRename() }
-      SheetActionRow(Icons.AutoMirrored.Rounded.DriveFileMove, strings.actionMoveFolder) { onDismiss(); onRequestMoveFolder() }
-      SheetActionRow(Icons.Rounded.Compress, strings.actionCompress) { onDismiss(); onCompressPdf() }
+      ) {
+        onDismiss()
+        onToggleMerge()
+      }
+      SheetActionRow(Icons.Rounded.DriveFileRenameOutline, strings.actionRename) {
+        onDismiss()
+        onRequestRename()
+      }
+      SheetActionRow(Icons.AutoMirrored.Rounded.DriveFileMove, strings.actionMoveFolder) {
+        onDismiss()
+        onRequestMoveFolder()
+      }
+      SheetActionRow(Icons.Rounded.Compress, strings.actionCompress) {
+        onDismiss()
+        onCompressPdf()
+      }
       SheetActionRow(
         Icons.Rounded.FileDownload,
         strings.tr("Elegir otra carpeta del teléfono…", "Choose another device folder…"),
-      ) { onDismiss(); onExportSaf() }
-      SheetActionRow(Icons.Rounded.Share, strings.actionShare) { onDismiss(); onShare() }
+      ) {
+        onDismiss()
+        onExportSaf()
+      }
+      SheetActionRow(Icons.Rounded.Share, strings.actionShare) {
+        onDismiss()
+        onShare()
+      }
       SheetActionRow(Icons.Rounded.DeleteOutline, strings.actionMoveToTrash, tint = MaterialTheme.colorScheme.error) {
-        onDismiss(); onRequestDelete()
+        onDismiss()
+        onRequestDelete()
       }
       Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
       Spacer(modifier = Modifier.height(24.dp))

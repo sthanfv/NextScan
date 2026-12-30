@@ -192,7 +192,13 @@ internal object PdfEditorMutationResolver {
         val count = pages.count { it.uid in action.uids }
         if (count == 0) state to null
         else {
-          val next = buildList(pages.size + count) { pages.forEach { p -> add(p); if (p.uid in action.uids) add(p.copy(uid = UUID.randomUUID().toString())) } }
+          val next =
+            buildList(pages.size + count) {
+              pages.forEach { p ->
+                add(p)
+                if (p.uid in action.uids) add(p.copy(uid = UUID.randomUUID().toString()))
+              }
+            }
           state.withEditorPagesChange(next, "$count ${if (count == 1) "página duplicada" else "páginas duplicadas"}.") to null
         }
       }
@@ -358,26 +364,20 @@ internal object PdfEditorMutationResolver {
   ): NextScanUiState {
     val isDraftEntry = entry.id == RecoverableDraftInfo.DRAFT_ACTIVE_FILE
     val syncEditor = reloadEditor || (renamedFromId != null && state.editorDocument?.id == renamedFromId)
-    val nextMerge =
-      when {
-        clearMerge -> emptySet()
-        renamedFromId != null && renamedFromId in state.selectedMergeIds -> (state.selectedMergeIds - renamedFromId) + entry.id
-        else -> state.selectedMergeIds
-      }
-    val nextViewer =
-      when {
-        openViewerOnSuccess -> PdfViewerRequest(entry, 0, 0)
-        renamedFromId != null && state.viewerRequest?.document?.id == renamedFromId -> state.viewerRequest.copy(document = entry)
-        else -> state.viewerRequest
-      }
+    val nextMerge = when {
+      clearMerge -> emptySet()
+      renamedFromId != null && renamedFromId in state.selectedMergeIds -> (state.selectedMergeIds - renamedFromId) + entry.id
+      else -> state.selectedMergeIds
+    }
+    val nextViewer = when {
+      openViewerOnSuccess -> PdfViewerRequest(entry, 0, 0)
+      renamedFromId != null && state.viewerRequest?.document?.id == renamedFromId -> state.viewerRequest.copy(document = entry)
+      else -> state.viewerRequest
+    }
     val msg =
       if (isDraftEntry) "Cambio autoguardado en borrador (${entry.pageCount} pág.). Pulsa «Guardar» al finalizar."
       else "Guardado: ${entry.displayName} (${entry.pageCount} pág.)."
-    val nextSource =
-      when {
-        isCommittedSave && reloadEditor -> entry
-        else -> state.editorSourceDocument
-      }
+    val nextSource = if (isCommittedSave && reloadEditor) entry else state.editorSourceDocument
     return state.copy(
       isBusy = false, busyMessage = "", documents = docs, trashedDocuments = trashed, selectedMergeIds = nextMerge,
       editorDocument = if (syncEditor) entry else state.editorDocument,

@@ -28,7 +28,11 @@ object MemoryGuard {
   fun evaluateProfile(context: Context): DevicePerformanceProfile {
     val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
     val memInfo = ActivityManager.MemoryInfo()
-    val hasMemInfo = runCatching { am?.getMemoryInfo(memInfo); am != null }.getOrDefault(false)
+    val hasMemInfo =
+      runCatching {
+        am?.getMemoryInfo(memInfo)
+        am != null
+      }.getOrDefault(false)
     val availMb = if (hasMemInfo) memInfo.availMem / (1024L * 1024L) else 1024L
     val totalMb = if (hasMemInfo) memInfo.totalMem / (1024L * 1024L) else 4096L
     val cpuCores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)

@@ -117,7 +117,10 @@ class DocumentVaultRepository(
       val cleanFolder = VaultMetadataStore.sanitizeFolderName(initialFolder)
       runCancelSafeCatching {
         tmp.writeBytes(pdfBytes)
-        if (!tmp.renameTo(target)) { target.writeBytes(pdfBytes); tmp.delete() }
+        if (!tmp.renameTo(target)) {
+          target.writeBytes(pdfBytes)
+          tmp.delete()
+        }
         DocumentSecurityValidator.validateOutputPdfFile(target, pdfBytes.size.toLong()).getOrThrow()
         if (cleanFolder.isNotEmpty()) metadataStore.setFolder(target.name, cleanFolder)
         pageCountCache["${target.absolutePath}#${target.lastModified()}#${target.length()}"] = pageCount
@@ -126,8 +129,8 @@ class DocumentVaultRepository(
           pageCount = pageCount, sizeBytes = target.length(), updatedAtMs = target.lastModified(), folder = cleanFolder,
         )
       }.onFailure {
-        runCatching { tmp.delete() }
-        runCatching { if (target.exists() && target.length() != pdfBytes.size.toLong()) target.delete() }
+        runCancelSafeCatching { tmp.delete() }
+        runCancelSafeCatching { if (target.exists() && target.length() != pdfBytes.size.toLong()) target.delete() }
       }
     }
 
@@ -139,11 +142,13 @@ class DocumentVaultRepository(
   suspend fun deleteDraftPaths(paths: List<String>) =
     withContext(Dispatchers.IO) {
       val canonicalRoot = draftDir.canonicalPath + File.separator
-      paths.forEach { path -> runCatching { File(path).takeIf { it.canonicalPath.startsWith(canonicalRoot) && it.exists() }?.delete() } }
+      paths.forEach { path ->
+        runCancelSafeCatching { File(path).takeIf { it.canonicalPath.startsWith(canonicalRoot) && it.exists() }?.delete() }
+      }
     }
 
   /** Limpia todos los borradores temporales de escaneo al finalizar o cancelar. */
-  suspend fun clearDrafts() = withContext(Dispatchers.IO) { runCatching { draftDir.listFiles()?.forEach { it.delete() } } }
+  suspend fun clearDrafts() = withContext(Dispatchers.IO) { runCancelSafeCatching { draftDir.listFiles()?.forEach { it.delete() } } }
 
   /** Guarda la firma manuscrita transparente en PNG dentro de `filesDir/signatures/` de forma atómica. */
   suspend fun saveDefaultSignaturePng(pngBytes: ByteArray): Result<File> =
@@ -153,7 +158,10 @@ class DocumentVaultRepository(
         val target = File(signaturesDir, DEFAULT_SIGNATURE_FILE)
         val tmp = File(signaturesDir, "$DEFAULT_SIGNATURE_FILE.tmp")
         tmp.writeBytes(pngBytes)
-        if (!tmp.renameTo(target)) { target.writeBytes(pngBytes); tmp.delete() }
+        if (!tmp.renameTo(target)) {
+          target.writeBytes(pngBytes)
+          tmp.delete()
+        }
         target
       }
     }

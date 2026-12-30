@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.util.LruCache
 import androidx.compose.ui.text.font.FontFamily
+import com.nextscan.app.core.runCancelSafeCatching
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import java.io.File
@@ -97,7 +98,7 @@ class PdfFontCatalogManager(
     bold: Boolean,
   ): ByteArray? =
     withContext(Dispatchers.IO) {
-      runCatching {
+      runCancelSafeCatching {
         if (descriptor.isBundled) {
           val assetPath =
             if (bold && !descriptor.boldAssetPath.isNullOrBlank()) descriptor.boldAssetPath
@@ -182,7 +183,7 @@ class PdfFontCatalogManager(
       val regFile = writeFontFileAtomic("${slug}_reg.ttf", regularBytes).getOrElse { return@withContext Result.failure(it) }
 
       // Verifica que el motor tipográfico de Android también pueda instanciar el archivo sin error
-      val tfCheck = runCatching { Typeface.createFromFile(regFile) }.getOrNull()
+      val tfCheck = runCancelSafeCatching { Typeface.createFromFile(regFile) }.getOrNull()
       if (tfCheck == null || tfCheck === Typeface.DEFAULT && !finalDisplay.equals("Roboto", ignoreCase = true)) {
         // En Robolectric Typeface.createFromFile puede devolver instancia simulada no nula; solo rechazamos null
         if (tfCheck == null) {

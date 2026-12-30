@@ -62,7 +62,12 @@ class NextScanViewModel(
     viewModelScope.launch { repository.loadDefaultSignaturePng()?.let { sig -> _uiState.update { it.copy(savedSignature = SignaturePngAsset(sig)) } } }
   }
 
-  override fun onCleared() { isSessionUnlockedInProcess = false; safStaging.clearAll(); batchQueue.close(); super.onCleared() }
+  override fun onCleared() {
+    isSessionUnlockedInProcess = false
+    safStaging.clearAll()
+    batchQueue.close()
+    super.onCleared()
+  }
 
   fun selectTab(tab: NextScanTab) = _uiState.update { it.copy(selectedTab = tab, errorMessage = null) }
 
@@ -88,6 +93,11 @@ class NextScanViewModel(
     val clean = message.trim().ifBlank { "Ocurrió un problema inesperado. Intenta de nuevo." }
     if (isError) _uiState.update { it.copy(isBusy = false, busyMessage = "", errorMessage = clean) }
     else _uiState.update { it.copy(statusMessage = clean, errorMessage = null) }
+  }
+
+  private fun rejectIf(condition: Boolean, message: String): Boolean {
+    if (condition) reportNotice(message, isError = true)
+    return condition
   }
 
   /** Encola capturas sin bloquear el obturador (soporta ráfaga en Modo Lote, Modo Libro y retoma en su lugar). */
@@ -132,9 +142,9 @@ class NextScanViewModel(
     embedSearchableOcr: Boolean = _uiState.value.embedSearchableOcrOnBatch,
   ) {
     val s = _uiState.value
-    if (s.pendingBatchCaptures > 0) { reportNotice("Aguarda un segundo mientras terminan ${s.pendingBatchCaptures} fotos en cola.", true); return }
+    if (rejectIf(s.pendingBatchCaptures > 0, "Aguarda un segundo mientras terminan ${s.pendingBatchCaptures} fotos en cola.")) return
     val pages = s.scannedPages.ifEmpty { return }
-    if (idCardMode && pages.size != 2) { reportNotice("Modo Cédula requiere exactamente 2 páginas (frente y reverso).", true); return }
+    if (rejectIf(idCardMode && pages.size != 2, "Modo Cédula requiere exactamente 2 páginas (frente y reverso).")) return
     val busy = if (idCardMode) "Armando hoja A4 de cédula…" else "Compilando PDF (${s.exportProfile.label})…"
     launchBusyTask(busy, "No se pudo crear el archivo PDF.", {
       v2Ops.exportBatchWithOptionalOcr(scanOps, pages, documentName, idCardMode, s.exportProfile, targetFolder, embedSearchableOcr, ::updateBusyProgress)
@@ -148,7 +158,7 @@ class NextScanViewModel(
 
   /** Compila archivos de imágenes capturadas directamente en un PDF multipágina guardado localmente. */
   fun compileImageFilesToPdf(imageFiles: List<File>, documentName: String) {
-    if (imageFiles.isEmpty()) { reportNotice("Selecciona al menos una imagen capturada para compilar el PDF.", true); return }
+    if (rejectIf(imageFiles.isEmpty(), "Selecciona al menos una imagen capturada para compilar el PDF.")) return
     runDocumentMutation("Compilando PDF multipágina…", "No se pudo compilar el PDF multipágina.") {
       scanOps.compileCapturedImageFilesToLocalPdf(imageFiles, documentName, _uiState.value.exportProfile, onProgress = ::updateBusyProgress)
     }
@@ -184,9 +194,11 @@ class NextScanViewModel(
   fun openInEditor(entry: PdfDocumentEntry) = draftCoordinator.openInEditor(entry)
 
   fun moveEditorPage(index: Int, delta: Int) {
-    val list = _uiState.value.editorPages.toMutableList(); val dst = index + delta
+    val list = _uiState.value.editorPages.toMutableList()
+    val dst = index + delta
     if (index !in list.indices || dst !in list.indices) return
-    list.add(dst, list.removeAt(index)); _uiState.update { it.withEditorPagesChange(list) }
+    list.add(dst, list.removeAt(index))
+    _uiState.update { it.withEditorPagesChange(list) }
   }
 
   fun rotateEditorPage(uid: String) = _uiState.update { s ->
@@ -194,7 +206,7 @@ class NextScanViewModel(
   }
 
   fun removeEditorPage(uid: String) {
-    if (_uiState.value.editorPages.size <= 1) { reportNotice("El documento debe conservar al menos una página.", isError = true); return }
+    if (rejectIf(_uiState.value.editorPages.size <= 1, "El documento debe conservar al menos una página.")) return
     _uiState.update { s -> s.withEditorPagesChange(s.editorPages.filterNot { p -> p.uid == uid }) }
   }
 
@@ -210,9 +222,9 @@ class NextScanViewModel(
   /** Ejecuta herramientas del Editor PDF: Deshacer/Rehacer (estructural y binario), componer, firmar o guardar. */
   fun performEditorTool(action: PdfEditorToolAction) {
     when (action) {
-      PdfEditorToolAction.Undo -> { draftCoordinator.stepEditorHistory(isUndo = true); return }
-      PdfEditorToolAction.Redo -> { draftCoordinator.stepEditorHistory(isUndo = false); return }
-      PdfEditorToolAction.ConsumeAutoOpenComposer -> { _uiState.update { it.copy(autoOpenPageComposer = false) }; return }
+      PdfEditorToolAction.Undo -> return draftCoordinator.stepEditorHistory(isUndo = true)
+      PdfEditorToolAction.Redo -> return draftCoordinator.stepEditorHistory(isUndo = false)
+      PdfEditorToolAction.ConsumeAutoOpenComposer -> return _uiState.update { it.copy(autoOpenPageComposer = false) }
       PdfEditorToolAction.DiscardEditorSession -> {
         launchBusyTask("Descartando borrador…", "No se pudo descartar el borrador.", { runCatching { draftManager?.discardSession() } }, true) {
           _uiState.update { PdfEditorMutationResolver.applyDiscardedEditorState(it).copy(isBusy = false, busyMessage = "") }
@@ -254,7 +266,8 @@ class NextScanViewModel(
       LibraryAction.ResumeRecoverableDraft ->
         _uiState.value.recoverableDraft?.let { info -> _uiState.update { PdfEditorMutationResolver.applyRecoveredDraftState(it, info) } }
       LibraryAction.DiscardRecoverableDraft -> viewModelScope.launch {
-        draftManager?.discardSession(); _uiState.update { it.copy(recoverableDraft = null, statusMessage = "Borrador descartado.") }
+        draftManager?.discardSession()
+        _uiState.update { it.copy(recoverableDraft = null, statusMessage = "Borrador descartado.") }
       }
       LibraryAction.DismissOcrDialog -> _uiState.update { it.copy(ocrResultDialog = null) }
       LibraryAction.CancelPendingPdfPassword -> _uiState.update { it.copy(pendingPasswordImport = null) }
@@ -269,7 +282,10 @@ class NextScanViewModel(
       is LibraryAction.ExtractOcrFromDocument -> runOcrOnPage(action.document, action.pageIndex0Based)
       is LibraryAction.MoveToFolder ->
         launchBusyTask("Moviendo documento…", "No se pudo mover el documento de carpeta.", {
-          runCatching { repository.setDocumentFolder(action.document.id, action.folder); repository.listSavedDocuments() }
+          runCatching {
+            repository.setDocumentFolder(action.document.id, action.folder)
+            repository.listSavedDocuments()
+          }
         }, queueIfBusy = true) { docs ->
           val label = action.folder.ifBlank { "Sin carpeta" }
           _uiState.update { it.copy(isBusy = false, busyMessage = "", documents = docs, statusMessage = "Movido a: $label.") }
@@ -277,7 +293,9 @@ class NextScanViewModel(
       else -> {
         val task = v2Ops.resolveLibraryV2Task(action, _uiState.value, vaultOps::loadSnapshot) ?: vaultOps.resolveVaultTask(action, _uiState.value)
         if (task != null) {
-          launchBusyTask(task.busyLabel, task.fallbackError, { task.execute(::updateBusyProgress) }, task.queueIfBusy) { _uiState.update(it) }
+          launchBusyTask(task.busyLabel, task.fallbackError, { task.execute(::updateBusyProgress) }, task.queueIfBusy, task.onDropped) {
+            _uiState.update(it)
+          }
           return
         }
         PdfEditorMutationResolver.resolveLibrary(action, pdfOps, repository)?.let { spec ->
@@ -294,7 +312,7 @@ class NextScanViewModel(
   /** Une los PDFs marcados en la biblioteca en un solo documento sin perder calidad vectorial. */
   fun mergeSelectedDocuments() {
     val selected = _uiState.value.documents.filter { it.id in _uiState.value.selectedMergeIds }
-    if (selected.size < 2) { reportNotice("Selecciona al menos 2 PDFs para unirlos.", isError = true); return }
+    if (rejectIf(selected.size < 2, "Selecciona al menos 2 PDFs para unirlos.")) return
     runDocumentMutation("Uniendo ${selected.size} documentos PDF…", "No se pudieron unir los PDFs.", clearMerge = true) {
       pdfOps.mergeDocuments(selected, onProgress = ::updateBusyProgress)
     }
@@ -313,7 +331,7 @@ class NextScanViewModel(
     }) { _uiState.update { it.copy(isBusy = false, busyMessage = "", statusMessage = "Documento guardado correctamente.", errorMessage = null) } }
 
   private fun runOcrOnPage(doc: PdfDocumentEntry, pageIndex0Based: Int) {
-    val ocr = ocrEngine ?: run { reportNotice(OfflineOcrEngine.MISSING_MODEL_MESSAGE, isError = true); return }
+    val ocr = ocrEngine ?: return reportNotice(OfflineOcrEngine.MISSING_MODEL_MESSAGE, isError = true)
     launchBusyTask("Extrayendo texto sin conexión (pág. ${pageIndex0Based + 1})…", "No se pudo extraer texto.", {
       ocr.extractTextFromPdfPage(doc.filePath, pageIndex0Based)
     }) { text ->
@@ -325,7 +343,7 @@ class NextScanViewModel(
 
   private fun appendScanBatchToEditor(doc: PdfDocumentEntry) {
     val batch = _uiState.value.scannedPages
-    if (batch.isEmpty()) { reportNotice("No hay páginas escaneadas en el lote actual.", isError = true); return }
+    if (rejectIf(batch.isEmpty(), "No hay páginas escaneadas en el lote actual.")) return
     runDocumentMutation("Insertando ${batch.size} pág. del escáner…", "No se pudieron añadir páginas.", true) {
       scanOps.buildPdfBytesFromBatch(batch, false, _uiState.value.exportProfile, ::updateBusyProgress).fold(
         onSuccess = { extraPdf -> pdfOps.appendPdfBytes(doc, extraPdf) }, onFailure = { Result.failure(it) },
@@ -335,10 +353,14 @@ class NextScanViewModel(
 
   private fun <T> launchBusyTask(
     busyLabel: String, fallbackError: String, block: suspend () -> Result<T>,
-    queueIfBusy: Boolean = false, onSuccess: suspend (T) -> Unit,
+    queueIfBusy: Boolean = false, onDropped: () -> Unit = {}, onSuccess: suspend (T) -> Unit,
   ) {
     if (_uiState.value.isBusy) {
-      if (queueIfBusy) draftCoordinator.enqueueIfBusy { launchBusyTask(busyLabel, fallbackError, block, true, onSuccess) }
+      val accepted =
+        queueIfBusy && draftCoordinator.enqueueIfBusy {
+          launchBusyTask(busyLabel, fallbackError, block, true, onDropped, onSuccess)
+        }
+      if (!accepted) onDropped()
       return
     }
     setBusy(busyLabel)

@@ -97,7 +97,10 @@ internal fun RichDocBlockEditorSheet(
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         TextButton(onClick = onDismiss) { Text(tr("Cancelar", "Cancel")) }
         Button(
-          onClick = { onSave(edited); onDismiss() },
+          onClick = {
+            onSave(edited)
+            onDismiss()
+          },
           modifier = Modifier.testTag("btn_guardar_bloque_doc"),
         ) { Text(tr("Guardar bloque", "Save block")) }
       }

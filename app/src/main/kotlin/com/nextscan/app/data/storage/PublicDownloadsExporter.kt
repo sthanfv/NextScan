@@ -6,6 +6,8 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.nextscan.app.core.DocumentSecurityValidator
+import com.nextscan.app.core.runCancelSafeCatching
+import com.nextscan.app.core.runSuspendCatching
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import java.io.File
 import java.io.FileOutputStream
@@ -28,7 +30,7 @@ object PublicDownloadsExporter {
   /** Guarda una copia del PDF en `Descargas/NextScan/` sin depender de `DocumentsUI`. */
   suspend fun savePdfToDownloads(context: Context, entry: PdfDocumentEntry): Result<String> =
     withContext(Dispatchers.IO) {
-      runCatching {
+      runSuspendCatching {
         val src = File(entry.filePath)
         DocumentSecurityValidator.validatePdfFile(src).getOrThrow()
         val fileName = "${entry.displayName}.pdf"
@@ -48,7 +50,7 @@ object PublicDownloadsExporter {
       if (entries.isEmpty()) {
         return@withContext Result.failure(IllegalArgumentException("Selecciona al menos un documento para guardar."))
       }
-      runCatching {
+      runSuspendCatching {
         var exported = 0
         for (entry in entries) {
           currentCoroutineContext().ensureActive()
@@ -66,7 +68,7 @@ object PublicDownloadsExporter {
     fileName: String,
   ): Result<Pair<Int, String>> =
     withContext(Dispatchers.IO) {
-      runCatching {
+      runSuspendCatching {
         val docsDir = File(context.filesDir, "documents")
         val metadataStore = VaultMetadataStore { docsDir }
         val ocrIndexStore = VaultOcrIndexStore { docsDir }
@@ -105,7 +107,7 @@ object PublicDownloadsExporter {
         val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
         resolver.update(uri, done, null, null)
       } catch (err: Throwable) {
-        runCatching { resolver.delete(uri, null, null) }
+        runCancelSafeCatching { resolver.delete(uri, null, null) }
         throw err
       }
     } else {

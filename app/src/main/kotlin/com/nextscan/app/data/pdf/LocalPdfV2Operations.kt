@@ -112,7 +112,10 @@ object LocalPdfV2Operations {
                     canvas.drawColor(Color.WHITE)
                     page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     if (idx + 1 == page1Based) {
-                      val blackPaint = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
+                      val blackPaint = Paint().apply {
+                        color = Color.BLACK
+                        style = Paint.Style.FILL
+                      }
                       for (r in rects) {
                         canvas.drawRect(
                           r.xNorm.coerceIn(0f, 1f) * bw,
@@ -173,10 +176,16 @@ object LocalPdfV2Operations {
     var cursor = 0
     while (cursor < raw.length) {
       val match = objRegex.find(raw, cursor)
-      if (match == null) { sb.append(raw, cursor, raw.length); break }
+      if (match == null) {
+        sb.append(raw, cursor, raw.length)
+        break
+      }
       val objNum = match.groupValues[1].toIntOrNull() ?: -1
       val endObj = raw.indexOf("endobj", match.range.last + 1)
-      if (endObj < 0) { sb.append(raw, cursor, raw.length); break }
+      if (endObj < 0) {
+        sb.append(raw, cursor, raw.length)
+        break
+      }
       sb.append(raw, cursor, match.range.first)
       val fullObj = raw.substring(match.range.first, endObj + 6)
       sb.append(if (objNum in contentObjNums) stripRedactedTextFromContentObj(fullObj, pdfRects, blackOps) else fullObj)
@@ -355,8 +364,10 @@ object LocalPdfV2Operations {
   private fun parseMediaBox(dict: String): Pair<Float, Float> {
     val m = Regex("""/MediaBox\s*\[\s*([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s*]""").find(dict)
     if (m != null) {
-      val x0 = m.groupValues[1].toFloatOrNull() ?: 0f; val y0 = m.groupValues[2].toFloatOrNull() ?: 0f
-      val x1 = m.groupValues[3].toFloatOrNull() ?: 595f; val y1 = m.groupValues[4].toFloatOrNull() ?: 842f
+      val x0 = m.groupValues[1].toFloatOrNull() ?: 0f
+      val y0 = m.groupValues[2].toFloatOrNull() ?: 0f
+      val x1 = m.groupValues[3].toFloatOrNull() ?: 595f
+      val y1 = m.groupValues[4].toFloatOrNull() ?: 842f
       return (x1 - x0).coerceAtLeast(72f) to (y1 - y0).coerceAtLeast(72f)
     }
     return 595f to 842f

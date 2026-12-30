@@ -116,13 +116,17 @@ internal object ChangelogMarkdownParser {
     fun flushCategory() {
       val c = curCat
       if (c != null && curBullets.isNotEmpty()) curSections.add(c to curBullets.toList())
-      curCat = null; curBullets = mutableListOf()
+      curCat = null
+      curBullets = mutableListOf()
     }
 
     fun flushRelease() {
       flushCategory()
       curVer?.let { v -> result.add(ChangelogEntry(v, curDate, curSummary, curSections.toList())) }
-      curVer = null; curDate = ""; curSummary = ""; curSections = mutableListOf()
+      curVer = null
+      curDate = ""
+      curSummary = ""
+      curSections = mutableListOf()
     }
 
     markdown.lineSequence().forEach { rawLine ->

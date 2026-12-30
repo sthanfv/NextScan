@@ -120,14 +120,19 @@ internal object PdfAes256Crypto {
           1 -> "SHA-384"
           else -> "SHA-512"
         }
+      val prevK = k
       k = MessageDigest.getInstance(algo).digest(e)
+      prevK.fill(0)
       round++
       val lastByte = e[e.lastIndex].toInt() and 0xFF
+      e.fill(0)
       if (round >= 64 && lastByte <= round - 32) {
         break
       }
     }
-    return k.copyOf(32)
+    val out = k.copyOf(32)
+    k.fill(0)
+    return out
   }
 
   /** Envuelve una clave maestra de 32 bytes con AES-256-CBC (IV cero, sin relleno) para `/UE` o `/OE`. */

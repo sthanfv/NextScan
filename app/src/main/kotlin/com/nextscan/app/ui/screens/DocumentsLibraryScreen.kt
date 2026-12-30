@@ -287,11 +287,26 @@ fun DocumentsLibraryScreen(
       onSelectPreference = onSelectGlassPreference,
       onDismiss = { showAppearanceSheet = false },
       installedFontsSummary = installedFontsSummary,
-      onOpenAddFont = onOpenAddFontFromSettings?.let { a -> { showAppearanceSheet = false; a() } },
+      onOpenAddFont = onOpenAddFontFromSettings?.let { a ->
+        {
+          showAppearanceSheet = false
+          a()
+        }
+      },
       appLanguageSummary = appLanguageSummary,
       ocrLanguagesSummary = ocrLanguagesSummary,
-      onOpenLanguagePicker = onOpenLanguagePickerFromSettings?.let { a -> { showAppearanceSheet = false; a() } },
-      onOpenOcrLanguagesManager = onOpenOcrLanguagesFromSettings?.let { a -> { showAppearanceSheet = false; a() } },
+      onOpenLanguagePicker = onOpenLanguagePickerFromSettings?.let { a ->
+        {
+          showAppearanceSheet = false
+          a()
+        }
+      },
+      onOpenOcrLanguagesManager = onOpenOcrLanguagesFromSettings?.let { a ->
+        {
+          showAppearanceSheet = false
+          a()
+        }
+      },
       onOpenChangelog = { showChangelog = true },
       onCheckUpdates = { showUpdateDialog = true },
     )
@@ -333,7 +348,12 @@ fun DocumentsLibraryScreen(
         )
       },
       confirmButton = {
-        TextButton(onClick = { pendingDelete = null; onDelete(doc) }) {
+        TextButton(
+          onClick = {
+            pendingDelete = null
+            onDelete(doc)
+          },
+        ) {
           Text(strings.actionMoveToTrash, color = MaterialTheme.colorScheme.error)
         }
       },
@@ -343,28 +363,38 @@ fun DocumentsLibraryScreen(
 
   pendingRename?.let { doc ->
     RenameDocumentDialog(
-      document = doc,
-      onDismiss = { pendingRename = null },
-      onConfirm = { newName -> pendingRename = null; onRenameDocument(doc, newName) },
+      document = doc, onDismiss = { pendingRename = null },
+      onConfirm = { newName ->
+        pendingRename = null
+        onRenameDocument(doc, newName)
+      },
     )
   }
-
   pendingFolder?.let { doc ->
     MoveToFolderDialog(
       document = doc, onDismiss = { pendingFolder = null }, availableFolders = availableFolders,
-      onSelectFolder = { folder -> pendingFolder = null; onMoveDocumentToFolder(doc, folder) },
+      onSelectFolder = { folder ->
+        pendingFolder = null
+        onMoveDocumentToFolder(doc, folder)
+      },
     )
   }
   if (showBatchMoveDialog) {
     BatchMoveToFolderDialog(
       selectedCount = selectedMergeIds.size, onDismiss = { showBatchMoveDialog = false }, availableFolders = availableFolders,
-      onSelectFolder = { folder -> showBatchMoveDialog = false; onMoveSelectedToFolder(selectedMergeIds, folder) },
+      onSelectFolder = { folder ->
+        showBatchMoveDialog = false
+        onMoveSelectedToFolder(selectedMergeIds, folder)
+      },
     )
   }
   if (showBatchDeleteDialog) {
     BatchDeleteConfirmDialog(
       selectedCount = selectedMergeIds.size, onDismiss = { showBatchDeleteDialog = false },
-      onConfirm = { showBatchDeleteDialog = false; onDeleteSelected(selectedMergeIds) },
+      onConfirm = {
+        showBatchDeleteDialog = false
+        onDeleteSelected(selectedMergeIds)
+      },
     )
   }
 }

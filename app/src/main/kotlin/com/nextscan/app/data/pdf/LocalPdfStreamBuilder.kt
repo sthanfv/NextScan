@@ -227,7 +227,10 @@ internal class LocalPdfStreamBuilder {
       if (bytes.size < 4 || bytes[0] != 0xFF.toByte() || bytes[1] != 0xD8.toByte()) return "DeviceRGB"
       var i = 2
       while (i + 3 < bytes.size) {
-        if (bytes[i] != 0xFF.toByte()) { i++; continue }
+        if (bytes[i] != 0xFF.toByte()) {
+          i++
+          continue
+        }
         while (i < bytes.size && bytes[i] == 0xFF.toByte()) i++
         if (i >= bytes.size) break
         val marker = bytes[i].toInt() and 0xFF

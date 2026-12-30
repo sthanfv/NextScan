@@ -4,6 +4,7 @@ import android.net.Uri
 import com.nextscan.app.core.DocumentSecurityValidator
 import com.nextscan.app.core.PdfSecurityClassifier
 import com.nextscan.app.core.ProcessingScheduler
+import com.nextscan.app.core.runSuspendCatching
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.ocr.OfflineOcrEngine
 import com.nextscan.app.data.pdf.PdfPasswordCryptoEngine
@@ -224,7 +225,7 @@ internal class V2SecurityAndOcrOperations(
   ): Result<ByteArray> {
     val raw =
       if (doc.filePath.contains("editor_draft")) {
-        runCatching { withContext(Dispatchers.IO) { File(doc.filePath).readBytes() } }
+        runSuspendCatching { withContext(Dispatchers.IO) { File(doc.filePath).readBytes() } }
       } else {
         repository.readDocumentBytes(doc, isLowRamTier)
       }.getOrElse { return Result.failure(it) }
@@ -288,7 +289,12 @@ internal class V2SecurityAndOcrOperations(
         }
       }
       is LibraryAction.ExportProtectedPdf ->
-        VaultTaskSpec("Cifrando PDF con AES-128…", "No se pudo exportar el PDF protegido.", queueIfBusy = true) {
+        VaultTaskSpec(
+          busyLabel = "Cifrando PDF con AES-128…",
+          fallbackError = "No se pudo exportar el PDF protegido.",
+          queueIfBusy = true,
+          onDropped = { action.passwordChars.fill('\u0000') },
+        ) {
           exportProtectedPdfToSaf(action.document, action.passwordChars, action.destUri).map {
             { s: NextScanUiState -> s.copy(isBusy = false, busyMessage = "", statusMessage = "PDF protegido con contraseña guardado.", errorMessage = null) }
           }

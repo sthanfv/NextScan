@@ -5,6 +5,7 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.detekt)
+  alias(libs.plugins.androidx.baselineprofile)
 }
 
 val versionPropsFile = rootProject.file("version.properties")
@@ -117,6 +118,12 @@ detekt {
   parallel = true
 }
 
+baselineProfile {
+  filter {
+    include("com.nextscan.app.**")
+  }
+}
+
 dependencies {
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.activity.compose)
@@ -142,6 +149,10 @@ dependencies {
   implementation(libs.haze)
 
   implementation(libs.kotlinx.coroutines.android)
+  implementation(libs.androidx.profileinstaller)
+  baselineProfile(project(":baselineprofile"))
+
+  detektPlugins(project(":detekt-rules"))
 
   testImplementation(libs.junit)
   testImplementation(libs.robolectric)

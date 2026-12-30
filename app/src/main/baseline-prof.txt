@@ -1,0 +1,38 @@
+# Perfil base ART (Baseline Profile) para NextScan v2.5.0
+# Optimiza el arranque en frío y el primer fotograma de la Biblioteca, el tema Glass
+# y la carga de miniaturas PDF en compilaciones Release con R8.
+#
+# Sintaxis HRF (Human-Readable Profile Format):
+#   HSPL -> método caliente/arranque/post-arranque
+#   L    -> clase precargada durante el inicio
+
+# Inicio de aplicación y contenedor manual de dependencias
+Lcom/nextscan/app/NextScanApplication;
+HSPLcom/nextscan/app/NextScanApplication;->onCreate()V
+Lcom/nextscan/app/NextScanAppContainer;
+HSPLcom/nextscan/app/NextScanAppContainer;-><init>(Landroid/app/Application;)V
+
+# Actividad principal y enrutamiento Compose
+Lcom/nextscan/app/MainActivity;
+HSPLcom/nextscan/app/MainActivity;->onCreate(Landroid/os/Bundle;)V
+Lcom/nextscan/app/NextScanRootScreenKt;
+Lcom/nextscan/app/NextScanLibraryRouteKt;
+
+# Tema Material 3 y sistema de capas Glass
+Lcom/nextscan/app/ui/theme/NextScanThemeKt;
+Lcom/nextscan/app/ui/theme/NextScanGlassKt;
+Lcom/nextscan/app/core/GlassCapabilityDetector;
+Lcom/nextscan/app/core/GlassTier;
+
+# Pantalla inicial de biblioteca y estado principal
+Lcom/nextscan/app/ui/screens/DocumentsLibraryScreenKt;
+Lcom/nextscan/app/ui/viewmodel/NextScanViewModel;
+Lcom/nextscan/app/ui/viewmodel/NextScanUiState;
+Lcom/nextscan/app/ui/viewmodel/VaultLibraryOperations;
+
+# Repositorio de bóveda privada, metadatos y miniaturas PDF
+Lcom/nextscan/app/data/storage/DocumentVaultRepository;
+Lcom/nextscan/app/data/storage/VaultMetadataStore;
+Lcom/nextscan/app/data/pdf/PdfThumbnailLoader;
+Lcom/nextscan/app/core/ProcessingScheduler;
+Lcom/nextscan/app/core/SafeSuspendKt;

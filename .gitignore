@@ -1,7 +1,10 @@
 # Gradle y Android
 .gradle/
+.kotlin/
 build/
 app/build/
+baselineprofile/build/
+detekt-rules/build/
 local.properties
 *.apk
 *.aab
