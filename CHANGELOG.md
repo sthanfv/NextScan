@@ -4,6 +4,18 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.6.0] - 2026-12-31
+
+### Añadido
+- **Edición de texto directamente sobre la hoja:** ahora puedes tocar un texto en el editor y ajustar su estilo, color, tamaño, tipo de letra y alineación al instante sin salir de la página ni abrir ventanas encima del documento.
+- **Barra rápida para acomodar elementos:** al seleccionar un texto, firma, imagen o sello aparecen controles directos para moverlo, alinearlo y ajustar su posición con mayor precisión tanto en teléfonos como en tablets.
+- **Nuevo selector de fecha y hora con rueda:** al añadir fechas a firmas o documentos puedes elegir día, mes, año y hora girando una rueda cómoda y táctil.
+
+### Mejorado
+- **Firma manuscrita más clara y precisa:** mejor experiencia al dibujar la firma y ubicarla sobre la hoja.
+- **Mayor privacidad y seguridad al bloquear la app:** cuando activas el candado y sales de la aplicación, se cierran las vistas previas abiertas y se limpia la memoria temporal para proteger mejor tus documentos.
+- **Exportación a texto más limpia:** al convertir un PDF a Markdown se ordenan y limpian mejor los títulos y el contenido.
+
 ## [2.5.1] - 2026-12-30
 
 ### Añadido
@@ -410,6 +422,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sthanfv/NextScan/compare/v1.6.4...v1.7.0
 [1.6.4]: https://github.com/sthanfv/NextScan/compare/v1.6.3...v1.6.4
+[2.6.0]: https://github.com/sthanfv/NextScan/compare/v2.5.1...v2.6.0
 [2.5.1]: https://github.com/sthanfv/NextScan/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/sthanfv/NextScan/compare/v2.4.2...v2.5.0
 [1.6.3]: https://github.com/sthanfv/NextScan/compare/v1.6.2...v1.6.3

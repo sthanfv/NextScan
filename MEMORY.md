@@ -1770,3 +1770,20 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - Validaciones en verde: `:detekt-rules:test`, `:app:detekt` (0 incidencias), `:baselineprofile:compileBenchmarkReleaseKotlin`, `:baselineprofile:compileNonMinifiedReleaseKotlin`, `:app:testDebugUnitTest` (173/173, con `limpiezaAutomaticaEliminaTemporalesVencidosYConservaRecientes` verificada tras bloqueo NTFS transitorio), `:app:lintDebug`, `:app:lintVitalRelease`, `:app:verifyNativeLibsPresentForRelease` y R8 Full Mode.
 - **APK oficial:** `NextScan-v2.5.1-R8-instalable.apk` (22903663 bytes / 21.84 MB)
 - **SHA-256:** `E4291210D7BF7B6397D66A98229A11258095A54B8BE18CC33353F20282FCF76B`
+
+## Regla editorial permanente — `CHANGELOG.md` y notas de actualización (2026-12-30)
+- **Mandato del usuario:** El `CHANGELOG.md` público y las notas de cada Release en GitHub deben escribirse en **lenguaje sencillo, claro y cotidiano**, pensado para cualquier persona que use la app y quiera saber qué mejoras trae.
+- **Evitar jerga técnica en el changelog público:** NO poner nombres de clases, archivos, reglas de linter (`Detekt`, `MaxFileLines`, `NoSemicolons`), nombres de módulos (`baselineprofile/`, `detekt-rules/`), matrices PDF (`cm`), flags de compilación ni detalles internos de refactorización.
+- **Dónde sí va el detalle técnico:** exclusivamente en `MEMORY.md`, `ARCHITECTURE.md` y reportes técnicos internos.
+
+## Cierre Release oficial — NextScan `v2.6.0` (`versionCode = 43`, 2026-12-31)
+
+### Qué se incorporó, limpió y publicó
+- Incorporado el commit `867d007` de `origin/main` (edición de texto en línea sobre la hoja, barras rápidas de formato y posición, selector táctil de fecha y hora con rueda, mejoras en firma manuscrita, limpieza de caché/cierre de visor al bloquear la bóveda, eliminación total de logs en Release vía ProGuard y saneamiento de Markdown en exportación).
+- Eliminadas 2 capturas sin referencias (`public/assets/aistudio/Screenshot_20261230-*.png`, ~900 KB) y el directorio vacío `public/`.
+- Versión subida a **`2.6.0` (`VERSION_CODE = 43`)** en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` y `README.md`.
+- `CHANGELOG.md` y notas del Release redactados en **lenguaje claro y cotidiano para usuarios** cumpliendo la regla editorial permanente del 2026-12-30.
+- Validación `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ **`BUILD SUCCESSFUL in 14m 32s`** (Detekt `0`, `detekt-rules:test`, `baselineprofile`, `testDebugUnitTest` completo, `lintDebug`, `lintVitalRelease`, `verifyNativeLibsPresentForRelease` y R8 Full Mode).
+- **APK oficial:** `NextScan-v2.6.0-R8-instalable.apk` (22936831 bytes / 21.87 MB)
+- **SHA-256:** `CC53AED17AA0BA8BEDD1140A0C0404851A36A2C6447906CC87011A31CB3D188F`
+- **Firma verificada (`apksigner`):** `CN=sthanfv` (`b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`)
