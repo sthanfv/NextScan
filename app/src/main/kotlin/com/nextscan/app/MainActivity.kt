@@ -6,7 +6,6 @@ import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -35,6 +34,7 @@ import com.nextscan.app.ui.components.BiometricLockGate
 import com.nextscan.app.ui.theme.LocalNextScanStrings
 import com.nextscan.app.ui.theme.NextScanNoticeTranslator
 import com.nextscan.app.ui.theme.NextScanTheme
+import com.nextscan.app.ui.theme.ProvideNextScanDisplayProfile
 import com.nextscan.app.ui.theme.provideNextScanStrings
 import com.nextscan.app.ui.viewmodel.LibraryAction
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
@@ -134,7 +134,7 @@ class MainActivity : FragmentActivity() {
         themeController = themeController,
       ) {
         CompositionLocalProvider(LocalNextScanStrings provides strings) {
-          Box(modifier = Modifier.fillMaxSize()) {
+          ProvideNextScanDisplayProfile(modifier = Modifier.fillMaxSize()) {
             // Aislamiento estricto: la bóveda y su árbol semántico no se montan mientras el candado esté activo
             if (!isVaultUnlocked) {
               BiometricLockGate(

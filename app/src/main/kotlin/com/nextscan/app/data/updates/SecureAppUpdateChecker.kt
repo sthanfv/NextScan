@@ -28,6 +28,7 @@ sealed interface AppUpdateCheckResult {
     val releaseNotesSummary: String,
     val expectedApkSha256: String? = null,
     val verifiedAssetName: String? = null,
+    val fullReleaseNotes: String = releaseNotesSummary,
   ) : AppUpdateCheckResult
 
   data class UpToDate(
@@ -59,6 +60,7 @@ object SecureAppUpdateChecker {
   private const val READ_TIMEOUT_MS = 8_000
   private const val MAX_RESPONSE_BYTES = 128 * 1024
   private const val MAX_NOTES_LENGTH = 420
+  private const val MAX_FULL_NOTES_LENGTH = 12_000
 
   private val SEMVER_REGEX = Regex("""^v?(\d+)\.(\d+)\.(\d+)$""")
   private val ALLOWED_RELEASE_TAG_URL_REGEX = Regex("""^https://github\.com/sthanfv/NextScan/releases/tag/v\d+\.\d+\.\d+$""")
@@ -179,6 +181,7 @@ object SecureAppUpdateChecker {
       val verifiedAssetName = extractVerifiedApkAssetName(json.optJSONArray("assets"), latestText)
       val rawTitle = sanitizePlainText(json.optString("name", ""), maxLen = 72).ifBlank { "NextScan v$latestText" }
       val summary = sanitizeReleaseNotes(rawBody)
+      val fullNotes = sanitizeFullReleaseNotes(rawBody)
 
       AppUpdateCheckResult.UpdateAvailable(
         currentVersion = currentText,
@@ -188,6 +191,7 @@ object SecureAppUpdateChecker {
         releaseNotesSummary = summary,
         expectedApkSha256 = expectedSha256,
         verifiedAssetName = verifiedAssetName,
+        fullReleaseNotes = fullNotes,
       )
     } else {
       AppUpdateCheckResult.UpToDate(currentVersion = currentText, latestVersion = latestText)
@@ -251,6 +255,34 @@ object SecureAppUpdateChecker {
         .trim()
     return if (cleaned.length <= MAX_NOTES_LENGTH) cleaned
     else cleaned.take(MAX_NOTES_LENGTH).trimEnd() + "…"
+  }
+
+  /**
+   * Conserva el texto íntegro de las notas de esa versión (con saltos de línea y viñetas limpias)
+   * aplicando la misma sanitización estricta contra bloques de código, URLs y caracteres BiDi.
+   */
+  private fun sanitizeFullReleaseNotes(raw: String): String {
+    if (raw.isBlank()) return "Nueva versión disponible con mejoras y correcciones."
+    val normalized =
+      raw
+        .replace("\r\n", "\n")
+        .replace("\r", "\n")
+        .replace(Regex("```[\\s\\S]*?```"), "")
+        .replace(INLINE_URL_REGEX, "")
+        .lines()
+        .map { line ->
+          line
+            .replace(BIDI_AND_CONTROL_REGEX, "")
+            .replace(Regex("[`*_#>]"), "")
+            .replace(Regex("[ \\t]+"), " ")
+            .trim()
+        }
+        .joinToString("\n")
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
+    if (normalized.isBlank()) return "Nueva versión disponible con mejoras y correcciones."
+    return if (normalized.length <= MAX_FULL_NOTES_LENGTH) normalized
+    else normalized.take(MAX_FULL_NOTES_LENGTH).trimEnd()
   }
 
   private fun readBoundedUtf8(conn: HttpsURLConnection): String {

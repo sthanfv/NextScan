@@ -43,9 +43,11 @@ internal fun RootScannerTabContent(
   viewModel: NextScanViewModel,
   thumbnailLoader: PdfThumbnailLoader,
   isWideLayout: Boolean,
+  existingFolders: List<String>,
   onImportFromGallery: () -> Unit,
   liveQuadAnalyzer: ((ByteArray, Int, Int) -> DocumentQuadModel?)?,
   isActiveTab: Boolean = true,
+  isTransitionSettled: Boolean = true,
 ) {
   ScannerScreen(
     scannedPages = state.scannedPages,
@@ -60,7 +62,7 @@ internal fun RootScannerTabContent(
     retakingPageId = state.retakingPageId,
     batchDocName = state.batchDocumentName,
     batchTargetFolder = state.batchTargetFolder,
-    existingFolders = state.documents.map { it.folder }.filter { it.isNotBlank() }.distinct(),
+    existingFolders = existingFolders,
     bookModeEnabled = state.bookModeEnabled,
     autoCaptureEnabled = state.autoCaptureEnabled,
     onBack = { viewModel.selectTab(NextScanTab.DOCUMENTOS) },
@@ -83,5 +85,6 @@ internal fun RootScannerTabContent(
     onToggleEmbedSearchableOcr = { enabled -> viewModel.updateScanConfig(embedSearchableOcr = enabled) },
     liveQuadAnalyzer = liveQuadAnalyzer,
     isActiveTab = isActiveTab,
+    isTransitionSettled = isTransitionSettled,
   )
 }

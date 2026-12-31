@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -130,7 +131,7 @@ internal fun ComposerLayerNode(
       .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
       .then(sizeModifier)
       .then(
-        if (layer is PageComposerLayer.ImageBox || layer is PageComposerLayer.SignatureBox) {
+        if (supportsTwoFingerTransform(layer)) {
           Modifier.graphicsLayer { rotationZ = effectiveLayerRotationDeg(layer) }
         } else {
           Modifier
@@ -204,8 +205,8 @@ internal fun ComposerLayerNode(
             mutableStateOf(TextFieldValue(text = layer.text, selection = TextRange(layer.text.length)))
           }
           var lastTextLayout by remember(layer.id) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-          var lastReportedCursorY by remember(layer.id) { mutableStateOf(-1f) }
-          var lastReportedCanvasH by remember(layer.id) { mutableStateOf(-1f) }
+          var lastReportedCursorY by remember(layer.id) { mutableFloatStateOf(-1f) }
+          var lastReportedCanvasH by remember(layer.id) { mutableFloatStateOf(-1f) }
           LaunchedEffect(layer.text) {
             if (layer.text != fieldValue.text) {
               val clampedSel = fieldValue.selection.end.coerceIn(0, layer.text.length)
@@ -345,7 +346,7 @@ internal fun ComposerLayerNode(
           stamp = layer,
           boxHeightPx = heightPx,
           fontFamily = resolveStampFont(layer),
-          rotationOverrideDeg = effectiveLayerRotationDeg(layer),
+          rotationOverrideDeg = 0f,
         )
       }
     }

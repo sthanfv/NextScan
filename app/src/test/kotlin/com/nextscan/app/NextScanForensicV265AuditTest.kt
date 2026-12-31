@@ -32,7 +32,11 @@ import com.nextscan.app.ui.components.ComposerQuickPositionBar
 import com.nextscan.app.ui.components.ComposerRotationEdgeHandle
 import com.nextscan.app.ui.components.DirectStudioFontActions
 import com.nextscan.app.ui.components.DirectStudioStateHolder
+import com.nextscan.app.ui.components.PageComposerHeaderBar
 import com.nextscan.app.ui.components.SmartFontDiagnosisBanner
+import com.nextscan.app.ui.components.computeFloatingPillPlacement
+import com.nextscan.app.ui.components.rotateDeltaToLocalFrame
+import com.nextscan.app.ui.components.rotateLayerPoint
 import com.nextscan.app.ui.theme.EnglishNextScanStrings
 import com.nextscan.app.ui.theme.LocalNextScanStrings
 import com.nextscan.app.ui.theme.NextScanTheme
@@ -274,7 +278,7 @@ class NextScanForensicV265AuditTest {
               missingExternalFont = null, isDownloadingFont = false,
               onDownloadMissingFont = {}, detectedImageCount = 2,
             )
-            Box(modifier = Modifier.size(320.dp)) {
+            Box(modifier = Modifier.size(320.dp).align(androidx.compose.ui.Alignment.BottomCenter)) {
               ComposerRotationEdgeHandle(
                 layerId = "i1", currentAngleDeg = 45f,
                 boxLeftPx = 100f, boxTopPx = 160f, boxWidthPx = 100f, boxHeightPx = 80f,
@@ -300,5 +304,37 @@ class NextScanForensicV265AuditTest {
     composeRule.onNodeWithTag("btn_cerrar_posicion_rapida").assertIsDisplayed().performClick()
     assertTrue(closed)
     assertNotNull(SpanishNextScanStrings)
+  }
+
+  @Test
+  fun rotatedHandlesAndHeaderLayersButton_workTogether() {
+    val rotatedTopLeft = rotateLayerPoint(px = 100f, py = 100f, cx = 150f, cy = 150f, angleDeg = 90f)
+    assertEquals(200f, rotatedTopLeft.x, 0.01f)
+    assertEquals(100f, rotatedTopLeft.y, 0.01f)
+    val localDrag = rotateDeltaToLocalFrame(dx = 10f, dy = 0f, angleDeg = 90f)
+    assertEquals(0f, localDrag.x, 0.01f)
+    assertEquals(-10f, localDrag.y, 0.01f)
+    val pillBelow = computeFloatingPillPlacement(
+      targetLeftPx = 80f, targetTopPx = 180f, targetWidthPx = 160f, targetHeightPx = 120f,
+      pillWidthPx = 180f, pillHeightPx = 52f, containerWidthPx = 360f, containerHeightPx = 640f,
+      gapPx = 12f, edgeMarginPx = 8f, preferBelow = true,
+    )
+    assertEquals(312f, pillBelow.yPx, 0.01f)
+    var layersOpened = false
+    composeRule.setContent {
+      NextScanTheme {
+        Box(modifier = Modifier.width(360.dp)) {
+          PageComposerHeaderBar(
+            documentName = "Prueba.pdf", detectedLineCount = 11, detectedParagraphCount = 5,
+            selectionMode = com.nextscan.app.data.ocr.PageSelectionMode.PARAGRAPHS,
+            page = 1, totalPages = 8, onDismiss = {}, onSelectMode = {},
+            onSelectAllPageText = {}, onChangePage = {},
+            layerCount = 3, layersDrawerOpen = false, onOpenLayersDrawer = { layersOpened = true },
+          )
+        }
+      }
+    }
+    composeRule.onNodeWithTag("btn_header_capas").assertIsDisplayed().performClick()
+    assertTrue(layersOpened)
   }
 }

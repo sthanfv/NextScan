@@ -52,8 +52,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextscan.app.core.GlassTier
+import com.nextscan.app.ui.theme.AdaptiveSingleLineText
 import com.nextscan.app.ui.theme.GlassVisualVariant
 import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.LocalNextScanDisplay
 import com.nextscan.app.ui.theme.nextScanGlass
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
 import com.nextscan.app.ui.theme.nextScanStrings
@@ -81,6 +83,7 @@ fun EditorFloatingActionBar(
   modifier: Modifier = Modifier,
 ) {
   val s = nextScanStrings()
+  val display = LocalNextScanDisplay.current
   var showPageActionsSheet by remember { mutableStateOf(false) }
   val barShape = RoundedCornerShape(50)
   val isFlat = LocalGlassTier.current == GlassTier.FLAT
@@ -88,7 +91,7 @@ fun EditorFloatingActionBar(
     modifier =
       modifier
         .navigationBarsPadding()
-        .padding(horizontal = 14.dp, vertical = 12.dp)
+        .padding(horizontal = display.screenHorizontalPadding.coerceIn(8.dp, 16.dp), vertical = 10.dp)
         .fillMaxWidth()
         .then(if (isFlat) Modifier.shadow(8.dp, barShape, clip = false) else Modifier)
         .nextScanGlass(
@@ -99,7 +102,7 @@ fun EditorFloatingActionBar(
   ) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
       Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = display.compactHorizontalPadding, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -229,6 +232,7 @@ private fun FloatingBarAction(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val display = LocalNextScanDisplay.current
   val effectiveTint = if (enabled) tint else tint.copy(alpha = 0.28f)
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -238,10 +242,10 @@ private fun FloatingBarAction(
         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .clip(RoundedCornerShape(14.dp))
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .padding(horizontal = 4.dp, vertical = 4.dp)
+        .padding(horizontal = 2.dp, vertical = 4.dp)
         .testTag(testTag),
   ) {
-    Icon(imageVector = icon, contentDescription = label, tint = effectiveTint, modifier = Modifier.size(20.dp))
-    Text(text = label, fontSize = 11.sp, color = effectiveTint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Icon(imageVector = icon, contentDescription = label, tint = effectiveTint, modifier = Modifier.size(display.iconSize))
+    AdaptiveSingleLineText(text = label, fontSize = 11.sp, minFontSize = 8.sp, color = effectiveTint)
   }
 }

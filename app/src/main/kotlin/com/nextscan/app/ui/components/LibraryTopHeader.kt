@@ -19,8 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.ui.theme.AdaptiveSingleLineText
+import com.nextscan.app.ui.theme.LocalNextScanDisplay
 import com.nextscan.app.ui.theme.nextScanStrings
 
 /**
@@ -39,22 +40,24 @@ internal fun DocumentsLibraryTopHeader(
   onOpenTrash: () -> Unit,
 ) {
   val strings = nextScanStrings()
+  val display = LocalNextScanDisplay.current
   Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
+      horizontalArrangement = Arrangement.spacedBy(display.controlSpacing.coerceAtMost(6.dp)),
     ) {
-      Text(
+      AdaptiveSingleLineText(
         text = strings.tabDocuments,
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onBackground,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f),
       )
-      Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(if (display.useUltraCompactChrome) 0.dp else 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         ThemeModeQuickToggleButton(testTag = "btn_tema_biblioteca")
         IconButton(onClick = onToggleBiometricLock, modifier = Modifier.testTag("btn_candado_biometrico")) {
           Icon(

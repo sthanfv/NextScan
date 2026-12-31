@@ -56,6 +56,7 @@ import com.nextscan.app.ui.components.ViewerBottomGlassCapsule
 import com.nextscan.app.ui.components.ViewerTopGlassCapsule
 import com.nextscan.app.ui.components.buildReaderColorFilter
 import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.ProvideNextScanDisplayProfile
 import com.nextscan.app.ui.theme.nextScanStrings
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -148,13 +149,14 @@ fun PdfViewerDialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
-    Box(
-      modifier =
-        Modifier
-          .fillMaxSize()
-          .background(Color(0xFF0B0B0D))
-          .testTag("visor_pdf_dialog"),
-    ) {
+    ProvideNextScanDisplayProfile {
+      Box(
+        modifier =
+          Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0B0B0D))
+            .testTag("visor_pdf_dialog"),
+      ) {
       HorizontalPager(
         state = pagerState,
         userScrollEnabled = zoom <= 1.02f,
@@ -313,6 +315,7 @@ fun PdfViewerDialog(
           onExtractPageOcr = { onExtractPageOcr(pagerState.currentPage) },
           hazeState = if (glassTier == GlassTier.REAL) viewerHazeState else null,
         )
+      }
       }
     }
   }

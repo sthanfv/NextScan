@@ -20,7 +20,7 @@ import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.OcrSearchMatch
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.ui.theme.NextScanMotion
-import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
+import com.nextscan.app.ui.theme.rememberMotionPerformanceTier
 
 /**
  * Modo visual de la bóveda para animar únicamente cambios estructurales (`EMPTY ↔ LIST ↔ GRID`)
@@ -65,7 +65,7 @@ internal fun DocumentsLibraryViewport(
   onTogglePinDocument: (PdfDocumentEntry) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val reducedMotion = rememberReducedMotionEnabled()
+  val motionTier = rememberMotionPerformanceTier()
   val viewportMode =
     when {
       filteredDocs.isEmpty() -> LibraryViewportMode.EMPTY
@@ -80,14 +80,16 @@ internal fun DocumentsLibraryViewport(
       if (switchingCollection) {
         NextScanMotion.sharedAxisXTransform(
           forward = targetState.ordinal > initialState.ordinal,
-          reducedMotion = reducedMotion,
+          performanceTier = motionTier,
           clipContent = true,
+          useSizeTransform = false,
         )
       } else {
         NextScanMotion.sharedAxisZTransform(
           forward = targetState != LibraryViewportMode.EMPTY,
-          reducedMotion = reducedMotion,
+          performanceTier = motionTier,
           clipContent = true,
+          useSizeTransform = false,
         )
       }
     },

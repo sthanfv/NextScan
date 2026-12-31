@@ -1883,3 +1883,38 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - **APK oficial:** `NextScan-v2.6.3-R8-instalable.apk` (23068715 bytes / 22 MB)
 - **SHA-256:** `B50371138FBA16EFE82CB14AA68FBC96D172358BFC4622B42DF3C138C4425F24`
 - **Firma verificada (`apksigner`):** `CN=sthanfv` (`b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`)
+
+---
+
+## Auto-scroll continuo en selección OCR y adaptabilidad total multipantalla (`v2.6.3`, 2026-12-31)
+
+### Qué cambió y por qué
+1. **Auto-desplazamiento continuo al arrastrar la gota del selector OCR:**
+   - **Problema raíz:** el antiguo bucle solo modificaba `panY` con `delay(16L)` sin re-proyectar el dedo en coordenadas normalizadas ni actualizar `activeRangeSelection`; el tirador acumulaba `dragAmount` relativo provocando deriva, `computeCanvasPanBounds` dejaba `maxPanY = 0` en zoom `1×` y la animación `spring` desfasaba el lienzo respecto al dedo.
+   - **Solución integral:**
+     - Creado `ComposerRangeAutoScroll.kt` con curva cuadrática FPS-independiente (`computeRangeAutoScrollStep` vertical y horizontal en zoom), proyección acotada `screenPointToClampedPageNorm` y resplandor direccional `RangeAutoScrollEdgeGlow` (`drawBehind`, `testTag = "resplandor_autoscroll_rango"`).
+     - Actualizado `DirectStudioCanvasGestures.kt` (`rangeDragActive = true` concede holgura vertical segura incluso en zoom `1×` y habilita paneo 1 dedo en modo rango).
+     - Actualizado `ComposerRangeDragHandle.kt` con seguimiento directo en coordenadas de viewport (`onGloballyPositioned { positionInParent() } + change.position`), `RangeSelectionHapticEvent.EDGE_LIMIT` y `AdaptiveSingleLineText` en `RangeActiveDragBadge`.
+     - Actualizado `ComposerRangeScreenOverlay.kt` con bucle `withFrameNanos` que aplica `onEdgeAutoScrollDelta(dx, dy): Offset`, re-proyecta de inmediato el dedo estacionario, extiende la selección OCR y la lupa en vivo y dispara háptica `LINE_CROSS` / `EDGE_LIMIT`.
+     - Actualizado `DirectStudioCanvas.kt` para suprimir el retardo `spring` mientras `isRangeHandleDragging` está activo (sincronía de 0 fotogramas).
+2. **Sistema centralizado de adaptabilidad total multipantalla y tipografía autoescalable:**
+   - **Problema raíz:** múltiples barras evaluaban solo `maxWidth < 360.dp` ignorando `fontScale`, los diálogos a pantalla completa no compartían perfil medido de ventana y `Text(..., maxLines = 1)` truncaba etiquetas o comprimía botones en `320 dp` / `fontScale 1.3×`.
+   - **Solución integral:**
+     - Creados `NextScanAdaptiveDisplay.kt` (`DisplaySizeTier`, `DeviceFormFactor`, `NextScanDisplayProfile`, `resolveNextScanDisplayProfile`, `LocalNextScanDisplay` y `ProvideNextScanDisplayProfile` basado en `BoxWithConstraints` + `fontScale` + `densityDpi` + `smallestScreenWidthDp` + `isInMultiWindowMode`) y `NextScanAdaptiveText.kt` (`computeAdaptiveFontBoundsSp` + `AdaptiveSingleLineText` sobre `BasicText` con `TextAutoSize.StepBased`).
+     - Inyectado `ProvideNextScanDisplayProfile` en `MainActivity`, `DirectPageStudioDialog`, `PdfViewerDialog` y `RichDocumentWriterDialog`.
+     - Migrados a `LocalNextScanDisplay` + `AdaptiveSingleLineText`: `PageComposerHeaderBar`, `PageSelectionModeChip`, `PageComposerUnifiedDock`, `ComposerRangeActionBar`, `ComposerQuickPositionBar`, `ComposerInlineFormatBar`, `LibraryTopHeader`, `LibrarySelectionAndFilters`, `PdfEditorComponents` (con reubicación limpia de Deshacer/Rehacer a la fila secundaria en `320 dp` / `fontScale` alto para proteger `Guardar`), `EditorFloatingBar`, `PdfViewerOverlays`, `RichDocumentWriterChrome` y `ScannerOverlayControls`.
+
+### Archivos afectados
+- **Nuevos:** `ui/theme/NextScanAdaptiveDisplay.kt`, `ui/theme/NextScanAdaptiveText.kt`, `ui/components/ComposerRangeAutoScroll.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanAdaptiveAndAutoScrollTest.kt`.
+- **Modificados:** `MainActivity.kt`, `ui/screens/PdfViewerDialog.kt`, `ui/screens/RichDocumentWriterDialog.kt`, `ui/components/DirectPageStudioDialog.kt`, `ui/components/DirectStudioCanvas.kt`, `ui/components/DirectStudioCanvasGestures.kt`, `ui/components/ComposerRangeDragHandle.kt`, `ui/components/ComposerRangeScreenOverlay.kt`, `ui/components/PageComposerHeaderBar.kt`, `ui/components/PageSelectionModeChip.kt`, `ui/components/PageComposerUnifiedDock.kt`, `ui/components/ComposerRangeActionBar.kt`, `ui/components/ComposerQuickPositionBar.kt`, `ui/components/ComposerInlineFormatBar.kt`, `ui/components/LibraryTopHeader.kt`, `ui/components/LibrarySelectionAndFilters.kt`, `ui/components/PdfEditorComponents.kt`, `ui/components/EditorFloatingBar.kt`, `ui/components/PdfViewerOverlays.kt`, `ui/components/RichDocumentWriterChrome.kt`, `ui/components/ScannerOverlayControls.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Medición por ancho efectivo (`widthDp / fontScale`):** evita desbordes cuando el usuario amplía la fuente del sistema en teléfonos de `360 dp` (`effectiveWidthDp < 340` activa `ULTRA_COMPACT`).
+- **Autoajuste tipográfico en un solo pase (`TextAutoSize.StepBased`):** mantiene los títulos, botones y chips legibles en una sola línea sin saltos a 2 líneas ni recortes prematuros (conservando por ejemplo `Crear PDF` / `Create PDF` íntegro en `360 dp` a `fontScale = 1.3f`).
+- **Inmutabilidad preservada:** no se modificaron `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md` ni `app/src/main/assets/CHANGELOG.md`. Todos los `.kt` cumplen `≤ 400` líneas, `≤ 160` caracteres por línea y `0` puntos y coma.
+
+### Estado actual del sistema
+- `./gradlew verifyAll --console=plain`: ✅ **`BUILD SUCCESSFUL in 3m 14s`** (`:detekt-rules:test`, `:app:detekt` con `0` incidencias, `:baselineprofile`, `:app:testDebugUnitTest` con `270/270` pruebas aprobadas incluyendo `NextScanAdaptiveAndAutoScrollTest` y `:app:lintDebug` en verde).
+- `compile_applet`: ✅ **`Build succeeded - the applet is compiled`**.
+- Sin repositorio `.git` en el espacio de trabajo actual (no se crearon commits).
+

@@ -60,7 +60,7 @@ import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.NextScanMotion
 import com.nextscan.app.ui.theme.nextScanGlass
 import com.nextscan.app.ui.theme.nextScanStrings
-import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
+import com.nextscan.app.ui.theme.rememberMotionPerformanceTier
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
@@ -123,6 +123,7 @@ fun DocumentsLibraryScreen(
   onMoveSelectedToFolder: (Set<String>, String) -> Unit = { _, _ -> },
   onExportSelectedToDownloads: (List<PdfDocumentEntry>) -> Unit = {},
   onDeleteSelected: (Set<String>) -> Unit = {},
+  pauseBlurDuringTransition: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val strings = nextScanStrings()
@@ -159,11 +160,14 @@ fun DocumentsLibraryScreen(
   val allVisibleSelected = remember(filteredDocs, selectedMergeIds) { filteredDocs.isNotEmpty() && filteredDocs.all { it.id in selectedMergeIds } }
 
   val glassTier = LocalGlassTier.current
-  val reducedMotion = rememberReducedMotionEnabled()
-  val activeLibraryHaze = if (glassTier == GlassTier.REAL) rememberHazeState(blurEnabled = true) else null
+  val motionTier = rememberMotionPerformanceTier()
+  val activeLibraryHaze = if (glassTier == GlassTier.REAL) rememberHazeState(blurEnabled = !pauseBlurDuringTransition) else null
+  LaunchedEffect(activeLibraryHaze, pauseBlurDuringTransition) {
+    activeLibraryHaze?.blurEnabled = !pauseBlurDuringTransition
+  }
   var headerHeightPx by remember { mutableIntStateOf(0) }
   val headerTopPadding = with(LocalDensity.current) { headerHeightPx.toDp() }.coerceAtLeast(80.dp) + 8.dp
-  val headerShape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+  val headerShape = remember { RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp) }
 
   Box(modifier = modifier.fillMaxSize()) {
     val contentHazeModifier = if (activeLibraryHaze != null) Modifier.hazeSource(state = activeLibraryHaze) else Modifier
@@ -227,8 +231,8 @@ fun DocumentsLibraryScreen(
         if (recoverableDraft != null) lastDraft = recoverableDraft
         AnimatedVisibility(
           visible = recoverableDraft != null,
-          enter = NextScanMotion.sharedAxisYEnter(fromBottom = false, reducedMotion = reducedMotion),
-          exit = NextScanMotion.sharedAxisYExit(toTop = true, reducedMotion = reducedMotion),
+          enter = NextScanMotion.sharedAxisYEnter(fromBottom = false, performanceTier = motionTier),
+          exit = NextScanMotion.sharedAxisYExit(toTop = true, performanceTier = motionTier),
         ) {
           lastDraft?.let { draft ->
             RecoverableDraftBanner(
@@ -238,8 +242,8 @@ fun DocumentsLibraryScreen(
         }
         AnimatedVisibility(
           visible = documents.isNotEmpty(),
-          enter = NextScanMotion.sharedAxisYEnter(fromBottom = false, reducedMotion = reducedMotion),
-          exit = NextScanMotion.sharedAxisYExit(toTop = true, reducedMotion = reducedMotion),
+          enter = NextScanMotion.sharedAxisYEnter(fromBottom = false, performanceTier = motionTier),
+          exit = NextScanMotion.sharedAxisYExit(toTop = true, performanceTier = motionTier),
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             LibrarySearchBar(onQueryChange = { searchQuery = it })
@@ -251,8 +255,8 @@ fun DocumentsLibraryScreen(
         }
         AnimatedVisibility(
           visible = selectedMergeIds.isNotEmpty(),
-          enter = NextScanMotion.sharedAxisYEnter(fromBottom = false, reducedMotion = reducedMotion),
-          exit = NextScanMotion.sharedAxisYExit(toTop = true, reducedMotion = reducedMotion),
+          enter = NextScanMotion.sharedAxisYEnter(fromBottom = false, performanceTier = motionTier),
+          exit = NextScanMotion.sharedAxisYExit(toTop = true, performanceTier = motionTier),
         ) {
           LibraryBatchSelectionBar(
             selectedCount = selectedMergeIds.size, allVisibleSelected = allVisibleSelected,

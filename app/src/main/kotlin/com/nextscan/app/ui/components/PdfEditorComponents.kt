@@ -56,7 +56,9 @@ import com.nextscan.app.core.GlassTier
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PdfDocumentEntry
+import com.nextscan.app.ui.theme.AdaptiveSingleLineText
 import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.LocalNextScanDisplay
 import com.nextscan.app.ui.theme.nextScanGlass
 import com.nextscan.app.ui.theme.nextScanStrings
 import dev.chrisbanes.haze.HazeState
@@ -102,113 +104,121 @@ fun EditorMinimalHeader(
   val headerShape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
   val glassTier = LocalGlassTier.current
 
+  val display = LocalNextScanDisplay.current
+  val hasUndoControls = canUndo || canRedo
+  val stackTitleBelow = display.effectiveWidthDp < 410f && (hasUndoControls || activePageCount > 1)
+  val moveUndoToSecondRow = stackTitleBelow && display.useUltraCompactChrome && hasUndoControls && activePageCount > 1
   Box(
     modifier =
       modifier
         .fillMaxWidth()
         .zIndex(1f)
         .then(
-          if (glassTier == GlassTier.FLAT) {
-            Modifier.background(MaterialTheme.colorScheme.background, headerShape)
-          } else {
-            Modifier.nextScanGlass(shape = headerShape, hazeState = hazeState)
-          },
+          if (glassTier == GlassTier.FLAT) Modifier.background(MaterialTheme.colorScheme.background, headerShape)
+          else Modifier.nextScanGlass(shape = headerShape, hazeState = hazeState),
         ),
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-    IconButton(onClick = onBack, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_volver_editor")) {
-      Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.tr("Volver a Documentos", "Back to Documents"))
-    }
-    Column(modifier = Modifier.weight(1f)) {
-      Text(
-        text = document.displayName,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Text(
-        text = "$activePageCount ${if (activePageCount == 1) strings.pageSingular else strings.pagePlural}",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
-
-    if (canUndo || canRedo) {
-      IconButton(
-        onClick = onUndo,
-        enabled = canUndo && !isBusy,
-        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_editor_deshacer"),
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = display.compactHorizontalPadding, vertical = 4.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (display.useUltraCompactChrome) 0.dp else 2.dp),
       ) {
-        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = strings.tr("Deshacer cambio", "Undo change"))
-      }
-      IconButton(
-        onClick = onRedo,
-        enabled = canRedo && !isBusy,
-        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_editor_rehacer"),
-      ) {
-        Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = strings.tr("Rehacer cambio", "Redo change"))
-      }
-    }
+        IconButton(onClick = onBack, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_volver_editor")) {
+          Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.tr("Volver a Documentos", "Back to Documents"))
+        }
+        if (!stackTitleBelow) {
+          Column(modifier = Modifier.weight(1f)) {
+            AdaptiveSingleLineText(document.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            AdaptiveSingleLineText(
+              text = "$activePageCount ${if (activePageCount == 1) strings.pageSingular else strings.pagePlural}",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        } else {
+          androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
+        }
 
-    if (activePageCount > 1) {
-      IconButton(
-        onClick = onToggleMultiSelect,
-        enabled = !isBusy,
-        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_editor_seleccion_multiple"),
-      ) {
-        Icon(Icons.Rounded.Checklist, contentDescription = strings.tr("Seleccionar varias páginas", "Select multiple pages"))
-      }
-    }
+        if (hasUndoControls && !moveUndoToSecondRow) {
+          IconButton(
+            onClick = onUndo, enabled = canUndo && !isBusy,
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_editor_deshacer"),
+          ) { Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = strings.tr("Deshacer cambio", "Undo change")) }
+          IconButton(
+            onClick = onRedo, enabled = canRedo && !isBusy,
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_editor_rehacer"),
+          ) { Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = strings.tr("Rehacer cambio", "Redo change")) }
+        }
 
-    Box {
-      IconButton(
-        onClick = { toolsMenuExpanded = true },
-        enabled = !isBusy,
-        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_editor_herramientas"),
-      ) {
-        Icon(Icons.Rounded.MoreVert, contentDescription = strings.tr("Herramientas del PDF", "PDF Tools"))
-      }
-      if (toolsMenuExpanded) {
-        EditorToolsBottomSheet(
-          documentName = document.displayName,
-          onDismiss = { toolsMenuExpanded = false },
-          onOpenTextAnnotate = onOpenTextAnnotate,
-          onOpenHighlight = onOpenHighlight,
-          onOpenSignature = onOpenSignature,
-          onExtractOcr = onExtractOcr,
-          onOpenWatermark = onOpenWatermark,
-          onAddPageNumbers = onAddPageNumbers,
-          onOpenRange = onOpenRange,
-          onOpenAppend = onOpenAppend,
-          onCompressPdf = onCompressPdf,
-          onExportImages = onExportImages,
-          onPrintPdf = onPrintPdf,
-          onStripMetadata = onStripMetadata,
-          onOpenImageOverlay = onOpenImageOverlay,
-          onOpenUniversalConverter = onOpenUniversalConverter,
-          onMakeSearchableOcr = onMakeSearchableOcr,
-          onOpenDestructiveRedaction = onOpenDestructiveRedaction,
-          onOpenProtectPdfPassword = onOpenProtectPdfPassword,
-        )
-      }
-    }
+        if (activePageCount > 1) {
+          IconButton(
+            onClick = onToggleMultiSelect, enabled = !isBusy,
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_editor_seleccion_multiple"),
+          ) { Icon(Icons.Rounded.Checklist, contentDescription = strings.tr("Seleccionar varias páginas", "Select multiple pages")) }
+        }
 
-    Button(
-      onClick = onSaveEdited,
-      enabled = !isBusy && activePageCount > 0,
-      shape = RoundedCornerShape(50),
-      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-      modifier = Modifier.padding(end = 6.dp).testTag("btn_guardar_edicion"),
-    ) {
-      Text(strings.saveLabel, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+        Box {
+          IconButton(
+            onClick = { toolsMenuExpanded = true }, enabled = !isBusy,
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_editor_herramientas"),
+          ) { Icon(Icons.Rounded.MoreVert, contentDescription = strings.tr("Herramientas del PDF", "PDF Tools")) }
+          if (toolsMenuExpanded) {
+            EditorToolsBottomSheet(
+              documentName = document.displayName,
+              onDismiss = { toolsMenuExpanded = false },
+              onOpenTextAnnotate = onOpenTextAnnotate,
+              onOpenHighlight = onOpenHighlight,
+              onOpenSignature = onOpenSignature,
+              onExtractOcr = onExtractOcr,
+              onOpenWatermark = onOpenWatermark,
+              onAddPageNumbers = onAddPageNumbers,
+              onOpenRange = onOpenRange,
+              onOpenAppend = onOpenAppend,
+              onCompressPdf = onCompressPdf,
+              onExportImages = onExportImages,
+              onPrintPdf = onPrintPdf,
+              onStripMetadata = onStripMetadata,
+              onOpenImageOverlay = onOpenImageOverlay,
+              onOpenUniversalConverter = onOpenUniversalConverter,
+              onMakeSearchableOcr = onMakeSearchableOcr,
+              onOpenDestructiveRedaction = onOpenDestructiveRedaction,
+              onOpenProtectPdfPassword = onOpenProtectPdfPassword,
+            )
+          }
+        }
+
+        Button(
+          onClick = onSaveEdited, enabled = !isBusy && activePageCount > 0, shape = RoundedCornerShape(50),
+          contentPadding = PaddingValues(horizontal = display.buttonHorizontalPadding, vertical = 8.dp),
+          modifier = Modifier.padding(end = 4.dp).testTag("btn_guardar_edicion"),
+        ) { AdaptiveSingleLineText(text = strings.saveLabel, fontWeight = FontWeight.SemiBold) }
+      }
+      if (stackTitleBelow) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, bottom = 2.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            AdaptiveSingleLineText(document.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            AdaptiveSingleLineText(
+              text = "$activePageCount ${if (activePageCount == 1) strings.pageSingular else strings.pagePlural}",
+              style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          if (moveUndoToSecondRow) {
+            IconButton(
+              onClick = onUndo, enabled = canUndo && !isBusy,
+              modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_editor_deshacer"),
+            ) { Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = strings.tr("Deshacer cambio", "Undo change")) }
+            IconButton(
+              onClick = onRedo, enabled = canRedo && !isBusy,
+              modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_editor_rehacer"),
+            ) { Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = strings.tr("Rehacer cambio", "Redo change")) }
+          }
+        }
+      }
     }
   }
 }

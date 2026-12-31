@@ -45,9 +45,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.AdaptiveSingleLineText
 import com.nextscan.app.ui.theme.GlassVisualVariant
 import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.LocalNextScanDisplay
 import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.tr
 import kotlin.math.roundToInt
@@ -108,20 +110,19 @@ internal fun ComposerQuickPositionBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
+            val display = LocalNextScanDisplay.current
             Icon(
               Icons.Rounded.Tune,
               contentDescription = null,
               tint = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.size(18.dp),
+              modifier = Modifier.size(display.iconSize),
             )
-            Text(
+            AdaptiveSingleLineText(
               text =
                 if (selectedLayer is PageComposerLayer.HighlightBox) tr("Resaltado y posición", "Highlight & position")
                 else tr("Posición precisa", "Precision position"),
               style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.SemiBold,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f, fill = false),
             )
             val xPct = (selectedLayer.xNorm * 100f).roundToInt()
@@ -132,11 +133,10 @@ internal fun ComposerQuickPositionBar(
               color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
               modifier = Modifier.testTag("lectura_posicion_activa"),
             ) {
-              Text(
+              AdaptiveSingleLineText(
                 text = "X $xPct% · Y $yPct%$degSuffix",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
               )
             }

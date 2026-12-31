@@ -59,7 +59,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextscan.app.domain.model.PdfReaderTheme
+import com.nextscan.app.ui.theme.AdaptiveSingleLineText
 import com.nextscan.app.ui.theme.GlassVisualVariant
+import com.nextscan.app.ui.theme.LocalNextScanDisplay
 import com.nextscan.app.ui.theme.nextScanGlass
 import com.nextscan.app.ui.theme.nextScanStrings
 import dev.chrisbanes.haze.HazeState
@@ -109,22 +111,20 @@ fun ViewerTopGlassCapsule(
       IconButton(onClick = onDismiss, modifier = Modifier.testTag("btn_cerrar_visor")) {
         Icon(Icons.Rounded.Close, contentDescription = s.tr("Cerrar visor", "Close viewer"), tint = Color.White, modifier = Modifier.size(20.dp))
       }
-      Text(
+      AdaptiveSingleLineText(
         text = title,
         color = Color.White,
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f),
       )
-      Text(
+      AdaptiveSingleLineText(
         text = "$currentPage1Based/$totalPages",
         color = Color(0xFFCBD5E1),
         fontSize = 11.sp,
+        minFontSize = 8.5.sp,
         fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
-        modifier = Modifier.padding(horizontal = 4.dp).testTag("visor_page_counter"),
+        modifier = Modifier.padding(horizontal = 3.dp).testTag("visor_page_counter"),
       )
       Box(
         contentAlignment = Alignment.Center,
@@ -139,13 +139,13 @@ fun ViewerTopGlassCapsule(
           shape = RoundedCornerShape(50),
           color = viewerAccent.copy(alpha = 0.28f),
         ) {
-          Text(
+          AdaptiveSingleLineText(
             text = "${String.format(Locale.US, "%.1f", zoom)}×",
             color = Color.White,
             fontSize = 11.sp,
+            minFontSize = 8.5.sp,
             fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
           )
         }
       }
@@ -272,12 +272,11 @@ fun ViewerBottomGlassCapsule(
                 shape = RoundedCornerShape(50),
                 color = if (active) viewerAccent else Color.White.copy(alpha = 0.12f),
               ) {
-                Text(
+                AdaptiveSingleLineText(
                   text = shortLabel,
                   color = if (active) MaterialTheme.colorScheme.onPrimary else Color.White,
                   fontSize = 11.sp,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
+                  minFontSize = 8.5.sp,
                   fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                   modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 )
@@ -286,8 +285,9 @@ fun ViewerBottomGlassCapsule(
           }
         }
 
+        val display = LocalNextScanDisplay.current
         Row(
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          horizontalArrangement = Arrangement.spacedBy(display.controlSpacing.coerceAtMost(4.dp)),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Box(
@@ -304,7 +304,7 @@ fun ViewerBottomGlassCapsule(
               color = Color.White.copy(alpha = 0.14f),
             ) {
               Row(
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = if (display.useUltraCompactChrome) 7.dp else 9.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Icon(
@@ -314,7 +314,7 @@ fun ViewerBottomGlassCapsule(
                   modifier = Modifier.size(14.dp),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(text = "OCR", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                AdaptiveSingleLineText(text = "OCR", color = Color.White, fontSize = 11.sp, minFontSize = 8.5.sp, fontWeight = FontWeight.SemiBold)
               }
             }
           }

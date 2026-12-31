@@ -24,7 +24,9 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,9 +42,11 @@ import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
 import com.nextscan.app.core.GlassTier
 import com.nextscan.app.data.ocr.PageSelectionMode
+import com.nextscan.app.ui.theme.AdaptiveSingleLineText
 import com.nextscan.app.ui.theme.GlassVisualVariant
 import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.LocalNextScanDisplay
 import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.tr
 
@@ -76,6 +80,9 @@ internal fun PageComposerHeaderBar(
   diagnosisBannerVisible: Boolean = false,
   hasDiagnosisAlert: Boolean = false,
   onToggleDiagnosisBanner: (() -> Unit)? = null,
+  layerCount: Int = 0,
+  layersDrawerOpen: Boolean = false,
+  onOpenLayersDrawer: (() -> Unit)? = null,
 ) {
   val headerGlassTier = LocalGlassTier.current
   val backdropHaze = LocalBackdropHazeState.current
@@ -88,33 +95,33 @@ internal fun PageComposerHeaderBar(
     modifier = Modifier.fillMaxWidth().widthIn(max = 1040.dp).testTag("cabecera_cristal_compositor"),
   ) {
     if (isInlineEditingText) {
+      val display = LocalNextScanDisplay.current
       BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val isNarrowInline = maxWidth < 400.dp
+        val effectiveW = maxWidth.value / display.fontScale.coerceAtLeast(1f)
+        val isNarrowInline = effectiveW < 400f
         Column(modifier = Modifier.fillMaxWidth()) {
           Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = display.compactHorizontalPadding, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (effectiveW < 340f) 0.dp else 2.dp),
           ) {
             IconButton(onClick = onDoneInlineEdit, modifier = Modifier.testTag("btn_cerrar_edicion_inline")) {
               Icon(Icons.Rounded.Close, contentDescription = tr("Terminar edición", "Finish editing"))
             }
             if (onUndo != null && onRedo != null) {
               IconButton(enabled = canUndo, onClick = onUndo, modifier = Modifier.testTag("btn_composer_undo")) {
-                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("Deshacer cambio", "Undo"), modifier = Modifier.size(19.dp))
+                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("Deshacer cambio", "Undo"), modifier = Modifier.size(display.iconSize))
               }
               IconButton(enabled = canRedo, onClick = onRedo, modifier = Modifier.testTag("btn_composer_redo")) {
-                Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = tr("Rehacer cambio", "Redo"), modifier = Modifier.size(19.dp))
+                Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = tr("Rehacer cambio", "Redo"), modifier = Modifier.size(display.iconSize))
               }
             }
             if (!isNarrowInline) {
               Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                Text(
+                AdaptiveSingleLineText(
                   text = tr("Editando en la hoja", "Editing on page"),
                   style = MaterialTheme.typography.titleSmall,
                   fontWeight = FontWeight.SemiBold,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
                 )
                 AutoSaveStatusPill(state = autoSaveState, onRetry = onRetryAutoSave)
               }
@@ -132,33 +139,32 @@ internal fun PageComposerHeaderBar(
                     if (autoFocusZoomEnabled) tr("Ver hoja completa (1×)", "Full page view (1×)")
                     else tr("Activar zoom de enfoque", "Enable focus zoom"),
                   tint = if (autoFocusZoomEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.size(20.dp),
+                  modifier = Modifier.size(display.iconSize),
                 )
               }
             }
             Button(
               onClick = onDoneInlineEdit,
               shape = RoundedCornerShape(12.dp),
-              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+              contentPadding = PaddingValues(horizontal = display.buttonHorizontalPadding, vertical = 8.dp),
               modifier = Modifier.heightIn(min = 48.dp).testTag("btn_listo_inline_header"),
             ) {
-              Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+              Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(display.compactIconSize))
               Spacer(modifier = Modifier.width(4.dp))
-              Text(text = tr("Listo", "Done"), fontWeight = FontWeight.SemiBold, maxLines = 1)
+              AdaptiveSingleLineText(text = tr("Listo", "Done"), fontWeight = FontWeight.SemiBold)
             }
           }
           if (isNarrowInline) {
             Row(
-              modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, bottom = 4.dp),
+              modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 8.dp, bottom = 4.dp),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Text(
+              AdaptiveSingleLineText(
                 text = tr("Editando en la hoja", "Editing on page"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
               )
               AutoSaveStatusPill(state = autoSaveState, onRetry = onRetryAutoSave)
             }
@@ -166,9 +172,13 @@ internal fun PageComposerHeaderBar(
         }
       }
     } else {
+      val display = LocalNextScanDisplay.current
       BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val isCompactWidth = maxWidth < 520.dp
-        val isUltraNarrow = maxWidth < 360.dp
+        val effectiveW = maxWidth.value / display.fontScale.coerceAtLeast(1f)
+        val isCompactWidth = effectiveW < 520f
+        val isUltraNarrow = effectiveW < 365f
+        val scrollSecondary = effectiveW < 490f
+        val showSecondaryRow = isUltraNarrow || detectedLineCount > 0 || onOpenQuickGuide != null || onOpenLayersDrawer != null
         Column(modifier = Modifier.fillMaxWidth()) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = if (isUltraNarrow) 2.dp else 4.dp, vertical = 2.dp),
@@ -180,10 +190,10 @@ internal fun PageComposerHeaderBar(
             }
             if (onUndo != null && onRedo != null) {
               IconButton(enabled = canUndo, onClick = onUndo, modifier = Modifier.testTag("btn_composer_undo")) {
-                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("Deshacer cambio", "Undo"), modifier = Modifier.size(19.dp))
+                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("Deshacer cambio", "Undo"), modifier = Modifier.size(display.iconSize))
               }
               IconButton(enabled = canRedo, onClick = onRedo, modifier = Modifier.testTag("btn_composer_redo")) {
-                Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = tr("Rehacer cambio", "Redo"), modifier = Modifier.size(19.dp))
+                Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = tr("Rehacer cambio", "Redo"), modifier = Modifier.size(display.iconSize))
               }
             }
             if (!isCompactWidth && detectedLineCount > 0) {
@@ -197,12 +207,10 @@ internal fun PageComposerHeaderBar(
                 )
               }
             } else if (!isCompactWidth) {
-              Text(
+              AdaptiveSingleLineText(
                 text = documentName,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
               )
             } else {
@@ -210,6 +218,9 @@ internal fun PageComposerHeaderBar(
             }
             if (!isUltraNarrow) {
               PageStepper(page = page, total = totalPages, onChange = onChangePage)
+            }
+            if (!isCompactWidth && onOpenLayersDrawer != null) {
+              HeaderLayersButton(layerCount, layersDrawerOpen, onOpenLayersDrawer)
             }
             if (!isCompactWidth && onToggleDiagnosisBanner != null) {
               IconButton(
@@ -220,7 +231,7 @@ internal fun PageComposerHeaderBar(
                   Icons.Rounded.Info,
                   contentDescription = tr("Información de la hoja y fuentes", "Page and font details"),
                   tint = if (diagnosisBannerVisible || hasDiagnosisAlert) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.size(19.dp),
+                  modifier = Modifier.size(display.iconSize),
                 )
               }
             }
@@ -229,7 +240,7 @@ internal fun PageComposerHeaderBar(
                 Icon(
                   Icons.AutoMirrored.Rounded.HelpOutline,
                   contentDescription = tr("Guía rápida del editor", "Quick editor guide"),
-                  modifier = Modifier.size(19.dp),
+                  modifier = Modifier.size(display.iconSize),
                 )
               }
             }
@@ -238,29 +249,29 @@ internal fun PageComposerHeaderBar(
                 enabled = applicableCount > 0 && !isBusyApplying,
                 onClick = onConfirmApply,
                 shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = if (isUltraNarrow) 8.dp else 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = display.buttonHorizontalPadding, vertical = 8.dp),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("btn_aplicar_texto_pdf"),
               ) {
                 val label =
                   if (applicableCount > 1) tr("Guardar ($applicableCount)", "Save ($applicableCount)")
                   else tr("Guardar", "Save")
-                Text(text = label, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                AdaptiveSingleLineText(text = label, fontWeight = FontWeight.SemiBold)
               }
             }
           }
-          if (isCompactWidth && (isUltraNarrow || detectedLineCount > 0 || onOpenQuickGuide != null)) {
+          if (isCompactWidth && showSecondaryRow) {
             Row(
               modifier =
                 Modifier
                   .fillMaxWidth()
-                  .then(if (isUltraNarrow) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                  .then(if (scrollSecondary) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
                   .padding(start = 10.dp, end = 6.dp, bottom = 4.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
               if (detectedLineCount > 0) {
                 Box(
-                  modifier = if (isUltraNarrow) Modifier else Modifier.weight(1f),
+                  modifier = if (scrollSecondary) Modifier else Modifier.weight(1f),
                   contentAlignment = Alignment.CenterStart,
                 ) {
                   PageSelectionModeMenuChip(
@@ -277,8 +288,11 @@ internal fun PageComposerHeaderBar(
                   style = MaterialTheme.typography.labelMedium,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
-                  modifier = if (isUltraNarrow) Modifier.widthIn(max = 140.dp) else Modifier.weight(1f),
+                  modifier = if (scrollSecondary) Modifier.widthIn(max = 140.dp) else Modifier.weight(1f),
                 )
+              }
+              if (onOpenLayersDrawer != null) {
+                HeaderLayersButton(layerCount, layersDrawerOpen, onOpenLayersDrawer)
               }
               if (isUltraNarrow) {
                 PageStepper(page = page, total = totalPages, onChange = onChangePage)
@@ -322,4 +336,16 @@ internal fun PageComposerHeaderBar(
     }
   }
   }
+}
+
+@Composable
+private fun HeaderLayersButton(layerCount: Int, layersDrawerOpen: Boolean, onOpenLayersDrawer: () -> Unit) {
+  val label = if (layerCount > 0) tr("Capas ($layerCount)", "Layers ($layerCount)") else tr("Capas", "Layers")
+  FilterChip(
+    selected = layersDrawerOpen,
+    onClick = onOpenLayersDrawer,
+    leadingIcon = { Icon(Icons.Rounded.Layers, contentDescription = null, modifier = Modifier.size(16.dp)) },
+    label = { AdaptiveSingleLineText(label) },
+    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_header_capas"),
+  )
 }

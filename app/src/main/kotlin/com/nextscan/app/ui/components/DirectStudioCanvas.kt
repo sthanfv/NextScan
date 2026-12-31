@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -149,9 +150,12 @@ internal fun DirectPageInteractiveCanvas(
     }
   }
   val cameraSpec = spring<Float>(dampingRatio = 0.88f, stiffness = 260f)
-  val displayZoom by animateFloatAsState(canvasZoom, animationSpec = cameraSpec, label = "zoom")
-  val displayPanX by animateFloatAsState(panX, animationSpec = cameraSpec, label = "panX")
-  val displayPanY by animateFloatAsState(panY, animationSpec = cameraSpec, label = "panY")
+  val animZoom by animateFloatAsState(canvasZoom, animationSpec = cameraSpec, label = "zoom")
+  val animPanX by animateFloatAsState(panX, animationSpec = cameraSpec, label = "panX")
+  val animPanY by animateFloatAsState(panY, animationSpec = cameraSpec, label = "panY")
+  val displayZoom = if (isRangeHandleDragging) canvasZoom else animZoom
+  val displayPanX = if (isRangeHandleDragging) panX else animPanX
+  val displayPanY = if (isRangeHandleDragging) panY else animPanY
   val latestSelectedLayer by rememberUpdatedState(selectedLayer)
   val latestOnTransform by rememberUpdatedState(onTransformSelectedLayer)
   val latestImeVisible by rememberUpdatedState(isImeVisible)
@@ -232,35 +236,22 @@ internal fun DirectPageInteractiveCanvas(
   }
 
   Box(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .clipToBounds()
-        .background(Color(0xFF0B0B0D), RoundedCornerShape(12.dp))
-        .onSizeChanged { previewBoxSize = it }
-        .composerCanvasGestures(
-          pageNumber = pageNumber,
-          fittedRect = fittedRect,
-          previewBoxSize = previewBoxSize,
-          canvasZoom = { canvasZoom },
-          panX = { panX },
-          panY = { panY },
-          selectedLayer = { latestSelectedLayer },
-          isLayerLocked = { floatingActions.isLocked },
-          isInlineEditing = { isEditingInline },
-          isImeVisible = { latestImeVisible },
-          isRangeMode = { latestRangeMode },
-          onManualPanStart = { userManuallyPanned = true },
-          onRevealBottomDockRequest = { onRevealBottomDock?.invoke() },
-          onTransformSelected = { latestOnTransform },
-          onUpdateTransform = { z, px, py ->
-            canvasZoom = z
-            panX = px
-            panY = py
-          },
-          onClearSelection = { onSelectLayer(null) },
-          onLongPressPageNorm = onLongPressPageNorm,
-        ),
+    modifier = modifier.fillMaxWidth().clipToBounds().background(Color(0xFF0B0B0D), RoundedCornerShape(12.dp))
+      .onSizeChanged { previewBoxSize = it }
+      .composerCanvasGestures(
+        pageNumber = pageNumber, fittedRect = fittedRect, previewBoxSize = previewBoxSize,
+        canvasZoom = { canvasZoom }, panX = { panX }, panY = { panY },
+        selectedLayer = { latestSelectedLayer }, isLayerLocked = { floatingActions.isLocked },
+        isInlineEditing = { isEditingInline }, isImeVisible = { latestImeVisible }, isRangeMode = { latestRangeMode },
+        onManualPanStart = { userManuallyPanned = true }, onRevealBottomDockRequest = { onRevealBottomDock?.invoke() },
+        onTransformSelected = { latestOnTransform },
+        onUpdateTransform = { z, px, py ->
+          canvasZoom = z
+          panX = px
+          panY = py
+        },
+        onClearSelection = { onSelectLayer(null) }, onLongPressPageNorm = onLongPressPageNorm,
+      ),
   ) {
     Box(
       modifier =
@@ -302,36 +293,22 @@ internal fun DirectPageInteractiveCanvas(
         }
 
         if (isInteracting && isSelectedVisible) {
-          val guideSnapshot =
-            activeGuideState ?: snapMoveToMagneticGuides(
-              selectedLayer.xNorm,
-              selectedLayer.yNorm,
-              selectedLayer.widthNorm,
-              selectedLayer.heightNorm,
-            )
+          val guideSnapshot = activeGuideState ?: snapMoveToMagneticGuides(
+            selectedLayer.xNorm, selectedLayer.yNorm, selectedLayer.widthNorm, selectedLayer.heightNorm,
+          )
           ComposerMagneticGuidesOverlay(
-            fittedRect = fittedRect,
-            guideState = guideSnapshot,
-            guideBlueColor = MaterialTheme.colorScheme.primary,
-            centerGuideColor = MaterialTheme.colorScheme.tertiary,
+            fittedRect = fittedRect, guideState = guideSnapshot,
+            guideBlueColor = MaterialTheme.colorScheme.primary, centerGuideColor = MaterialTheme.colorScheme.tertiary,
           )
         }
-
         layers.forEachIndexed { idx, layer ->
           if (layer.id in hiddenLayerIds) return@forEachIndexed
           val isSelected = layer.id == selectedLayerId
-          val layerInline = isEditingInline && isSelected
           ComposerLayerNode(
-            layer = layer,
-            isSelected = isSelected,
-            fittedRect = fittedRect,
-            primary = primary,
-            resolveTextFont = resolveTextFont,
-            resolveStampFont = resolveStampFont,
-            layerZIndex = (idx + 1).toFloat(),
-            pageHeightPt = pageHeightPt,
-            isMultiSelected = layer.id in multiSelectedIds,
-            isEditingInline = layerInline,
+            layer = layer, isSelected = isSelected, fittedRect = fittedRect, primary = primary,
+            resolveTextFont = resolveTextFont, resolveStampFont = resolveStampFont, layerZIndex = (idx + 1).toFloat(),
+            pageHeightPt = pageHeightPt, isMultiSelected = layer.id in multiSelectedIds,
+            isEditingInline = isEditingInline && isSelected,
             onInlineTextChange = { next -> onInlineTextChange(layer.id, next) },
             onInlineCursorRectChange = { rect -> cursorLocalCenterY = rect.center.y },
             onTap = { if (isSelected) onTapSelectedLayer(layer) else onSelectLayer(layer.id) },
@@ -339,8 +316,7 @@ internal fun DirectPageInteractiveCanvas(
               if (!isSelected) onSelectLayer(layer.id)
               beginMoveGesture(layer)
             },
-            onDragEnd = endInteractiveGesture,
-            onDragDelta = moveByPx,
+            onDragEnd = endInteractiveGesture, onDragDelta = moveByPx,
           )
         }
 
@@ -369,8 +345,9 @@ internal fun DirectPageInteractiveCanvas(
         }
       }
     }
-    val showExternalRangeControls = !isEditingInline && showLineGuides && isRangeMode && fittedRect.width > 1f
-    if (showExternalRangeControls && fittedRect.height > 1f) {
+    val hasFittedPage = fittedRect.width > 1f && fittedRect.height > 1f
+    val showRangeControls = !isEditingInline && showLineGuides && isRangeMode && hasFittedPage
+    if (showRangeControls) {
       val orderedRangeLines = remember(detectedLines, layers) { resolveSelectableRangeLines(detectedLines, layers, true) }
       ComposerRangeScreenControls(
         orderedLines = orderedRangeLines, fittedRect = fittedRect, viewportSize = previewBoxSize,
@@ -381,10 +358,16 @@ internal fun DirectPageInteractiveCanvas(
         onExpandToParagraph = onExpandRangeToParagraph, onSelectAllLines = onSelectAllRange,
         onExitRangeMode = onExitRangeMode, onRevealBottomDock = onRevealBottomDock,
         onDragFocusNormChange = { rangeDragFocus = it },
-        onEdgeAutoScroll = { dy ->
-          val bounds = computeCanvasPanBounds(fittedRect, previewBoxSize, canvasZoom, isImeVisible)
+        onEdgeAutoScrollDelta = { dx, dy ->
+          val bounds = computeCanvasPanBounds(fittedRect, previewBoxSize, canvasZoom, isImeVisible, rangeDragActive = true)
           userManuallyPanned = true
-          panY = (panY + dy).coerceIn(-bounds.maxPanY, bounds.maxPanY)
+          val prevX = panX
+          val prevY = panY
+          val nextX = (prevX + dx).coerceIn(-bounds.maxPanX, bounds.maxPanX)
+          val nextY = (prevY + dy).coerceIn(-bounds.maxPanY, bounds.maxPanY)
+          panX = nextX
+          panY = nextY
+          Offset(nextX - prevX, nextY - prevY)
         },
         onAnyHandleDraggingChange = { isRangeHandleDragging = it },
       )
@@ -393,8 +376,6 @@ internal fun DirectPageInteractiveCanvas(
       (selectedLayer.xNorm + selectedLayer.widthNorm * 0.5f).coerceIn(0f, 1f) to
         (selectedLayer.yNorm + selectedLayer.heightNorm * 0.5f).coerceIn(0f, 1f)
     } else null
-    if (magnifierFocus != null) {
-      PrecisionPageMagnifier(pageBmp, magnifierFocus.first, magnifierFocus.second, primary)
-    }
+    if (magnifierFocus != null) PrecisionPageMagnifier(pageBmp, magnifierFocus.first, magnifierFocus.second, primary)
   }
 }

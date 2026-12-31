@@ -71,7 +71,7 @@ import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.domain.model.ScannedPageItem
 import com.nextscan.app.ui.theme.NextScanMotion
-import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
+import com.nextscan.app.ui.theme.rememberMotionPerformanceTier
 import com.nextscan.app.ui.theme.tr
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -91,30 +91,26 @@ fun CameraViewportCard(
   onCameraError: (String) -> Unit,
   onFocusTap: (Offset) -> Unit = {},
   onAnalyzeLuma: ((ByteArray, Int, Int, Int) -> Unit)? = null,
+  deferCameraActivation: Boolean = false,
+  preferCompatiblePreview: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val bgColor = if (hasCameraPermission) Color.Black else MaterialTheme.colorScheme.background
-  val reducedMotion = rememberReducedMotionEnabled()
+  val motionTier = rememberMotionPerformanceTier()
   Box(modifier = modifier.background(bgColor).clipToBounds()) {
     AnimatedContent(
       targetState = hasCameraPermission,
       transitionSpec = {
-        NextScanMotion.sharedAxisZTransform(
-          forward = targetState,
-          reducedMotion = reducedMotion,
-          clipContent = true,
-        )
+        NextScanMotion.sharedAxisZTransform(targetState, performanceTier = motionTier, clipContent = true, useSizeTransform = false)
       },
       label = "transicion_permiso_camara",
       modifier = Modifier.fillMaxSize(),
     ) { granted ->
       if (granted) {
         CameraPreviewSurface(
-          batchModeEnabled = batchModeEnabled,
-          onReady = onCameraReady,
-          onError = onCameraError,
-          onFocusTap = onFocusTap,
-          onAnalyzeLuma = onAnalyzeLuma,
+          batchModeEnabled = batchModeEnabled, deferCameraActivation = deferCameraActivation,
+          preferCompatiblePreview = preferCompatiblePreview, onReady = onCameraReady,
+          onError = onCameraError, onFocusTap = onFocusTap, onAnalyzeLuma = onAnalyzeLuma,
         )
       } else {
         Column(
@@ -123,7 +119,7 @@ fun CameraViewportCard(
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
           Text(
-            text = tr("Activa la cámara para escanear documentos", "Enable camera to scan documents"),
+            tr("Activa la cámara para escanear documentos", "Enable camera to scan documents"),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onBackground,
           )
@@ -141,6 +137,8 @@ fun CameraViewportCard(
 @Composable
 private fun CameraPreviewSurface(
   batchModeEnabled: Boolean,
+  deferCameraActivation: Boolean,
+  preferCompatiblePreview: Boolean,
   onReady: (Camera, ImageCapture) -> Unit,
   onError: (String) -> Unit,
   onFocusTap: (Offset) -> Unit,
@@ -153,17 +151,19 @@ private fun CameraPreviewSurface(
   val latestFocusTap by rememberUpdatedState(onFocusTap)
   val latestAnalyzeLuma by rememberUpdatedState(onAnalyzeLuma)
   val latestBatchMode by rememberUpdatedState(batchModeEnabled)
+  val latestDefer by rememberUpdatedState(deferCameraActivation)
   var boundProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
   var boundCamera by remember { mutableStateOf<Camera?>(null) }
   var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
   var lastBoundBatchMode by remember { mutableStateOf<Boolean?>(null) }
+  var providerLoaded by remember { mutableStateOf(false) }
   val isDisposed = remember { AtomicBoolean(false) }
   val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
   val lastFrameAtMs = remember { AtomicLong(0L) }
   val lumaBuffers = remember { LumaScratchBuffers() }
 
   fun bindUseCases(provider: ProcessCameraProvider, previewView: PreviewView, useBatchMode: Boolean) {
-    if (isDisposed.get() || lifecycleOwner.lifecycle.currentState == Lifecycle.State.DESTROYED) return
+    if (isDisposed.get() || latestDefer || lifecycleOwner.lifecycle.currentState == Lifecycle.State.DESTROYED) return
     runCatching {
       val hwProfile = CameraHardwareProfile.inspectBackCamera(context)
       val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
@@ -179,17 +179,11 @@ private fun CameraPreviewSurface(
       provider.unbindAll()
       val cam =
         if (latestAnalyzeLuma != null) {
-          val analysis =
-            ImageAnalysis.Builder()
-              .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-              .build()
+          val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
           analysis.setAnalyzer(analysisExecutor) { imageProxy ->
-            val activeCallback = if (isDisposed.get()) null else latestAnalyzeLuma
-            if (activeCallback != null) {
-              analyzeLumaFrameThrottled(imageProxy, lastFrameAtMs, lumaBuffers, activeCallback)
-            } else {
-              imageProxy.close()
-            }
+            val activeCallback = if (isDisposed.get() || latestDefer) null else latestAnalyzeLuma
+            if (activeCallback != null) analyzeLumaFrameThrottled(imageProxy, lastFrameAtMs, lumaBuffers, activeCallback)
+            else imageProxy.close()
           }
           provider.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
         } else {
@@ -204,11 +198,34 @@ private fun CameraPreviewSurface(
     }
   }
 
-  LaunchedEffect(batchModeEnabled, boundProvider, previewViewRef) {
-    val provider = boundProvider ?: return@LaunchedEffect
+  LaunchedEffect(deferCameraActivation, batchModeEnabled, previewViewRef) {
     val view = previewViewRef ?: return@LaunchedEffect
-    if (lastBoundBatchMode != null && lastBoundBatchMode != batchModeEnabled) {
-      bindUseCases(provider, view, batchModeEnabled)
+    if (deferCameraActivation) return@LaunchedEffect
+    val existing = boundProvider
+    if (existing != null) {
+      if (lastBoundBatchMode == null || lastBoundBatchMode != batchModeEnabled) {
+        bindUseCases(existing, view, batchModeEnabled)
+      }
+      return@LaunchedEffect
+    }
+    if (!providerLoaded) {
+      providerLoaded = true
+      val providerFuture = ProcessCameraProvider.getInstance(context)
+      providerFuture.addListener(
+        {
+          if (isDisposed.get()) return@addListener
+          runCatching { providerFuture.get() }
+            .onSuccess { provider ->
+              boundProvider = provider
+              if (!latestDefer) bindUseCases(provider, view, latestBatchMode)
+            }
+            .onFailure { err ->
+              providerLoaded = false
+              latestError(err.message ?: "No se pudo iniciar la cámara; usa «Galería» como respaldo.")
+            }
+        },
+        ContextCompat.getMainExecutor(context),
+      )
     }
   }
 
@@ -226,7 +243,11 @@ private fun CameraPreviewSurface(
   AndroidView(
     modifier = Modifier.fillMaxSize(),
     factory = { ctx ->
-      val previewView = PreviewView(ctx)
+      val previewView =
+        PreviewView(ctx).apply {
+          // TextureView en gama baja evita el hueco negro / parpadeo de SurfaceView al animar Shared Axis X
+          if (preferCompatiblePreview) implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
       previewViewRef = previewView
       previewView.setOnTouchListener { view, event ->
         if (event.action == MotionEvent.ACTION_UP && view.width > 0 && view.height > 0) {
@@ -239,16 +260,6 @@ private fun CameraPreviewSurface(
         }
         true
       }
-      val providerFuture = ProcessCameraProvider.getInstance(ctx)
-      providerFuture.addListener(
-        {
-          if (isDisposed.get()) return@addListener
-          runCatching { providerFuture.get() }
-            .onSuccess { provider -> bindUseCases(provider, previewView, latestBatchMode) }
-            .onFailure { err -> latestError(err.message ?: "No se pudo iniciar la cámara; usa «Galería» como respaldo.") }
-        },
-        ContextCompat.getMainExecutor(context),
-      )
       previewView
     },
   )
@@ -342,24 +353,16 @@ fun ScannedBatchThumbCard(
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(98.dp)
-          .clip(RoundedCornerShape(10.dp))
+        modifier = Modifier.fillMaxWidth().height(98.dp).clip(RoundedCornerShape(10.dp))
           .background(MaterialTheme.colorScheme.surface)
           .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
-          .clickable(onClick = onInspect)
-          .testTag("thumb_scan_${page.id}"),
+          .clickable(onClick = onInspect).testTag("thumb_scan_${page.id}"),
         contentAlignment = Alignment.Center,
       ) {
         val bmp = thumb
         if (bmp != null) {
-          Image(
-            bitmap = bmp.asImageBitmap(),
-            contentDescription = tr("Miniatura página escaneada ${index + 1}", "Scanned page ${index + 1} thumbnail"),
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-          )
+          val thumbDesc = tr("Miniatura página escaneada ${index + 1}", "Scanned page ${index + 1} thumbnail")
+          Image(bmp.asImageBitmap(), thumbDesc, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
           Icon(Icons.Rounded.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
@@ -387,12 +390,8 @@ fun ScannedBatchThumbCard(
           Icon(Icons.Rounded.CameraAlt, contentDescription = tr("Retomar página ${index + 1}", "Retake page ${index + 1}"), modifier = Modifier.size(18.dp))
         }
         IconButton(onClick = onRemove, modifier = Modifier.testTag("btn_lote_quitar_${page.id}")) {
-          Icon(
-            Icons.Rounded.DeleteOutline,
-            contentDescription = tr("Quitar página ${index + 1}", "Remove page ${index + 1}"),
-            tint = MaterialTheme.colorScheme.error,
-            modifier = Modifier.size(18.dp),
-          )
+          val rmDesc = tr("Quitar página ${index + 1}", "Remove page ${index + 1}")
+          Icon(Icons.Rounded.DeleteOutline, rmDesc, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
         }
       }
     }

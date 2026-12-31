@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.nextscan.app.ui.theme.GlassVisualVariant
 import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.NextScanMotion
-import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
+import com.nextscan.app.ui.theme.rememberMotionPerformanceTier
 import com.nextscan.app.ui.theme.tr
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -70,14 +70,15 @@ internal fun AutoSaveStatusPill(
   modifier: Modifier = Modifier,
 ) {
   if (state is AutoSaveUiState.Idle) return
-  val reducedMotion = rememberReducedMotionEnabled()
+  val motionTier = rememberMotionPerformanceTier()
   AnimatedContent(
     targetState = state,
     transitionSpec = {
       NextScanMotion.sharedAxisZTransform(
         forward = targetState is AutoSaveUiState.Saved,
-        reducedMotion = reducedMotion,
+        performanceTier = motionTier,
         clipContent = false,
+        useSizeTransform = false,
       )
     },
     label = "estado_autoguardado",
@@ -211,7 +212,7 @@ internal fun AutoSaveSavedToastHost(
   state: AutoSaveUiState,
   modifier: Modifier = Modifier,
 ) {
-  val reducedMotion = rememberReducedMotionEnabled()
+  val motionTier = rememberMotionPerformanceTier()
   val tracker = remember { AutoSaveTransitionTracker(state) }
   var lastSaved by remember { mutableStateOf<AutoSaveUiState.Saved?>(null) }
   var visible by remember { mutableStateOf(false) }
@@ -246,8 +247,8 @@ internal fun AutoSaveSavedToastHost(
 
   AnimatedVisibility(
     visible = visible && lastSaved != null,
-    enter = NextScanMotion.sharedAxisYEnter(fromBottom = false, expandLayout = false, reducedMotion = reducedMotion),
-    exit = NextScanMotion.sharedAxisYExit(toTop = true, shrinkLayout = false, reducedMotion = reducedMotion),
+    enter = NextScanMotion.sharedAxisYEnter(fromBottom = false, expandLayout = false, performanceTier = motionTier),
+    exit = NextScanMotion.sharedAxisYExit(toTop = true, shrinkLayout = false, performanceTier = motionTier),
     modifier = modifier,
   ) {
     val saved = lastSaved ?: return@AnimatedVisibility

@@ -52,6 +52,7 @@ internal fun computeCanvasPanBounds(
   zoom: Float,
   imeOpen: Boolean = false,
   edgeAllowancePx: Float = 24f,
+  rangeDragActive: Boolean = false,
 ): CanvasPanBounds {
   if (viewport.width <= 0 || viewport.height <= 0 || fittedRect.width <= 1f || fittedRect.height <= 1f) {
     return CanvasPanBounds(0f, 0f)
@@ -59,15 +60,22 @@ internal fun computeCanvasPanBounds(
   val safeZoom = zoom.coerceIn(1f, 3.5f)
   val scaledW = fittedRect.width * safeZoom
   val scaledH = fittedRect.height * safeZoom
+  val effectiveAllowance = if (rangeDragActive) maxOf(edgeAllowancePx, 48f) else edgeAllowancePx
   val maxX =
     if (safeZoom <= 1.02f) 0f
-    else ((scaledW - viewport.width) * 0.5f + edgeAllowancePx).coerceAtLeast(
+    else ((scaledW - viewport.width) * 0.5f + effectiveAllowance).coerceAtLeast(
       viewport.width * (safeZoom - 1f) * 0.5f,
     )
   val naturalY = ((scaledH - viewport.height) * 0.5f).coerceAtLeast(0f)
-  val imeExtraY = if (imeOpen) (viewport.height * 0.45f).coerceAtLeast(edgeAllowancePx * 4f) else 0f
-  val zoomFloorY = if (safeZoom > 1.02f) viewport.height * (safeZoom - 1f) * 0.5f else 0f
-  val maxY = maxOf(naturalY + edgeAllowancePx * (if (safeZoom > 1.02f) 1f else 0f), zoomFloorY, imeExtraY)
+  val imeExtraY = if (imeOpen) (viewport.height * 0.45f).coerceAtLeast(effectiveAllowance * 4f) else 0f
+  val rangeExtraY = if (rangeDragActive) (viewport.height * 0.24f).coerceAtLeast(effectiveAllowance * 2.5f) else 0f
+  val zoomFloorY = if (safeZoom > 1.02f) viewport.height * (safeZoom - 1f) * 0.5f + effectiveAllowance else 0f
+  val maxY = maxOf(
+    naturalY + effectiveAllowance * (if (safeZoom > 1.02f || rangeDragActive) 1f else 0f),
+    zoomFloorY,
+    imeExtraY,
+    rangeExtraY,
+  )
   return CanvasPanBounds(maxPanX = maxX, maxPanY = maxY)
 }
 
@@ -216,16 +224,17 @@ internal fun Modifier.composerCanvasGestures(
             }
             if (panActivated) {
               val curZoom = canvasZoom()
-              val bounds = computeCanvasPanBounds(fittedRect, previewBoxSize, curZoom, isImeVisible())
-              val activePan = curZoom > 1.02f || isImeVisible()
+              val inRange = isRangeMode()
+              val bounds = computeCanvasPanBounds(fittedRect, previewBoxSize, curZoom, isImeVisible(), rangeDragActive = inRange)
+              val activePan = curZoom > 1.02f || isImeVisible() || (inRange && (panY() != 0f || bounds.maxPanY > 0f))
               var overscrollHit = false
               if (activePan) {
                 val nextX = (panX() + delta.x).coerceIn(-bounds.maxPanX, bounds.maxPanX)
                 val nextY = (panY() + delta.y).coerceIn(-bounds.maxPanY, bounds.maxPanY)
                 onUpdateTransform(curZoom, nextX, nextY)
-                overscrollHit = isRangeMode() && delta.y < 0f && nextY <= -bounds.maxPanY + 2f
+                overscrollHit = inRange && delta.y < 0f && nextY <= -bounds.maxPanY + 2f
               } else {
-                overscrollHit = isRangeMode() && delta.y < 0f && down.position.y > previewBoxSize.height * 0.45f
+                overscrollHit = inRange && delta.y < 0f && down.position.y > previewBoxSize.height * 0.45f
               }
               if (overscrollHit) {
                 bottomOverscrollPx += -delta.y

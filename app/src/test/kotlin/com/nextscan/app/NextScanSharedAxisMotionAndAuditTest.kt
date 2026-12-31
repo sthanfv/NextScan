@@ -10,7 +10,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -31,12 +35,14 @@ import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.domain.model.ScannedPageItem
 import com.nextscan.app.ui.screens.DocumentsLibraryScreen
 import com.nextscan.app.ui.screens.ScannerScreen
+import com.nextscan.app.ui.theme.MotionPerformanceTier
 import com.nextscan.app.ui.theme.NextScanMotion
 import com.nextscan.app.ui.theme.NextScanTheme
 import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -74,6 +80,23 @@ class NextScanSharedAxisMotionAndAuditTest {
     assertNotNull(NextScanMotion.sharedAxisYExit(toTop = true, reducedMotion = true))
     assertNotNull(NextScanMotion.sharedAxisZEnter(reducedMotion = true))
     assertNotNull(NextScanMotion.sharedAxisZExit(reducedMotion = true))
+    // Perfil gama baja / ahorro energético y desactivación de SizeTransform en contenedores fijos
+    assertEquals(MotionPerformanceTier.FULL, NextScanMotion.resolvePerformanceTier(false, false, false))
+    assertEquals(MotionPerformanceTier.LOW_END, NextScanMotion.resolvePerformanceTier(false, true, false))
+    assertEquals(MotionPerformanceTier.LOW_END, NextScanMotion.resolvePerformanceTier(false, false, true))
+    assertEquals(MotionPerformanceTier.INSTANT, NextScanMotion.resolvePerformanceTier(true, true, true))
+    assertEquals(300L, NextScanMotion.transitionDurationMs(MotionPerformanceTier.FULL))
+    assertEquals(180L, NextScanMotion.transitionDurationMs(MotionPerformanceTier.LOW_END))
+    assertEquals(0L, NextScanMotion.transitionDurationMs(MotionPerformanceTier.INSTANT))
+    assertEquals(60, NextScanMotion.slideOffsetPx(1000, 1, NextScanMotion.LOW_END_SHARED_AXIS_SLIDE_FRACTION))
+    val fixedX = NextScanMotion.sharedAxisXTransform(true, performanceTier = MotionPerformanceTier.LOW_END, useSizeTransform = false)
+    val fixedY = NextScanMotion.sharedAxisYTransform(false, performanceTier = MotionPerformanceTier.LOW_END, useSizeTransform = false)
+    val fixedZ = NextScanMotion.sharedAxisZTransform(true, performanceTier = MotionPerformanceTier.LOW_END, useSizeTransform = false)
+    assertNull(fixedX.sizeTransform)
+    assertNull(fixedY.sizeTransform)
+    assertNull(fixedZ.sizeTransform)
+    assertNotNull(NextScanMotion.sharedAxisYEnter(performanceTier = MotionPerformanceTier.LOW_END))
+    assertNotNull(NextScanMotion.sharedAxisYExit(performanceTier = MotionPerformanceTier.LOW_END))
   }
 
   @Test
@@ -290,6 +313,10 @@ class NextScanSharedAxisMotionAndAuditTest {
 
     composeRule.waitForIdle()
     composeRule.onNodeWithText("Centra la hoja").assertIsDisplayed()
+    composeRule.onNodeWithTag("btn_capturar_camara").assertContentDescriptionEquals("Capturar página")
+    composeRule.onNodeWithTag("chip_modo_lote").assertIsOn()
+    composeRule.onNodeWithTag("chip_modo_libro").assertIsOff()
+    composeRule.onNodeWithTag("chip_filtro_documento_blanco_negro").assertIsSelected()
     composeRule.onNodeWithTag("tira_lote_vivo").assertDoesNotExist()
     composeRule.onNodeWithTag("btn_revisar_lote").assertDoesNotExist()
 

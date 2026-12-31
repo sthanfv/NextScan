@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.data.ocr.PageSelectionMode
+import com.nextscan.app.ui.theme.AdaptiveSingleLineText
 import com.nextscan.app.ui.theme.tr
 
 /**
@@ -61,7 +62,7 @@ internal fun PageSelectionModeMenuChip(
       trailingIcon = {
         Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp))
       },
-      label = { Text(chipLabel, maxLines = 1) },
+      label = { AdaptiveSingleLineText(chipLabel) },
       modifier = Modifier.testTag("chip_guias_renglones"),
     )
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

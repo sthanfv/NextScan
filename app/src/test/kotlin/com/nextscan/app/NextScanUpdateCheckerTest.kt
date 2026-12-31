@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.data.updates.AppUpdateCheckResult
 import com.nextscan.app.data.updates.SecureAppUpdateChecker
@@ -155,5 +156,49 @@ class NextScanUpdateCheckerTest {
     composeRule.onNodeWithTag("btn_descargar_actualizacion_github").assertIsDisplayed()
     val h = composeRule.onNodeWithTag("btn_descargar_actualizacion_github").fetchSemanticsNode().boundsInRoot.height
     assertTrue("El botón debe tener >= 48 dp ($h px)", h >= 48f)
+  }
+
+  @Test
+  fun notasDeVersionLargasSePreservanYSeExpandendenDentroDelDialogo() {
+    val tailMarker = "FINAL DEL REGISTRO DE CAMBIOS VISIBLE"
+    val longBody = buildString {
+      appendLine("### Añadido")
+      repeat(10) { idx -> appendLine("- Mejora importante número ${idx + 1}: mayor claridad, estabilidad y respuesta táctil en toda la app.") }
+      appendLine("- Cierre verificable: $tailMarker")
+    }
+    val json =
+      """
+      {
+        "tag_name": "v2.7.0",
+        "name": "NextScan v2.7.0",
+        "author": { "login": "sthanfv" },
+        "html_url": "https://github.com/sthanfv/NextScan/releases/tag/v2.7.0",
+        "draft": false,
+        "prerelease": false,
+        "body": ${org.json.JSONObject.quote(longBody)}
+      }
+      """.trimIndent()
+
+    val res = SecureAppUpdateChecker.parseLatestReleaseResponse("2.6.2", json) as AppUpdateCheckResult.UpdateAvailable
+    assertTrue(res.releaseNotesSummary.endsWith("…"))
+    assertFalse(res.releaseNotesSummary.contains(tailMarker))
+    assertTrue(res.fullReleaseNotes.contains(tailMarker))
+    assertTrue(res.fullReleaseNotes.contains("\n"))
+
+    composeRule.setContent {
+      NextScanTheme(darkTheme = true) {
+        Box(modifier = Modifier.width(360.dp)) {
+          AppUpdateCheckDialog(onDismiss = {}, overrideResult = res)
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("btn_expandir_notas_version").assertIsDisplayed().performClick()
+    composeRule.onNodeWithTag("texto_notas_actualizacion", useUnmergedTree = true).assertExists()
+    assertTrue(
+      composeRule.onNodeWithTag("texto_notas_actualizacion", useUnmergedTree = true)
+        .fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text]
+        .joinToString("") { it.text }.contains(tailMarker),
+    )
   }
 }

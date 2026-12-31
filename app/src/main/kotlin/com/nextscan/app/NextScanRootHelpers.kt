@@ -5,7 +5,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.EditNote
@@ -21,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.core.DocumentSecurityValidator
 import com.nextscan.app.core.ProcessingScheduler
@@ -55,18 +58,23 @@ internal fun NextScanWideNavigationRail(
   onSelectTab: (NextScanTab) -> Unit,
 ) {
   val strings = nextScanStrings()
-  NavigationRail(containerColor = Color.Transparent, modifier = Modifier.fillMaxHeight().padding(top = 8.dp)) {
+  NavigationRail(
+    containerColor = Color.Transparent,
+    modifier = Modifier.fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(top = 8.dp),
+  ) {
     NavigationRailItem(
       selected = selectedTab == NextScanTab.DOCUMENTOS,
       onClick = { onSelectTab(NextScanTab.DOCUMENTOS) },
       icon = { Icon(Icons.Rounded.FolderCopy, contentDescription = null) },
       label = { Text(strings.tabDocuments) },
+      modifier = Modifier.testTag("nav_rail_documentos"),
     )
     NavigationRailItem(
       selected = selectedTab == NextScanTab.ESCANEAR,
       onClick = { onSelectTab(NextScanTab.ESCANEAR) },
       icon = { Icon(Icons.Rounded.DocumentScanner, contentDescription = null) },
       label = { Text(strings.tabScan) },
+      modifier = Modifier.testTag("nav_rail_escanear"),
     )
     if (hasEditorDocument) {
       NavigationRailItem(
@@ -74,6 +82,7 @@ internal fun NextScanWideNavigationRail(
         onClick = { onSelectTab(NextScanTab.EDITOR_PDF) },
         icon = { Icon(Icons.Rounded.EditNote, contentDescription = null) },
         label = { Text(strings.tabEditor) },
+        modifier = Modifier.testTag("nav_rail_editor"),
       )
     }
   }

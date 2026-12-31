@@ -53,6 +53,7 @@ import com.nextscan.app.ui.components.RichDocResetConfirmDialog
 import com.nextscan.app.ui.components.RichDocSheetChromeStrip
 import com.nextscan.app.ui.components.RichDocTitleAndTemplates
 import com.nextscan.app.ui.components.RichDocTopBar
+import com.nextscan.app.ui.theme.ProvideNextScanDisplayProfile
 import com.nextscan.app.ui.theme.nextScanStrings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -171,6 +172,7 @@ fun RichDocumentWriterDialog(
     onDismissRequest = { if (!isCompiling) onDismiss() },
     properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
   ) {
+    ProvideNextScanDisplayProfile {
     BackHandler(enabled = !isCompiling) {
       when {
         editingBlockId != null -> editingBlockId = null
@@ -332,6 +334,7 @@ fun RichDocumentWriterDialog(
       }
       AutoSaveSavedToastHost(autoSaveState, Modifier.align(Alignment.TopCenter).padding(top = 60.dp))
       }
+    }
     }
   }
 

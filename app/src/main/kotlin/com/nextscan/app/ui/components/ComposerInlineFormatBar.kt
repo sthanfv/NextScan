@@ -70,9 +70,11 @@ import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.AdaptiveSingleLineText
 import com.nextscan.app.ui.theme.GlassVisualVariant
 import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.LocalNextScanDisplay
 import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.nextScanStrings
 import com.nextscan.app.ui.theme.tr
@@ -138,6 +140,7 @@ internal fun ComposerInlineFormatBar(
           .testTag("barra_formato_inline"),
     ) {
       Column(modifier = Modifier.fillMaxWidth()) {
+        val display = LocalNextScanDisplay.current
         AnimatedVisibility(
           visible = expandedTray != InlineExpandTray.NONE,
           enter = fadeIn() + expandVertically(),
@@ -145,9 +148,9 @@ internal fun ComposerInlineFormatBar(
         ) {
           val trayModifier =
             if (expandedTray == InlineExpandTray.DATETIME) {
-              Modifier.fillMaxWidth().heightIn(max = 268.dp)
+              Modifier.fillMaxWidth().heightIn(max = if (display.isShortHeight) 196.dp else 268.dp)
             } else {
-              Modifier.fillMaxWidth().heightIn(max = 184.dp).verticalScroll(rememberScrollState())
+              Modifier.fillMaxWidth().heightIn(max = display.maxInlineTrayHeightDp).verticalScroll(rememberScrollState())
             }
           Column(modifier = trayModifier) {
             when (expandedTray) {
@@ -349,15 +352,16 @@ internal fun ComposerInlineFormatBar(
             )
           }
         }
+        val doneBtnDisplay = LocalNextScanDisplay.current
         Button(
           onClick = onDoneEditing,
           shape = RoundedCornerShape(14.dp),
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+          contentPadding = PaddingValues(horizontal = doneBtnDisplay.buttonHorizontalPadding, vertical = 8.dp),
           modifier = Modifier.heightIn(min = 48.dp).testTag("btn_listo_inline_texto"),
         ) {
-          Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+          Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(doneBtnDisplay.compactIconSize))
           Spacer(modifier = Modifier.width(4.dp))
-          Text(text = tr("Listo", "Done"), fontWeight = FontWeight.SemiBold, maxLines = 1)
+          AdaptiveSingleLineText(text = tr("Listo", "Done"), fontWeight = FontWeight.SemiBold)
         }
       }
     }

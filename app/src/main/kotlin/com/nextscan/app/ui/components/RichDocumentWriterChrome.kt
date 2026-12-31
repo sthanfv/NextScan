@@ -46,14 +46,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nextscan.app.core.GlassTier
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.RichDocBlock
 import com.nextscan.app.domain.model.RichDocumentDraft
 import com.nextscan.app.domain.model.RichDocumentTemplate
+import com.nextscan.app.ui.theme.AdaptiveSingleLineText
 import com.nextscan.app.ui.theme.GlassVisualVariant
 import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.LocalNextScanDisplay
 import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.nextScanStrings
 
@@ -87,6 +90,7 @@ internal fun RichDocTopBar(
     }
   val barGlassTier = LocalGlassTier.current
   val backdropHaze = LocalBackdropHazeState.current
+  val display = LocalNextScanDisplay.current
   NextScanGlassSurface(
     shape = RoundedCornerShape(20.dp),
     hazeState = backdropHaze,
@@ -95,8 +99,9 @@ internal fun RichDocTopBar(
     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).testTag("cabecera_cristal_redactor"),
   ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-      val isCompactWidth = maxWidth < 520.dp
-      val isUltraNarrow = maxWidth < 340.dp
+      val effectiveW = maxWidth / display.fontScale.coerceAtLeast(1f)
+      val isCompactWidth = effectiveW < 520.dp
+      val isUltraNarrow = maxWidth < 320.dp
       Column(modifier = Modifier.fillMaxWidth()) {
         Row(
           modifier = Modifier.fillMaxWidth().padding(horizontal = if (isUltraNarrow) 2.dp else 4.dp, vertical = 2.dp),
@@ -108,26 +113,24 @@ internal fun RichDocTopBar(
           }
           if (!isCompactWidth) {
             Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
-              Text(
+              AdaptiveSingleLineText(
                 text = draft.title.ifBlank { s.tr("Documento profesional", "Professional document") },
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                minFontSize = 11.sp,
               )
               Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
               ) {
-                Text(
+                AdaptiveSingleLineText(
                   text = s.tr(
                     "${draft.pageFormat.label} · $marginLabel · $estWords pal. · ~$estPages pág.",
                     "${draft.pageFormat.label} · $marginLabel · $estWords w · ~$estPages p.",
                   ),
                   style = MaterialTheme.typography.labelSmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
+                  minFontSize = 9.5.sp,
                   modifier = Modifier.weight(1f, fill = false),
                 )
                 AutoSaveStatusPill(state = autoSaveState, onRetry = onRetryAutoSave)
@@ -166,11 +169,12 @@ internal fun RichDocTopBar(
             } else {
               Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
               Spacer(modifier = Modifier.width(4.dp))
-              Text(
-                if (isUltraNarrow) s.tr("PDF", "PDF") else s.tr("Crear PDF", "Create PDF"),
+              AdaptiveSingleLineText(
+                text = if (isUltraNarrow) s.tr("PDF", "PDF") else s.tr("Crear PDF", "Create PDF"),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimary,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                minFontSize = 10.sp,
               )
             }
           }
@@ -181,15 +185,14 @@ internal fun RichDocTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Text(
+            AdaptiveSingleLineText(
               text = s.tr(
                 "${draft.pageFormat.label} · $marginLabel · $estWords pal. · ~$estPages pág.",
                 "${draft.pageFormat.label} · $marginLabel · $estWords w · ~$estPages p.",
               ),
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
+              minFontSize = 9.5.sp,
               modifier = Modifier.weight(1f),
             )
             AutoSaveStatusPill(state = autoSaveState, onRetry = onRetryAutoSave)

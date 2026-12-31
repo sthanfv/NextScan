@@ -11,8 +11,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -21,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -73,7 +77,7 @@ import com.nextscan.app.ui.theme.NextScanLiquidBackdrop
 import com.nextscan.app.ui.theme.NextScanMotion
 import com.nextscan.app.ui.theme.NextScanNoticeTranslator
 import com.nextscan.app.ui.theme.provideNextScanStrings
-import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
+import com.nextscan.app.ui.theme.rememberMotionPerformanceTier
 import com.nextscan.app.ui.viewmodel.LibraryAction
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
 import com.nextscan.app.ui.viewmodel.PdfEditorToolAction
@@ -113,6 +117,7 @@ fun NextScanRootScreen(
   var showRichWriterDialog by remember { mutableStateOf(false) }
   var converterTargetDoc by remember { mutableStateOf<PdfDocumentEntry?>(null) }
   val strings = remember(appLanguage, LocalConfiguration.current) { provideNextScanStrings(appLanguage) }
+  val distinctFolders = remember(state.documents) { state.documents.map { it.folder }.filter { it.isNotBlank() }.distinct() }
   val fontsSummary = remember(fontCountVersion, activeFontCatalog, strings.isEnglish) {
     val n = activeFontCatalog.listAvailableFonts().count { !it.isBundled }
     when {
@@ -151,16 +156,18 @@ fun NextScanRootScreen(
     BoxWithConstraints(modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
       val isWideLayout = maxWidth >= 600.dp
       val isFullScreenCamera = state.selectedTab == NextScanTab.ESCANEAR && !isWideLayout
-      val reducedMotion = rememberReducedMotionEnabled()
+      val motionTier = rememberMotionPerformanceTier()
 
       Scaffold(
         containerColor = Color.Transparent,
-        contentWindowInsets = if (isFullScreenCamera) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+        // Insets estables en la raíz: cada pestaña gestiona sus propios márgenes para evitar saltos en frame 0
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
           AnimatedVisibility(
             visible = state.selectedTab == NextScanTab.DOCUMENTOS,
-            enter = NextScanMotion.sharedAxisZEnter(reducedMotion),
-            exit = NextScanMotion.sharedAxisZExit(reducedMotion),
+            enter = NextScanMotion.sharedAxisZEnter(performanceTier = motionTier),
+            exit = NextScanMotion.sharedAxisZExit(performanceTier = motionTier),
+            modifier = Modifier.navigationBarsPadding(),
           ) {
             ExtendedFloatingActionButton(
               onClick = { showCreateMenuSheet = true },
@@ -176,7 +183,7 @@ fun NextScanRootScreen(
         snackbarHost = {
           SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.padding(bottom = if (state.selectedTab == NextScanTab.EDITOR_PDF) 78.dp else 0.dp),
+            modifier = Modifier.navigationBarsPadding().imePadding().padding(bottom = if (state.selectedTab == NextScanTab.EDITOR_PDF) 78.dp else 0.dp),
           )
         },
       ) { innerPadding ->
@@ -197,10 +204,10 @@ fun NextScanRootScreen(
               if (state.isBusy && state.busyMessage.isNotBlank()) lastBusyMessage = state.busyMessage
               AnimatedVisibility(
                 visible = state.isBusy,
-                enter = NextScanMotion.sharedAxisYEnter(fromBottom = false, reducedMotion = reducedMotion),
-                exit = NextScanMotion.sharedAxisYExit(toTop = true, reducedMotion = reducedMotion),
+                enter = NextScanMotion.sharedAxisYEnter(fromBottom = false, performanceTier = motionTier),
+                exit = NextScanMotion.sharedAxisYExit(toTop = true, performanceTier = motionTier),
               ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth().then(if (!isFullScreenCamera) Modifier.statusBarsPadding() else Modifier)) {
                   LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                   if (lastBusyMessage.isNotBlank()) {
                     Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
@@ -216,47 +223,39 @@ fun NextScanRootScreen(
                 transitionSpec = {
                   NextScanMotion.sharedAxisXTransform(
                     forward = targetState.ordinal > initialState.ordinal,
-                    reducedMotion = reducedMotion,
+                    performanceTier = motionTier,
                     clipContent = true,
+                    useSizeTransform = false,
                   )
                 },
                 label = "transicion_pantallas",
                 modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
               ) { tab ->
-                when (tab) {
-                  NextScanTab.DOCUMENTOS ->
-                    NextScanLibraryRoute(
-                      context = context,
-                      scope = scope,
-                      state = state,
-                      viewModel = viewModel,
-                      thumbnailLoader = thumbnailLoader,
-                      isWideLayout = isWideLayout,
-                      launchers = launchers,
-                      v2Host = v2Host,
-                      glassPreference = glassPreference,
-                      glassDecision = glassDecision,
-                      fontsSummary = fontsSummary,
-                      appLanguage = appLanguage,
-                      isEnglish = strings.isEnglish,
-                      onSelectGlassPreference = onSelectGlassPreference,
-                      onToggleBiometricLock = onToggleBiometricLock,
-                      onOpenAddFont = { showGlobalFontDialog = true },
-                      onOpenConverter = { doc -> converterTargetDoc = doc },
-                      onSharePdf = onSharePdf,
-                      onShareMultiplePdfs = onShareMultiplePdfs,
-                    )
-                  NextScanTab.ESCANEAR ->
-                    RootScannerTabContent(
-                      state = state,
-                      viewModel = viewModel,
-                      thumbnailLoader = thumbnailLoader,
-                      isWideLayout = isWideLayout,
-                      onImportFromGallery = launchers.launchImageImport,
-                      liveQuadAnalyzer = liveQuadAnalyzer,
-                      isActiveTab = tab == state.selectedTab,
-                    )
-                  NextScanTab.EDITOR_PDF ->
+                val isTabTransitionRunning = transition.isRunning
+                val tabSafeInsets =
+                  if (tab == NextScanTab.ESCANEAR && !isWideLayout) Modifier.fillMaxSize()
+                  else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                Box(modifier = tabSafeInsets) {
+                  when (tab) {
+                    NextScanTab.DOCUMENTOS ->
+                      NextScanLibraryRoute(
+                        context = context, scope = scope, state = state, viewModel = viewModel,
+                        thumbnailLoader = thumbnailLoader, isWideLayout = isWideLayout, launchers = launchers,
+                        v2Host = v2Host, glassPreference = glassPreference, glassDecision = glassDecision,
+                        fontsSummary = fontsSummary, appLanguage = appLanguage, isEnglish = strings.isEnglish,
+                        pauseBlurDuringTransition = isTabTransitionRunning, onSelectGlassPreference = onSelectGlassPreference,
+                        onToggleBiometricLock = onToggleBiometricLock, onOpenAddFont = { showGlobalFontDialog = true },
+                        onOpenConverter = { doc -> converterTargetDoc = doc }, onSharePdf = onSharePdf,
+                        onShareMultiplePdfs = onShareMultiplePdfs,
+                      )
+                    NextScanTab.ESCANEAR ->
+                      RootScannerTabContent(
+                        state = state, viewModel = viewModel, thumbnailLoader = thumbnailLoader,
+                        isWideLayout = isWideLayout, existingFolders = distinctFolders,
+                        onImportFromGallery = launchers.launchImageImport, liveQuadAnalyzer = liveQuadAnalyzer,
+                        isActiveTab = tab == state.selectedTab, isTransitionSettled = !isTabTransitionRunning && tab == state.selectedTab,
+                      )
+                    NextScanTab.EDITOR_PDF ->
                     PdfEditorScreen(
                       document = state.editorDocument,
                       pages = state.editorPages,
@@ -326,6 +325,7 @@ fun NextScanRootScreen(
                       onRequestDestructiveRedaction = v2Host.openDestructiveRedaction,
                       onProtectPdfWithPassword = v2Host.openProtectPdf,
                     )
+                  }
                 }
               }
             }
@@ -359,7 +359,6 @@ fun NextScanRootScreen(
     )
   }
 
-  val distinctFolders = state.documents.map { it.folder }.filter { it.isNotBlank() }.distinct()
   RootCreateDocumentDialogsHost(
     showCreateMenu = showCreateMenuSheet, selectedFolder = state.selectedFolder, existingFolders = distinctFolders,
     onDismissCreateMenu = { showCreateMenuSheet = false }, onStartRichWriter = { showRichWriterDialog = true },

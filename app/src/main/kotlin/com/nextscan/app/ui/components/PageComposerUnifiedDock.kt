@@ -37,9 +37,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.core.GlassTier
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.AdaptiveSingleLineText
 import com.nextscan.app.ui.theme.GlassVisualVariant
 import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.LocalNextScanDisplay
 import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.nextScanSpringPress
 import com.nextscan.app.ui.theme.tr
@@ -71,6 +73,7 @@ internal fun PageComposerUnifiedBottomDock(
   val isVectorSelected = selectedLayer is PageComposerLayer.ShapeBox || selectedLayer is PageComposerLayer.StampBox
   val dockGlassTier = LocalGlassTier.current
   val backdropHaze = LocalBackdropHazeState.current
+  val display = LocalNextScanDisplay.current
   NextScanGlassSurface(
     shape = RoundedCornerShape(22.dp),
     hazeState = backdropHaze,
@@ -83,9 +86,9 @@ internal fun PageComposerUnifiedBottomDock(
         Modifier
           .fillMaxWidth()
           .horizontalScroll(rememberScrollState())
-          .padding(horizontal = 6.dp, vertical = 5.dp),
+          .padding(horizontal = display.compactHorizontalPadding, vertical = 5.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(display.controlSpacing.coerceIn(2.dp, 6.dp)),
     ) {
       DockToolButton(
         icon = Icons.Rounded.Title,
@@ -173,6 +176,7 @@ private fun DockToolButton(
   val contentColor =
     if (highlighted) MaterialTheme.colorScheme.onSecondaryContainer
     else MaterialTheme.colorScheme.onSurface
+  val display = LocalNextScanDisplay.current
   val interaction = remember { MutableInteractionSource() }
   Surface(
     onClick = onClick,
@@ -183,17 +187,15 @@ private fun DockToolButton(
     modifier = modifier.heightIn(min = 48.dp).nextScanSpringPress(interaction),
   ) {
     Column(
-      modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp),
+      modifier = Modifier.padding(horizontal = if (display.useUltraCompactChrome) 6.dp else 8.dp, vertical = 6.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-      Icon(icon, contentDescription = label, modifier = Modifier.size(19.dp))
-      Text(
+      Icon(icon, contentDescription = label, modifier = Modifier.size(display.iconSize))
+      AdaptiveSingleLineText(
         text = label,
         style = MaterialTheme.typography.labelSmall,
         fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
       )
     }
   }

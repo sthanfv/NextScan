@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -282,7 +283,7 @@ internal fun VectorColorPaletteRow(
               shape = CircleShape,
             )
             .semantics { contentDescription = "Color $name" }
-            .clickable(role = Role.RadioButton) { onSelect(rgb) }
+            .selectable(selected = selected, role = Role.RadioButton) { onSelect(rgb) }
             .testTag("color_vector_${name.lowercase()}"),
       ) {
         if (selected) {

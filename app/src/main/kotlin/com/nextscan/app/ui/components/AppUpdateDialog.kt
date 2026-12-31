@@ -2,6 +2,7 @@ package com.nextscan.app.ui.components
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,9 +11,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -63,13 +68,18 @@ fun AppUpdateCheckDialog(
     isChecking = false
   }
 
+  var showFullNotes by remember(result) { mutableStateOf(false) }
+
   AlertDialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false),
     modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp).testTag("dialog_buscar_actualizaciones"),
     title = { Text(tr("Buscar actualizaciones", "Check for updates"), fontWeight = FontWeight.Bold) },
     text = {
-      Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Column(
+        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
         if (isChecking) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -117,11 +127,44 @@ fun AppUpdateCheckDialog(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
               )
-              Text(
-                text = state.releaseNotesSummary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
+              val hasMoreNotes = state.fullReleaseNotes.isNotBlank() &&
+                (state.releaseNotesSummary.endsWith("…") || state.fullReleaseNotes.length > state.releaseNotesSummary.length + 12)
+              Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .then(if (hasMoreNotes) Modifier.clickable { showFullNotes = !showFullNotes } else Modifier)
+                    .testTag("tarjeta_notas_actualizacion"),
+              ) {
+                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  Text(
+                    text = if (showFullNotes || !hasMoreNotes) state.fullReleaseNotes.ifBlank { state.releaseNotesSummary }
+                    else state.releaseNotesSummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("texto_notas_actualizacion"),
+                  )
+                  if (hasMoreNotes) {
+                    TextButton(
+                      onClick = { showFullNotes = !showFullNotes },
+                      modifier = Modifier.heightIn(min = 48.dp).testTag("btn_expandir_notas_version"),
+                    ) {
+                      Icon(
+                        imageVector = if (showFullNotes) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                      )
+                      Text(
+                        text = if (showFullNotes) tr("Mostrar resumen", "Show summary")
+                        else tr("Leer notas completas", "Read full notes"),
+                        style = MaterialTheme.typography.labelLarge,
+                      )
+                    }
+                  }
+                }
+              }
               if (state.expectedApkSha256 != null) {
                 Surface(
                   shape = RoundedCornerShape(10.dp),

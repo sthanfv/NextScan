@@ -17,8 +17,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -29,7 +31,30 @@ import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.ComposerFloatingActions
 import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.ui.theme.tr
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** Rota un punto alrededor de `(cx, cy)` según el ángulo en grados (sentido horario en pantalla). */
+internal fun rotateLayerPoint(px: Float, py: Float, cx: Float, cy: Float, angleDeg: Float): Offset {
+  if (angleDeg == 0f) return Offset(px, py)
+  val rad = angleDeg.toDouble() * PI / 180.0
+  val c = cos(rad).toFloat()
+  val s = sin(rad).toFloat()
+  val dx = px - cx
+  val dy = py - cy
+  return Offset(cx + dx * c - dy * s, cy + dx * s + dy * c)
+}
+
+/** Convierte un delta de arrastre en pantalla al sistema local no rotado de la capa (`R(-θ)`). */
+internal fun rotateDeltaToLocalFrame(dx: Float, dy: Float, angleDeg: Float): Offset {
+  if (angleDeg == 0f) return Offset(dx, dy)
+  val rad = angleDeg.toDouble() * PI / 180.0
+  val c = cos(rad).toFloat()
+  val s = sin(rad).toFloat()
+  return Offset(dx * c + dy * s, -dx * s + dy * c)
+}
 
 /**
  * Controles profesionales de selección de capa (`zIndex = 1000f`):
@@ -70,12 +95,19 @@ internal fun ComposerSelectionOverlay(
   val hitBoxDp = 48.dp
   val hitHalfPx = with(density) { (hitBoxDp / 2).toPx() }
 
+  val isRotatable = supportsTwoFingerTransform(selectedLayer)
+  val rotationDeg = if (isRotatable) effectiveLayerRotationDeg(selectedLayer) else 0f
+  val centerX = leftPx + widthPx * 0.5f
+  val centerY = topPx + heightPx * 0.5f
+  val currentRotationDeg by rememberUpdatedState(rotationDeg)
+
   val currentOnBeginResize by rememberUpdatedState(onBeginResize)
   val currentOnEndGesture by rememberUpdatedState(onEndGesture)
   val currentOnResizeDelta by rememberUpdatedState(onResizeHandleDeltaPx)
 
   Box(modifier = Modifier.fillMaxSize().zIndex(1000f)) {
     if (isLocked) {
+      val lockPos = rotateLayerPoint(leftPx + widthPx, topPx, centerX, centerY, rotationDeg)
       Surface(
         shape = CircleShape,
         color = Color(0xFF16181F),
@@ -85,7 +117,7 @@ internal fun ComposerSelectionOverlay(
         modifier =
           Modifier
             .offset {
-              IntOffset((leftPx + widthPx - cornerVisualHalfPx * 2f).roundToInt(), (topPx - cornerVisualHalfPx).coerceAtLeast(0f).roundToInt())
+              IntOffset((lockPos.x - cornerVisualHalfPx * 2f).roundToInt(), (lockPos.y - cornerVisualHalfPx).coerceAtLeast(0f).roundToInt())
             }
             .size(24.dp),
       ) {
@@ -96,10 +128,14 @@ internal fun ComposerSelectionOverlay(
     } else {
       val corners =
         listOf(
-          Triple(LayerResizeHandle.TOP_LEFT, leftPx to topPx, "manija_esquina_sup_izq"),
-          Triple(LayerResizeHandle.TOP_RIGHT, (leftPx + widthPx) to topPx, "manija_esquina_sup_der"),
-          Triple(LayerResizeHandle.BOTTOM_LEFT, leftPx to (topPx + heightPx), "manija_esquina_inf_izq"),
-          Triple(LayerResizeHandle.BOTTOM_RIGHT, (leftPx + widthPx) to (topPx + heightPx), "manija_estirar_corrector"),
+          Triple(LayerResizeHandle.TOP_LEFT, rotateLayerPoint(leftPx, topPx, centerX, centerY, rotationDeg), "manija_esquina_sup_izq"),
+          Triple(LayerResizeHandle.TOP_RIGHT, rotateLayerPoint(leftPx + widthPx, topPx, centerX, centerY, rotationDeg), "manija_esquina_sup_der"),
+          Triple(LayerResizeHandle.BOTTOM_LEFT, rotateLayerPoint(leftPx, topPx + heightPx, centerX, centerY, rotationDeg), "manija_esquina_inf_izq"),
+          Triple(
+            LayerResizeHandle.BOTTOM_RIGHT,
+            rotateLayerPoint(leftPx + widthPx, topPx + heightPx, centerX, centerY, rotationDeg),
+            "manija_estirar_corrector",
+          ),
         )
       corners.forEach { (handle, pos, tag) ->
         val isPrimaryCorner = handle == LayerResizeHandle.BOTTOM_RIGHT
@@ -107,7 +143,7 @@ internal fun ComposerSelectionOverlay(
           contentAlignment = Alignment.Center,
           modifier =
             Modifier
-              .offset { IntOffset((pos.first - hitHalfPx).roundToInt(), (pos.second - hitHalfPx).roundToInt()) }
+              .offset { IntOffset((pos.x - hitHalfPx).roundToInt(), (pos.y - hitHalfPx).roundToInt()) }
               .size(hitBoxDp)
               .testTag(tag)
               .pointerInput(selectedLayer.id, handle) {
@@ -117,7 +153,8 @@ internal fun ComposerSelectionOverlay(
                   onDragCancel = { currentOnEndGesture() },
                   onDrag = { change, drag ->
                     change.consume()
-                    currentOnResizeDelta(handle, drag.x, drag.y)
+                    val localDrag = rotateDeltaToLocalFrame(drag.x, drag.y, currentRotationDeg)
+                    currentOnResizeDelta(handle, localDrag.x, localDrag.y)
                   },
                 )
               },
@@ -135,15 +172,15 @@ internal fun ComposerSelectionOverlay(
       if (heightPx >= with(density) { 30.dp.toPx() }) {
         val sideHandles =
           listOf(
-            Triple(LayerResizeHandle.LEFT_EDGE, leftPx, "manija_ancho_izquierdo"),
-            Triple(LayerResizeHandle.RIGHT_EDGE, leftPx + widthPx, "manija_ancho_derecho"),
+            Triple(LayerResizeHandle.LEFT_EDGE, rotateLayerPoint(leftPx, centerY, centerX, centerY, rotationDeg), "manija_ancho_izquierdo"),
+            Triple(LayerResizeHandle.RIGHT_EDGE, rotateLayerPoint(leftPx + widthPx, centerY, centerX, centerY, rotationDeg), "manija_ancho_derecho"),
           )
-        sideHandles.forEach { (handle, edgeX, tag) ->
+        sideHandles.forEach { (handle, pos, tag) ->
           Box(
             contentAlignment = Alignment.Center,
             modifier =
               Modifier
-                .offset { IntOffset((edgeX - hitHalfPx).roundToInt(), (topPx + heightPx * 0.5f - hitHalfPx).roundToInt()) }
+                .offset { IntOffset((pos.x - hitHalfPx).roundToInt(), (pos.y - hitHalfPx).roundToInt()) }
                 .size(hitBoxDp)
                 .testTag(tag)
                 .pointerInput(selectedLayer.id, handle) {
@@ -153,7 +190,8 @@ internal fun ComposerSelectionOverlay(
                     onDragCancel = { currentOnEndGesture() },
                     onDrag = { change, drag ->
                       change.consume()
-                      currentOnResizeDelta(handle, drag.x, 0f)
+                      val localDrag = rotateDeltaToLocalFrame(drag.x, drag.y, currentRotationDeg)
+                      currentOnResizeDelta(handle, localDrag.x, 0f)
                     },
                   )
                 },
@@ -163,7 +201,7 @@ internal fun ComposerSelectionOverlay(
               color = Color.White,
               shadowElevation = 3.dp,
               border = BorderStroke(1.6.dp, primary),
-              modifier = Modifier.size(width = 7.dp, height = 22.dp),
+              modifier = Modifier.size(width = 7.dp, height = 22.dp).graphicsLayer { rotationZ = rotationDeg },
             ) {}
           }
         }
@@ -233,6 +271,7 @@ internal fun ComposerSelectionOverlay(
       onSendBackward = floatingActions.onSendBackward,
       onStartMultiSelect = floatingActions.onStartMultiSelect,
       onOpenPosition = floatingActions.onOpenPosition,
+      preferBelow = isRotatable && onRotateLayerToDeg != null && !isLocked,
     )
   }
 }

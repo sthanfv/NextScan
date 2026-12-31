@@ -1,5 +1,6 @@
 package com.nextscan.app.ui.components
 
+import android.annotation.SuppressLint
 import android.os.Build
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.nextscan.app.core.GlassTier
 import com.nextscan.app.data.ocr.OcrTextAnchor
+import com.nextscan.app.ui.theme.AdaptiveSingleLineText
 import com.nextscan.app.ui.theme.GlassVisualVariant
 import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.LocalGlassTier
@@ -64,6 +67,7 @@ internal enum class RangeSelectionHapticEvent {
   CHAR_STEP,
   LINE_CROSS,
   HANDLE_INVERT,
+  EDGE_LIMIT,
   DRAG_END,
 }
 
@@ -75,10 +79,7 @@ internal data class RangeDragVisualState(
   val glowAlpha: Float,
 )
 
-/**
- * Sumidero opcional inyectable en pruebas para observar los eventos hápticos emitidos
- * en paralelo al `View.performHapticFeedback` nativo de Android.
- */
+/** Sumidero opcional inyectable en pruebas para observar los eventos hápticos emitidos. */
 internal val LocalRangeHapticSink = staticCompositionLocalOf<((RangeSelectionHapticEvent) -> Unit)?> { null }
 
 private const val CHAR_HAPTIC_MIN_INTERVAL_MS = 18L
@@ -87,6 +88,7 @@ private const val CHAR_HAPTIC_MIN_INTERVAL_MS = 18L
  * Mapea cada evento semántico de selección OCR a la constante nativa `HapticFeedbackConstants`
  * más expresiva disponible según el nivel de API de Android (sin requerir permiso `VIBRATE`).
  */
+@SuppressLint("InlinedApi")
 internal fun resolveRangeHapticConstant(
   event: RangeSelectionHapticEvent,
   sdkInt: Int = Build.VERSION.SDK_INT,
@@ -113,6 +115,9 @@ internal fun resolveRangeHapticConstant(
     RangeSelectionHapticEvent.HANDLE_INVERT ->
       if (sdkInt >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM
       else HapticFeedbackConstants.CONTEXT_CLICK
+    RangeSelectionHapticEvent.EDGE_LIMIT ->
+      if (sdkInt >= Build.VERSION_CODES.R) HapticFeedbackConstants.REJECT
+      else HapticFeedbackConstants.CLOCK_TICK
     RangeSelectionHapticEvent.DRAG_END ->
       if (sdkInt >= Build.VERSION_CODES.R) HapticFeedbackConstants.GESTURE_END
       else HapticFeedbackConstants.CONTEXT_CLICK
@@ -131,9 +136,9 @@ internal fun isRangeHandleInverted(
   }
 
 /**
- * Tirador táctil en forma de gota (`≥ 48 dp`) con háptica progresiva por frontera semántica
- * (agarre, paso de carácter, salto de renglón, inversión de tiradores y liberación) y realce visual
- * en vivo (escala elástica, halo radial luminoso, anillo especular y guía vertical de corte).
+ * Tirador táctil en forma de gota (`≥ 48 dp`) con háptica progresiva por frontera semántica,
+ * realce visual en vivo y seguimiento exacto en espacio de pantalla del viewport para coordinar
+ * auto-desplazamiento continuo de la hoja sin deriva al mover los tiradores.
  */
 @Composable
 internal fun RangeDragHandle(
@@ -155,6 +160,8 @@ internal fun RangeDragHandle(
   dragDeltaScale: Float = 1f,
   onDragFocusNormChange: ((Pair<Float, Float>?) -> Unit)? = null,
   onDragScreenYChange: ((Float?) -> Unit)? = null,
+  onDragScreenPointChange: ((Offset?) -> Unit)? = null,
+  screenPointToNormProvider: ((Offset) -> Offset)? = null,
 ) {
   val view = LocalView.current
   val hapticSink = LocalRangeHapticSink.current
@@ -168,9 +175,12 @@ internal fun RangeDragHandle(
   val latestSink by rememberUpdatedState(hapticSink)
   val latestFocusCb by rememberUpdatedState(onDragFocusNormChange)
   val latestScreenYCb by rememberUpdatedState(onDragScreenYChange)
+  val latestScreenPtCb by rememberUpdatedState(onDragScreenPointChange)
+  val latestScreenToNorm by rememberUpdatedState(screenPointToNormProvider)
   val latestScreenPos by rememberUpdatedState(screenPosition)
   val latestDragScale by rememberUpdatedState(dragDeltaScale)
   var isDragging by remember(tag) { mutableStateOf(false) }
+  var handleTopLeftInParent by remember(tag) { mutableStateOf(Offset.Zero) }
 
   fun triggerHaptic(event: RangeSelectionHapticEvent) {
     view.performHapticFeedback(resolveRangeHapticConstant(event))
@@ -217,6 +227,7 @@ internal fun RangeDragHandle(
     contentAlignment = Alignment.Center,
     modifier = Modifier.zIndex(if (isDragging) 7.5f else 6.5f)
       .offset { IntOffset(px.roundToInt(), py.roundToInt()) }
+      .onGloballyPositioned { handleTopLeftInParent = it.positionInParent() }
       .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
       .size(48.dp)
       .semantics {
@@ -254,16 +265,24 @@ internal fun RangeDragHandle(
       .pointerInput(fittedRect, isEndHandle) {
         var dragX = 0f
         var dragY = 0f
-        var curScreenY = 0f
         var fixedAnchor: OcrTextAnchor? = null
         var lastAnchor: OcrTextAnchor? = null
         var wasInverted = false
         var lastCharTickMs = 0L
+        fun finishDrag() {
+          fixedAnchor = null
+          lastAnchor = null
+          isDragging = false
+          latestOnDragState(false)
+          latestFocusCb?.invoke(null)
+          latestScreenYCb?.invoke(null)
+          latestScreenPtCb?.invoke(null)
+          triggerHaptic(RangeSelectionHapticEvent.DRAG_END)
+        }
         detectDragGestures(
-          onDragStart = {
+          onDragStart = { downLocal ->
             dragX = latestAnchorX
             dragY = latestAnchorY
-            curScreenY = latestScreenPos?.y ?: 0f
             val fixed = latestFixedProvider()
             val moving = latestMovingProvider()
             fixedAnchor = fixed
@@ -273,37 +292,36 @@ internal fun RangeDragHandle(
             isDragging = true
             latestOnDragState(true)
             latestFocusCb?.invoke(dragX to dragY)
-            if (latestScreenPos != null) latestScreenYCb?.invoke(curScreenY)
+            if (latestScreenPos != null) {
+              val finger = handleTopLeftInParent + downLocal
+              latestScreenYCb?.invoke(finger.y)
+              latestScreenPtCb?.invoke(finger)
+            }
             triggerHaptic(RangeSelectionHapticEvent.DRAG_START)
           },
-          onDragEnd = {
-            fixedAnchor = null
-            lastAnchor = null
-            isDragging = false
-            latestOnDragState(false)
-            latestFocusCb?.invoke(null)
-            latestScreenYCb?.invoke(null)
-            triggerHaptic(RangeSelectionHapticEvent.DRAG_END)
-          },
-          onDragCancel = {
-            fixedAnchor = null
-            lastAnchor = null
-            isDragging = false
-            latestOnDragState(false)
-            latestFocusCb?.invoke(null)
-            latestScreenYCb?.invoke(null)
-            triggerHaptic(RangeSelectionHapticEvent.DRAG_END)
-          },
+          onDragEnd = { finishDrag() },
+          onDragCancel = { finishDrag() },
           onDrag = { change, dragAmount ->
             change.consume()
-            val scale = latestDragScale.coerceAtLeast(1f)
-            val w = (fittedRect.width * scale).coerceAtLeast(1f)
-            val h = (fittedRect.height * scale).coerceAtLeast(1f)
-            dragX = (dragX + dragAmount.x / w).coerceIn(0f, 1f)
-            dragY = (dragY + dragAmount.y / h).coerceIn(0f, 1f)
-            curScreenY += dragAmount.y
+            val screenMapper = latestScreenToNorm
+            if (latestScreenPos != null && screenMapper != null) {
+              val finger = handleTopLeftInParent + change.position
+              latestScreenYCb?.invoke(finger.y)
+              latestScreenPtCb?.invoke(finger)
+              val normPt = screenMapper(finger)
+              dragX = normPt.x
+              dragY = normPt.y
+            } else {
+              val scale = latestDragScale.coerceAtLeast(1f)
+              dragX = (dragX + dragAmount.x / (fittedRect.width * scale).coerceAtLeast(1f)).coerceIn(0f, 1f)
+              dragY = (dragY + dragAmount.y / (fittedRect.height * scale).coerceAtLeast(1f)).coerceIn(0f, 1f)
+              if (latestScreenPos != null) {
+                val finger = handleTopLeftInParent + change.position
+                latestScreenYCb?.invoke(finger.y)
+                latestScreenPtCb?.invoke(finger)
+              }
+            }
             latestFocusCb?.invoke(dragX to dragY)
-            if (latestScreenPos != null) latestScreenYCb?.invoke(curScreenY)
             val fixed = fixedAnchor ?: latestFixedProvider()
             val resolved = latestOnDrag(fixed, dragX, dragY) ?: return@detectDragGestures
             val prev = lastAnchor
@@ -332,54 +350,38 @@ internal fun RangeDragHandle(
   ) {
     Box(
       contentAlignment = Alignment.Center,
-      modifier = Modifier.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-      }
-        .size(22.dp)
-        .shadow(elevationDp, dropShape)
-        .clip(dropShape)
-        .background(primary)
-        .border(strokeDp, Color.White, dropShape),
+      modifier =
+        Modifier.graphicsLayer {
+          scaleX = scale
+          scaleY = scale
+        }.size(22.dp)
+          .shadow(elevationDp, dropShape)
+          .clip(dropShape)
+          .background(primary)
+          .border(strokeDp, Color.White, dropShape),
     ) {
-      Box(
-        modifier = Modifier.size(if (isDragging) 8.dp else 6.dp).clip(CircleShape).background(Color.White),
-      )
+      Box(modifier = Modifier.size(if (isDragging) 8.dp else 6.dp).clip(CircleShape).background(Color.White))
     }
   }
 }
 
-/**
- * Insignia flotante compacta en cristal líquido que aparece únicamente mientras el usuario
- * arrastra un tirador para confirmar en vivo cuántos renglones o caracteres abarca el fragmento.
- */
+/** Insignia flotante compacta en cristal líquido que muestra renglones y caracteres al arrastrar. */
 @Composable
-internal fun RangeActiveDragBadge(
-  lineCount: Int,
-  charCount: Int,
-  offset: IntOffset,
-) {
+internal fun RangeActiveDragBadge(lineCount: Int, charCount: Int, offset: IntOffset) {
   val tier = LocalGlassTier.current
-  val haze = LocalBackdropHazeState.current
   val badgeText =
-    if (lineCount == 1) {
-      tr("1 renglón · $charCount car.", "1 line · $charCount chars")
-    } else {
-      tr("$lineCount renglones · $charCount car.", "$lineCount lines · $charCount chars")
-    }
+    if (lineCount == 1) tr("1 renglón · $charCount car.", "1 line · $charCount chars")
+    else tr("$lineCount renglones · $charCount car.", "$lineCount lines · $charCount chars")
   NextScanGlassSurface(
     shape = RoundedCornerShape(12.dp),
-    hazeState = haze,
+    hazeState = LocalBackdropHazeState.current,
     overrideTier = if (tier == GlassTier.FLAT) GlassTier.FLAT else tier,
     visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
     modifier = Modifier.zIndex(7.8f).offset { offset }.testTag("indicador_rango_activo"),
   ) {
-    Text(
-      text = badgeText,
-      style = MaterialTheme.typography.labelSmall,
-      fontWeight = FontWeight.SemiBold,
-      color = MaterialTheme.colorScheme.primary,
-      maxLines = 1,
+    AdaptiveSingleLineText(
+      text = badgeText, style = MaterialTheme.typography.labelSmall,
+      fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
       modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
     )
   }

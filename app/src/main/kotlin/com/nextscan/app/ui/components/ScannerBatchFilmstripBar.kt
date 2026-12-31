@@ -40,13 +40,15 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.ScannedPageItem
 import com.nextscan.app.ui.theme.NextScanMotion
-import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
+import com.nextscan.app.ui.theme.rememberMotionPerformanceTier
 import com.nextscan.app.ui.theme.tr
 
 /**
@@ -63,7 +65,7 @@ internal fun ScannerLiveBatchFilmstrip(
   onOpenBatchReview: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val reducedMotion = rememberReducedMotionEnabled()
+  val motionTier = rememberMotionPerformanceTier()
   val isVisible = scannedPages.isNotEmpty() || pendingCaptures > 0
   val listState = rememberLazyListState()
   LaunchedEffect(scannedPages.size, pendingCaptures) {
@@ -75,8 +77,8 @@ internal fun ScannerLiveBatchFilmstrip(
 
   AnimatedVisibility(
     visible = isVisible,
-    enter = NextScanMotion.sharedAxisYEnter(fromBottom = true, reducedMotion = reducedMotion),
-    exit = NextScanMotion.sharedAxisYExit(toTop = false, reducedMotion = reducedMotion),
+    enter = NextScanMotion.sharedAxisYEnter(fromBottom = true, performanceTier = motionTier),
+    exit = NextScanMotion.sharedAxisYExit(toTop = false, performanceTier = motionTier),
     modifier = modifier.fillMaxWidth(),
   ) {
   Row(
@@ -156,6 +158,7 @@ private fun FilmstripMiniTile(
   val thumb by produceState<Bitmap?>(initialValue = null, page.processedJpegPath) {
     value = thumbnailLoader.loadSampledImage(page.processedJpegPath, sampleSize = 6)
   }
+  val tileDesc = tr("Inspeccionar página $pageNumber del lote", "Inspect batch page $pageNumber")
   Box(
     modifier =
       Modifier
@@ -163,7 +166,8 @@ private fun FilmstripMiniTile(
         .clip(RoundedCornerShape(10.dp))
         .background(Color.White)
         .border(1.5.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
-        .clickable(role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = tileDesc }
+        .clickable(onClickLabel = tileDesc, role = Role.Button, onClick = onClick)
         .testTag("filmstrip_page_$pageNumber"),
     contentAlignment = Alignment.Center,
   ) {

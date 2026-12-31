@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nextscan.app.data.storage.VaultOcrIndexStore
 import com.nextscan.app.domain.model.DEFAULT_DOCUMENT_FOLDERS
 import com.nextscan.app.domain.model.DocumentSortOrder
@@ -53,6 +54,7 @@ import com.nextscan.app.domain.model.LIBRARY_FILTER_RECENT
 import com.nextscan.app.domain.model.LIBRARY_RECENT_WINDOW_MS
 import com.nextscan.app.domain.model.OcrSearchMatch
 import com.nextscan.app.domain.model.PdfDocumentEntry
+import com.nextscan.app.ui.theme.AdaptiveSingleLineText
 import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.nextScanStrings
 
@@ -229,14 +231,13 @@ fun LibraryBatchSelectionBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Text(
+        AdaptiveSingleLineText(
           text =
             if (selectedCount == 1) s.tr("1 seleccionado", "1 selected")
             else s.tr("$selectedCount seleccionados", "$selectedCount selected"),
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.SemiBold,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
+          minFontSize = 10.5.sp,
           modifier = Modifier.weight(1f).testTag("txt_conteo_seleccion_lote"),
         )
         TextButton(
@@ -245,9 +246,11 @@ fun LibraryBatchSelectionBar(
         ) {
           Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(4.dp))
-          Text(
+          AdaptiveSingleLineText(
             text = if (allVisibleSelected) s.tr("Ninguno", "None") else s.tr("Todos", "All"),
-            maxLines = 1,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            minFontSize = 10.sp,
           )
         }
         IconButton(
@@ -316,6 +319,11 @@ private fun BatchActionChip(
   ) {
     Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
     Spacer(modifier = Modifier.width(6.dp))
-    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    AdaptiveSingleLineText(
+      text = label,
+      style = MaterialTheme.typography.labelLarge,
+      color = MaterialTheme.colorScheme.onSecondaryContainer,
+      minFontSize = 10.sp,
+    )
   }
 }

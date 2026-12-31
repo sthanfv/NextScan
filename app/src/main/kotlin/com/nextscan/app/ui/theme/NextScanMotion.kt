@@ -1,5 +1,7 @@
 package com.nextscan.app.ui.theme
 
+import android.content.Context
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
@@ -29,14 +31,38 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nextscan.app.core.MemoryGuard
+
+/**
+ * Nivel adaptativo de movimiento Material 3 según accesibilidad y capacidad del dispositivo:
+ * - [FULL]: perfil M3 completo (`300 ms`, desplazamiento `12 %`).
+ * - [LOW_END]: perfil ligero GPU para gama baja, RAM ajustada o ahorro de batería (`180 ms`,
+ *   recorrido `6 %`, sin reflow vertical ni `SizeTransform` redundante).
+ * - [INSTANT]: transiciones instantáneas cuando el usuario desactiva animaciones en Android.
+ */
+enum class MotionPerformanceTier {
+  FULL,
+  LOW_END,
+  INSTANT,
+}
+
+private data class AxisMotionParams(
+  val durationMs: Int,
+  val fadeOutMs: Int,
+  val fadeInMs: Int,
+  val fadeInDelayMs: Int,
+  val slideXFraction: Float,
+  val slideYFraction: Float,
+  val zScaleSmall: Float,
+  val zScaleLarge: Float,
+)
 
 /**
  * Sistema central de transiciones **Material 3 Shared Axis** para NextScan.
  *
- * Implementa las especificaciones oficiales de movimiento M3 (duración total `300 ms`,
- * desvanecimiento asimétrico `90 ms` salida / `210 ms` entrada con retardo de `90 ms`,
- * curvas enfatizadas y desplazamiento proporcional al contenedor) sin dependencias externas
- * y con degradación inmediata cuando el usuario desactiva animaciones en Android.
+ * Implementa las especificaciones oficiales de movimiento M3 (`300 ms`, fade asimétrico `90/210 ms`,
+ * curvas enfatizadas y desplazamiento proporcional) con perfil optimizado [MotionPerformanceTier.LOW_END]
+ * para dispositivos de gama baja y degradación instantánea ante `ANIMATOR_DURATION_SCALE == 0f`.
  */
 object NextScanMotion {
   /** Duración estándar M3 para transiciones Shared Axis (`300 ms`). */
@@ -63,11 +89,79 @@ object NextScanMotion {
   /** Escala expandida en salida/entrada para Shared Axis Z (`1.06f`). */
   const val SHARED_AXIS_Z_SCALE_LARGE = 1.06f
 
+  /** Duración compacta para gama baja / ahorro de energía (`180 ms`). */
+  const val LOW_END_SHARED_AXIS_DURATION_MS = 180
+
+  /** Duración de fade-out en gama baja (`55 ms`). */
+  const val LOW_END_SHARED_AXIS_FADE_OUT_MS = 55
+
+  /** Duración de fade-in en gama baja (`125 ms`). */
+  const val LOW_END_SHARED_AXIS_FADE_IN_MS = 125
+
+  /** Retardo de fade-in en gama baja sincronizado con el fade-out (`55 ms`). */
+  const val LOW_END_SHARED_AXIS_FADE_IN_DELAY_MS = 55
+
+  /** Desplazamiento horizontal reducido en gama baja (`6 %`) para minimizar sobrepintado GPU. */
+  const val LOW_END_SHARED_AXIS_SLIDE_FRACTION = 0.06f
+
+  /** Desplazamiento vertical reducido en gama baja (`12 %`). */
+  const val LOW_END_SHARED_AXIS_Y_SLIDE_FRACTION = 0.12f
+
+  /** Escala reducida suave en Shared Axis Z para gama baja (`0.96f`). */
+  const val LOW_END_SHARED_AXIS_Z_SCALE_SMALL = 0.96f
+
+  /** Escala expandida suave en Shared Axis Z para gama baja (`1.03f`). */
+  const val LOW_END_SHARED_AXIS_Z_SCALE_LARGE = 1.03f
+
   /** Curva enfatizada de desaceleración M3 (entradas ágiles con asentamiento suave). */
   val EmphasizedDecelerate = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
   /** Curva enfatizada de aceleración M3 (salidas limpias y directas). */
   val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+
+  private val FULL_PARAMS =
+    AxisMotionParams(
+      durationMs = SHARED_AXIS_DURATION_MS,
+      fadeOutMs = SHARED_AXIS_FADE_OUT_MS,
+      fadeInMs = SHARED_AXIS_FADE_IN_MS,
+      fadeInDelayMs = SHARED_AXIS_FADE_IN_DELAY_MS,
+      slideXFraction = SHARED_AXIS_SLIDE_FRACTION,
+      slideYFraction = SHARED_AXIS_Y_SLIDE_FRACTION,
+      zScaleSmall = SHARED_AXIS_Z_SCALE_SMALL,
+      zScaleLarge = SHARED_AXIS_Z_SCALE_LARGE,
+    )
+
+  private val LOW_END_PARAMS =
+    AxisMotionParams(
+      durationMs = LOW_END_SHARED_AXIS_DURATION_MS,
+      fadeOutMs = LOW_END_SHARED_AXIS_FADE_OUT_MS,
+      fadeInMs = LOW_END_SHARED_AXIS_FADE_IN_MS,
+      fadeInDelayMs = LOW_END_SHARED_AXIS_FADE_IN_DELAY_MS,
+      slideXFraction = LOW_END_SHARED_AXIS_SLIDE_FRACTION,
+      slideYFraction = LOW_END_SHARED_AXIS_Y_SLIDE_FRACTION,
+      zScaleSmall = LOW_END_SHARED_AXIS_Z_SCALE_SMALL,
+      zScaleLarge = LOW_END_SHARED_AXIS_Z_SCALE_LARGE,
+    )
+
+  /** Resuelve de forma determinista el nivel de movimiento según accesibilidad y hardware. */
+  fun resolvePerformanceTier(
+    isAnimatorScaleZero: Boolean,
+    isLowRamTier: Boolean,
+    isPowerSaveMode: Boolean,
+  ): MotionPerformanceTier =
+    when {
+      isAnimatorScaleZero -> MotionPerformanceTier.INSTANT
+      isLowRamTier || isPowerSaveMode -> MotionPerformanceTier.LOW_END
+      else -> MotionPerformanceTier.FULL
+    }
+
+  /** Duración efectiva de la transición en milisegundos según el nivel de rendimiento. */
+  fun transitionDurationMs(tier: MotionPerformanceTier): Long =
+    when (tier) {
+      MotionPerformanceTier.INSTANT -> 0L
+      MotionPerformanceTier.LOW_END -> LOW_END_SHARED_AXIS_DURATION_MS.toLong()
+      MotionPerformanceTier.FULL -> SHARED_AXIS_DURATION_MS.toLong()
+    }
 
   /** Calcula el desplazamiento en píxeles de forma determinista y sin desbordes. */
   fun slideOffsetPx(dimensionPx: Int, sign: Int, fraction: Float = SHARED_AXIS_SLIDE_FRACTION): Int {
@@ -78,198 +172,173 @@ object NextScanMotion {
 
   /**
    * Transición **Material Shared Axis X** para navegación horizontal entre vistas hermanas
-   * (por ejemplo, `Documentos ↔ Escáner ↔ Editor PDF` o cambio entre lista y cuadrícula).
+   * (`Documentos ↔ Escáner ↔ Editor PDF` o lista ↔ cuadrícula). En contenedores de tamaño fijo
+   * pasar `useSizeTransform = false` evita re-mediciones por fotograma.
    */
   fun sharedAxisXTransform(
     forward: Boolean,
     reducedMotion: Boolean = false,
     clipContent: Boolean = true,
+    performanceTier: MotionPerformanceTier = defaultTier(reducedMotion),
+    useSizeTransform: Boolean = true,
   ): ContentTransform {
-    if (reducedMotion) return instantFadeTransform(clipContent)
+    val tier = effectiveTier(reducedMotion, performanceTier)
+    if (tier == MotionPerformanceTier.INSTANT) return instantFadeTransform(clipContent, useSizeTransform)
+    val p = paramsFor(tier)
     val enterSign = if (forward) 1 else -1
     val exitSign = -enterSign
     val enter =
-      slideInHorizontally(
-        animationSpec = tween(SHARED_AXIS_DURATION_MS, easing = EmphasizedDecelerate),
-        initialOffsetX = { fullWidth -> slideOffsetPx(fullWidth, enterSign) },
-      ) +
-        fadeIn(
-          animationSpec =
-            tween(
-              durationMillis = SHARED_AXIS_FADE_IN_MS,
-              delayMillis = SHARED_AXIS_FADE_IN_DELAY_MS,
-              easing = EmphasizedDecelerate,
-            ),
-        )
+      slideInHorizontally(tween(p.durationMs, easing = EmphasizedDecelerate)) { slideOffsetPx(it, enterSign, p.slideXFraction) } +
+        fadeIn(tween(p.fadeInMs, delayMillis = p.fadeInDelayMs, easing = EmphasizedDecelerate))
     val exit =
-      slideOutHorizontally(
-        animationSpec = tween(SHARED_AXIS_DURATION_MS, easing = EmphasizedAccelerate),
-        targetOffsetX = { fullWidth -> slideOffsetPx(fullWidth, exitSign) },
-      ) +
-        fadeOut(
-          animationSpec = tween(durationMillis = SHARED_AXIS_FADE_OUT_MS, easing = EmphasizedAccelerate),
-        )
-    return ContentTransform(
-      targetContentEnter = enter,
-      initialContentExit = exit,
-      sizeTransform = SizeTransform(clip = clipContent),
-    )
+      slideOutHorizontally(tween(p.durationMs, easing = EmphasizedAccelerate)) { slideOffsetPx(it, exitSign, p.slideXFraction) } +
+        fadeOut(tween(p.fadeOutMs, easing = EmphasizedAccelerate))
+    return ContentTransform(enter, exit, sizeTransform = if (useSizeTransform) SizeTransform(clip = clipContent) else null)
   }
 
-  /**
-   * Transición **Material Shared Axis Y** para intercambios verticales contextuales
-   * (por ejemplo, banner de retoma ↔ aviso óptico en cámara).
-   */
+  /** Transición **Material Shared Axis Y** para intercambios verticales contextuales. */
   fun sharedAxisYTransform(
     forward: Boolean,
     reducedMotion: Boolean = false,
     clipContent: Boolean = false,
+    performanceTier: MotionPerformanceTier = defaultTier(reducedMotion),
+    useSizeTransform: Boolean = true,
   ): ContentTransform {
-    if (reducedMotion) return instantFadeTransform(clipContent)
+    val tier = effectiveTier(reducedMotion, performanceTier)
+    if (tier == MotionPerformanceTier.INSTANT) return instantFadeTransform(clipContent, useSizeTransform)
+    val p = paramsFor(tier)
     val enterSign = if (forward) 1 else -1
     val exitSign = -enterSign
     val enter =
-      slideInVertically(
-        animationSpec = tween(SHARED_AXIS_DURATION_MS, easing = EmphasizedDecelerate),
-        initialOffsetY = { fullHeight -> slideOffsetPx(fullHeight, enterSign, SHARED_AXIS_Y_SLIDE_FRACTION) },
-      ) +
-        fadeIn(
-          animationSpec =
-            tween(
-              durationMillis = SHARED_AXIS_FADE_IN_MS,
-              delayMillis = SHARED_AXIS_FADE_IN_DELAY_MS,
-              easing = EmphasizedDecelerate,
-            ),
-        )
+      slideInVertically(tween(p.durationMs, easing = EmphasizedDecelerate)) { slideOffsetPx(it, enterSign, p.slideYFraction) } +
+        fadeIn(tween(p.fadeInMs, delayMillis = p.fadeInDelayMs, easing = EmphasizedDecelerate))
     val exit =
-      slideOutVertically(
-        animationSpec = tween(SHARED_AXIS_DURATION_MS, easing = EmphasizedAccelerate),
-        targetOffsetY = { fullHeight -> slideOffsetPx(fullHeight, exitSign, SHARED_AXIS_Y_SLIDE_FRACTION) },
-      ) +
-        fadeOut(
-          animationSpec = tween(durationMillis = SHARED_AXIS_FADE_OUT_MS, easing = EmphasizedAccelerate),
-        )
-    return ContentTransform(
-      targetContentEnter = enter,
-      initialContentExit = exit,
-      sizeTransform = SizeTransform(clip = clipContent),
-    )
+      slideOutVertically(tween(p.durationMs, easing = EmphasizedAccelerate)) { slideOffsetPx(it, exitSign, p.slideYFraction) } +
+        fadeOut(tween(p.fadeOutMs, easing = EmphasizedAccelerate))
+    return ContentTransform(enter, exit, sizeTransform = if (useSizeTransform) SizeTransform(clip = clipContent) else null)
   }
 
-  /**
-   * Transición **Material Shared Axis Z** para cambios de profundidad o estado estructural
-   * (por ejemplo, estado vacío ↔ lista, permiso ↔ visor de cámara, contador ↔ miniatura de lote).
-   */
+  /** Transición **Material Shared Axis Z** para cambios de profundidad o estado estructural. */
   fun sharedAxisZTransform(
     forward: Boolean,
     reducedMotion: Boolean = false,
     clipContent: Boolean = true,
+    performanceTier: MotionPerformanceTier = defaultTier(reducedMotion),
+    useSizeTransform: Boolean = true,
   ): ContentTransform {
-    if (reducedMotion) return instantFadeTransform(clipContent)
-    val enterInitialScale = if (forward) SHARED_AXIS_Z_SCALE_SMALL else SHARED_AXIS_Z_SCALE_LARGE
-    val exitTargetScale = if (forward) SHARED_AXIS_Z_SCALE_LARGE else SHARED_AXIS_Z_SCALE_SMALL
+    val tier = effectiveTier(reducedMotion, performanceTier)
+    if (tier == MotionPerformanceTier.INSTANT) return instantFadeTransform(clipContent, useSizeTransform)
+    val p = paramsFor(tier)
+    val enterScale = if (forward) p.zScaleSmall else p.zScaleLarge
+    val exitScale = if (forward) p.zScaleLarge else p.zScaleSmall
     val enter =
-      scaleIn(
-        initialScale = enterInitialScale,
-        transformOrigin = TransformOrigin.Center,
-        animationSpec = tween(SHARED_AXIS_DURATION_MS, easing = EmphasizedDecelerate),
-      ) +
-        fadeIn(
-          animationSpec =
-            tween(
-              durationMillis = SHARED_AXIS_FADE_IN_MS,
-              delayMillis = SHARED_AXIS_FADE_IN_DELAY_MS,
-              easing = EmphasizedDecelerate,
-            ),
-        )
+      scaleIn(tween(p.durationMs, easing = EmphasizedDecelerate), initialScale = enterScale, transformOrigin = TransformOrigin.Center) +
+        fadeIn(tween(p.fadeInMs, delayMillis = p.fadeInDelayMs, easing = EmphasizedDecelerate))
     val exit =
-      scaleOut(
-        targetScale = exitTargetScale,
-        transformOrigin = TransformOrigin.Center,
-        animationSpec = tween(SHARED_AXIS_DURATION_MS, easing = EmphasizedAccelerate),
-      ) +
-        fadeOut(
-          animationSpec = tween(durationMillis = SHARED_AXIS_FADE_OUT_MS, easing = EmphasizedAccelerate),
-        )
-    return ContentTransform(
-      targetContentEnter = enter,
-      initialContentExit = exit,
-      sizeTransform = SizeTransform(clip = clipContent),
-    )
+      scaleOut(tween(p.durationMs, easing = EmphasizedAccelerate), targetScale = exitScale, transformOrigin = TransformOrigin.Center) +
+        fadeOut(tween(p.fadeOutMs, easing = EmphasizedAccelerate))
+    return ContentTransform(enter, exit, sizeTransform = if (useSizeTransform) SizeTransform(clip = clipContent) else null)
   }
 
-  /** Entrada Shared Axis Y para `AnimatedVisibility` (barras, banners y tira de lote). */
+  /** Entrada Shared Axis Y para `AnimatedVisibility` (sin reflow `expandVertically` en gama baja). */
   fun sharedAxisYEnter(
     fromBottom: Boolean = true,
     expandLayout: Boolean = true,
     reducedMotion: Boolean = false,
+    performanceTier: MotionPerformanceTier = defaultTier(reducedMotion),
   ): EnterTransition {
-    if (reducedMotion) return fadeIn(animationSpec = tween(durationMillis = 0))
-    val slide =
-      slideInVertically(
-        animationSpec = tween(SHARED_AXIS_DURATION_MS, easing = EmphasizedDecelerate),
-        initialOffsetY = { h -> slideOffsetPx(h, if (fromBottom) 1 else -1, SHARED_AXIS_Y_SLIDE_FRACTION) },
-      )
-    val fade = fadeIn(animationSpec = tween(SHARED_AXIS_FADE_IN_MS, easing = EmphasizedDecelerate))
-    return if (expandLayout) {
-      expandVertically(
-        animationSpec = tween(SHARED_AXIS_DURATION_MS, easing = EmphasizedDecelerate),
-        expandFrom = if (fromBottom) Alignment.Bottom else Alignment.Top,
-      ) + slide + fade
+    val tier = effectiveTier(reducedMotion, performanceTier)
+    if (tier == MotionPerformanceTier.INSTANT) return fadeIn(tween(0))
+    val p = paramsFor(tier)
+    val slide = slideInVertically(tween(p.durationMs, easing = EmphasizedDecelerate)) { slideOffsetPx(it, if (fromBottom) 1 else -1, p.slideYFraction) }
+    val fade = fadeIn(tween(p.fadeInMs, easing = EmphasizedDecelerate))
+    return if (expandLayout && tier == MotionPerformanceTier.FULL) {
+      expandVertically(tween(p.durationMs, easing = EmphasizedDecelerate), expandFrom = if (fromBottom) Alignment.Bottom else Alignment.Top) + slide + fade
     } else {
       slide + fade
     }
   }
 
-  /** Salida Shared Axis Y para `AnimatedVisibility` (barras, banners y tira de lote). */
+  /** Salida Shared Axis Y para `AnimatedVisibility` (sin reflow `shrinkVertically` en gama baja). */
   fun sharedAxisYExit(
     toTop: Boolean = true,
     shrinkLayout: Boolean = true,
     reducedMotion: Boolean = false,
+    performanceTier: MotionPerformanceTier = defaultTier(reducedMotion),
   ): ExitTransition {
-    if (reducedMotion) return fadeOut(animationSpec = tween(durationMillis = 0))
-    val slide =
-      slideOutVertically(
-        animationSpec = tween(SHARED_AXIS_DURATION_MS, easing = EmphasizedAccelerate),
-        targetOffsetY = { h -> slideOffsetPx(h, if (toTop) -1 else 1, SHARED_AXIS_Y_SLIDE_FRACTION) },
-      )
-    val fade = fadeOut(animationSpec = tween(SHARED_AXIS_FADE_OUT_MS, easing = EmphasizedAccelerate))
-    return if (shrinkLayout) {
-      shrinkVertically(
-        animationSpec = tween(SHARED_AXIS_DURATION_MS, easing = EmphasizedAccelerate),
-        shrinkTowards = if (toTop) Alignment.Top else Alignment.Bottom,
-      ) + slide + fade
+    val tier = effectiveTier(reducedMotion, performanceTier)
+    if (tier == MotionPerformanceTier.INSTANT) return fadeOut(tween(0))
+    val p = paramsFor(tier)
+    val slide = slideOutVertically(tween(p.durationMs, easing = EmphasizedAccelerate)) { slideOffsetPx(it, if (toTop) -1 else 1, p.slideYFraction) }
+    val fade = fadeOut(tween(p.fadeOutMs, easing = EmphasizedAccelerate))
+    return if (shrinkLayout && tier == MotionPerformanceTier.FULL) {
+      shrinkVertically(tween(p.durationMs, easing = EmphasizedAccelerate), shrinkTowards = if (toTop) Alignment.Top else Alignment.Bottom) + slide + fade
     } else {
       slide + fade
     }
   }
 
   /** Entrada Shared Axis Z para `AnimatedVisibility` (FAB y superposición de cámara). */
-  fun sharedAxisZEnter(reducedMotion: Boolean = false): EnterTransition {
-    if (reducedMotion) return fadeIn(animationSpec = tween(durationMillis = 0))
-    return scaleIn(
-      initialScale = SHARED_AXIS_Z_SCALE_SMALL,
-      transformOrigin = TransformOrigin.Center,
-      animationSpec = tween(SHARED_AXIS_DURATION_MS, easing = EmphasizedDecelerate),
-    ) + fadeIn(animationSpec = tween(SHARED_AXIS_FADE_IN_MS, easing = EmphasizedDecelerate))
+  fun sharedAxisZEnter(
+    reducedMotion: Boolean = false,
+    performanceTier: MotionPerformanceTier = defaultTier(reducedMotion),
+  ): EnterTransition {
+    val tier = effectiveTier(reducedMotion, performanceTier)
+    if (tier == MotionPerformanceTier.INSTANT) return fadeIn(tween(0))
+    val p = paramsFor(tier)
+    return scaleIn(tween(p.durationMs, easing = EmphasizedDecelerate), initialScale = p.zScaleSmall, transformOrigin = TransformOrigin.Center) +
+      fadeIn(tween(p.fadeInMs, easing = EmphasizedDecelerate))
   }
 
   /** Salida Shared Axis Z para `AnimatedVisibility` (FAB y superposición de cámara). */
-  fun sharedAxisZExit(reducedMotion: Boolean = false): ExitTransition {
-    if (reducedMotion) return fadeOut(animationSpec = tween(durationMillis = 0))
-    return scaleOut(
-      targetScale = SHARED_AXIS_Z_SCALE_SMALL,
-      transformOrigin = TransformOrigin.Center,
-      animationSpec = tween(SHARED_AXIS_FADE_OUT_MS, easing = EmphasizedAccelerate),
-    ) + fadeOut(animationSpec = tween(SHARED_AXIS_FADE_OUT_MS, easing = EmphasizedAccelerate))
+  fun sharedAxisZExit(
+    reducedMotion: Boolean = false,
+    performanceTier: MotionPerformanceTier = defaultTier(reducedMotion),
+  ): ExitTransition {
+    val tier = effectiveTier(reducedMotion, performanceTier)
+    if (tier == MotionPerformanceTier.INSTANT) return fadeOut(tween(0))
+    val p = paramsFor(tier)
+    return scaleOut(tween(p.fadeOutMs, easing = EmphasizedAccelerate), targetScale = p.zScaleSmall, transformOrigin = TransformOrigin.Center) +
+      fadeOut(tween(p.fadeOutMs, easing = EmphasizedAccelerate))
   }
 
-  private fun instantFadeTransform(clipContent: Boolean): ContentTransform =
-    ContentTransform(
-      targetContentEnter = fadeIn(animationSpec = tween(durationMillis = 0)),
-      initialContentExit = fadeOut(animationSpec = tween(durationMillis = 0)),
-      sizeTransform = SizeTransform(clip = clipContent),
-    )
+  private fun paramsFor(tier: MotionPerformanceTier): AxisMotionParams =
+    if (tier == MotionPerformanceTier.LOW_END) LOW_END_PARAMS else FULL_PARAMS
+
+  private fun defaultTier(reducedMotion: Boolean): MotionPerformanceTier =
+    if (reducedMotion) MotionPerformanceTier.INSTANT else MotionPerformanceTier.FULL
+
+  private fun effectiveTier(reducedMotion: Boolean, performanceTier: MotionPerformanceTier): MotionPerformanceTier =
+    if (reducedMotion) MotionPerformanceTier.INSTANT else performanceTier
+
+  private fun instantFadeTransform(clipContent: Boolean, useSizeTransform: Boolean): ContentTransform =
+    ContentTransform(fadeIn(tween(0)), fadeOut(tween(0)), sizeTransform = if (useSizeTransform) SizeTransform(clip = clipContent) else null)
+}
+
+/**
+ * Evalúa el nivel de rendimiento de animaciones combinando accesibilidad del sistema
+ * (`ANIMATOR_DURATION_SCALE == 0f`), perfil de memoria ([MemoryGuard]) y modo ahorro de energía,
+ * actualizándose automáticamente al regresar en `ON_RESUME`.
+ */
+@Composable
+fun rememberMotionPerformanceTier(): MotionPerformanceTier {
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val isLowRamTier = remember(context) { MemoryGuard.evaluateProfile(context).isLowRamTier }
+
+  fun readTier(): MotionPerformanceTier {
+    val scaleZero = readAnimatorScaleZero(context)
+    val powerSave = runCatching { (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true }.getOrDefault(false)
+    return NextScanMotion.resolvePerformanceTier(scaleZero, isLowRamTier, powerSave)
+  }
+
+  var tier by remember(context, isLowRamTier) { mutableStateOf(readTier()) }
+  DisposableEffect(lifecycleOwner, context, isLowRamTier) {
+    val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) tier = readTier() }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+  return tier
 }
 
 /**
@@ -280,24 +349,14 @@ object NextScanMotion {
 fun rememberReducedMotionEnabled(): Boolean {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
-  fun readScaleZero(): Boolean =
-    runCatching {
-      Settings.Global.getFloat(
-        context.contentResolver,
-        Settings.Global.ANIMATOR_DURATION_SCALE,
-        1f,
-      ) == 0f
-    }.getOrDefault(false)
-
-  var reduced by remember(context) { mutableStateOf(readScaleZero()) }
+  var reduced by remember(context) { mutableStateOf(readAnimatorScaleZero(context)) }
   DisposableEffect(lifecycleOwner, context) {
-    val observer = LifecycleEventObserver { _, event ->
-      if (event == Lifecycle.Event.ON_RESUME) {
-        reduced = readScaleZero()
-      }
-    }
+    val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) reduced = readAnimatorScaleZero(context) }
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
   return reduced
 }
+
+private fun readAnimatorScaleZero(context: Context): Boolean =
+  runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)

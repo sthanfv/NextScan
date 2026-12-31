@@ -47,9 +47,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.nextscan.app.core.GlassTier
+import com.nextscan.app.ui.theme.AdaptiveSingleLineText
 import com.nextscan.app.ui.theme.GlassVisualVariant
 import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.LocalNextScanDisplay
 import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.tr
 
@@ -81,17 +83,16 @@ internal fun RangeSelectionEmptyHintPill(
         tint = MaterialTheme.colorScheme.primary,
         modifier = Modifier.size(16.dp),
       )
-      Text(
+      AdaptiveSingleLineText(
         text =
           if (hasLines) tr("Toca un renglón", "Tap a line")
           else tr("Sin texto OCR", "No OCR text"),
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.Medium,
-        maxLines = 1,
       )
       if (onRevealTools != null) {
         TextButton(onClick = onRevealTools, modifier = Modifier.heightIn(min = 48.dp).testTag("btn_rango_herramientas")) {
-          Text(tr("Herramientas", "Tools"), maxLines = 1)
+          AdaptiveSingleLineText(tr("Herramientas", "Tools"))
         }
       }
       if (onExit != null) {
@@ -133,11 +134,17 @@ internal fun RangeSelectionActionBar(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+      val display = LocalNextScanDisplay.current
       val editLabel = if (lineCount == 1) tr("Editar (1)", "Edit (1)") else tr("Editar ($lineCount)", "Edit ($lineCount)")
-      FilledTonalButton(onClick = onEdit, shape = RoundedCornerShape(12.dp), modifier = Modifier.heightIn(min = 48.dp).testTag("btn_rango_editar")) {
-        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+      FilledTonalButton(
+        onClick = onEdit,
+        shape = RoundedCornerShape(12.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = display.buttonHorizontalPadding, vertical = 8.dp),
+        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_rango_editar"),
+      ) {
+        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(display.compactIconSize))
         Spacer(modifier = Modifier.width(4.dp))
-        Text(text = editLabel, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        AdaptiveSingleLineText(text = editLabel, fontWeight = FontWeight.SemiBold)
       }
       if (onReplace != null) {
         IconButton(onClick = onReplace, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_rango_reemplazar")) {

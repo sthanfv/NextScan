@@ -165,6 +165,7 @@ internal fun DirectStudioTopBarsHost(
   detectedImageCount: Int = 0,
   onDismissDiagnosisBanner: (() -> Unit)? = null,
   onToggleDiagnosisBanner: (() -> Unit)? = null,
+  layerCount: Int = 0, layersDrawerOpen: Boolean = false, onOpenLayersDrawer: (() -> Unit)? = null,
 ) {
   PageComposerHeaderBar(
     documentName = documentName,
@@ -195,6 +196,7 @@ internal fun DirectStudioTopBarsHost(
       showDiagnosisBanner && (smartProfile != null || missingExternalFont != null || fontStatusNotice != null || detectedImageCount > 0),
     hasDiagnosisAlert = !missingExternalFont.isNullOrBlank(),
     onToggleDiagnosisBanner = onToggleDiagnosisBanner,
+    layerCount = layerCount, layersDrawerOpen = layersDrawerOpen, onOpenLayersDrawer = onOpenLayersDrawer,
   )
   if (!isInlineEditingText && showQuickGuideBanner) {
     ComposerQuickGuideBanner(onOpenGuide = onOpenQuickGuide, onDismissBanner = onDismissQuickGuideBanner)

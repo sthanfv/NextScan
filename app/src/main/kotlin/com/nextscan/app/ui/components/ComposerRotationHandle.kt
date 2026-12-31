@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -52,7 +53,9 @@ import com.nextscan.app.ui.theme.tr
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** Convierte cualquier ángulo en grados a escala continua de reloj **`0°..359°`**. */
 internal fun toClockDegrees360(deg: Float): Int {
@@ -111,11 +114,28 @@ internal fun ComposerRotationEdgeHandle(
   val badgeWidthPx = with(density) { 54.dp.toPx() }
 
   val centerLocal = Offset(boxLeftPx + boxWidthPx * 0.5f, boxTopPx + boxHeightPx * 0.5f)
-  val handleCenterX = (boxLeftPx + boxWidthPx * 0.5f).coerceIn(hitHalfPx, (containerWidthPx - hitHalfPx).coerceAtLeast(hitHalfPx))
-  val placeBelow = boxTopPx < with(density) { 58.dp.toPx() }
-  val handleCenterY = if (placeBelow) boxTopPx + boxHeightPx + stemGapPx else (boxTopPx - stemGapPx).coerceAtLeast(hitHalfPx)
-  val stemTopY = if (placeBelow) boxTopPx + boxHeightPx else handleCenterY
-  val stemHeightDp = with(density) { (stemGapPx - with(density) { 10.dp.toPx() }).coerceAtLeast(8f).toDp() }
+  val rad = currentAngleDeg.toDouble() * PI / 180.0
+  val cosA = cos(rad).toFloat()
+  val sinA = sin(rad).toFloat()
+  val halfH = boxHeightPx * 0.5f
+  val topMidX = centerLocal.x + halfH * sinA
+  val topMidY = centerLocal.y - halfH * cosA
+  val bottomMidX = centerLocal.x - halfH * sinA
+  val bottomMidY = centerLocal.y + halfH * cosA
+  val topTargetY = topMidY - stemGapPx * cosA
+  val placeBelow = topTargetY < hitHalfPx
+  val anchorX = if (placeBelow) bottomMidX else topMidX
+  val anchorY = if (placeBelow) bottomMidY else topMidY
+  val normalX = if (placeBelow) -sinA else sinA
+  val normalY = if (placeBelow) cosA else -cosA
+  val handleCenterX = (anchorX + normalX * stemGapPx).coerceIn(hitHalfPx, (containerWidthPx - hitHalfPx).coerceAtLeast(hitHalfPx))
+  val handleCenterY = (anchorY + normalY * stemGapPx).coerceAtLeast(hitHalfPx)
+  val stemMidX = (anchorX + handleCenterX) * 0.5f
+  val stemMidY = (anchorY + handleCenterY) * 0.5f
+  val stemLenPx = kotlin.math.hypot(handleCenterX - anchorX, handleCenterY - anchorY).coerceAtLeast(8f)
+  val stemHeightPx = (stemLenPx - with(density) { 10.dp.toPx() }).coerceAtLeast(8f)
+  val stemAngleDeg = (atan2((handleCenterY - anchorY).toDouble(), (handleCenterX - anchorX).toDouble()) * 180.0 / PI).toFloat() - 90f
+  val stemHeightDp = with(density) { stemHeightPx.toDp() }
 
   var isDragging by remember(layerId) { mutableStateOf(false) }
   var startPointerAngle by remember(layerId) { mutableFloatStateOf(0f) }
@@ -148,13 +168,14 @@ internal fun ComposerRotationEdgeHandle(
   val badgeX = rawBadgeX.coerceIn(0, (containerWidthPx - badgeWidthPx).roundToInt().coerceAtLeast(0))
   val badgeY = (handleCenterY - with(density) { 13.dp.toPx() }).roundToInt()
 
-  // Línea conectora sutil entre la orilla del contenedor y el tirador de giro
+  // Línea conectora rotada perpendicularmente entre el borde real del contenedor y el tirador de giro
   Box(
     modifier =
       Modifier
-        .offset { IntOffset((handleCenterX - 1f).roundToInt(), stemTopY.roundToInt()) }
+        .offset { IntOffset((stemMidX - with(density) { 1.dp.toPx() }).roundToInt(), (stemMidY - stemHeightPx * 0.5f).roundToInt()) }
         .width(2.dp)
         .height(stemHeightDp)
+        .graphicsLayer { rotationZ = stemAngleDeg }
         .background(primary.copy(alpha = 0.72f)),
   )
 

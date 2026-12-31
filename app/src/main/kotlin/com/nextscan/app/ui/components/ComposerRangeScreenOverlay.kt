@@ -6,26 +6,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.nextscan.app.data.ocr.OcrFragmentSelection
 import com.nextscan.app.data.ocr.OcrRangeSelectionEngine
+import com.nextscan.app.data.ocr.OcrTextAnchor
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.ui.theme.tr
-import kotlinx.coroutines.delay
+import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private enum class ActiveRangeHandle { START, END }
 
 /**
  * Posición inteligente en coordenadas de pantalla para la barra flotante de selección OCR:
@@ -60,7 +65,8 @@ internal fun computeSmartRangeBarPlacement(
 /**
  * Controles de selección OCR renderizados **en espacio de pantalla** (fuera del `graphicsLayer` con
  * zoom/recorte del lienzo) para garantizar tiradores nítidos de `48 dp`, lupa en vivo,
- * auto-scroll suave en los bordes y barra flotante inteligente Liquid Glass.
+ * auto-desplazamiento continuo con re-proyección en tiempo real de la selección al acercar la gota
+ * a cualquier borde y barra flotante inteligente Liquid Glass.
  */
 @Composable
 internal fun ComposerRangeScreenControls(
@@ -83,10 +89,13 @@ internal fun ComposerRangeScreenControls(
   onRevealBottomDock: (() -> Unit)? = null,
   onDragFocusNormChange: ((Pair<Float, Float>?) -> Unit)? = null,
   onEdgeAutoScroll: ((Float) -> Unit)? = null,
+  onEdgeAutoScrollDelta: ((dxPx: Float, dyPx: Float) -> Offset)? = null,
   onAnyHandleDraggingChange: ((Boolean) -> Unit)? = null,
 ) {
   if (viewportSize.width <= 0 || viewportSize.height <= 0 || fittedRect.width <= 1f || fittedRect.height <= 1f) return
   val density = LocalDensity.current
+  val view = LocalView.current
+  val hapticSink = LocalRangeHapticSink.current
   val normalized = remember(orderedLines, selection) {
     OcrRangeSelectionEngine.normalizeSelection(selection, orderedLines)
   }
@@ -94,36 +103,117 @@ internal fun ComposerRangeScreenControls(
     OcrRangeSelectionEngine.computeSelectedSlices(orderedLines, normalized)
   }
 
-  var startHandleDragging by remember { mutableStateOf(false) }
-  var endHandleDragging by remember { mutableStateOf(false) }
-  val isAnyHandleDragging = startHandleDragging || endHandleDragging
-  var activeDragScreenY by remember { mutableFloatStateOf(-1f) }
+  var activeHandle by remember { mutableStateOf<ActiveRangeHandle?>(null) }
+  var dragFixedAnchor by remember { mutableStateOf<OcrTextAnchor?>(null) }
+  var activeFingerScreen by remember { mutableStateOf<Offset?>(null) }
+  var edgeGlow by remember { mutableStateOf(RangeAutoScrollStep.Idle) }
+  val isAnyHandleDragging = activeHandle != null
+
+  val latestZoom by rememberUpdatedState(displayZoom)
+  val latestPanX by rememberUpdatedState(displayPanX)
+  val latestPanY by rememberUpdatedState(displayPanY)
+  val latestSelection by rememberUpdatedState(normalized)
+  val latestOnChange by rememberUpdatedState(onSelectionChange)
   val latestEdgeScroll by rememberUpdatedState(onEdgeAutoScroll)
+  val latestEdgeScrollDelta by rememberUpdatedState(onEdgeAutoScrollDelta)
   val latestDragNotify by rememberUpdatedState(onAnyHandleDraggingChange)
+  val latestFocusCb by rememberUpdatedState(onDragFocusNormChange)
+  val latestSink by rememberUpdatedState(hapticSink)
+  val latestLines by rememberUpdatedState(orderedLines)
 
   LaunchedEffect(isAnyHandleDragging) {
     latestDragNotify?.invoke(isAnyHandleDragging)
-    if (!isAnyHandleDragging) activeDragScreenY = -1f
+    if (!isAnyHandleDragging) {
+      activeFingerScreen = null
+      dragFixedAnchor = null
+      edgeGlow = RangeAutoScrollStep.Idle
+    }
   }
 
-  val edgeThresholdPx = with(density) { 52.dp.toPx() }
-  LaunchedEffect(isAnyHandleDragging, activeDragScreenY, viewportSize.height) {
-    val cb = latestEdgeScroll ?: return@LaunchedEffect
-    while (isAnyHandleDragging && activeDragScreenY >= 0f) {
-      val distTop = activeDragScreenY
-      val distBottom = viewportSize.height - activeDragScreenY
-      val dy =
-        when {
-          distTop < edgeThresholdPx -> ((edgeThresholdPx - distTop) / edgeThresholdPx) * 14f
-          distBottom < edgeThresholdPx -> -((edgeThresholdPx - distBottom) / edgeThresholdPx) * 14f
-          else -> 0f
+  val edgeZoneYPx = with(density) { 64.dp.toPx() }
+  val edgeZoneXPx = with(density) { 46.dp.toPx() }
+  val maxSpeedYPxPerSec = with(density) { 520.dp.toPx() }
+  val maxSpeedXPxPerSec = with(density) { 420.dp.toPx() }
+
+  LaunchedEffect(activeHandle, viewportSize, fittedRect) {
+    val handle = activeHandle ?: return@LaunchedEffect
+    var lastFrameNanos = 0L
+    var edgeLimitSignaled = false
+    var lastResolvedLineIdx = -1
+    while (activeHandle == handle) {
+      val frameNanos = withFrameNanos { it }
+      if (lastFrameNanos == 0L) {
+        lastFrameNanos = frameNanos
+        continue
+      }
+      val dtSec = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+      lastFrameNanos = frameNanos
+      val finger = activeFingerScreen ?: continue
+      val step =
+        computeRangeAutoScrollStep(
+          fingerScreen = finger,
+          viewport = viewportSize,
+          dtSeconds = dtSec,
+          edgeZoneYPx = edgeZoneYPx,
+          edgeZoneXPx = edgeZoneXPx,
+          maxSpeedYPxPerSec = maxSpeedYPxPerSec,
+          maxSpeedXPxPerSec = maxSpeedXPxPerSec,
+          allowHorizontal = latestZoom > 1.02f,
+        )
+      edgeGlow = step
+      if (!step.hasMovement) {
+        edgeLimitSignaled = false
+        continue
+      }
+      val applied =
+        latestEdgeScrollDelta?.invoke(step.panDeltaX, step.panDeltaY)
+          ?: run {
+            if (step.panDeltaY != 0f) latestEdgeScroll?.invoke(step.panDeltaY)
+            Offset(0f, step.panDeltaY)
+          }
+      val actuallyMoved = abs(applied.x) > 0.05f || abs(applied.y) > 0.05f
+      if (!actuallyMoved) {
+        if (!edgeLimitSignaled) {
+          edgeLimitSignaled = true
+          view.performHapticFeedback(resolveRangeHapticConstant(RangeSelectionHapticEvent.EDGE_LIMIT))
+          latestSink?.invoke(RangeSelectionHapticEvent.EDGE_LIMIT)
         }
-      if (dy != 0f) cb(dy)
-      delay(16L)
+        continue
+      }
+      edgeLimitSignaled = false
+      val nextPanX = latestPanX + applied.x
+      val nextPanY = latestPanY + applied.y
+      val normPt = screenPointToClampedPageNorm(finger, fittedRect, viewportSize, latestZoom, nextPanX, nextPanY)
+      latestFocusCb?.invoke(normPt.x to normPt.y)
+      val curSel = latestSelection ?: continue
+      val isEnd = handle == ActiveRangeHandle.END
+      val fixed = dragFixedAnchor ?: if (isEnd) curSel.start else curSel.end
+      val moving = OcrRangeSelectionEngine.resolveAnchorAtNormPoint(latestLines, normPt.x, normPt.y, isEndHandle = isEnd)
+      if (moving != null) {
+        val nextSel =
+          if (isEnd) OcrRangeSelectionEngine.normalizeSelection(OcrFragmentSelection(fixed, moving), latestLines)
+          else OcrRangeSelectionEngine.normalizeSelection(OcrFragmentSelection(moving, fixed), latestLines)
+        latestOnChange(nextSel)
+        if (lastResolvedLineIdx >= 0 && moving.lineIndex != lastResolvedLineIdx) {
+          view.performHapticFeedback(resolveRangeHapticConstant(RangeSelectionHapticEvent.LINE_CROSS))
+          latestSink?.invoke(RangeSelectionHapticEvent.LINE_CROSS)
+        }
+        lastResolvedLineIdx = moving.lineIndex
+      }
     }
   }
 
   Box(modifier = Modifier.fillMaxSize().zIndex(1200f)) {
+    if (isAnyHandleDragging) {
+      RangeAutoScrollEdgeGlow(
+        topGlow = edgeGlow.topGlow,
+        bottomGlow = edgeGlow.bottomGlow,
+        leftGlow = edgeGlow.leftGlow,
+        rightGlow = edgeGlow.rightGlow,
+        primary = primary,
+      )
+    }
+
     if (normalized == null || slices.isEmpty()) {
       RangeSelectionEmptyHintPill(
         hasLines = orderedLines.isNotEmpty(),
@@ -144,8 +234,9 @@ internal fun ComposerRangeScreenControls(
     val startScreen = pageLocalToScreen(startLocalX, startLocalY, viewportSize, displayZoom, displayPanX, displayPanY)
     val endScreen = pageLocalToScreen(endLocalX, endLocalY, viewportSize, displayZoom, displayPanX, displayPanY)
     val handleSizePx = with(density) { 48.dp.toPx() }
-    val latestSelection by rememberUpdatedState(normalized)
-    val latestOnChange by rememberUpdatedState(onSelectionChange)
+    val screenToNorm: (Offset) -> Offset = { pt ->
+      screenPointToClampedPageNorm(pt, fittedRect, viewportSize, latestZoom, latestPanX, latestPanY)
+    }
 
     RangeDragHandle(
       anchorXNorm = firstSlice.xNorm,
@@ -160,11 +251,19 @@ internal fun ComposerRangeScreenControls(
       desc = tr("Tirador inicial de selección", "Start selection handle"),
       screenPosition = startScreen,
       dragDeltaScale = displayZoom.coerceAtLeast(1f),
-      fixedAnchorProvider = { latestSelection.end },
-      currentMovingAnchorProvider = { latestSelection.start },
-      onDragStateChange = { startHandleDragging = it },
+      fixedAnchorProvider = { latestSelection?.end ?: normalized.end },
+      currentMovingAnchorProvider = { latestSelection?.start ?: normalized.start },
+      onDragStateChange = { dragging ->
+        if (dragging) {
+          dragFixedAnchor = latestSelection?.end ?: normalized.end
+          activeHandle = ActiveRangeHandle.START
+        } else if (activeHandle == ActiveRangeHandle.START) {
+          activeHandle = null
+        }
+      },
       onDragFocusNormChange = onDragFocusNormChange,
-      onDragScreenYChange = { y -> activeDragScreenY = y ?: -1f },
+      onDragScreenPointChange = { pt -> activeFingerScreen = pt },
+      screenPointToNormProvider = screenToNorm,
       onDragWithFixedAnchor = { fixedEnd, nextX, nextY ->
         val moving = OcrRangeSelectionEngine.resolveAnchorAtNormPoint(orderedLines, nextX, nextY, isEndHandle = false)
         if (moving != null) {
@@ -187,11 +286,19 @@ internal fun ComposerRangeScreenControls(
       desc = tr("Tirador final de selección", "End selection handle"),
       screenPosition = endScreen,
       dragDeltaScale = displayZoom.coerceAtLeast(1f),
-      fixedAnchorProvider = { latestSelection.start },
-      currentMovingAnchorProvider = { latestSelection.end },
-      onDragStateChange = { endHandleDragging = it },
+      fixedAnchorProvider = { latestSelection?.start ?: normalized.start },
+      currentMovingAnchorProvider = { latestSelection?.end ?: normalized.end },
+      onDragStateChange = { dragging ->
+        if (dragging) {
+          dragFixedAnchor = latestSelection?.start ?: normalized.start
+          activeHandle = ActiveRangeHandle.END
+        } else if (activeHandle == ActiveRangeHandle.END) {
+          activeHandle = null
+        }
+      },
       onDragFocusNormChange = onDragFocusNormChange,
-      onDragScreenYChange = { y -> activeDragScreenY = y ?: -1f },
+      onDragScreenPointChange = { pt -> activeFingerScreen = pt },
+      screenPointToNormProvider = screenToNorm,
       onDragWithFixedAnchor = { fixedStart, nextX, nextY ->
         val moving = OcrRangeSelectionEngine.resolveAnchorAtNormPoint(orderedLines, nextX, nextY, isEndHandle = true)
         if (moving != null) {
@@ -206,7 +313,7 @@ internal fun ComposerRangeScreenControls(
     val selCenterX = (startScreen.x + endScreen.x) * 0.5f
     val edgeMarginPx = with(density) { 8.dp.toPx() }
     val clearancePx = with(density) { 30.dp.toPx() }
-    val maxBarWidthPx = (viewportSize.width - edgeMarginPx * 2f).coerceAtLeast(with(density) { 220.dp.toPx() })
+    val maxBarWidthPx = (viewportSize.width - edgeMarginPx * 2f).coerceAtLeast(with(density) { 200.dp.toPx() })
     val maxBarWidthDp = with(density) { maxBarWidthPx.toDp() }
 
     if (isAnyHandleDragging) {

@@ -50,9 +50,10 @@ import com.nextscan.app.ui.components.ScannerBottomControlBar
 import com.nextscan.app.ui.components.ScannerDialogsHost
 import com.nextscan.app.ui.components.ScannerTopFloatingBar
 import com.nextscan.app.ui.components.captureScannerPhotoToBytes
+import com.nextscan.app.ui.theme.MotionPerformanceTier
 import com.nextscan.app.ui.theme.NextScanMotion
 import com.nextscan.app.ui.theme.nextScanStrings
-import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
+import com.nextscan.app.ui.theme.rememberMotionPerformanceTier
 import com.nextscan.app.ui.viewmodel.BatchScanAction
 import com.nextscan.app.ui.viewmodel.ScanBatchQueueCoordinator
 import kotlinx.coroutines.Dispatchers
@@ -101,6 +102,7 @@ fun ScannerScreen(
   onToggleEmbedSearchableOcr: (Boolean) -> Unit = {},
   liveQuadAnalyzer: ((ByteArray, Int, Int) -> DocumentQuadModel?)? = null,
   isActiveTab: Boolean = true,
+  isTransitionSettled: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -108,7 +110,8 @@ fun ScannerScreen(
   val lifecycleOwner = LocalLifecycleOwner.current
   val haptics = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
-  val reducedMotion = rememberReducedMotionEnabled()
+  val motionTier = rememberMotionPerformanceTier()
+  val reducedMotion = motionTier == MotionPerformanceTier.INSTANT
   var hasCameraPermission by remember {
     mutableStateOf(
       ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
@@ -239,6 +242,8 @@ fun ScannerScreen(
     CameraViewportCard(
       hasCameraPermission = hasCameraPermission,
       batchModeEnabled = batchModeEnabled,
+      deferCameraActivation = !isActiveTab || !isTransitionSettled,
+      preferCompatiblePreview = motionTier == MotionPerformanceTier.LOW_END,
       onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
       onCameraReady = { cam, cap ->
         if (isActiveTab) {
@@ -251,7 +256,7 @@ fun ScannerScreen(
       onCameraError = onCameraError,
       onFocusTap = { pt -> focusPointNorm = pt },
       onAnalyzeLuma =
-        if (!isActiveTab) {
+        if (!isActiveTab || !isTransitionSettled) {
           null
         } else {
           liveQuadAnalyzer?.let { analyzer ->
@@ -280,9 +285,9 @@ fun ScannerScreen(
     )
 
     AnimatedVisibility(
-      visible = hasCameraPermission && isActiveTab,
-      enter = NextScanMotion.sharedAxisZEnter(reducedMotion),
-      exit = NextScanMotion.sharedAxisZExit(reducedMotion),
+      visible = hasCameraPermission && isActiveTab && isTransitionSettled,
+      enter = NextScanMotion.sharedAxisZEnter(performanceTier = motionTier),
+      exit = NextScanMotion.sharedAxisZExit(performanceTier = motionTier),
     ) {
       LiveQuadOverlay(
         quad = detectedLiveQuad,
@@ -295,7 +300,7 @@ fun ScannerScreen(
       )
     }
 
-    val flashMs = if (reducedMotion) 0 else 90
+    val flashMs = if (reducedMotion) 0 else if (motionTier == MotionPerformanceTier.LOW_END) 60 else 90
     AnimatedVisibility(
       visible = shutterFlashVisible && isActiveTab,
       enter = fadeIn(animationSpec = tween(durationMillis = flashMs)),

@@ -106,6 +106,7 @@ internal fun ComposerFloatingActionPill(
   onSendBackward: () -> Unit,
   onStartMultiSelect: (() -> Unit)? = null,
   onOpenPosition: (() -> Unit)? = null,
+  preferBelow: Boolean = false,
 ) {
   var pillVisible by remember(selectedLayer.id) { mutableStateOf(!isInteracting) }
   var showScopeMenu by remember(selectedLayer.id) { mutableStateOf(false) }
@@ -150,6 +151,7 @@ internal fun ComposerFloatingActionPill(
       containerHeightPx = containerHeightPx,
       gapPx = gap,
       edgeMarginPx = edgeMargin,
+      preferBelow = preferBelow,
     )
   val pillX = placement.xPx
   val pillY = placement.yPx
@@ -369,13 +371,16 @@ internal fun computeFloatingPillPlacement(
   containerHeightPx: Float,
   gapPx: Float,
   edgeMarginPx: Float,
+  preferBelow: Boolean = false,
 ): FloatingPillPlacement {
   val spaceAbove = targetTopPx - edgeMarginPx
   val spaceBelow = containerHeightPx - (targetTopPx + targetHeightPx) - edgeMarginPx
   val pillY =
     when {
-      spaceAbove >= pillHeightPx + gapPx -> targetTopPx - pillHeightPx - gapPx
+      preferBelow && spaceBelow >= pillHeightPx + gapPx -> targetTopPx + targetHeightPx + gapPx
+      !preferBelow && spaceAbove >= pillHeightPx + gapPx -> targetTopPx - pillHeightPx - gapPx
       spaceBelow >= pillHeightPx + gapPx -> targetTopPx + targetHeightPx + gapPx
+      spaceAbove >= pillHeightPx + gapPx -> targetTopPx - pillHeightPx - gapPx
       else -> (containerHeightPx - pillHeightPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
     }
   val centerX = targetLeftPx + targetWidthPx * 0.5f

@@ -48,6 +48,8 @@ import com.nextscan.app.domain.model.PdfRichTextBoxSpec
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import com.nextscan.app.ui.theme.LocalBackdropHazeState
+import com.nextscan.app.ui.theme.LocalNextScanDisplay
+import com.nextscan.app.ui.theme.ProvideNextScanDisplayProfile
 import com.nextscan.app.ui.theme.nextScanStrings
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -82,7 +84,6 @@ fun DirectPageStudioDialog(
   val autoSaveState by autoSave.uiState.collectAsState()
   val studioHazeState = remember { HazeState() }
   val studioSnackbarHost = remember { SnackbarHostState() }
-
   fun reportStudioNotice(message: String, isError: Boolean) {
     onNotice(message, isError)
     scope.launch {
@@ -90,14 +91,12 @@ fun DirectPageStudioDialog(
       studioSnackbarHost.showSnackbar(message, duration = SnackbarDuration.Short)
     }
   }
-
   val page = state.page
   val layers = state.layers
   val activeTextLayer = state.activeTextLayer
   val selectedLayer = state.selectedLayer
   val editableLayerIds = state.editableLayerIds
-
-  val pageBmp by produceState<Bitmap?>(initialValue = null, document.filePath, page, document.updatedAtMs) {
+  val pageBmp by produceState<Bitmap?>(null, document.filePath, page, document.updatedAtMs) {
     value = thumbnailLoader.loadPdfPageThumbnail(document.filePath, page - 1, document.updatedAtMs, targetWidthPx = 1360)
   }
   val detectedLines by produceState<List<DetectedPdfTextLine>>(emptyList(), document.filePath, page, pageBmp) {
@@ -161,10 +160,7 @@ fun DirectPageStudioDialog(
     scope.launch {
       fontGateway.downloadAndVerifyFontFamily(fam, state.selectedFont.familyClass).fold(
         onSuccess = onFontRegistered,
-        onFailure = { e ->
-          val fallback = s.tr("No se pudo descargar la fuente «$fam».", "Could not download font \"$fam\".")
-          state.fontStatusNotice = (e.message ?: fallback) to true
-        },
+        onFailure = { e -> state.fontStatusNotice = (e.message ?: s.tr("No se pudo descargar «$fam».", "Could not download \"$fam\".")) to true },
       )
       state.isDownloadingFont = false
       state.downloadingFontName = null
@@ -195,9 +191,13 @@ fun DirectPageStudioDialog(
   }
   Dialog(onDismissRequest = dismissStudio, properties = DialogProperties(usePlatformDefaultWidth = false)) {
     Surface(modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = MaterialTheme.colorScheme.background) {
-      CompositionLocalProvider(LocalBackdropHazeState provides studioHazeState) {
-      Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      ProvideNextScanDisplayProfile(modifier = Modifier.fillMaxSize()) {
+        val display = LocalNextScanDisplay.current
+        val hPad = display.compactHorizontalPadding.coerceAtLeast(4.dp)
+        val vGap = display.controlSpacing.coerceIn(4.dp, 8.dp)
+        CompositionLocalProvider(LocalBackdropHazeState provides studioHazeState) {
+          Box(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = hPad, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(vGap)) {
           DirectStudioTopBarsHost(
             documentName = document.displayName, detectedLineCount = detectedLines.size, detectedParagraphCount = detectedParagraphs.size,
             selectionMode = state.selectionMode, page = page, totalPages = document.pageCount,
@@ -224,9 +224,10 @@ fun DirectPageStudioDialog(
             isInlineEditingText = state.isInlineEditingText, onDoneInlineEdit = { finishInlineEditWithAutoFit(state) },
             autoSaveState = autoSaveState, onRetryAutoSave = { autoSave.retryLastSave() },
             autoFocusZoomEnabled = state.autoFocusZoomEnabled, onToggleAutoFocusZoom = { state.autoFocusZoomEnabled = !state.autoFocusZoomEnabled },
-            showDiagnosisBanner = state.showDiagnosisBanner, detectedImageCount = detectedImages.size,
-            onDismissDiagnosisBanner = { state.showDiagnosisBanner = false },
+            showDiagnosisBanner = state.showDiagnosisBanner, detectedImageCount = detectedImages.size, layerCount = editableLayerIds.size,
+            onDismissDiagnosisBanner = { state.showDiagnosisBanner = false }, layersDrawerOpen = state.showLayersDrawer,
             onToggleDiagnosisBanner = { state.showDiagnosisBanner = !state.showDiagnosisBanner },
+            onOpenLayersDrawer = { state.showLayersDrawer = !state.showLayersDrawer },
           )
           DirectPageInteractiveCanvas(
             pageNumber = page, pageBmp = pageBmp, detectedLines = detectedLines,
@@ -380,7 +381,8 @@ fun DirectPageStudioDialog(
         )
         AutoSaveSavedToastHost(autoSaveState, Modifier.align(Alignment.TopCenter).padding(top = 58.dp))
         SnackbarHost(studioSnackbarHost, Modifier.align(Alignment.BottomCenter).padding(bottom = snackbarBottom).testTag("snackbar_compositor_visual"))
-      }
+          }
+        }
       }
     }
   }
