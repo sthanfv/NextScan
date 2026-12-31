@@ -7,16 +7,145 @@ import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
 import com.nextscan.app.domain.model.PageComposerLayer
 import kotlin.math.abs
+import kotlin.math.hypot
+
+/** Límites simétricos seguros de traslación `(panX, panY)` para el lienzo con zoom o teclado abierto. */
+internal data class CanvasPanBounds(
+  val maxPanX: Float,
+  val maxPanY: Float,
+)
 
 /**
- * Gestos táctiles del lienzo interactivo del compositor:
- * toque simple/doble toque para zoom y gestos de dos dedos para rotar/escalar la capa activa
- * o desplazar/acercar la página completa.
+ * Convierte un punto local `(localX, localY)` dentro del contenedor sin escalar a coordenadas de
+ * pantalla tras aplicar `graphicsLayer` con origen centrado (`scaleX/Y`, `translationX/Y`).
+ */
+internal fun pageLocalToScreen(
+  localX: Float,
+  localY: Float,
+  viewport: IntSize,
+  zoom: Float,
+  panX: Float,
+  panY: Float,
+): Offset {
+  val cx = viewport.width * 0.5f
+  val cy = viewport.height * 0.5f
+  return Offset(
+    x = cx + (localX - cx) * zoom + panX,
+    y = cy + (localY - cy) * zoom + panY,
+  )
+}
+
+/**
+ * Calcula cuánto puede desplazarse el lienzo en X e Y garantizando acceso completo desde el borde
+ * superior (encabezado/título) hasta el borde inferior de la hoja incluso cuando el teclado reduce
+ * la altura visible y el zoom es cercano a `1×`.
+ */
+internal fun computeCanvasPanBounds(
+  fittedRect: Rect,
+  viewport: IntSize,
+  zoom: Float,
+  imeOpen: Boolean = false,
+  edgeAllowancePx: Float = 24f,
+): CanvasPanBounds {
+  if (viewport.width <= 0 || viewport.height <= 0 || fittedRect.width <= 1f || fittedRect.height <= 1f) {
+    return CanvasPanBounds(0f, 0f)
+  }
+  val safeZoom = zoom.coerceIn(1f, 3.5f)
+  val scaledW = fittedRect.width * safeZoom
+  val scaledH = fittedRect.height * safeZoom
+  val maxX =
+    if (safeZoom <= 1.02f) 0f
+    else ((scaledW - viewport.width) * 0.5f + edgeAllowancePx).coerceAtLeast(
+      viewport.width * (safeZoom - 1f) * 0.5f,
+    )
+  val naturalY = ((scaledH - viewport.height) * 0.5f).coerceAtLeast(0f)
+  val imeExtraY = if (imeOpen) (viewport.height * 0.45f).coerceAtLeast(edgeAllowancePx * 4f) else 0f
+  val zoomFloorY = if (safeZoom > 1.02f) viewport.height * (safeZoom - 1f) * 0.5f else 0f
+  val maxY = maxOf(naturalY + edgeAllowancePx * (if (safeZoom > 1.02f) 1f else 0f), zoomFloorY, imeExtraY)
+  return CanvasPanBounds(maxPanX = maxX, maxPanY = maxY)
+}
+
+/** Aplica zoom/rotación sobre la capa activa o pellizco/paneo libre sobre la página completa. */
+private fun applyTwoFingerCanvasTransform(
+  event: androidx.compose.ui.input.pointer.PointerEvent,
+  fittedRect: Rect,
+  previewBoxSize: IntSize,
+  canvasZoom: () -> Float,
+  panX: () -> Float,
+  panY: () -> Float,
+  selectedLayer: () -> PageComposerLayer?,
+  isLayerLocked: () -> Boolean,
+  isInlineEditing: () -> Boolean,
+  isImeVisible: () -> Boolean,
+  isRangeMode: () -> Boolean,
+  onManualPanStart: () -> Unit,
+  onTransformSelected: () -> ((Float, Float) -> Unit)?,
+  onUpdateTransform: (Float, Float, Float) -> Unit,
+) {
+  val active = selectedLayer()
+  val transformCb = onTransformSelected()
+  val canTransformLayer = active != null && supportsTwoFingerTransform(active) && !isLayerLocked() && !isRangeMode()
+  if (!isInlineEditing() && canTransformLayer && transformCb != null) {
+    val z = event.calculateZoom()
+    val rot = event.calculateRotation()
+    if (abs(z - 1f) > 0.002f || abs(rot) > 0.1f) transformCb(z, rot)
+  } else {
+    val nextZoom = (canvasZoom() * event.calculateZoom()).coerceIn(1f, 3.5f)
+    val panDelta = event.calculatePan()
+    val bounds = computeCanvasPanBounds(fittedRect, previewBoxSize, nextZoom, isImeVisible())
+    onManualPanStart()
+    if (nextZoom <= 1.02f && !isImeVisible()) {
+      onUpdateTransform(nextZoom, 0f, 0f)
+    } else {
+      onUpdateTransform(
+        nextZoom,
+        (panX() + panDelta.x).coerceIn(-bounds.maxPanX, bounds.maxPanX),
+        (panY() + panDelta.y).coerceIn(-bounds.maxPanY, bounds.maxPanY),
+      )
+    }
+  }
+  event.changes.forEach { it.consume() }
+}
+
+/** Maneja doble toque centrado en el punto tocado para alternar zoom `1× ↔ 2.0×`. */
+private fun applyDoubleTapZoomAtPoint(
+  tapOffset: Offset,
+  fittedRect: Rect,
+  previewBoxSize: IntSize,
+  canvasZoom: Float,
+  imeOpen: Boolean,
+  onManualPanStart: () -> Unit,
+  onUpdateTransform: (Float, Float, Float) -> Unit,
+) {
+  onManualPanStart()
+  if (canvasZoom > 1.05f) {
+    onUpdateTransform(1f, 0f, 0f)
+    return
+  }
+  val targetZoom = 2.0f
+  val rawPanX = (previewBoxSize.width * 0.5f - tapOffset.x) * (targetZoom - 1f)
+  val rawPanY = (previewBoxSize.height * 0.5f - tapOffset.y) * (targetZoom - 1f)
+  val bounds = computeCanvasPanBounds(fittedRect, previewBoxSize, targetZoom, imeOpen)
+  onUpdateTransform(
+    targetZoom,
+    rawPanX.coerceIn(-bounds.maxPanX, bounds.maxPanX),
+    rawPanY.coerceIn(-bounds.maxPanY, bounds.maxPanY),
+  )
+}
+
+/**
+ * Gestos táctiles unificados del lienzo del compositor:
+ * - **1 dedo**: desplaza en X/Y libremente cuando hay zoom activo (`> 1.02×`) o teclado abierto, y
+ *   permite detectar un tirón al fondo en modo selección para re-mostrar las herramientas inferiores.
+ * - **2 dedos**: pellizco y paneo libre (o escala/rotación en imágenes/firmas fuera de edición).
+ * - **Doble toque**: zoom `1× ↔ 2.0×` centrado exactamente en el punto tocado.
+ * - **Pulsación larga**: inicia selección OCR o crea cuadro de texto según la zona pulsada.
  */
 internal fun Modifier.composerCanvasGestures(
   pageNumber: Int,
@@ -28,6 +157,10 @@ internal fun Modifier.composerCanvasGestures(
   selectedLayer: () -> PageComposerLayer?,
   isLayerLocked: () -> Boolean,
   isInlineEditing: () -> Boolean = { false },
+  isImeVisible: () -> Boolean = { false },
+  isRangeMode: () -> Boolean = { false },
+  onManualPanStart: () -> Unit = {},
+  onRevealBottomDockRequest: () -> Unit = {},
   onTransformSelected: () -> ((Float, Float) -> Unit)?,
   onUpdateTransform: (zoom: Float, panX: Float, panY: Float) -> Unit,
   onClearSelection: () -> Unit,
@@ -43,46 +176,66 @@ internal fun Modifier.composerCanvasGestures(
             if (pt != null) onLongPressPageNorm(pt.x, pt.y)
           }
         },
-        onDoubleTap = {
+        onDoubleTap = { tapOffset ->
           if (!isInlineEditing()) {
-            if (canvasZoom() > 1.05f) {
-              onUpdateTransform(1f, 0f, 0f)
-            } else {
-              onUpdateTransform(2.0f, panX(), panY())
-            }
+            applyDoubleTapZoomAtPoint(
+              tapOffset, fittedRect, previewBoxSize, canvasZoom(), isImeVisible(), onManualPanStart, onUpdateTransform,
+            )
           }
         },
       )
     }
-    .pointerInput(pageNumber, fittedRect) {
+    .pointerInput(pageNumber, fittedRect, previewBoxSize) {
+      val touchSlop = viewConfiguration.touchSlop
       awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false)
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var panActivated = false
+        var totalDx = 0f
+        var totalDy = 0f
+        var bottomOverscrollPx = 0f
         do {
           val event = awaitPointerEvent()
-          if (event.changes.count { it.pressed } >= 2) {
-            val active = selectedLayer()
-            val transformCb = onTransformSelected()
-            val canTransformLayer = active != null && supportsTwoFingerTransform(active) && !isLayerLocked()
-            if (!isInlineEditing() && canTransformLayer && transformCb != null) {
-              val z = event.calculateZoom()
-              val rot = event.calculateRotation()
-              if (abs(z - 1f) > 0.002f || abs(rot) > 0.1f) {
-                transformCb(z, rot)
-              }
-            } else {
-              val nextZoom = (canvasZoom() * event.calculateZoom()).coerceIn(1f, 3.5f)
-              val panDelta = event.calculatePan()
-              if (nextZoom <= 1.02f) {
-                onUpdateTransform(nextZoom, 0f, 0f)
-              } else {
-                val maxX = previewBoxSize.width * (nextZoom - 1f) * 0.5f
-                val maxY = previewBoxSize.height * (nextZoom - 1f) * 0.5f
-                val nextX = (panX() + panDelta.x).coerceIn(-maxX, maxX)
-                val nextY = (panY() + panDelta.y).coerceIn(-maxY, maxY)
-                onUpdateTransform(nextZoom, nextX, nextY)
+          val pressedCount = event.changes.count { it.pressed }
+          if (pressedCount >= 2) {
+            applyTwoFingerCanvasTransform(
+              event, fittedRect, previewBoxSize, canvasZoom, panX, panY, selectedLayer, isLayerLocked,
+              isInlineEditing, isImeVisible, isRangeMode, onManualPanStart, onTransformSelected, onUpdateTransform,
+            )
+          } else if (pressedCount == 1) {
+            val change = event.changes.firstOrNull { it.pressed } ?: continue
+            val canPan = !change.isConsumed && (canvasZoom() > 1.02f || isImeVisible() || isRangeMode())
+            if (!canPan) continue
+            val delta = change.position - change.previousPosition
+            if (!panActivated) {
+              totalDx += delta.x
+              totalDy += delta.y
+              if (hypot(totalDx, totalDy) > touchSlop) {
+                panActivated = true
+                if (canvasZoom() > 1.02f || isImeVisible()) onManualPanStart()
               }
             }
-            event.changes.forEach { it.consume() }
+            if (panActivated) {
+              val curZoom = canvasZoom()
+              val bounds = computeCanvasPanBounds(fittedRect, previewBoxSize, curZoom, isImeVisible())
+              val activePan = curZoom > 1.02f || isImeVisible()
+              var overscrollHit = false
+              if (activePan) {
+                val nextX = (panX() + delta.x).coerceIn(-bounds.maxPanX, bounds.maxPanX)
+                val nextY = (panY() + delta.y).coerceIn(-bounds.maxPanY, bounds.maxPanY)
+                onUpdateTransform(curZoom, nextX, nextY)
+                overscrollHit = isRangeMode() && delta.y < 0f && nextY <= -bounds.maxPanY + 2f
+              } else {
+                overscrollHit = isRangeMode() && delta.y < 0f && down.position.y > previewBoxSize.height * 0.45f
+              }
+              if (overscrollHit) {
+                bottomOverscrollPx += -delta.y
+                if (bottomOverscrollPx > 72f) {
+                  bottomOverscrollPx = 0f
+                  onRevealBottomDockRequest()
+                }
+              }
+              change.consume()
+            }
           }
         } while (event.changes.any { it.pressed })
       }
@@ -97,7 +250,8 @@ internal data class InlineFocusCamera(
 
 /**
  * Calcula un acercamiento adaptativo y desplazamiento suave para mantener visible el cursor de una
- * capa de texto en línea cuando aparece el teclado virtual en teléfonos, plegables o tablets.
+ * capa de texto en línea cuando aparece el teclado virtual en teléfonos, plegables o tablets,
+ * permitiendo siempre subir hasta el encabezado superior con un dedo.
  */
 internal fun computeInlineFocusCamera(
   layer: PageComposerLayer.TextBox,

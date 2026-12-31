@@ -113,6 +113,52 @@ internal class DirectStudioAutoSaveController(
   }
 
   /**
+   * Fuerza y **espera** el volcado completo de todas las páginas pendientes a disco antes de salir
+   * del editor o de insertar una hoja estructural, eliminando pérdidas por debounce.
+   */
+  suspend fun flushAndWait(fallbackSnapshot: Map<Int, List<PageComposerLayer>>? = null): Boolean {
+    debounceJob?.cancel()
+    if (fallbackSnapshot != null) {
+      activeSnapshot = fallbackSnapshot.filterValues { it.isNotEmpty() }
+      fallbackSnapshot.forEach { (p, list) ->
+        val sig = computeLayersSignature(list)
+        if (list.isNotEmpty() && lastSavedSignatures[p] != sig && lastCommittedPdfSignatures[p] != sig) {
+          pendingByPage[p] = list
+          revisionByPage[p] = (revisionByPage[p] ?: 0L) + 1L
+        }
+      }
+      _pendingPageCount.value = pendingByPage.size
+    }
+    if (pendingByPage.isEmpty()) return true
+    flushPendingInternal()
+    return _uiState.value !is AutoSaveUiState.Error
+  }
+
+  /** Desplaza `+1` las claves de página `>= insertAt1Based` al insertar una hoja antes de la actual. */
+  fun remapPagesAfterInsert(insertAt1Based: Int) {
+    if (insertAt1Based <= 0) return
+    fun <V> shiftMap(src: Map<Int, V>): LinkedHashMap<Int, V> {
+      val out = LinkedHashMap<Int, V>()
+      src.forEach { (p, v) -> out[if (p >= insertAt1Based) p + 1 else p] = v }
+      return out
+    }
+    val nextPending = shiftMap(pendingByPage)
+    pendingByPage.clear()
+    pendingByPage.putAll(nextPending)
+    val nextSaved = shiftMap(lastSavedSignatures)
+    lastSavedSignatures.clear()
+    lastSavedSignatures.putAll(nextSaved)
+    val nextCommitted = shiftMap(lastCommittedPdfSignatures)
+    lastCommittedPdfSignatures.clear()
+    lastCommittedPdfSignatures.putAll(nextCommitted)
+    val nextRev = shiftMap(revisionByPage)
+    revisionByPage.clear()
+    revisionByPage.putAll(nextRev)
+    activeSnapshot = shiftMap(activeSnapshot)
+    _pendingPageCount.value = pendingByPage.size
+  }
+
+  /**
    * Captura y limpia las páginas pendientes para volcarlas en un scope independiente al cerrar
    * la pantalla (`onDispose`), evitando que la cancelación de Compose pierda cambios recientes.
    */

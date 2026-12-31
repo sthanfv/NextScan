@@ -48,6 +48,21 @@ object DirectStudioDraftStore {
     return if (targetCanon.startsWith(baseCanon + File.separator)) target else null
   }
 
+  private fun writeAtomically(dst: File, payload: ByteArray): Boolean {
+    val tmp = File(dst.parentFile, "${dst.name}.${UUID.randomUUID()}.tmp")
+    return try {
+      tmp.writeBytes(payload)
+      if (!tmp.renameTo(dst)) {
+        tmp.copyTo(dst, overwrite = true)
+        tmp.delete()
+      }
+      true
+    } catch (_: Throwable) {
+      runCatching { tmp.delete() }
+      false
+    }
+  }
+
   /** Guarda de forma atómica y thread-safe las capas editables por página del documento. */
   fun saveDraftDetailed(
     context: Context,
@@ -63,7 +78,6 @@ object DirectStudioDraftStore {
       return ComposerDraftSaveOutcome.Saved
     }
     return synchronized(ioLock) {
-      var tmpFile: File? = null
       runCatching {
         val pagesObj = JSONObject()
         var skippedBinary = 0
@@ -75,57 +89,31 @@ object DirectStudioDraftStore {
           }
         }
         val root =
-          JSONObject()
-            .put("version", 1)
-            .put("docId", sanitizeSingleLine(docId, 160))
+          JSONObject().put("version", 1).put("docId", sanitizeSingleLine(docId, 160))
             .put("sourceUpdatedAtMs", sourceUpdatedAtMs.coerceAtLeast(0L))
-            .put("savedAtMs", System.currentTimeMillis())
-            .put("pages", pagesObj)
+            .put("savedAtMs", System.currentTimeMillis()).put("pages", pagesObj)
         val payload = root.toString().toByteArray(Charsets.UTF_8)
         if (payload.size > MAX_DRAFT_BYTES) {
           return@synchronized ComposerDraftSaveOutcome.Failed("El borrador supera el límite seguro de 1.5 MB; pulsa Guardar.")
         }
-        val tmp = File(dst.parentFile, "${dst.name}.${UUID.randomUUID()}.tmp")
-        tmpFile = tmp
-        tmp.writeBytes(payload)
-        if (!tmp.renameTo(dst)) {
-          tmp.copyTo(dst, overwrite = true)
-          tmp.delete()
-        }
-        tmpFile = null
-        if (skippedBinary > 0) {
-          ComposerDraftSaveOutcome.Partial(skippedBinary)
-        } else {
-          ComposerDraftSaveOutcome.Saved
-        }
-      }.getOrElse { err ->
-        runCatching { tmpFile?.delete() }
-        ComposerDraftSaveOutcome.Failed(err.message ?: "No se pudo escribir el borrador local.")
-      }
+        if (!writeAtomically(dst, payload)) return@synchronized ComposerDraftSaveOutcome.Failed("No se pudo escribir el borrador local.")
+        if (skippedBinary > 0) ComposerDraftSaveOutcome.Partial(skippedBinary) else ComposerDraftSaveOutcome.Saved
+      }.getOrElse { err -> ComposerDraftSaveOutcome.Failed(err.message ?: "No se pudo escribir el borrador local.") }
     }
   }
 
   /** Compatibilidad booleana: retorna `true` solo cuando todas las capas se guardaron sin omisiones. */
   fun saveDraft(
-    context: Context,
-    docId: String,
-    sourceUpdatedAtMs: Long,
-    layersByPage: Map<Int, List<PageComposerLayer>>,
+    context: Context, docId: String, sourceUpdatedAtMs: Long, layersByPage: Map<Int, List<PageComposerLayer>>,
   ): Boolean = saveDraftDetailed(context, docId, sourceUpdatedAtMs, layersByPage) is ComposerDraftSaveOutcome.Saved
 
   /** Restaura un borrador local válido únicamente si no es más antiguo que el PDF fuente. */
-  fun loadDraft(
-    context: Context,
-    docId: String,
-    sourceUpdatedAtMs: Long,
-  ): Map<Int, List<PageComposerLayer>>? {
+  fun loadDraft(context: Context, docId: String, sourceUpdatedAtMs: Long): Map<Int, List<PageComposerLayer>>? {
     if (docId.isBlank()) return null
     return synchronized(ioLock) {
       runCatching {
         val file = draftFileFor(context, docId) ?: return@synchronized null
-        if (!file.exists() || !file.isFile) return@synchronized null
-        val len = file.length()
-        if (len <= 2L || len > MAX_DRAFT_BYTES.toLong()) return@synchronized null
+        if (!file.exists() || !file.isFile || file.length() !in 3..MAX_DRAFT_BYTES.toLong()) return@synchronized null
         val root = JSONObject(file.readText(Charsets.UTF_8))
         val draftSourceStamp = root.optLong("sourceUpdatedAtMs", 0L)
         if (sourceUpdatedAtMs > 0L && draftSourceStamp in 1 until sourceUpdatedAtMs) {
@@ -137,8 +125,7 @@ object DirectStudioDraftStore {
         val keys = pagesObj.keys()
         while (keys.hasNext() && result.size < MAX_PAGES) {
           val key = keys.next()
-          val pageNum = key.toIntOrNull() ?: continue
-          if (pageNum <= 0) continue
+          val pageNum = key.toIntOrNull()?.takeIf { it > 0 } ?: continue
           val decoded = decodeLayers(pagesObj.optJSONArray(key))
           if (decoded.isNotEmpty()) result[pageNum] = decoded
         }
@@ -150,8 +137,20 @@ object DirectStudioDraftStore {
   /** Elimina el borrador local al confirmar el PDF definitivo o al borrar el documento. */
   fun clearDraft(context: Context, docId: String) {
     if (docId.isBlank()) return
+    synchronized(ioLock) { runCatching { draftFileFor(context, docId)?.delete() } }
+  }
+
+  /** Re-vincula atómicamente `sourceUpdatedAtMs` tras insertar una hoja estructural sin perder el borrador. */
+  fun rebindDraftSourceStamp(context: Context, docId: String, newSourceUpdatedAtMs: Long) {
+    if (docId.isBlank() || newSourceUpdatedAtMs <= 0L) return
     synchronized(ioLock) {
-      runCatching { draftFileFor(context, docId)?.delete() }
+      runCatching {
+        val dst = draftFileFor(context, docId)?.takeIf { it.exists() && it.isFile } ?: return@synchronized
+        val root = JSONObject(dst.readText(Charsets.UTF_8))
+          .put("sourceUpdatedAtMs", newSourceUpdatedAtMs).put("savedAtMs", System.currentTimeMillis())
+        val payload = root.toString().toByteArray(Charsets.UTF_8)
+        if (payload.size <= MAX_DRAFT_BYTES) writeAtomically(dst, payload)
+      }
     }
   }
 

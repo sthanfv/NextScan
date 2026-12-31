@@ -136,8 +136,10 @@ internal object PdfEditorMutationResolver {
           pdfOps.compressExistingPdf(doc, action.profile, src, step, pages)
         }
       PdfEditorToolAction.AppendBlankPage ->
-        Spec("Añadiendo página en blanco A4…", "No se pudo añadir la página en blanco.", reloadEditor = true) {
-          pdfOps.appendBlankA4Page(doc, src, step, pages)
+        Spec("Añadiendo página en blanco A4…", "No se pudo añadir la página en blanco.", true) { pdfOps.appendBlankA4Page(doc, src, step, pages) }
+      is PdfEditorToolAction.InsertBlankPageAt ->
+        Spec("Insertando nueva hoja…", "No se pudo insertar la hoja.", true) {
+          pdfOps.insertBlankPageAt(doc, action.position, action.referencePage1Based, src, step, pages)
         }
       else -> null
     }

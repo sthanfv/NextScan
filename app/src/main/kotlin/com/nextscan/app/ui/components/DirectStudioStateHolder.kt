@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.nextscan.app.data.fonts.PdfFontCatalogManager
+import com.nextscan.app.data.ocr.DetectedPdfImageObject
 import com.nextscan.app.data.ocr.DocumentSmartProfile
 import com.nextscan.app.data.ocr.OcrFragmentSelection
 import com.nextscan.app.data.ocr.PageSelectionMode
@@ -61,12 +62,21 @@ internal class DirectStudioStateHolder(
 
   var selectedLayerId by mutableStateOf<String?>(null)
   var lockedLayerIds by mutableStateOf<Set<String>>(emptySet())
+  var hiddenLayerIds by mutableStateOf<Set<String>>(emptySet())
+  var showLayersDrawer by mutableStateOf(false)
+  var showDiagnosisBanner by mutableStateOf(true)
+  var showInsertPageDialog by mutableStateOf(false)
+  var pendingDetectedImage by mutableStateOf<DetectedPdfImageObject?>(null)
+  var replacingLayerId by mutableStateOf<String?>(null)
+  var pendingStructuralInsert by mutableStateOf(false)
+  var isClosingStudio by mutableStateOf(false)
   var multiSelectActive by mutableStateOf(false)
   var multiSelectedIds by mutableStateOf<Set<String>>(emptySet())
   var guideDismissed by mutableStateOf(initialGuideDismissed)
   var showQuickGuideDialog by mutableStateOf(false)
   var selectionMode by mutableStateOf(PageSelectionMode.PARAGRAPHS)
   var activeRangeSelection by mutableStateOf<OcrFragmentSelection?>(null)
+  var showBottomDockInRange by mutableStateOf(false)
 
   var showTextBubble by mutableStateOf(false)
   var editingTextLayerId by mutableStateOf<String?>(null)
@@ -151,6 +161,7 @@ internal class DirectStudioStateHolder(
     showVectorStyleSheet = false
     showQuickPositionBar = false
     activeRangeSelection = null
+    showBottomDockInRange = false
     multiSelectActive = false
     multiSelectedIds = emptySet()
   }
@@ -216,9 +227,26 @@ internal class DirectStudioStateHolder(
     showQuickPositionBar = false
     activeRangeSelection = null
     lockedLayerIds = emptySet()
+    hiddenLayerIds = emptySet()
+    showLayersDrawer = false
+    showDiagnosisBanner = true
     multiSelectActive = false
     multiSelectedIds = emptySet()
     userManuallyPickedStyle = false
+  }
+
+  fun remapAfterInsert(insertAt1Based: Int, jumpToPage: Int?) {
+    history = history.remapPagesAfterInsert(insertAt1Based, jumpToPage)
+    if (jumpToPage != null && jumpToPage != page) {
+      selectedLayerId = null
+      finishInlineTextEdit()
+      showQuickPositionBar = false
+      activeRangeSelection = null
+      lockedLayerIds = emptySet()
+      hiddenLayerIds = emptySet()
+      showLayersDrawer = false
+      showDiagnosisBanner = true
+    }
   }
 
   fun undoLayer() {
@@ -293,11 +321,19 @@ internal class DirectStudioStateHolder(
 
   fun toggleSelectedLock() {
     val id = selectedLayerId ?: return
+    toggleLayerLock(id)
+  }
+
+  fun toggleLayerLock(id: String) {
     val nextLocked = if (id in lockedLayerIds) lockedLayerIds - id else lockedLayerIds + id
     lockedLayerIds = nextLocked
     if (id in nextLocked && editingTextLayerId == id) {
       finishInlineTextEdit()
     }
+  }
+
+  fun toggleLayerVisibility(id: String) {
+    hiddenLayerIds = if (id in hiddenLayerIds) hiddenLayerIds - id else hiddenLayerIds + id
   }
 
   fun dismissAllOverlays() {
@@ -309,6 +345,9 @@ internal class DirectStudioStateHolder(
     showShapesSheet = false
     showVectorStyleSheet = false
     showQuickPositionBar = false
+    showLayersDrawer = false
+    pendingDetectedImage = null
+    showInsertPageDialog = false
     activeRangeSelection = null
   }
 }

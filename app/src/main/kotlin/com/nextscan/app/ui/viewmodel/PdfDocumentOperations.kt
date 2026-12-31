@@ -218,6 +218,15 @@ internal class PdfDocumentOperations(
       engine.mergePdfs(listOf(raw, blank))
     }
 
+  /** Inserta una hoja en blanco antes, después o al final heredando el tamaño de la página actual. */
+  suspend fun insertBlankPageAt(
+    doc: PdfDocumentEntry, position: com.nextscan.app.domain.model.BlankPageInsertPosition, referencePage1Based: Int,
+    sourceDoc: PdfDocumentEntry? = null, stepCount: Int = 0, pendingPages: List<EditablePdfPage> = emptyList(),
+  ): Result<PdfDocumentEntry> =
+    mutateBytes(doc, sourceDoc, stepCount, pendingPages, "ampliado") { raw ->
+      com.nextscan.app.data.pdf.PdfBlankPageInserter.insertAt(engine, raw, doc.pageCount, position, referencePage1Based)
+    }
+
   suspend fun appendFramedImagePage(
     doc: PdfDocumentEntry,
     uri: Uri,

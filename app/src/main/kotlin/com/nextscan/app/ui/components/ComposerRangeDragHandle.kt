@@ -151,6 +151,10 @@ internal fun RangeDragHandle(
   currentMovingAnchorProvider: () -> OcrTextAnchor,
   onDragStateChange: (Boolean) -> Unit,
   onDragWithFixedAnchor: (OcrTextAnchor, Float, Float) -> OcrTextAnchor?,
+  screenPosition: Offset? = null,
+  dragDeltaScale: Float = 1f,
+  onDragFocusNormChange: ((Pair<Float, Float>?) -> Unit)? = null,
+  onDragScreenYChange: ((Float?) -> Unit)? = null,
 ) {
   val view = LocalView.current
   val hapticSink = LocalRangeHapticSink.current
@@ -162,6 +166,10 @@ internal fun RangeDragHandle(
   val latestAnchorX by rememberUpdatedState(anchorXNorm)
   val latestAnchorY by rememberUpdatedState(anchorYNorm)
   val latestSink by rememberUpdatedState(hapticSink)
+  val latestFocusCb by rememberUpdatedState(onDragFocusNormChange)
+  val latestScreenYCb by rememberUpdatedState(onDragScreenYChange)
+  val latestScreenPos by rememberUpdatedState(screenPosition)
+  val latestDragScale by rememberUpdatedState(dragDeltaScale)
   var isDragging by remember(tag) { mutableStateOf(false) }
 
   fun triggerHaptic(event: RangeSelectionHapticEvent) {
@@ -186,15 +194,23 @@ internal fun RangeDragHandle(
     label = "handleElevation",
   )
 
-  val px = fittedRect.left + anchorXNorm * fittedRect.width - handleSizePx * 0.5f
+  val px =
+    if (screenPosition != null) screenPosition.x - handleSizePx * 0.5f
+    else fittedRect.left + anchorXNorm * fittedRect.width - handleSizePx * 0.5f
   val py =
-    if (isEndHandle) fittedRect.top + anchorYNorm * fittedRect.height - handleSizePx * 0.35f
-    else fittedRect.top + anchorYNorm * fittedRect.height - handleSizePx * 0.65f
+    if (screenPosition != null) {
+      if (isEndHandle) screenPosition.y - handleSizePx * 0.35f else screenPosition.y - handleSizePx * 0.65f
+    } else {
+      if (isEndHandle) fittedRect.top + anchorYNorm * fittedRect.height - handleSizePx * 0.35f
+      else fittedRect.top + anchorYNorm * fittedRect.height - handleSizePx * 0.65f
+    }
   val stemHeightPx = (lineHeightNorm * fittedRect.height).coerceIn(10f, handleSizePx * 0.9f)
   val dropShape =
     if (isEndHandle) RoundedCornerShape(topStart = 2.dp, topEnd = 12.dp, bottomEnd = 12.dp, bottomStart = 12.dp)
     else RoundedCornerShape(topStart = 12.dp, topEnd = 2.dp, bottomEnd = 12.dp, bottomStart = 12.dp)
-  val strokeDp = ((if (isDragging) 2.5f else 2f) / canvasZoom.coerceIn(1f, 3.5f)).dp
+  val strokeDp =
+    if (screenPosition != null) (if (isDragging) 2.5f else 2f).dp
+    else ((if (isDragging) 2.5f else 2f) / canvasZoom.coerceIn(1f, 3.5f)).dp
   val dragStateText = if (isDragging) tr("Arrastrando tirador", "Dragging handle") else tr("Listo para arrastrar", "Ready to drag")
 
   Box(
@@ -238,6 +254,7 @@ internal fun RangeDragHandle(
       .pointerInput(fittedRect, isEndHandle) {
         var dragX = 0f
         var dragY = 0f
+        var curScreenY = 0f
         var fixedAnchor: OcrTextAnchor? = null
         var lastAnchor: OcrTextAnchor? = null
         var wasInverted = false
@@ -246,6 +263,7 @@ internal fun RangeDragHandle(
           onDragStart = {
             dragX = latestAnchorX
             dragY = latestAnchorY
+            curScreenY = latestScreenPos?.y ?: 0f
             val fixed = latestFixedProvider()
             val moving = latestMovingProvider()
             fixedAnchor = fixed
@@ -254,6 +272,8 @@ internal fun RangeDragHandle(
             lastCharTickMs = 0L
             isDragging = true
             latestOnDragState(true)
+            latestFocusCb?.invoke(dragX to dragY)
+            if (latestScreenPos != null) latestScreenYCb?.invoke(curScreenY)
             triggerHaptic(RangeSelectionHapticEvent.DRAG_START)
           },
           onDragEnd = {
@@ -261,6 +281,8 @@ internal fun RangeDragHandle(
             lastAnchor = null
             isDragging = false
             latestOnDragState(false)
+            latestFocusCb?.invoke(null)
+            latestScreenYCb?.invoke(null)
             triggerHaptic(RangeSelectionHapticEvent.DRAG_END)
           },
           onDragCancel = {
@@ -268,14 +290,20 @@ internal fun RangeDragHandle(
             lastAnchor = null
             isDragging = false
             latestOnDragState(false)
+            latestFocusCb?.invoke(null)
+            latestScreenYCb?.invoke(null)
             triggerHaptic(RangeSelectionHapticEvent.DRAG_END)
           },
           onDrag = { change, dragAmount ->
             change.consume()
-            val w = fittedRect.width.coerceAtLeast(1f)
-            val h = fittedRect.height.coerceAtLeast(1f)
+            val scale = latestDragScale.coerceAtLeast(1f)
+            val w = (fittedRect.width * scale).coerceAtLeast(1f)
+            val h = (fittedRect.height * scale).coerceAtLeast(1f)
             dragX = (dragX + dragAmount.x / w).coerceIn(0f, 1f)
             dragY = (dragY + dragAmount.y / h).coerceIn(0f, 1f)
+            curScreenY += dragAmount.y
+            latestFocusCb?.invoke(dragX to dragY)
+            if (latestScreenPos != null) latestScreenYCb?.invoke(curScreenY)
             val fixed = fixedAnchor ?: latestFixedProvider()
             val resolved = latestOnDrag(fixed, dragX, dragY) ?: return@detectDragGestures
             val prev = lastAnchor

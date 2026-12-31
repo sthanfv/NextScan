@@ -4,6 +4,14 @@ import android.content.Context
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
 import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.ocr.DocumentSmartProfile
@@ -153,6 +161,10 @@ internal fun DirectStudioTopBarsHost(
   onRetryAutoSave: (() -> Unit)? = null,
   autoFocusZoomEnabled: Boolean = true,
   onToggleAutoFocusZoom: (() -> Unit)? = null,
+  showDiagnosisBanner: Boolean = true,
+  detectedImageCount: Int = 0,
+  onDismissDiagnosisBanner: (() -> Unit)? = null,
+  onToggleDiagnosisBanner: (() -> Unit)? = null,
 ) {
   PageComposerHeaderBar(
     documentName = documentName,
@@ -179,6 +191,9 @@ internal fun DirectStudioTopBarsHost(
     onRetryAutoSave = onRetryAutoSave,
     autoFocusZoomEnabled = autoFocusZoomEnabled,
     onToggleAutoFocusZoom = onToggleAutoFocusZoom,
+    diagnosisBannerVisible = showDiagnosisBanner && (smartProfile != null || missingExternalFont != null || fontStatusNotice != null),
+    hasDiagnosisAlert = !missingExternalFont.isNullOrBlank(),
+    onToggleDiagnosisBanner = onToggleDiagnosisBanner,
   )
   if (!isInlineEditingText && showQuickGuideBanner) {
     ComposerQuickGuideBanner(onOpenGuide = onOpenQuickGuide, onDismissBanner = onDismissQuickGuideBanner)
@@ -193,7 +208,12 @@ internal fun DirectStudioTopBarsHost(
       onClearMultiSelect = onClearMultiSelect,
     )
   }
-  if (!isInlineEditingText && (smartProfile != null || missingExternalFont != null || fontStatusNotice != null)) {
+  val hasDiagnosisContent = smartProfile != null || missingExternalFont != null || fontStatusNotice != null
+  AnimatedVisibility(
+    visible = !isInlineEditingText && showDiagnosisBanner && hasDiagnosisContent,
+    enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+    exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
+  ) {
     SmartFontDiagnosisBanner(
       smartProfile = smartProfile,
       activeFont = activeFont,
@@ -202,6 +222,8 @@ internal fun DirectStudioTopBarsHost(
       isDownloadingFont = isDownloadingFont,
       fontStatusNotice = fontStatusNotice,
       onDownloadMissingFont = onDownloadMissingFont,
+      detectedImageCount = detectedImageCount,
+      onDismiss = onDismissDiagnosisBanner,
     )
   }
 }
@@ -258,7 +280,19 @@ internal fun DirectStudioBottomAreaHost(
   pageHeightPt: Float = 842f,
   onSplitWithReflow: ((List<String>, List<PageComposerLayer.TextBox>) -> Unit)? = null,
   onNotice: (String, Boolean) -> Unit = { _, _ -> },
+  selectionMode: PageSelectionMode = PageSelectionMode.PARAGRAPHS,
+  showBottomDockInRange: Boolean = false,
+  layersDrawerOpen: Boolean = false,
+  onOpenLayersDrawer: (() -> Unit)? = null,
+  onRotateSelectedToDeg: ((Float) -> Unit)? = null,
+  onToggleSelectedImageKeepRatio: (() -> Unit)? = null,
 ) {
+  val isVisible = selectionMode != PageSelectionMode.RANGE || showBottomDockInRange || isInlineEditingText
+  AnimatedVisibility(
+    visible = isVisible,
+    enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
+    exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 2 },
+  ) {
   when {
     isInlineEditingText && selectedLayer is PageComposerLayer.TextBox -> {
       ComposerInlineFormatBar(
@@ -295,6 +329,8 @@ internal fun DirectStudioBottomAreaHost(
         onCopyStyle = onCopyStyle,
         onPasteStyle = onPasteStyle,
         onDismiss = onDismissQuickPosition,
+        onRotateToDeg = onRotateSelectedToDeg,
+        onToggleImageKeepRatio = onToggleSelectedImageKeepRatio,
       )
     }
     showVectorStyleSheet && (selectedLayer is PageComposerLayer.ShapeBox || selectedLayer is PageComposerLayer.StampBox) -> {
@@ -337,8 +373,11 @@ internal fun DirectStudioBottomAreaHost(
         layerCount = editableLayerCount,
         multiSelectActive = multiSelectActive,
         onToggleMultiSelect = onToggleMultiSelect,
+        layersDrawerOpen = layersDrawerOpen,
+        onOpenLayersDrawer = onOpenLayersDrawer,
       )
     }
+  }
   }
 }
 

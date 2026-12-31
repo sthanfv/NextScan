@@ -62,7 +62,18 @@ internal fun rememberDirectStudioAutoSave(
     }
 
   var draftReady by remember(document.id) { mutableStateOf(false) }
+  var lastObservedStamp by remember(document.id) { mutableStateOf(document.updatedAtMs) }
   LaunchedEffect(document.id, document.updatedAtMs) {
+    if (state.pendingStructuralInsert || (draftReady && lastObservedStamp != document.updatedAtMs && state.history.pagesLayers.isNotEmpty())) {
+      state.pendingStructuralInsert = false
+      lastObservedStamp = document.updatedAtMs
+      withContext(Dispatchers.IO) {
+        DirectStudioDraftStore.rebindDraftSourceStamp(appContext, document.id, document.updatedAtMs)
+      }
+      draftReady = true
+      return@LaunchedEffect
+    }
+    lastObservedStamp = document.updatedAtMs
     val restored =
       withContext(Dispatchers.IO) {
         DirectStudioDraftStore.loadDraft(appContext, document.id, document.updatedAtMs)

@@ -41,6 +41,7 @@ import com.nextscan.app.data.fonts.SecureGoogleFontGateway
 import com.nextscan.app.data.ocr.PageLayoutAnalyzer
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.AutoPaginatedTextBatch
+import com.nextscan.app.domain.model.BlankPageInsertPosition
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PageCompositionBatch
 import com.nextscan.app.domain.model.PdfDocumentEntry
@@ -89,6 +90,7 @@ fun PdfEditorScreen(
   onAppendExternalPdf: () -> Unit,
   onAppendScanBatch: () -> Unit,
   onAppendBlankPage: () -> Unit = {},
+  onInsertBlankPageAt: ((BlankPageInsertPosition, Int) -> Unit)? = null,
   onAppendImageWithConfig: (Float, Boolean) -> Unit = { _, _ -> },
   onStampSignature: (ByteArray, PdfSignaturePlacement) -> Unit,
   onAddTextAnnotation: (PdfTextAnnotation) -> Unit,
@@ -162,7 +164,6 @@ fun PdfEditorScreen(
       onConsumeAutoOpenComposer()
     }
   }
-
   LaunchedEffect(pages) {
     val validUids = pages.map { it.uid }.toSet()
     if (selectedUid == null || selectedUid !in validUids) selectedUid = pages.firstOrNull()?.uid
@@ -178,7 +179,6 @@ fun PdfEditorScreen(
     isMultiSelectMode = false
     selectedMultiOrder = emptyList()
   }
-
   val requestNavigateBack: () -> Unit = {
     when {
       isMultiSelectMode -> exitMultiSelect()
@@ -377,6 +377,7 @@ fun PdfEditorScreen(
     onAppendImageWithConfig = onAppendImageWithConfig,
     onAppendExternalPdf = onAppendExternalPdf,
     onAppendBlankPage = onAppendBlankPage,
+    onInsertBlankPageAt = onInsertBlankPageAt,
     onAppendScanBatch = onAppendScanBatch,
     onStampSignature = onStampSignature,
     onAddTextAnnotation = onAddTextAnnotation,

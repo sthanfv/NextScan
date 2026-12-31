@@ -56,6 +56,23 @@ class PageLayoutAnalyzer(
     return runSuspendCatching { extractScannedLinesViaHocr(bmp) }.getOrDefault(emptyList())
   }
 
+  /** Detecta imágenes, sellos y logotipos XObject incrustados dentro de [page1Based]. */
+  suspend fun detectEmbeddedImages(
+    filePath: String,
+    page1Based: Int,
+    renderedPageBitmap: Bitmap?,
+  ): List<DetectedPdfImageObject> {
+    if (!DocumentVaultRepository.isPathConfinedToVault(context, filePath)) return emptyList()
+    val file = File(filePath)
+    if (!file.exists() || file.length() > MAX_DIGITAL_INSPECT_BYTES) return emptyList()
+    val task: suspend () -> List<DetectedPdfImageObject> = {
+      runCancelSafeCatching {
+        PdfEmbeddedImageDetector.detectImagesOnPage(file.readBytes(), page1Based, renderedPageBitmap)
+      }.getOrDefault(emptyList())
+    }
+    return if (scheduler != null) scheduler.runIoTask(task) else withContext(Dispatchers.IO) { task() }
+  }
+
   private suspend fun extractScannedLinesViaHocr(bitmap: Bitmap): List<DetectedPdfTextLine> {
     if (bitmap.isRecycled || bitmap.width < 32 || bitmap.height < 32) return emptyList()
     val ocr = ocrEngine ?: return emptyList()

@@ -16,6 +16,7 @@ import com.nextscan.app.data.fonts.SecureGoogleFontGateway
 import com.nextscan.app.data.ocr.PageLayoutAnalyzer
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.AutoPaginatedTextBatch
+import com.nextscan.app.domain.model.BlankPageInsertPosition
 import com.nextscan.app.domain.model.PageCompositionBatch
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfHighlightPlacement
@@ -63,6 +64,7 @@ fun PdfEditorDialogsHost(
   onAppendImageWithConfig: (Float, Boolean) -> Unit,
   onAppendExternalPdf: () -> Unit,
   onAppendBlankPage: () -> Unit,
+  onInsertBlankPageAt: ((BlankPageInsertPosition, Int) -> Unit)? = null,
   onAppendScanBatch: () -> Unit,
   onStampSignature: (ByteArray, PdfSignaturePlacement) -> Unit,
   onAddTextAnnotation: (PdfTextAnnotation) -> Unit,
@@ -132,10 +134,8 @@ fun PdfEditorDialogsHost(
         layoutAnalyzer = layoutAnalyzer,
         savedSignaturePng = savedSignaturePng,
         isNewBlankDocument = isNewDocument,
-        onAddBlankPage = {
-          onVisibilityChange(visibility.copy(showDirectStudio = false))
-          onAppendBlankPage()
-        },
+        onAddBlankPage = { onAppendBlankPage() },
+        onInsertBlankPageAt = onInsertBlankPageAt,
         onSystemPickerLaunching = onSystemPickerLaunching,
         onNotice = onReportNotice,
         onDismiss = { onVisibilityChange(visibility.copy(showDirectStudio = false)) },

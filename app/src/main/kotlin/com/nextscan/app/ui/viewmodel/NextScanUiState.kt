@@ -6,6 +6,7 @@ import com.nextscan.app.data.storage.IndexedDocumentText
 import com.nextscan.app.data.storage.RecoverableDraftInfo
 import com.nextscan.app.data.storage.VaultOcrIndexStore
 import com.nextscan.app.domain.model.AutoPaginatedTextBatch
+import com.nextscan.app.domain.model.BlankPageInsertPosition
 import com.nextscan.app.domain.model.BlankPdfCreationSpec
 import com.nextscan.app.domain.model.DocumentSortOrder
 import com.nextscan.app.domain.model.EditablePdfPage
@@ -230,6 +231,10 @@ sealed interface PdfEditorToolAction {
   data class AppendExternalPdf(val uri: Uri) : PdfEditorToolAction
   data object AppendScanBatch : PdfEditorToolAction
   data object AppendBlankPage : PdfEditorToolAction
+  data class InsertBlankPageAt(
+    val position: BlankPageInsertPosition,
+    val referencePage1Based: Int,
+  ) : PdfEditorToolAction
   data class AppendImagePage(
     val uri: Uri,
     val scaleFraction: Float = 0.94f,

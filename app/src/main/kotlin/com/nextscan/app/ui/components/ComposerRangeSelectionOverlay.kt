@@ -5,58 +5,31 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.nextscan.app.core.GlassTier
 import com.nextscan.app.data.ocr.DetectedPdfParagraph
 import com.nextscan.app.data.ocr.OcrFragmentSelection
 import com.nextscan.app.data.ocr.OcrRangeSelectionEngine
 import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.PageComposerLayer
-import com.nextscan.app.ui.theme.GlassVisualVariant
-import com.nextscan.app.ui.theme.LocalBackdropHazeState
-import com.nextscan.app.ui.theme.LocalGlassTier
-import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
 import com.nextscan.app.ui.theme.tr
 import kotlin.math.roundToInt
@@ -81,6 +54,8 @@ internal fun ComposerDetectedGuidesLayer(
   onEditRangeSelection: (OcrFragmentSelection) -> Unit,
   onEraseRangeSelection: (OcrFragmentSelection) -> Unit,
   onCopyRangeSelection: (OcrFragmentSelection) -> Unit,
+  renderRangeControlsExternally: Boolean = false,
+  isRangeHandleDraggingExternal: Boolean = false,
 ) {
   val density = LocalDensity.current
   when (selectionMode) {
@@ -97,6 +72,9 @@ internal fun ComposerDetectedGuidesLayer(
         onEditSelection = onEditRangeSelection,
         onEraseSelection = onEraseRangeSelection,
         onCopySelection = onCopyRangeSelection,
+        renderControlsExternally = renderRangeControlsExternally,
+        includeCoveredLines = true,
+        isAnyHandleDraggingExternal = isRangeHandleDraggingExternal,
       )
     }
     PageSelectionMode.PARAGRAPHS, PageSelectionMode.LINES -> {
@@ -135,10 +113,10 @@ internal fun ComposerDetectedGuidesLayer(
 }
 
 /**
- * Superposición de selección táctil precisa por rango/fragmento sobre los bloques OCR fraccionados:
- * muestra guías suaves clicables, resalta cada renglón o fragmento elegido, ofrece dos tiradores
- * arrastrables (`≥ 48 dp`) con háptica avanzada y realce visual en vivo, y una barra Liquid Glass
- * contextual para Editar, Borrar o Copiar.
+ * Superposición de selección táctil precisa por rango/fragmento sobre los bloques OCR fraccionados.
+ * Cuando [renderControlsExternally] es `true`, las guías y los resaltados permanecen anclados a los
+ * píxeles del papel dentro del zoom mientras `ComposerRangeScreenControls` dibuja los tiradores y la
+ * barra flotante inteligente fuera del recorte del lienzo.
  */
 @Composable
 internal fun ComposerRangeSelectionOverlay(
@@ -152,17 +130,16 @@ internal fun ComposerRangeSelectionOverlay(
   onEditSelection: (OcrFragmentSelection) -> Unit,
   onEraseSelection: (OcrFragmentSelection) -> Unit,
   onCopySelection: (OcrFragmentSelection) -> Unit,
+  renderControlsExternally: Boolean = false,
+  includeCoveredLines: Boolean = false,
+  isAnyHandleDraggingExternal: Boolean = false,
 ) {
   val density = LocalDensity.current
   val view = LocalView.current
   val hapticSink = LocalRangeHapticSink.current
   val reducedMotion = rememberReducedMotionEnabled()
-  val orderedLines = remember(detectedLines, layers) {
-    OcrRangeSelectionEngine.sortLinesInReadingOrder(
-      detectedLines.filterNot { ln ->
-        DirectStudioFontActions.isGuideCoveredByLayers(ln.xNorm, ln.yNorm, ln.widthNorm, ln.heightNorm, layers)
-      },
-    )
+  val orderedLines = remember(detectedLines, layers, includeCoveredLines) {
+    resolveSelectableRangeLines(detectedLines, layers, includeCoveredLines)
   }
   if (orderedLines.isEmpty() || fittedRect.width <= 1f || fittedRect.height <= 1f) return
 
@@ -174,7 +151,7 @@ internal fun ComposerRangeSelectionOverlay(
   }
   var startHandleDragging by remember { mutableStateOf(false) }
   var endHandleDragging by remember { mutableStateOf(false) }
-  val isAnyHandleDragging = startHandleDragging || endHandleDragging
+  val isAnyHandleDragging = startHandleDragging || endHandleDragging || isAnyHandleDraggingExternal
   val sliceFillAlpha by animateFloatAsState(
     targetValue = if (isAnyHandleDragging) 0.34f else 0.24f,
     animationSpec = if (reducedMotion) tween(0) else tween(140),
@@ -194,11 +171,11 @@ internal fun ComposerRangeSelectionOverlay(
     Box(
       modifier =
         Modifier
-          .zIndex(0.42f)
+          .zIndex(900f)
           .offset { IntOffset(lx, ly) }
           .size(width = lw, height = lh)
           .background(primary.copy(alpha = 0.04f), RoundedCornerShape(2.dp))
-          .border(0.65.dp, primary.copy(alpha = 0.28f), RoundedCornerShape(2.dp))
+          .border(0.65.dp, primary.copy(alpha = 0.30f), RoundedCornerShape(2.dp))
           .clickable {
             view.performHapticFeedback(resolveRangeHapticConstant(RangeSelectionHapticEvent.SELECTION_INIT))
             hapticSink?.invoke(RangeSelectionHapticEvent.SELECTION_INIT)
@@ -219,7 +196,7 @@ internal fun ComposerRangeSelectionOverlay(
     Box(
       modifier =
         Modifier
-          .zIndex(4.5f)
+          .zIndex(901f)
           .offset { IntOffset(sx, sy) }
           .size(width = sw, height = sh)
           .background(primary.copy(alpha = sliceFillAlpha), RoundedCornerShape(3.dp))
@@ -227,6 +204,8 @@ internal fun ComposerRangeSelectionOverlay(
           .testTag("resaltado_rango_ocr_$sIdx"),
     )
   }
+
+  if (renderControlsExternally) return
 
   val firstSlice = slices.first()
   val lastSlice = slices.last()
@@ -283,77 +262,33 @@ internal fun ComposerRangeSelectionOverlay(
   val barHeightPx = with(density) { 56.dp.toPx() }
   val selTopPx = fittedRect.top + firstSlice.line.yNorm * fittedRect.height
   val selBottomPx = fittedRect.top + (lastSlice.line.yNorm + lastSlice.line.heightNorm) * fittedRect.height
-  val placeAbove = selTopPx - barHeightPx - 14f >= fittedRect.top
-  val barY =
-    if (placeAbove) (selTopPx - barHeightPx - 10f).coerceAtLeast(fittedRect.top + 4f)
-    else (selBottomPx + 26f).coerceAtMost((fittedRect.bottom - barHeightPx - 4f).coerceAtLeast(fittedRect.top + 4f))
-  val barX = (fittedRect.left + 8f).roundToInt()
+  val barOffset =
+    computeSmartRangeBarPlacement(
+      selScreenTop = selTopPx,
+      selScreenBottom = selBottomPx,
+      selScreenCenterX = fittedRect.left + fittedRect.width * 0.5f,
+      viewportW = fittedRect.right,
+      viewportH = fittedRect.bottom,
+      barWidthPx = (fittedRect.width - 16f).coerceIn(220f, with(density) { 340.dp.toPx() }),
+      barHeightPx = barHeightPx,
+      clearancePx = with(density) { 26.dp.toPx() },
+      edgeMarginPx = (fittedRect.top + 4f).coerceAtLeast(4f),
+    )
   val maxBarWidth = with(density) { (fittedRect.width - 16f).toDp().coerceAtLeast(220.dp) }
 
   if (isAnyHandleDragging) {
     val totalChars = remember(slices) { slices.sumOf { it.sliceText.length } }
     val badgeY = (selTopPx - with(density) { 38.dp.toPx() }).coerceAtLeast(fittedRect.top + 4f)
-    RangeActiveDragBadge(
-      lineCount = slices.size,
-      charCount = totalChars,
-      offset = IntOffset(barX, badgeY.roundToInt()),
-    )
+    RangeActiveDragBadge(lineCount = slices.size, charCount = totalChars, offset = IntOffset(barOffset.x, badgeY.roundToInt()))
   } else {
     RangeSelectionActionBar(
       lineCount = slices.size,
-      offset = IntOffset(barX, barY.roundToInt()),
+      offset = barOffset,
       maxWidth = maxBarWidth,
       onEdit = { onEditSelection(normalized) },
       onErase = { onEraseSelection(normalized) },
       onCopy = { onCopySelection(normalized) },
       onCancel = { onSelectionChange(null) },
     )
-  }
-}
-
-@Composable
-private fun RangeSelectionActionBar(
-  lineCount: Int,
-  offset: IntOffset,
-  maxWidth: androidx.compose.ui.unit.Dp,
-  onEdit: () -> Unit,
-  onErase: () -> Unit,
-  onCopy: () -> Unit,
-  onCancel: () -> Unit,
-) {
-  val tier = LocalGlassTier.current
-  val haze = LocalBackdropHazeState.current
-  NextScanGlassSurface(
-    shape = RoundedCornerShape(16.dp),
-    hazeState = haze,
-    overrideTier = if (tier == GlassTier.FLAT) GlassTier.FLAT else tier,
-    visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
-    modifier = Modifier.zIndex(7f).offset { offset }.widthIn(max = maxWidth).testTag("barra_rango_ocr"),
-  ) {
-    Row(
-      modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      val editLabel = if (lineCount == 1) tr("Editar (1)", "Edit (1)") else tr("Editar ($lineCount)", "Edit ($lineCount)")
-      FilledTonalButton(onClick = onEdit, shape = RoundedCornerShape(12.dp), modifier = Modifier.heightIn(min = 48.dp).testTag("btn_rango_editar")) {
-        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(text = editLabel, fontWeight = FontWeight.SemiBold, maxLines = 1)
-      }
-      TextButton(onClick = onErase, modifier = Modifier.heightIn(min = 48.dp).testTag("btn_rango_borrar")) {
-        Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(3.dp))
-        Text(tr("Borrar", "Delete"), maxLines = 1)
-      }
-      TextButton(onClick = onCopy, modifier = Modifier.heightIn(min = 48.dp).testTag("btn_rango_copiar")) {
-        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(3.dp))
-        Text(tr("Copiar", "Copy"), maxLines = 1)
-      }
-      IconButton(onClick = onCancel, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_rango_cancelar")) {
-        Icon(Icons.Rounded.Close, contentDescription = tr("Cancelar selección", "Cancel selection"), modifier = Modifier.size(18.dp))
-      }
-    }
   }
 }

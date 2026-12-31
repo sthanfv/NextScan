@@ -68,6 +68,8 @@ internal fun SmartFontDiagnosisBanner(
   isDownloadingFont: Boolean,
   fontStatusNotice: Pair<String, Boolean>? = null,
   onDownloadMissingFont: (String) -> Unit,
+  detectedImageCount: Int = 0,
+  onDismiss: (() -> Unit)? = null,
 ) {
   val ptFormatted = String.format(Locale.US, "%.1f", activeFontSizePt).removeSuffix(".0")
   val detectedName = smartProfile?.dominantFontName?.takeIf { it.isNotBlank() }
@@ -102,7 +104,9 @@ internal fun SmartFontDiagnosisBanner(
         )
       smartProfile != null && smartProfile.detectedLineCount > 0 -> {
         val ls = String.format(Locale.US, "%.2f", smartProfile.dominantLineSpacingMult)
-        tr("Adaptado al PDF · Interlineado ${ls}× · ${activeFont.displayName}", "Adapted to PDF · Line spacing ${ls}× · ${activeFont.displayName}")
+        val imgExtra = if (detectedImageCount > 0) " · $detectedImageCount img/sello" else ""
+        val esTxt = "Adaptado al PDF · Interlineado ${ls}× · ${activeFont.displayName}$imgExtra"
+        tr(esTxt, "Adapted to PDF · Line spacing ${ls}× · ${activeFont.displayName}$imgExtra")
       }
       else -> tr("Documento nuevo · Estilo libre", "New document · Free style")
     }
@@ -146,6 +150,14 @@ internal fun SmartFontDiagnosisBanner(
               Spacer(modifier = Modifier.width(4.dp))
               Text(tr("Descargar", "Download"), maxLines = 1)
             }
+          }
+        }
+        if (onDismiss != null && !isDownloadingFont) {
+          IconButton(
+            onClick = onDismiss,
+            modifier = Modifier.testTag("btn_cerrar_banner_diagnostico"),
+          ) {
+            Icon(Icons.Rounded.Close, contentDescription = tr("Ocultar aviso", "Hide notice"), modifier = Modifier.size(16.dp))
           }
         }
       }

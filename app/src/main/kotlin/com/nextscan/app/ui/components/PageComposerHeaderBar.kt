@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +71,9 @@ internal fun PageComposerHeaderBar(
   onRetryAutoSave: (() -> Unit)? = null,
   autoFocusZoomEnabled: Boolean = true,
   onToggleAutoFocusZoom: (() -> Unit)? = null,
+  diagnosisBannerVisible: Boolean = false,
+  hasDiagnosisAlert: Boolean = false,
+  onToggleDiagnosisBanner: (() -> Unit)? = null,
 ) {
   val headerGlassTier = LocalGlassTier.current
   val backdropHaze = LocalBackdropHazeState.current
@@ -205,6 +209,19 @@ internal fun PageComposerHeaderBar(
             if (!isUltraNarrow) {
               PageStepper(page = page, total = totalPages, onChange = onChangePage)
             }
+            if (!isCompactWidth && onToggleDiagnosisBanner != null) {
+              IconButton(
+                onClick = onToggleDiagnosisBanner,
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_info_diagnostico_pagina"),
+              ) {
+                Icon(
+                  Icons.Rounded.Info,
+                  contentDescription = tr("Información de la hoja y fuentes", "Page and font details"),
+                  tint = if (diagnosisBannerVisible || hasDiagnosisAlert) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(19.dp),
+                )
+              }
+            }
             if (!isCompactWidth && onOpenQuickGuide != null) {
               IconButton(onClick = onOpenQuickGuide, modifier = Modifier.testTag("btn_composer_guia")) {
                 Icon(
@@ -258,6 +275,19 @@ internal fun PageComposerHeaderBar(
                 PageStepper(page = page, total = totalPages, onChange = onChangePage)
               }
               AutoSaveStatusPill(state = autoSaveState, onRetry = onRetryAutoSave)
+              if (onToggleDiagnosisBanner != null) {
+                IconButton(
+                  onClick = onToggleDiagnosisBanner,
+                  modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_info_diagnostico_pagina"),
+                ) {
+                  Icon(
+                    Icons.Rounded.Info,
+                    contentDescription = tr("Información de la hoja y fuentes", "Page and font details"),
+                    tint = if (diagnosisBannerVisible || hasDiagnosisAlert) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(19.dp),
+                  )
+                }
+              }
               if (onOpenQuickGuide != null) {
                 IconButton(onClick = onOpenQuickGuide, modifier = Modifier.testTag("btn_composer_guia")) {
                   Icon(

@@ -56,6 +56,7 @@ internal fun ComposerSelectionOverlay(
   onResizeHandleDeltaPx: (LayerResizeHandle, Float, Float) -> Unit,
   onMoveDragStateChange: (Boolean) -> Unit,
   onMoveDeltaPx: (Float, Float) -> Unit,
+  onRotateLayerToDeg: ((Float) -> Unit)? = null,
 ) {
   val isLocked = floatingActions.isLocked
   val density = LocalDensity.current
@@ -179,6 +180,22 @@ internal fun ComposerSelectionOverlay(
           onDragStateChange = onMoveDragStateChange,
           onDragDeltaPx = onMoveDeltaPx,
           testTag = "manija_corrector_pdf",
+        )
+      }
+
+      if (supportsTwoFingerTransform(selectedLayer) && onRotateLayerToDeg != null) {
+        ComposerRotationEdgeHandle(
+          layerId = selectedLayer.id,
+          currentAngleDeg = effectiveLayerRotationDeg(selectedLayer),
+          boxLeftPx = leftPx,
+          boxTopPx = topPx,
+          boxWidthPx = widthPx,
+          boxHeightPx = heightPx,
+          containerWidthPx = containerWidthPx,
+          primary = primary,
+          onBeginRotate = { onMoveDragStateChange(true) },
+          onRotateToDeg = onRotateLayerToDeg,
+          onEndRotate = { onMoveDragStateChange(false) },
         )
       }
     }

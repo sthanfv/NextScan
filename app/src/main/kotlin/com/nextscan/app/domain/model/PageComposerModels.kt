@@ -15,6 +15,13 @@ enum class PdfPageFormat(
   OFICIO("Oficio", "216 × 356 mm", 612f, 1008f),
 }
 
+/** Posición elegida al insertar una hoja en blanco heredando el tamaño de la página de referencia. */
+enum class BlankPageInsertPosition {
+  BEFORE_CURRENT,
+  AFTER_CURRENT,
+  AT_END,
+}
+
 /** Especificación inicial para crear un documento PDF nuevo en blanco desde cero. */
 @Immutable
 data class BlankPdfCreationSpec(

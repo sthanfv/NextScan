@@ -58,8 +58,23 @@ import com.nextscan.app.ui.theme.GlassVisualVariant
 import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.NextScanGlassSurface
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.nextscan.app.ui.theme.tr
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Paso normalizado de microajuste por toque (~3–4 pt en hoja A4). */
 internal const val COMPOSER_NUDGE_STEP_NORM = 0.005f
@@ -83,6 +98,8 @@ internal fun ComposerQuickPositionBar(
   onCopyStyle: () -> Unit,
   onPasteStyle: () -> Unit,
   onDismiss: () -> Unit,
+  onRotateToDeg: ((Float) -> Unit)? = null,
+  onToggleImageKeepRatio: (() -> Unit)? = null,
 ) {
   BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
     val isTabletWidth = maxWidth >= 600.dp
@@ -122,14 +139,26 @@ internal fun ComposerQuickPositionBar(
             )
             Text(
               text =
-                if (selectedLayer is PageComposerLayer.HighlightBox) {
-                  tr("Resaltado y posición", "Highlight & position")
-                } else {
-                  tr("Posición precisa", "Precision position")
-                },
+                if (selectedLayer is PageComposerLayer.HighlightBox) tr("Resaltado y posición", "Highlight & position")
+                else tr("Posición precisa", "Precision position"),
               style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.SemiBold,
             )
+            val xPct = (selectedLayer.xNorm * 100f).roundToInt()
+            val yPct = (selectedLayer.yNorm * 100f).roundToInt()
+            val degSuffix = if (supportsTwoFingerTransform(selectedLayer)) " · ${toClockDegrees360(effectiveLayerRotationDeg(selectedLayer))}°" else ""
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
+              modifier = Modifier.testTag("lectura_posicion_activa"),
+            ) {
+              Text(
+                text = "X $xPct% · Y $yPct%$degSuffix",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+              )
+            }
           }
           IconButton(
             onClick = onDismiss,
@@ -152,30 +181,38 @@ internal fun ComposerQuickPositionBar(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          FilledTonalIconButton(
-            onClick = { onNudge(-COMPOSER_NUDGE_STEP_NORM, 0f) },
-            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_nudge_izq"),
-          ) {
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = tr("Mover izquierda", "Move left"))
-          }
-          FilledTonalIconButton(
-            onClick = { onNudge(0f, -COMPOSER_NUDGE_STEP_NORM) },
-            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_nudge_arr"),
-          ) {
-            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = tr("Mover arriba", "Move up"))
-          }
-          FilledTonalIconButton(
-            onClick = { onNudge(0f, COMPOSER_NUDGE_STEP_NORM) },
-            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_nudge_abj"),
-          ) {
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = tr("Mover abajo", "Move down"))
-          }
-          FilledTonalIconButton(
-            onClick = { onNudge(COMPOSER_NUDGE_STEP_NORM, 0f) },
-            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_nudge_der"),
-          ) {
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = tr("Mover derecha", "Move right"))
-          }
+          RepeatNudgeIconButton(
+            icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+            contentDescription = tr("Mover izquierda", "Move left"),
+            dxNorm = -COMPOSER_NUDGE_STEP_NORM,
+            dyNorm = 0f,
+            onNudge = onNudge,
+            tag = "btn_nudge_izq",
+          )
+          RepeatNudgeIconButton(
+            icon = Icons.Rounded.KeyboardArrowUp,
+            contentDescription = tr("Mover arriba", "Move up"),
+            dxNorm = 0f,
+            dyNorm = -COMPOSER_NUDGE_STEP_NORM,
+            onNudge = onNudge,
+            tag = "btn_nudge_arr",
+          )
+          RepeatNudgeIconButton(
+            icon = Icons.Rounded.KeyboardArrowDown,
+            contentDescription = tr("Mover abajo", "Move down"),
+            dxNorm = 0f,
+            dyNorm = COMPOSER_NUDGE_STEP_NORM,
+            onNudge = onNudge,
+            tag = "btn_nudge_abj",
+          )
+          RepeatNudgeIconButton(
+            icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = tr("Mover derecha", "Move right"),
+            dxNorm = COMPOSER_NUDGE_STEP_NORM,
+            dyNorm = 0f,
+            onNudge = onNudge,
+            tag = "btn_nudge_der",
+          )
 
           AssistChip(
             onClick = { onAlignOnPage(LayerPageAlignMode.LEFT_MARGIN) },
@@ -224,9 +261,76 @@ internal fun ComposerQuickPositionBar(
               )
             }
           }
+          if (supportsTwoFingerTransform(selectedLayer) && onRotateToDeg != null) {
+            val activeDeg = toClockDegrees360(effectiveLayerRotationDeg(selectedLayer))
+            listOf(0, 90, 180, 270).forEach { target ->
+              FilterChip(
+                selected = activeDeg == target,
+                onClick = { onRotateToDeg(normalizeAngleDeg(target.toFloat())) },
+                leadingIcon = { Icon(Icons.Rounded.RotateRight, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                label = { Text("$target°", maxLines = 1) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("chip_rotar_$target"),
+              )
+            }
+          }
+          if (selectedLayer is PageComposerLayer.ImageBox && onToggleImageKeepRatio != null) {
+            FilterChip(
+              selected = selectedLayer.keepAspectRatio,
+              onClick = onToggleImageKeepRatio,
+              leadingIcon = { Icon(Icons.Rounded.AspectRatio, contentDescription = null, modifier = Modifier.size(15.dp)) },
+              label = { Text(tr("Proporción", "Aspect"), maxLines = 1) },
+              modifier = Modifier.heightIn(min = 48.dp).testTag("chip_proporcion_imagen"),
+            )
+          }
         }
       }
     }
+  }
+}
+
+@Composable
+private fun RepeatNudgeIconButton(
+  icon: ImageVector,
+  contentDescription: String,
+  dxNorm: Float,
+  dyNorm: Float,
+  onNudge: (Float, Float) -> Unit,
+  tag: String,
+) {
+  val scope = rememberCoroutineScope()
+  val haptics = LocalHapticFeedback.current
+  val latestOnNudge by rememberUpdatedState(onNudge)
+  FilledTonalIconButton(
+    onClick = { latestOnNudge(dxNorm, dyNorm) },
+    modifier =
+      Modifier
+        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+        .testTag(tag)
+        .pointerInput(dxNorm, dyNorm) {
+          awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            val repeatJob =
+              scope.launch {
+                var elapsedMs = 0L
+                delay(340L)
+                while (true) {
+                  val mult = if (elapsedMs < 700L) 1f else if (elapsedMs < 1500L) 1.5f else 2.5f
+                  val stepDelay = if (elapsedMs < 700L) 110L else if (elapsedMs < 1500L) 65L else 40L
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  latestOnNudge(dxNorm * mult, dyNorm * mult)
+                  delay(stepDelay)
+                  elapsedMs += stepDelay
+                }
+              }
+            try {
+              waitForUpOrCancellation()
+            } finally {
+              repeatJob.cancel()
+            }
+          }
+        },
+  ) {
+    Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(20.dp))
   }
 }
 

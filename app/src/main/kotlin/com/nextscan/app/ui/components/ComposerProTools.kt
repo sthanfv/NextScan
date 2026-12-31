@@ -189,6 +189,26 @@ data class MultiPageComposerHistory(
   fun switchPage(targetPage: Int): MultiPageComposerHistory =
     if (targetPage == currentPage) this else copy(currentPage = targetPage)
 
+  /** Desplaza `+1` las claves de página `>= insertAt1Based` en capas e historial tras insertar una hoja. */
+  fun remapPagesAfterInsert(insertAt1Based: Int, jumpToPage: Int? = null): MultiPageComposerHistory {
+    if (insertAt1Based <= 0) return this
+    fun shiftLayers(map: Map<Int, List<PageComposerLayer>>): Map<Int, List<PageComposerLayer>> =
+      buildMap { map.forEach { (p, list) -> put(if (p >= insertAt1Based) p + 1 else p, list) } }
+    fun shiftEntry(e: MultiPageHistoryEntry): MultiPageHistoryEntry =
+      e.copy(
+        page = if (e.page >= insertAt1Based) e.page + 1 else e.page,
+        beforeLayers = shiftLayers(e.beforeLayers),
+        afterLayers = shiftLayers(e.afterLayers),
+      )
+    val nextCurrent = jumpToPage ?: if (currentPage >= insertAt1Based) currentPage + 1 else currentPage
+    return copy(
+      currentPage = nextCurrent,
+      pagesLayers = shiftLayers(pagesLayers),
+      undoStack = undoStack.map(::shiftEntry),
+      redoStack = redoStack.map(::shiftEntry),
+    )
+  }
+
   fun undo(): MultiPageComposerHistory? {
     val entry = undoStack.lastOrNull() ?: return null
     return copy(

@@ -274,4 +274,82 @@ object OcrRangeSelectionEngine {
       extractedText = extracted,
     )
   }
+
+  /** Devuelve un rango que abarca todos los renglones OCR detectados en la hoja actual. */
+  fun selectAllLinesRange(orderedLines: List<DetectedPdfTextLine>): OcrFragmentSelection? {
+    if (orderedLines.isEmpty()) return null
+    val lastIdx = orderedLines.lastIndex
+    return OcrFragmentSelection(
+      start = OcrTextAnchor(lineIndex = 0, charIndex = 0),
+      end = OcrTextAnchor(lineIndex = lastIdx, charIndex = orderedLines[lastIdx].text.length),
+    )
+  }
+
+  /**
+   * Expande la selección actual al párrafo contiguo más cercano usando la agrupación de
+   * `DetectedPdfParagraph`; si no hay coincidencia exacta, une renglones con salto vertical suave.
+   */
+  fun expandSelectionToParagraph(
+    orderedLines: List<DetectedPdfTextLine>,
+    paragraphs: List<DetectedPdfParagraph>,
+    selection: OcrFragmentSelection?,
+  ): OcrFragmentSelection? {
+    val norm = normalizeSelection(selection, orderedLines) ?: return null
+    val midIdx = ((norm.start.lineIndex + norm.end.lineIndex) / 2).coerceIn(0, orderedLines.lastIndex)
+    val anchorLine = orderedLines[midIdx]
+    val matchingPara = paragraphs.firstOrNull { p ->
+      val centerY = anchorLine.yNorm + anchorLine.heightNorm * 0.5f
+      centerY in (p.yNorm - 0.008f)..(p.yNorm + p.heightNorm + 0.008f)
+    }
+    if (matchingPara != null) {
+      val indices = orderedLines.indices.filter { idx ->
+        val ln = orderedLines[idx]
+        val cy = ln.yNorm + ln.heightNorm * 0.5f
+        cy in (matchingPara.yNorm - 0.008f)..(matchingPara.yNorm + matchingPara.heightNorm + 0.008f)
+      }
+      if (indices.isNotEmpty()) {
+        val first = indices.first()
+        val last = indices.last()
+        return OcrFragmentSelection(
+          start = OcrTextAnchor(first, 0),
+          end = OcrTextAnchor(last, orderedLines[last].text.length),
+        )
+      }
+    }
+    var startIdx = norm.start.lineIndex
+    while (startIdx > 0) {
+      val gap = orderedLines[startIdx].yNorm - (orderedLines[startIdx - 1].yNorm + orderedLines[startIdx - 1].heightNorm)
+      if (gap <= orderedLines[startIdx].heightNorm * 1.4f) startIdx-- else break
+    }
+    var endIdx = norm.end.lineIndex
+    while (endIdx < orderedLines.lastIndex) {
+      val gap = orderedLines[endIdx + 1].yNorm - (orderedLines[endIdx].yNorm + orderedLines[endIdx].heightNorm)
+      if (gap <= orderedLines[endIdx].heightNorm * 1.4f) endIdx++ else break
+    }
+    return OcrFragmentSelection(
+      start = OcrTextAnchor(startIdx, 0),
+      end = OcrTextAnchor(endIdx, orderedLines[endIdx].text.length),
+    )
+  }
+
+  /** Ajusta una posición de carácter al límite de palabra más cercano para selección rápida en móvil. */
+  fun snapAnchorToWordBoundary(
+    line: DetectedPdfTextLine,
+    charIndex: Int,
+    isEndHandle: Boolean,
+  ): Int {
+    val text = line.text
+    if (text.isEmpty()) return 0
+    val clamped = charIndex.coerceIn(0, text.length)
+    if (clamped == 0 || clamped == text.length) return clamped
+    if (text[clamped].isWhitespace()) return clamped
+    if (isEndHandle) {
+      var idx = clamped
+      while (idx < text.length && !text[idx].isWhitespace()) idx++
+      return idx
+    }
+    var idx = clamped
+    while (idx > 0 && !text[idx - 1].isWhitespace()) idx--
+    return idx
+  }
 }

@@ -65,6 +65,8 @@ internal fun PageComposerUnifiedBottomDock(
   layerCount: Int = 0,
   multiSelectActive: Boolean = false,
   onToggleMultiSelect: (() -> Unit)? = null,
+  layersDrawerOpen: Boolean = false,
+  onOpenLayersDrawer: (() -> Unit)? = null,
 ) {
   val isVectorSelected = selectedLayer is PageComposerLayer.ShapeBox || selectedLayer is PageComposerLayer.StampBox
   val dockGlassTier = LocalGlassTier.current
@@ -134,12 +136,13 @@ internal fun PageComposerUnifiedBottomDock(
         onClick = onAddSignature,
         modifier = Modifier.testTag("btn_composer_add_signature"),
       )
-      if (layerCount >= 2 && onToggleMultiSelect != null) {
+      if (onOpenLayersDrawer != null || (layerCount >= 2 && onToggleMultiSelect != null)) {
+        val layersLabel = if (layerCount > 0) tr("Capas ($layerCount)", "Layers ($layerCount)") else tr("Capas", "Layers")
         DockToolButton(
           icon = Icons.Rounded.Layers,
-          label = tr("Capas", "Layers"),
-          highlighted = multiSelectActive,
-          onClick = onToggleMultiSelect,
+          label = layersLabel,
+          highlighted = layersDrawerOpen || multiSelectActive,
+          onClick = { if (onOpenLayersDrawer != null) onOpenLayersDrawer() else onToggleMultiSelect?.invoke() },
           modifier = Modifier.testTag("btn_composer_multicapa"),
         )
       }
