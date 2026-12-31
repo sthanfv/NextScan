@@ -1787,3 +1787,15 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - **APK oficial:** `NextScan-v2.6.0-R8-instalable.apk` (22936831 bytes / 21.87 MB)
 - **SHA-256:** `CC53AED17AA0BA8BEDD1140A0C0404851A36A2C6447906CC87011A31CB3D188F`
 - **Firma verificada (`apksigner`):** `CN=sthanfv` (`b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`)
+
+## Cierre Release oficial — NextScan `v2.6.1` (`versionCode = 44`, 2026-12-31)
+
+### Qué se incorporó, limpió y publicó
+- Incorporado el commit `1c673da` de `origin/main` (`DirectStudioDraftStore`, `DirectStudioAutoSaveController`, `DirectStudioDraftBridge`, `AutoSaveStatusPill`, transiciones `NextScanMotion`, mejoras de cristal líquido en `NextScanGlass`/`NextScanGlassTokens`, `DocumentsLibraryViewport` y 3 nuevas suites de pruebas V264/Motion).
+- Eliminadas 2 imágenes sin referencias en `public/assets/aistudio/` (`450_1000_7e973927.jpeg` y `ZY33BVKHBBGTJG6MVMTZAHHTK4_f06acb54.jpg`).
+- Versión subida a **`2.6.1` (`VERSION_CODE = 44`)** en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` y `README.md`.
+- `CHANGELOG.md` y notas del Release en **lenguaje sencillo y cotidiano para usuarios**, sin jerga técnica.
+- Validación `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ **`BUILD SUCCESSFUL in 16m 39s`** (`0` warnings de Kotlin, Detekt `0`, `detekt-rules:test`, `baselineprofile`, `testDebugUnitTest` completo, `lintDebug`, `lintVitalRelease`, `verifyNativeLibsPresentForRelease` y R8 Full Mode).
+- **APK oficial:** `NextScan-v2.6.1-R8-instalable.apk` (22969815 bytes / 21.91 MB)
+- **SHA-256:** `5FFCFDDC8E18026D9E030861E44BB649C9D61A63FFEE957AC054DBB9901C1F43`
+- **Firma verificada (`apksigner`):** `CN=sthanfv` (`b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`)

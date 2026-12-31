@@ -4,6 +4,16 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.6.1] - 2026-12-31
+
+### Añadido
+- **Guardado automático mientras editas hojas:** si sales de la app o se apaga la pantalla mientras añades textos, firmas, sellos o imágenes, tus cambios se guardan solos en el teléfono y un aviso discreto te confirma cuándo están a salvo.
+- **Transiciones más fluidas entre pantallas:** moverse entre tus documentos, el escáner y el editor se siente más natural y suave.
+
+### Mejorado
+- **Efecto cristal más pulido:** los menús y barras flotantes del escáner, la biblioteca y el editor tienen mejor contraste y legibilidad sobre tus documentos.
+- **Borradores más seguros:** se protegió mejor el guardado de documentos en curso para evitar pérdidas si ocurre un cierre inesperado.
+
 ## [2.6.0] - 2026-12-31
 
 ### Añadido
@@ -422,6 +432,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sthanfv/NextScan/compare/v1.6.4...v1.7.0
 [1.6.4]: https://github.com/sthanfv/NextScan/compare/v1.6.3...v1.6.4
+[2.6.1]: https://github.com/sthanfv/NextScan/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/sthanfv/NextScan/compare/v2.5.1...v2.6.0
 [2.5.1]: https://github.com/sthanfv/NextScan/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/sthanfv/NextScan/compare/v2.4.2...v2.5.0
