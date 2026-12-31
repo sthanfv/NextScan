@@ -4,6 +4,19 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.6.3] - 2026-12-31
+
+### Añadido
+- **Detección de imágenes dentro del PDF:** ahora puedes detectar y seleccionar imágenes que ya vienen dentro de un documento para verlas, moverlas o ajustarlas con facilidad.
+- **Panel de capas del editor:** nueva lista visual donde ves todos los elementos de la hoja (textos, firmas, imágenes, sellos y formas) para elegirlos, ocultarlos, bloquearlos o cambiar su orden con un toque.
+- **Tirador táctil para girar elementos:** además de girar con dos dedos, ahora tienes un botón dedicado para rotar imágenes, sellos y firmas con total precisión.
+- **Insertar hojas en blanco desde el editor:** agrega páginas nuevas justo donde las necesitas sin salir del documento que estás editando.
+- **Herramientas ampliadas al seleccionar texto:** al elegir un tramo de texto en la hoja aparecen acciones directas para ampliar al párrafo completo y editarlo cómodamente.
+
+### Mejorado
+- **Controles de posición y selección más claros y rápidos** en teléfonos y tablets.
+- **Guardado de borradores más fiable** al trabajar con documentos de varias páginas.
+
 ## [2.6.2] - 2026-12-31
 
 ### Añadido
@@ -443,6 +456,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sthanfv/NextScan/compare/v1.6.4...v1.7.0
 [1.6.4]: https://github.com/sthanfv/NextScan/compare/v1.6.3...v1.6.4
+[2.6.3]: https://github.com/sthanfv/NextScan/compare/v2.6.2...v2.6.3
 [2.6.2]: https://github.com/sthanfv/NextScan/compare/v2.6.1...v2.6.2
 [2.6.1]: https://github.com/sthanfv/NextScan/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/sthanfv/NextScan/compare/v2.5.1...v2.6.0

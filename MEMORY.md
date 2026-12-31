@@ -1871,3 +1871,15 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - `./gradlew verifyAll --console=plain` (corrida 3): `:app:detekt` ✅, `:app:compileDebugKotlin` ✅ (`0` advertencias), `:app:compileDebugUnitTestKotlin` ✅, `:app:lintDebug` ✅; `:app:testDebugUnitTest` ejecutó `263` pruebas (`262` en verde, `1` fallo en `NextScanForensicV265AuditTest` porque `switchPage(2)` limpia `selectedLayerId`).
 - Corregido en `NextScanForensicV265AuditTest.kt` restableciendo `holder.selectedLayerId = "t1"` antes de `updateSelectedLayer`; corrida focalizada `./gradlew :app:testDebugUnitTest --tests "com.nextscan.app.NextScanForensicV265AuditTest" --console=plain`: ✅ **`BUILD SUCCESSFUL in 26s`**.
 - Sin repositorio `.git` en el espacio de trabajo actual (no se crearon commits).
+
+## Cierre Release oficial — NextScan `v2.6.3` (`versionCode = 46`, 2026-12-31)
+
+### Qué se incorporó, limpió y publicó
+- Incorporados los commits `aa371ca` y `37c8333` de `origin/main` (`PdfEmbeddedImageDetector`, `PdfBlankPageInserter`, `PdfPageTreeNavigator`, `DirectStudioDraftCodec`, `ComposerLayersDrawer`, `ComposerRotationHandle`, `ComposerRangeActionBar`, `ComposerDetectedObjectsAndInsertDialog`, `DirectStudioInsertPageAction`, `DirectStudioPageActions`, `DirectStudioRangeActions` y 3 nuevas suites de pruebas V265/Range).
+- Eliminada captura sin referencias `public/assets/aistudio/Screenshot_20261231-091242_NextScan_0dd58d66.png` (~149 KB).
+- Versión subida a **`2.6.3` (`VERSION_CODE = 46`)** en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` y `README.md`.
+- `CHANGELOG.md` y notas del Release en **lenguaje sencillo y cotidiano para usuarios**, sin jerga técnica.
+- Validación `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ **`BUILD SUCCESSFUL in 15m 24s`** (Detekt `0`, `detekt-rules:test`, `baselineprofile`, `testDebugUnitTest` completo en verde tras el aislamiento de `cacheDir` de `v2.6.2`, `lintDebug`, `lintVitalRelease`, `verifyNativeLibsPresentForRelease` y R8 Full Mode).
+- **APK oficial:** `NextScan-v2.6.3-R8-instalable.apk` (23068715 bytes / 22 MB)
+- **SHA-256:** `B50371138FBA16EFE82CB14AA68FBC96D172358BFC4622B42DF3C138C4425F24`
+- **Firma verificada (`apksigner`):** `CN=sthanfv` (`b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`)
