@@ -1824,3 +1824,14 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - `./gradlew verifyAll --console=plain`: ✅ **`BUILD SUCCESSFUL`** (`47` suites, **`245/245` pruebas en verde**, `0` fallos, `0` Detekt, `0` Lint, `:detekt-rules:test` y `:baselineprofile` compilados).
 - `compile_applet`: ✅ Validado en cierre.
 
+
+## Cierre Release oficial — NextScan `v2.6.2` (`versionCode = 45`, 2026-12-31)
+
+### Qué se incorporó, corrigió y publicó
+- Incorporados los commits `bdc15eb` y `67960e9` de `origin/main` (`OcrRangeSelectionEngine`, `ComposerRangeDragHandle`/`Overlay` con háptica y resaltado, `PageTextOverflowPlanner`, `ComposerOverflowAssistantSheet`, `ScannedPageShareHelper`, `ScannedPageQuickActionsMenu`, mejoras de `AutoSaveStatusPill` y 5 nuevas suites de pruebas).
+- **Corrección de causa raíz en prueba inestable:** `NextScanStabilizationRigorousTest.limpiezaAutomaticaEliminaTemporalesVencidosYConservaRecientes` colisionaba con la limpieza asíncrona *one-shot* de `NextScanApplication.onCreate()` sobre el `cacheDir` compartido en Robolectric; ahora aísla su propio `cacheDir` vía `ContextWrapper` sin debilitar ninguna aserción.
+- Versión subida a **`2.6.2` (`VERSION_CODE = 45`)** en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` y `README.md` (notas públicas en lenguaje claro y cotidiano).
+- Validaciones en verde: `:detekt-rules:test`, `:app:detekt` (0 incidencias), `:baselineprofile`, `:app:testDebugUnitTest` (245/245), `:app:lintDebug`, `:app:lintVitalRelease`, `:app:verifyNativeLibsPresentForRelease` y R8 Full Mode.
+- **APK oficial:** `NextScan-v2.6.2-R8-instalable.apk` (23019259 bytes / 21.95 MB)
+- **SHA-256:** `B9DC23962CB764FD3ECFA2C17A32C722F85A5320AA8B36DA43836E781F63FD68`
+- **Firma verificada (`apksigner`):** `CN=sthanfv` (`b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`)

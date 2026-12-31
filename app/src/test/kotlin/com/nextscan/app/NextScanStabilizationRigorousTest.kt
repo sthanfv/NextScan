@@ -114,54 +114,60 @@ class NextScanStabilizationRigorousTest {
 
   @Test
   fun limpiezaAutomaticaEliminaTemporalesVencidosYConservaRecientes() {
-    val ctx = ApplicationProvider.getApplicationContext<Context>()
-    val cache = ctx.cacheDir
+    val baseCtx = ApplicationProvider.getApplicationContext<Context>()
+    // Aísla cacheDir en un subdirectorio propio para evitar colisión con la limpieza asíncrona de NextScanApplication.onCreate()
+    val cache = File(baseCtx.cacheDir, "test_cleanup_${System.nanoTime()}").apply { mkdirs() }
+    val ctx = object : android.content.ContextWrapper(baseCtx) {
+      override fun getCacheDir(): File = cache
+    }
     val sharedDir = File(cache, "shared_docs").apply { mkdirs() }
-    val oldTime = System.currentTimeMillis() - (8L * 60L * 60L * 1000L)
-    val freshTime = System.currentTimeMillis() - (60L * 1000L)
+    try {
+      val oldTime = System.currentTimeMillis() - (8L * 60L * 60L * 1000L)
+      val freshTime = System.currentTimeMillis() - (60L * 1000L)
 
-    val staleCapture = File(cache, "capture_old_1.jpg").apply {
-      writeBytes(byteArrayOf(1, 2, 3))
-      setLastModified(oldTime)
-    }
-    val staleCamera = File(cache, "camera_old_2.jpg").apply {
-      writeBytes(byteArrayOf(4, 5, 6))
-      setLastModified(oldTime)
-    }
-    val staleTmp = File(cache, "draft_orphan.tmp").apply {
-      writeBytes(byteArrayOf(7, 8))
-      setLastModified(oldTime)
-    }
-    val staleShared = File(sharedDir, "vencido.pdf").apply {
-      writeBytes(byteArrayOf(9, 10))
-      setLastModified(oldTime)
-    }
+      val staleCapture = File(cache, "capture_old_1.jpg").apply {
+        writeBytes(byteArrayOf(1, 2, 3))
+        setLastModified(oldTime)
+      }
+      val staleCamera = File(cache, "camera_old_2.jpg").apply {
+        writeBytes(byteArrayOf(4, 5, 6))
+        setLastModified(oldTime)
+      }
+      val staleTmp = File(cache, "draft_orphan.tmp").apply {
+        writeBytes(byteArrayOf(7, 8))
+        setLastModified(oldTime)
+      }
+      val staleShared = File(sharedDir, "vencido.pdf").apply {
+        writeBytes(byteArrayOf(9, 10))
+        setLastModified(oldTime)
+      }
 
-    val freshCapture = File(cache, "capture_fresh.jpg").apply {
-      writeBytes(byteArrayOf(11, 12))
-      setLastModified(freshTime)
-    }
-    val freshShared = File(sharedDir, "reciente.pdf").apply {
-      writeBytes(byteArrayOf(13, 14))
-      setLastModified(freshTime)
-    }
-    val unrelated = File(cache, "keep_custom_cache.dat").apply {
-      writeBytes(byteArrayOf(15, 16))
-      setLastModified(oldTime)
-    }
+      val freshCapture = File(cache, "capture_fresh.jpg").apply {
+        writeBytes(byteArrayOf(11, 12))
+        setLastModified(freshTime)
+      }
+      val freshShared = File(sharedDir, "reciente.pdf").apply {
+        writeBytes(byteArrayOf(13, 14))
+        setLastModified(freshTime)
+      }
+      val unrelated = File(cache, "keep_custom_cache.dat").apply {
+        writeBytes(byteArrayOf(15, 16))
+        setLastModified(oldTime)
+      }
 
-    val deleted = SharedPdfCacheHelper.cleanupOrphanedTempFiles(ctx)
+      val deleted = SharedPdfCacheHelper.cleanupOrphanedTempFiles(ctx)
 
-    assertTrue("Debe eliminar al menos los 4 artefactos vencidos (eliminados=$deleted)", deleted >= 4)
-    assertFalse("capture vencido debe borrarse", staleCapture.exists())
-    assertFalse("camera vencido debe borrarse", staleCamera.exists())
-    assertFalse("tmp huérfano debe borrarse", staleTmp.exists())
-    assertFalse("PDF compartido vencido debe borrarse", staleShared.exists())
-    assertTrue("capture reciente debe conservarse", freshCapture.exists())
-    assertTrue("PDF compartido reciente debe conservarse", freshShared.exists())
-    assertTrue("archivo ajeno no temporal debe conservarse", unrelated.exists())
-
-    listOf(freshCapture, freshShared, unrelated).forEach { it.delete() }
+      assertTrue("Debe eliminar al menos los 4 artefactos vencidos (eliminados=$deleted)", deleted >= 4)
+      assertFalse("capture vencido debe borrarse", staleCapture.exists())
+      assertFalse("camera vencido debe borrarse", staleCamera.exists())
+      assertFalse("tmp huérfano debe borrarse", staleTmp.exists())
+      assertFalse("PDF compartido vencido debe borrarse", staleShared.exists())
+      assertTrue("capture reciente debe conservarse", freshCapture.exists())
+      assertTrue("PDF compartido reciente debe conservarse", freshShared.exists())
+      assertTrue("archivo ajeno no temporal debe conservarse", unrelated.exists())
+    } finally {
+      cache.deleteRecursively()
+    }
   }
 
   @Test
