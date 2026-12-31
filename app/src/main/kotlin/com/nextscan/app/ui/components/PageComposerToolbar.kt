@@ -2,7 +2,6 @@ package com.nextscan.app.ui.components
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Segment
@@ -25,7 +23,6 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Draw
@@ -35,7 +32,6 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,116 +47,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.nextscan.app.core.GlassTier
-import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.PageComposerLayer
-import com.nextscan.app.ui.theme.LocalGlassTier
-import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.tr
 import java.util.Locale
-
-/** Cabecera compacta única del Compositor Visual con cierre, deshacer/rehacer, páginas y botón Guardar/Aplicar. */
-@Composable
-internal fun PageComposerHeaderBar(
-  documentName: String,
-  detectedLineCount: Int,
-  detectedParagraphCount: Int,
-  selectionMode: PageSelectionMode,
-  page: Int,
-  totalPages: Int,
-  onDismiss: () -> Unit,
-  onSelectMode: (PageSelectionMode) -> Unit,
-  onSelectAllPageText: () -> Unit,
-  onChangePage: (Int) -> Unit,
-  canUndo: Boolean = false,
-  canRedo: Boolean = false,
-  onUndo: (() -> Unit)? = null,
-  onRedo: (() -> Unit)? = null,
-  applicableCount: Int = 0,
-  isBusyApplying: Boolean = false,
-  onConfirmApply: (() -> Unit)? = null,
-  onOpenQuickGuide: (() -> Unit)? = null,
-) {
-  val headerGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
-  NextScanGlassSurface(
-    shape = RoundedCornerShape(20.dp),
-    overrideTier = headerGlassTier,
-    modifier = Modifier.fillMaxWidth().testTag("cabecera_cristal_compositor"),
-  ) {
-  Row(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(2.dp),
-  ) {
-    IconButton(onClick = onDismiss) {
-      Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar compositor", "Close editor"))
-    }
-    if (onUndo != null && onRedo != null) {
-      IconButton(
-        enabled = canUndo,
-        onClick = onUndo,
-        modifier = Modifier.size(38.dp).testTag("btn_composer_undo"),
-      ) {
-        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("Deshacer cambio", "Undo"), modifier = Modifier.size(19.dp))
-      }
-      IconButton(
-        enabled = canRedo,
-        onClick = onRedo,
-        modifier = Modifier.size(38.dp).testTag("btn_composer_redo"),
-      ) {
-        Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = tr("Rehacer cambio", "Redo"), modifier = Modifier.size(19.dp))
-      }
-    }
-    if (detectedLineCount > 0) {
-      Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-        PageSelectionModeMenuChip(
-          selectionMode = selectionMode,
-          paragraphCount = detectedParagraphCount.coerceAtLeast(1),
-          lineCount = detectedLineCount,
-          onSelectMode = onSelectMode,
-          onSelectAllPageText = onSelectAllPageText,
-        )
-      }
-    } else {
-      Text(
-        text = documentName,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f),
-      )
-    }
-    PageStepper(page = page, total = totalPages, onChange = onChangePage)
-    if (onOpenQuickGuide != null) {
-      IconButton(
-        onClick = onOpenQuickGuide,
-        modifier = Modifier.size(38.dp).testTag("btn_composer_guia"),
-      ) {
-        Icon(
-          Icons.AutoMirrored.Rounded.HelpOutline,
-          contentDescription = tr("Guía rápida del editor", "Quick editor guide"),
-          modifier = Modifier.size(19.dp),
-        )
-      }
-    }
-    if (onConfirmApply != null) {
-      Button(
-        enabled = applicableCount > 0 && !isBusyApplying,
-        onClick = onConfirmApply,
-        shape = RoundedCornerShape(12.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_aplicar_texto_pdf"),
-      ) {
-        val label =
-          if (applicableCount > 1) tr("Guardar ($applicableCount)", "Save ($applicableCount)")
-          else tr("Guardar", "Save")
-        Text(text = label, fontWeight = FontWeight.SemiBold, maxLines = 1)
-      }
-    }
-  }
-  }
-}
 
 /**
  * Barra compacta del **Compositor Visual Multi-Capa**:

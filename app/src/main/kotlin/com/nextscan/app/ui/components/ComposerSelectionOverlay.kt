@@ -32,11 +32,12 @@ import com.nextscan.app.ui.theme.tr
 import kotlin.math.roundToInt
 
 /**
- * Controles estándar de selección de capa (`zIndex = 1000f`):
- * - 4 nodos circulares limpios en las esquinas (redimensionar caja libremente).
- * - 2 píldoras verticales laterales (ajustar ancho del párrafo sin deformar la altura).
- * - Asa de arrastre de precisión solo en bloques muy pequeños (para no tapar palabras cortas).
- * - Cápsula flotante contextual inteligente que se oculta al arrastrar y reaparece al detenerse.
+ * Controles profesionales de selección de capa (`zIndex = 1000f`):
+ * - Las 4 esquinas (TL, TR, BL, BR) son interactivas con área táctil `48 dp` manteniendo anclada la
+ *   esquina opuesta.
+ * - Ambas píldoras laterales (izquierda y derecha) ajustan el ancho del párrafo en tiempo real.
+ * - Asa de precisión desplazada en bloques pequeños para no tapar el contenido con el dedo.
+ * - Cápsula flotante contextual que se oculta durante el arrastre y reaparece al soltar.
  */
 @Composable
 internal fun ComposerSelectionOverlay(
@@ -50,9 +51,9 @@ internal fun ComposerSelectionOverlay(
   hasDetectedText: Boolean = false,
   selectionMode: PageSelectionMode = PageSelectionMode.PARAGRAPHS,
   floatingActions: ComposerFloatingActions = ComposerFloatingActions(),
-  onBeginResize: () -> Unit,
+  onBeginResize: (LayerResizeHandle) -> Unit,
   onEndGesture: () -> Unit,
-  onResizeDeltaPx: (Float, Float) -> Unit,
+  onResizeHandleDeltaPx: (LayerResizeHandle, Float, Float) -> Unit,
   onMoveDragStateChange: (Boolean) -> Unit,
   onMoveDeltaPx: (Float, Float) -> Unit,
 ) {
@@ -62,18 +63,16 @@ internal fun ComposerSelectionOverlay(
   val topPx = fittedRect.top + selectedLayer.yNorm * fittedRect.height
   val widthPx = (fittedRect.width * selectedLayer.widthNorm).coerceAtLeast(24f)
   val heightPx = (fittedRect.height * selectedLayer.heightNorm).coerceAtLeast(12f)
-  val cornerVisualDp = 14.dp
-  val cornerVisualHalfPx = with(density) { (cornerVisualDp / 2).toPx() }
+  val cornerVisualHalfPx = with(density) { 7.dp.toPx() }
   val hitBoxDp = 48.dp
   val hitHalfPx = with(density) { (hitBoxDp / 2).toPx() }
 
   val currentOnBeginResize by rememberUpdatedState(onBeginResize)
   val currentOnEndGesture by rememberUpdatedState(onEndGesture)
-  val currentOnResizeDeltaPx by rememberUpdatedState(onResizeDeltaPx)
+  val currentOnResizeDelta by rememberUpdatedState(onResizeHandleDeltaPx)
 
   Box(modifier = Modifier.fillMaxSize().zIndex(1000f)) {
     if (isLocked) {
-      // Indicador discreto de bloqueo en la esquina superior derecha
       Surface(
         shape = CircleShape,
         color = Color(0xFF16181F),
@@ -92,103 +91,81 @@ internal fun ComposerSelectionOverlay(
         }
       }
     } else {
-      // 3 nodos visuales de esquina (TL, TR, BL)
-      val passiveCorners =
+      val corners =
         listOf(
-          leftPx - cornerVisualHalfPx to topPx - cornerVisualHalfPx,
-          leftPx + widthPx - cornerVisualHalfPx to topPx - cornerVisualHalfPx,
-          leftPx - cornerVisualHalfPx to topPx + heightPx - cornerVisualHalfPx,
+          Triple(LayerResizeHandle.TOP_LEFT, leftPx to topPx, "manija_esquina_sup_izq"),
+          Triple(LayerResizeHandle.TOP_RIGHT, (leftPx + widthPx) to topPx, "manija_esquina_sup_der"),
+          Triple(LayerResizeHandle.BOTTOM_LEFT, leftPx to (topPx + heightPx), "manija_esquina_inf_izq"),
+          Triple(LayerResizeHandle.BOTTOM_RIGHT, (leftPx + widthPx) to (topPx + heightPx), "manija_estirar_corrector"),
         )
-      passiveCorners.forEach { (cx, cy) ->
-        Surface(
-          shape = CircleShape,
-          color = Color.White,
-          shadowElevation = 3.dp,
-          border = BorderStroke(1.8.dp, primary),
-          modifier = Modifier.offset { IntOffset(cx.roundToInt(), cy.roundToInt()) }.size(cornerVisualDp),
-        ) {}
-      }
-
-      // Píldora lateral izquierda (visual) y píldora lateral derecha (interactiva para ancho de párrafo)
-      if (heightPx >= with(density) { 30.dp.toPx() }) {
-        val pillW = 7.dp
-        val pillH = 22.dp
-        val pillHalfW = with(density) { (pillW / 2).toPx() }
-        val pillHalfH = with(density) { (pillH / 2).toPx() }
-        Surface(
-          shape = RoundedCornerShape(4.dp),
-          color = Color.White,
-          shadowElevation = 3.dp,
-          border = BorderStroke(1.6.dp, primary),
-          modifier =
-            Modifier
-              .offset { IntOffset((leftPx - pillHalfW).roundToInt(), (topPx + heightPx * 0.5f - pillHalfH).roundToInt()) }
-              .size(width = pillW, height = pillH),
-        ) {}
-
-        val sideHitDp = 48.dp
-        val sideHitHalfPx = with(density) { (sideHitDp / 2).toPx() }
+      corners.forEach { (handle, pos, tag) ->
+        val isPrimaryCorner = handle == LayerResizeHandle.BOTTOM_RIGHT
         Box(
           contentAlignment = Alignment.Center,
           modifier =
             Modifier
-              .offset {
-                IntOffset((leftPx + widthPx - sideHitHalfPx).roundToInt(), (topPx + heightPx * 0.5f - sideHitHalfPx).roundToInt())
-              }
-              .size(sideHitDp)
-              .testTag("manija_ancho_derecho")
-              .pointerInput(selectedLayer.id) {
+              .offset { IntOffset((pos.first - hitHalfPx).roundToInt(), (pos.second - hitHalfPx).roundToInt()) }
+              .size(hitBoxDp)
+              .testTag(tag)
+              .pointerInput(selectedLayer.id, handle) {
                 detectDragGestures(
-                  onDragStart = { currentOnBeginResize() },
+                  onDragStart = { currentOnBeginResize(handle) },
                   onDragEnd = { currentOnEndGesture() },
                   onDragCancel = { currentOnEndGesture() },
                   onDrag = { change, drag ->
                     change.consume()
-                    currentOnResizeDeltaPx(drag.x, 0f)
+                    currentOnResizeDelta(handle, drag.x, drag.y)
                   },
                 )
               },
         ) {
           Surface(
-            shape = RoundedCornerShape(4.dp),
+            shape = CircleShape,
             color = Color.White,
-            shadowElevation = 3.dp,
-            border = BorderStroke(1.6.dp, primary),
-            modifier = Modifier.size(width = pillW, height = pillH),
+            shadowElevation = if (isPrimaryCorner) 4.dp else 3.dp,
+            border = BorderStroke(if (isPrimaryCorner) 2.2.dp else 1.8.dp, primary),
+            modifier = Modifier.size(if (isPrimaryCorner) 18.dp else 14.dp),
           ) {}
         }
       }
 
-      // Esquina inferior derecha interactiva (redimensionar H+V sin icono duplicado de mover)
-      Box(
-        contentAlignment = Alignment.Center,
-        modifier =
-          Modifier
-            .offset { IntOffset((leftPx + widthPx - hitHalfPx).roundToInt(), (topPx + heightPx - hitHalfPx).roundToInt()) }
-            .size(hitBoxDp)
-            .testTag("manija_estirar_corrector")
-            .pointerInput(selectedLayer.id) {
-              detectDragGestures(
-                onDragStart = { currentOnBeginResize() },
-                onDragEnd = { currentOnEndGesture() },
-                onDragCancel = { currentOnEndGesture() },
-                onDrag = { change, drag ->
-                  change.consume()
-                  currentOnResizeDeltaPx(drag.x, drag.y)
+      if (heightPx >= with(density) { 30.dp.toPx() }) {
+        val sideHandles =
+          listOf(
+            Triple(LayerResizeHandle.LEFT_EDGE, leftPx, "manija_ancho_izquierdo"),
+            Triple(LayerResizeHandle.RIGHT_EDGE, leftPx + widthPx, "manija_ancho_derecho"),
+          )
+        sideHandles.forEach { (handle, edgeX, tag) ->
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+              Modifier
+                .offset { IntOffset((edgeX - hitHalfPx).roundToInt(), (topPx + heightPx * 0.5f - hitHalfPx).roundToInt()) }
+                .size(hitBoxDp)
+                .testTag(tag)
+                .pointerInput(selectedLayer.id, handle) {
+                  detectDragGestures(
+                    onDragStart = { currentOnBeginResize(handle) },
+                    onDragEnd = { currentOnEndGesture() },
+                    onDragCancel = { currentOnEndGesture() },
+                    onDrag = { change, drag ->
+                      change.consume()
+                      currentOnResizeDelta(handle, drag.x, 0f)
+                    },
+                  )
                 },
-              )
-            },
-      ) {
-        Surface(
-          shape = CircleShape,
-          color = Color.White,
-          shadowElevation = 4.dp,
-          border = BorderStroke(2.2.dp, primary),
-          modifier = Modifier.size(18.dp),
-        ) {}
+          ) {
+            Surface(
+              shape = RoundedCornerShape(4.dp),
+              color = Color.White,
+              shadowElevation = 3.dp,
+              border = BorderStroke(1.6.dp, primary),
+              modifier = Modifier.size(width = 7.dp, height = 22.dp),
+            ) {}
+          }
+        }
       }
 
-      // Asa de precisión solo cuando el bloque es pequeño para que el dedo no tape el texto
       val isCompactTarget = widthPx < with(density) { 120.dp.toPx() } || heightPx < with(density) { 52.dp.toPx() }
       if (isCompactTarget) {
         OffsetPlacementHandle(
@@ -230,6 +207,7 @@ internal fun ComposerSelectionOverlay(
       onBringForward = floatingActions.onBringForward,
       onSendBackward = floatingActions.onSendBackward,
       onStartMultiSelect = floatingActions.onStartMultiSelect,
+      onOpenPosition = floatingActions.onOpenPosition,
     )
   }
 }

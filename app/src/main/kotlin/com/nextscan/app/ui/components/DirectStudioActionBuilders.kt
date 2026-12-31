@@ -23,8 +23,7 @@ internal fun buildDirectStudioFloatingActions(
     canBringForward = state.canBringForward,
     canSendBackward = state.canSendBackward,
     onEditText = {
-      state.selectedLayerId = ensureActiveTextBox().id
-      state.showTextBubble = true
+      state.startInlineTextEdit(ensureActiveTextBox().id)
     },
     onOpenStyle = {
       if (selectedLayer is PageComposerLayer.ShapeBox || selectedLayer is PageComposerLayer.StampBox) {
@@ -55,6 +54,13 @@ internal fun buildDirectStudioFloatingActions(
       }
     },
     onStartMultiSelect = { state.startMultiSelect() },
+    onOpenPosition = {
+      state.showQuickPositionBar = !state.showQuickPositionBar
+      if (state.showQuickPositionBar) {
+        state.showStyleSheet = false
+        state.showVectorStyleSheet = false
+      }
+    },
   )
 }
 
@@ -97,3 +103,162 @@ internal fun insertDetectedPdfTextLayer(
   val box = buildLayer(matched)
   state.commitLayers(state.layers + box, box.id, true)
 }
+
+/**
+ * Actualiza directamente el texto de la capa editada en línea sobre la hoja,
+ * conservando el historial de deshacer cuando inicia una edición o borrado significativo.
+ */
+internal fun updateInlineLayerText(
+  state: DirectStudioStateHolder,
+  layerId: String,
+  nextText: String,
+) {
+  val current = state.layers.firstOrNull { it.id == layerId } as? PageComposerLayer.TextBox ?: return
+  if (current.text == nextText) return
+  val updated = state.layers.map { if (it.id == layerId && it is PageComposerLayer.TextBox) it.copy(text = nextText) else it }
+  val recordMilestone = current.text.isEmpty() || nextText.isEmpty() || kotlin.math.abs(nextText.length - current.text.length) >= 12
+  state.commitLayers(updated, layerId, recordMilestone)
+}
+
+/**
+ * Finaliza la edición en línea autoajustando el alto del cuadro al contenido final
+ * y registrando un único paso de Deshacer si el texto realmente cambió.
+ */
+internal fun finishInlineEditWithAutoFit(state: DirectStudioStateHolder) {
+  val editId = state.editingTextLayerId
+  val originalText = state.inlineEditOriginalText
+  if (editId != null) {
+    val current = state.layers.firstOrNull { it.id == editId } as? PageComposerLayer.TextBox
+    if (current != null && originalText != null && current.text != originalText) {
+      val fitted = if (current.text.isNotBlank()) autoFitTextBoxToContent(current) else current
+      val updated = state.layers.map { if (it.id == editId) fitted else it }
+      state.commitLayers(updated, editId, recordHistory = true)
+    }
+  }
+  state.finishInlineTextEdit()
+}
+
+/** Modos de alineación instantánea de una capa respecto a los márgenes estándar de la hoja. */
+internal enum class LayerPageAlignMode { LEFT_MARGIN, CENTER_H, RIGHT_MARGIN, FULL_WIDTH }
+
+/**
+ * Crea un cuadro de texto directamente en el punto `(xNorm, yNorm)` tocado sobre la hoja y
+ * activa el cursor en vivo en esa posición exacta.
+ */
+internal fun createTextBoxAtNormPoint(
+  state: DirectStudioStateHolder,
+  xNorm: Float,
+  yNorm: Float,
+  smartProfile: DocumentSmartProfile?,
+  isNewBlankDocument: Boolean,
+) {
+  val base =
+    DirectStudioFontActions.createAdaptedTextBox(
+      state.layers.size,
+      state.selectedFont,
+      state.activeTextLayer,
+      smartProfile,
+      isNewBlankDocument,
+    )
+  val startX = xNorm.coerceIn(0.05f, 0.72f)
+  val startY = (yNorm - 0.014f).coerceIn(0.03f, 0.88f)
+  val boxW = (0.92f - startX).coerceIn(0.24f, 0.84f)
+  val boxH = base.heightNorm.coerceIn(0.045f, (0.94f - startY).coerceAtLeast(0.045f))
+  val positioned = base.copy(xNorm = startX, yNorm = startY, widthNorm = boxW, heightNorm = boxH)
+  state.commitLayers(state.layers + positioned, selectId = positioned.id, recordHistory = true)
+  state.startInlineTextEdit(positioned.id)
+}
+
+/** Desplaza la capa seleccionada con precisión milimétrica respetando bloqueo y bordes de hoja. */
+internal fun nudgeSelectedLayer(
+  state: DirectStudioStateHolder,
+  dxNorm: Float,
+  dyNorm: Float,
+) {
+  val id = state.selectedLayerId ?: return
+  if (id in state.lockedLayerIds) return
+  state.updateSelectedLayer(recordHistory = true) { layer ->
+    moveComposerLayerNorm(layer, dxNorm, dyNorm)
+  }
+}
+
+/** Alinea en un toque la capa seleccionada respecto a los márgenes estándar de la hoja (`0.08..0.92`). */
+internal fun alignSelectedLayerOnPage(
+  state: DirectStudioStateHolder,
+  mode: LayerPageAlignMode,
+) {
+  val id = state.selectedLayerId ?: return
+  if (id in state.lockedLayerIds) return
+  state.updateSelectedLayer(recordHistory = true) { layer ->
+    when (mode) {
+      LayerPageAlignMode.LEFT_MARGIN -> layer.withBounds(0.08f, layer.yNorm, layer.widthNorm.coerceAtMost(0.84f), layer.heightNorm)
+      LayerPageAlignMode.CENTER_H -> {
+        val cx = ((1f - layer.widthNorm) * 0.5f).coerceIn(0.02f, (0.98f - layer.widthNorm).coerceAtLeast(0.02f))
+        layer.withBounds(cx, layer.yNorm, layer.widthNorm, layer.heightNorm)
+      }
+      LayerPageAlignMode.RIGHT_MARGIN -> {
+        val rx = (0.92f - layer.widthNorm).coerceIn(0.04f, 0.90f)
+        layer.withBounds(rx, layer.yNorm, layer.widthNorm, layer.heightNorm)
+      }
+      LayerPageAlignMode.FULL_WIDTH -> {
+        val next = layer.withBounds(0.08f, layer.yNorm, 0.84f, layer.heightNorm)
+        if (next is PageComposerLayer.TextBox && next.text.isNotBlank()) autoFitTextBoxToContent(next) else next
+      }
+    }
+  }
+}
+
+/** Inserta un nuevo cuadro de texto adaptado a la página y activa de inmediato su cursor en vivo. */
+internal fun addAdaptedTextLayerToStudio(
+  state: DirectStudioStateHolder,
+  smartProfile: DocumentSmartProfile?,
+  isNewBlankDocument: Boolean,
+) {
+  val box =
+    DirectStudioFontActions.createAdaptedTextBox(
+      state.layers.size, state.selectedFont, state.activeTextLayer, smartProfile, isNewBlankDocument,
+    )
+  state.commitLayers(state.layers + box, selectId = box.id, recordHistory = true)
+  state.startInlineTextEdit(box.id)
+}
+
+/** Inserta un bloque de resaltado translúcido y abre su barra rápida de color y posición. */
+internal fun addHighlightLayerToStudio(state: DirectStudioStateHolder) {
+  val y = (0.20f + (state.layers.size * 0.06f) % 0.58f).coerceAtMost(0.84f)
+  val hi = PageComposerLayer.HighlightBox(xNorm = 0.12f, yNorm = y, widthNorm = 0.56f, heightNorm = 0.036f)
+  state.commitLayers(state.layers + hi, selectId = hi.id, recordHistory = true)
+  state.showQuickPositionBar = true
+}
+
+/** Duplica en bloque todas las capas activas dentro de la selección múltiple. */
+internal fun duplicateMultiSelectedLayers(state: DirectStudioStateHolder) {
+  val (updated, copies) = duplicateLayersGroup(state.layers, state.multiSelectedIds)
+  state.commitLayers(updated, copies.lastOrNull(), true)
+  state.multiSelectedIds = copies
+}
+
+/** Elimina en bloque todas las capas seleccionadas en modo multicapa. */
+internal fun deleteMultiSelectedLayers(state: DirectStudioStateHolder) {
+  state.commitLayers(deleteLayersGroup(state.layers, state.multiSelectedIds, state.effectiveCoverRgb), null, true)
+  state.multiSelectedIds = emptySet()
+  state.multiSelectActive = false
+}
+
+/** Dispara el paginado automático al tocar el chip de división dentro de la barra en línea. */
+internal fun dispatchInlineAutoSplit(
+  scope: kotlinx.coroutines.CoroutineScope,
+  state: DirectStudioStateHolder,
+  page: Int,
+  fontCatalog: PdfFontCatalogManager,
+  chunks: List<String>,
+  handler: ((com.nextscan.app.domain.model.AutoPaginatedTextBatch) -> Unit)?,
+) {
+  val base = state.activeTextLayer ?: return
+  val cb = handler ?: return
+  finishInlineEditWithAutoFit(state)
+  dispatchAutoPaginatedText(
+    scope, page, base, state.availableFonts, state.selectedFont, fontCatalog,
+    base.alignment, base.isBold, base.isItalic, state.effectiveCoverRgb, chunks, true, cb,
+  )
+}
+

@@ -70,6 +70,23 @@ object BiometricLockHelper {
   }
 
   /**
+   * Permite desactivar el candado sin verificación biométrica **únicamente** si el usuario eliminó
+   * por completo el bloqueo de pantalla del teléfono (fail-closed ante bloqueos temporales del sensor).
+   */
+  fun canDisableLockWithoutPrompt(context: Context): Boolean {
+    val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return false
+    val deviceSecure = runCatching { km.isDeviceSecure }.getOrNull() ?: return false
+    val bioStatus = runCatching { BiometricManager.from(context).canAuthenticate(allowedAuthenticators()) }.getOrNull()
+    return evaluateDisableWithoutPromptPolicy(deviceSecure = deviceSecure, biometricStatus = bioStatus)
+  }
+
+  /** Política pura fail-closed verificable en pruebas: solo permite desactivar sin prompt sin credencial alguna. */
+  internal fun evaluateDisableWithoutPromptPolicy(deviceSecure: Boolean, biometricStatus: Int?): Boolean =
+    !deviceSecure &&
+      (biometricStatus == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ||
+        biometricStatus == BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE)
+
+  /**
    * Lanza la verificación nativa del sistema Android: salta huella/rostro automáticamente y ofrece
    * el botón del sistema para usar PIN, patrón o contraseña como plan B.
    */

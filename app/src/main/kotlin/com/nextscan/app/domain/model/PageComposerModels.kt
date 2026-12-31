@@ -67,6 +67,7 @@ data class ComposerFloatingActions(
   val onBringForward: () -> Unit = {},
   val onSendBackward: () -> Unit = {},
   val onStartMultiSelect: () -> Unit = {},
+  val onOpenPosition: (() -> Unit)? = null,
 )
 
 /**

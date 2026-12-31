@@ -297,7 +297,7 @@ class PdfUniversalConverter(
   ) {
     val pdfBytes = if (pdfFile.length() <= 25L * 1024 * 1024) pdfFile.readBytes() else null
     val total = doc.pageCount.coerceAtLeast(1)
-    val sb = StringBuilder("# ${doc.displayName}\n\n")
+    val sb = StringBuilder("# ${sanitizeMarkdownHeading(doc.displayName)}\n\n")
     for (page0 in 0 until total) {
       currentCoroutineContext().ensureActive()
       onProgress("Extrayendo texto de página ${page0 + 1} de $total…")
@@ -306,10 +306,51 @@ class PdfUniversalConverter(
         if (digital.isNotEmpty()) digital
         else ocrEngine?.extractTextFromPdfPage(doc.filePath, page0, skipEmbeddedTextCheck = true)?.getOrNull()?.trim().orEmpty()
       sb.append("## Página ${page0 + 1}\n\n")
-      sb.append(text.ifEmpty { "_Sin texto detectable en esta página._" })
+      val safeText = sanitizeMarkdownBody(text)
+      sb.append(safeText.ifEmpty { "_Sin texto detectable en esta página._" })
       sb.append("\n\n")
       if (page0 + 1 < total) scheduler?.breatheBetweenHeavySteps()
     }
     out.write(sb.toString().toByteArray(Charsets.UTF_8))
+  }
+
+  companion object {
+    private val DANGEROUS_URI_SCHEME_REGEX =
+      Regex("""(?i)\b(?:javascript\s*:|vbscript\s*:|data\s*:\s*(?:text/html|image/svg\+xml))""")
+
+    /** Neutraliza saltos de línea, encabezados inyectados, HTML crudo y controles BiDi en títulos Markdown. */
+    internal fun sanitizeMarkdownHeading(raw: String): String =
+      sanitizeMarkdownBody(raw)
+        .replace('\n', ' ')
+        .trimStart('#', ' ')
+        .trim()
+        .ifEmpty { "Documento" }
+
+    /**
+     * Neutraliza vectores XSS / inyección HTML y spoofing BiDi al exportar texto extraído a `.md`:
+     * escapa `<` y `>`, elimina `NUL`/`\r` y controles direccionales Unicode, y bloquea URIs ejecutables.
+     */
+    internal fun sanitizeMarkdownBody(raw: String): String {
+      if (raw.isEmpty()) return ""
+      val cleaned = StringBuilder(raw.length)
+      for (ch in raw) {
+        val code = ch.code
+        val isBidiOrCtl =
+          code == 0 ||
+            ch == '\r' ||
+            code in 0x202A..0x202E ||
+            code in 0x2066..0x2069 ||
+            code == 0x200E ||
+            code == 0x200F
+        if (!isBidiOrCtl) {
+          when (ch) {
+            '<' -> cleaned.append("&lt;")
+            '>' -> cleaned.append("&gt;")
+            else -> cleaned.append(ch)
+          }
+        }
+      }
+      return DANGEROUS_URI_SCHEME_REGEX.replace(cleaned.toString(), "blocked:")
+    }
   }
 }

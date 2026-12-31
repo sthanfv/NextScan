@@ -242,9 +242,12 @@ class MainActivity : FragmentActivity() {
 
   private fun lockVaultImmediately() {
     isVaultUnlocked = false
+    (application as? NextScanApplication)?.container?.thumbnailLoader?.clearCache()
     if (::viewModel.isInitialized) {
       viewModel.isSessionUnlockedInProcess = false
       viewModel.safStaging.clearAll()
+      viewModel.closeViewer()
+      viewModel.performLibraryAction(LibraryAction.DismissOcrDialog)
       viewModel.performLibraryAction(LibraryAction.CancelPendingPdfPassword)
       viewModel.performLibraryAction(LibraryAction.CancelPendingSafeReadImport)
     }
@@ -301,17 +304,20 @@ class MainActivity : FragmentActivity() {
     val currentlyEnabled = BiometricLockHelper.isLockEnabled(this)
     val en = AppLanguagePreferences.resolveIsEnglish(appLanguage)
     if (currentlyEnabled) {
-      if (!BiometricLockHelper.canAuthenticate(this)) {
+      if (BiometricLockHelper.canDisableLockWithoutPrompt(this)) {
         disableBiometricLock()
         return
       }
+      if (!BiometricLockHelper.canAuthenticate(this)) {
+        viewModel.reportNotice("No se pudo verificar el bloqueo del dispositivo; la protección permanece activa.", isError = true)
+        return
+      }
       promptInFlight = true
+      val disableSub = if (en) "Confirm your identity to remove protection." else "Confirma tu identidad para quitar la protección."
       BiometricLockHelper.authenticate(
         activity = this,
         title = if (en) "Disable biometric lock" else "Desactivar bloqueo biométrico",
-        subtitle =
-          if (en) "Confirm your identity to remove protection from your documents."
-          else "Confirma tu identidad para quitar la protección de tus documentos.",
+        subtitle = disableSub,
         onSuccess = {
           promptInFlight = false
           disableBiometricLock()
@@ -324,10 +330,7 @@ class MainActivity : FragmentActivity() {
       return
     }
     if (!BiometricLockHelper.canAuthenticate(this)) {
-      viewModel.reportNotice(
-        "Configura huella, rostro o PIN en Ajustes de Android para activar el bloqueo.",
-        isError = true,
-      )
+      viewModel.reportNotice("Configura huella, rostro o PIN en Ajustes de Android para activar el bloqueo.", isError = true)
       return
     }
     promptInFlight = true
@@ -362,16 +365,12 @@ class MainActivity : FragmentActivity() {
       onSuccess = { payload ->
         if (payload == null) return
         if (!isVaultUnlocked) {
-          if (pendingShareQueue.size < MAX_LOCKED_INTENT_QUEUE) {
-            pendingShareQueue.addLast(payload)
-          }
+          if (pendingShareQueue.size < MAX_LOCKED_INTENT_QUEUE) pendingShareQueue.addLast(payload)
           return
         }
         dispatchIncomingPayload(payload)
       },
-      onFailure = { err ->
-        viewModel.reportNotice(err.message ?: "El archivo compartido no pudo validarse.", isError = true)
-      },
+      onFailure = { err -> viewModel.reportNotice(err.message ?: "El archivo compartido no pudo validarse.", isError = true) },
     )
   }
 

@@ -189,7 +189,10 @@ fun DirectPageStudioDialog(
     }
   }
 
-  Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+  Dialog(
+    onDismissRequest = { if (state.isInlineEditingText) finishInlineEditWithAutoFit(state) else onDismiss() },
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+  ) {
     Surface(modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = MaterialTheme.colorScheme.background) {
       Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -222,28 +225,17 @@ fun DirectPageStudioDialog(
             onRedo = { state.redoLayer() },
             onConfirmApply = { applyCurrentLayers(false, null) },
             onOpenQuickGuide = { state.showQuickGuideDialog = true },
-            onDismissQuickGuideBanner = {
-              state.guideDismissed = true
-              ComposerGuidePreferences.setDismissed(context, true)
-            },
-            onToggleSelectAllLayers = {
-              state.multiSelectedIds = if (state.multiSelectedIds.containsAll(editableLayerIds)) emptySet() else editableLayerIds
-            },
-            onDuplicateSelectedLayers = {
-              val (u, copies) = duplicateLayersGroup(layers, state.multiSelectedIds)
-              state.commitLayers(u, copies.lastOrNull(), true)
-              state.multiSelectedIds = copies
-            },
-            onDeleteSelectedLayers = {
-              state.commitLayers(deleteLayersGroup(layers, state.multiSelectedIds, state.effectiveCoverRgb), null, true)
-              state.multiSelectedIds = emptySet()
-              state.multiSelectActive = false
-            },
+            onDismissQuickGuideBanner = { state.guideDismissed = dismissComposerQuickGuide(context) },
+            onToggleSelectAllLayers = { state.multiSelectedIds = if (state.multiSelectedIds.containsAll(editableLayerIds)) emptySet() else editableLayerIds },
+            onDuplicateSelectedLayers = { duplicateMultiSelectedLayers(state) },
+            onDeleteSelectedLayers = { deleteMultiSelectedLayers(state) },
             onClearMultiSelect = {
               state.multiSelectedIds = emptySet()
               state.multiSelectActive = false
             },
             onDownloadMissingFont = triggerFontDownload,
+            isInlineEditingText = state.isInlineEditingText,
+            onDoneInlineEdit = { finishInlineEditWithAutoFit(state) },
           )
           DirectPageInteractiveCanvas(
             pageNumber = page,
@@ -272,6 +264,8 @@ fun DirectPageStudioDialog(
               }
             },
             onSelectLayer = { id ->
+              if (id != state.editingTextLayerId) finishInlineEditWithAutoFit(state)
+              if (id == null) state.showQuickPositionBar = false
               if (state.multiSelectActive && id != null) {
                 state.multiSelectedIds = if (id in state.multiSelectedIds) state.multiSelectedIds - id else state.multiSelectedIds + id
                 state.selectedLayerId = id
@@ -287,12 +281,15 @@ fun DirectPageStudioDialog(
                 state.multiSelectActive -> {
                   state.multiSelectedIds = if (l.id in state.multiSelectedIds) state.multiSelectedIds - l.id else state.multiSelectedIds + l.id
                 }
-                l is PageComposerLayer.TextBox -> state.showTextBubble = true
+                l is PageComposerLayer.TextBox -> state.startInlineTextEdit(l.id)
+                l is PageComposerLayer.HighlightBox -> state.showQuickPositionBar = true
                 l is PageComposerLayer.ShapeBox || l is PageComposerLayer.StampBox -> state.showVectorStyleSheet = true
               }
             },
             floatingActions = floatingActions,
             multiSelectedIds = state.multiSelectedIds,
+            editingLayerId = state.editingTextLayerId,
+            onInlineTextChange = { id, nextText -> updateInlineLayerText(state, id, nextText) },
             onTransformSelectedLayer = { z, rot -> state.updateSelectedLayer(false) { applyTwoFingerTransformToLayer(it, z, rot) } },
             onMoveSelectedNorm = { dxN, dyN ->
               if (state.multiSelectActive && state.multiSelectedIds.size >= 2) {
@@ -303,6 +300,7 @@ fun DirectPageStudioDialog(
             },
             onResizeSelectedNorm = { dwN, dhN -> state.updateSelectedLayer(false) { resizeComposerLayerNorm(it, dwN, dhN) } },
             onSetSelectedBoundsNorm = { nx, ny, nw, nh -> state.updateSelectedLayer(false) { it.withBounds(nx, ny, nw, nh) } },
+            onLongPressPageNorm = { nx, ny -> createTextBoxAtNormPoint(state, nx, ny, smartProfile, isNewBlankDocument) },
             modifier = Modifier.weight(1f),
           )
           DirectStudioBottomAreaHost(
@@ -339,26 +337,31 @@ fun DirectPageStudioDialog(
             },
             onApplyBoxPreset = { pw, ph -> state.updateSelectedLayer(true) { computePresetLayerBounds(it, pw, ph) } },
             onDismissStyleSheet = { state.showStyleSheet = false },
-            onAddText = {
-              val b = DirectStudioFontActions.createAdaptedTextBox(layers.size, state.selectedFont, activeTextLayer, smartProfile, isNewBlankDocument)
-              state.commitLayers(layers + b, selectId = b.id, recordHistory = true)
-              state.showTextBubble = true
-            },
+            onAddText = { addAdaptedTextLayerToStudio(state, smartProfile, isNewBlankDocument) },
             onAddImage = { launchComposerGalleryPicker(imagePickerLauncher, onSystemPickerLaunching, onNotice, s) },
             onAddSignature = { state.showSignaturePad = true },
             onAddShapeOrStamp = { state.showShapesSheet = true },
-            onAddHighlight = {
-              val y = (0.20f + (layers.size * 0.06f) % 0.58f).coerceAtMost(0.84f)
-              val hi = PageComposerLayer.HighlightBox(xNorm = 0.12f, yNorm = y, widthNorm = 0.56f, heightNorm = 0.036f)
-              state.commitLayers(layers + hi, selectId = hi.id, recordHistory = true)
-            },
+            onAddHighlight = { addHighlightLayerToStudio(state) },
             onAddBlankPage = { onAddBlankPage?.invoke() },
             onOpenTextBubble = floatingActions.onEditText,
             onOpenStylePanel = floatingActions.onOpenStyle,
             onToggleMultiSelect = { state.toggleMultiSelect() },
+            isInlineEditingText = state.isInlineEditingText,
+            canSplitIntoPages = onApplyAutoPaginatedText != null,
+            onSplitIntoPages = { plan -> dispatchInlineAutoSplit(scope, state, page, fontCatalog, plan.chunks, onApplyAutoPaginatedText) },
+            onDoneInlineEdit = { finishInlineEditWithAutoFit(state) },
+            showQuickPositionBar = state.showQuickPositionBar,
+            hasCopiedStyle = state.copiedTextStyle != null,
+            onNudgeSelected = { dx, dy -> nudgeSelectedLayer(state, dx, dy) },
+            onAlignSelectedOnPage = { mode -> alignSelectedLayerOnPage(state, mode) },
+            onUpdateHighlight = { hi -> state.commitLayers(layers.map { if (it.id == hi.id) hi else it }, hi.id, true) },
+            onCopyStyle = { if (state.copyActiveTextStyle()) reportStudioNotice(s.tr("Estilo copiado.", "Style copied."), false) },
+            onPasteStyle = { if (state.pasteStyleToSelectedText()) reportStudioNotice(s.tr("Estilo pegado.", "Style pasted."), false) },
+            onDismissQuickPosition = { state.showQuickPositionBar = false },
           )
         }
-        SnackbarHost(studioSnackbarHost, Modifier.align(Alignment.BottomCenter).padding(bottom = 68.dp).testTag("snackbar_compositor_visual"))
+        val snackbarBottom = if (state.isInlineEditingText) 78.dp else 68.dp
+        SnackbarHost(studioSnackbarHost, Modifier.align(Alignment.BottomCenter).padding(bottom = snackbarBottom).testTag("snackbar_compositor_visual"))
       }
     }
   }

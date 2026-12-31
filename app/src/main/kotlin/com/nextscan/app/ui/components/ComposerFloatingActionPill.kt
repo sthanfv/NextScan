@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Segment
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DropdownMenu
@@ -99,6 +103,7 @@ internal fun ComposerFloatingActionPill(
   onBringForward: () -> Unit,
   onSendBackward: () -> Unit,
   onStartMultiSelect: (() -> Unit)? = null,
+  onOpenPosition: (() -> Unit)? = null,
 ) {
   var pillVisible by remember(selectedLayer.id) { mutableStateOf(!isInteracting) }
   var showScopeMenu by remember(selectedLayer.id) { mutableStateOf(false) }
@@ -123,22 +128,29 @@ internal fun ComposerFloatingActionPill(
     (if (isText) 1 else 0) +
       (if (isText || isVector) 1 else 0) +
       (if (showScopeBtn) 1 else 0) +
+      (if (onOpenPosition != null) 1 else 0) +
       3 // Duplicar + Eliminar + Más
-  val estPillW = with(density) { (btnCount * 40 + 16).dp.toPx() }
-  val pillH = with(density) { 44.dp.toPx() }
-  val gap = with(density) { 12.dp.toPx() }
   val edgeMargin = with(density) { 8.dp.toPx() }
+  val maxPillW = (containerWidthPx - edgeMargin * 2f).coerceAtLeast(1f)
+  val estPillW = with(density) { (btnCount * 48 + (btnCount - 1) * 2 + 12).dp.toPx() }.coerceAtMost(maxPillW)
+  val pillH = with(density) { 52.dp.toPx() }
+  val gap = with(density) { 12.dp.toPx() }
 
-  val spaceAbove = targetTopPx - edgeMargin
-  val spaceBelow = containerHeightPx - (targetTopPx + targetHeightPx) - edgeMargin
-  val pillY =
-    when {
-      spaceAbove >= pillH + gap -> targetTopPx - pillH - gap
-      spaceBelow >= pillH + gap -> targetTopPx + targetHeightPx + gap
-      else -> (targetTopPx + gap).coerceIn(edgeMargin, (containerHeightPx - pillH - edgeMargin).coerceAtLeast(edgeMargin))
-    }
-  val centerX = targetLeftPx + targetWidthPx * 0.5f
-  val pillX = (centerX - estPillW * 0.5f).coerceIn(edgeMargin, (containerWidthPx - estPillW - edgeMargin).coerceAtLeast(edgeMargin))
+  val placement =
+    computeFloatingPillPlacement(
+      targetLeftPx = targetLeftPx,
+      targetTopPx = targetTopPx,
+      targetWidthPx = targetWidthPx,
+      targetHeightPx = targetHeightPx,
+      pillWidthPx = estPillW,
+      pillHeightPx = pillH,
+      containerWidthPx = containerWidthPx,
+      containerHeightPx = containerHeightPx,
+      gapPx = gap,
+      edgeMarginPx = edgeMargin,
+    )
+  val pillX = placement.xPx
+  val pillY = placement.yPx
 
   Box(
     modifier =
@@ -160,14 +172,14 @@ internal fun ComposerFloatingActionPill(
       ) {
         CompositionLocalProvider(LocalContentColor provides Color(0xFFF3F5FA)) {
         Row(
-          modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+          modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
           if (isText) {
             IconButton(
               onClick = onEditText,
-              modifier = Modifier.size(38.dp).testTag("btn_pill_editar"),
+              modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_pill_editar"),
             ) {
               Icon(Icons.Rounded.Edit, contentDescription = tr("Editar texto", "Edit text"), modifier = Modifier.size(19.dp))
             }
@@ -175,7 +187,7 @@ internal fun ComposerFloatingActionPill(
           if (isText || isVector) {
             IconButton(
               onClick = onOpenStyle,
-              modifier = Modifier.size(38.dp).testTag("btn_pill_estilo"),
+              modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_pill_estilo"),
             ) {
               Icon(
                 if (isText) Icons.Rounded.FormatSize else Icons.Rounded.Palette,
@@ -188,7 +200,7 @@ internal fun ComposerFloatingActionPill(
             Box {
               IconButton(
                 onClick = { showScopeMenu = true },
-                modifier = Modifier.size(38.dp).testTag("btn_pill_alcance"),
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_pill_alcance"),
               ) {
                 Icon(Icons.AutoMirrored.Rounded.Segment, contentDescription = tr("Alcance de selección", "Selection scope"), modifier = Modifier.size(19.dp))
               }
@@ -238,15 +250,23 @@ internal fun ComposerFloatingActionPill(
               }
             }
           }
+          if (onOpenPosition != null) {
+            IconButton(
+              onClick = onOpenPosition,
+              modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_pill_posicion"),
+            ) {
+              Icon(Icons.Rounded.Tune, contentDescription = tr("Posición y ajuste fino", "Position & fine tuning"), modifier = Modifier.size(19.dp))
+            }
+          }
           IconButton(
             onClick = onDuplicate,
-            modifier = Modifier.size(38.dp).testTag("btn_pill_duplicar"),
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_pill_duplicar"),
           ) {
             Icon(Icons.Rounded.ContentCopy, contentDescription = tr("Duplicar", "Duplicate"), modifier = Modifier.size(18.dp))
           }
           IconButton(
             onClick = onDelete,
-            modifier = Modifier.size(38.dp).testTag("btn_pill_eliminar"),
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_pill_eliminar"),
           ) {
             Icon(
               Icons.Rounded.DeleteOutline,
@@ -258,7 +278,7 @@ internal fun ComposerFloatingActionPill(
           Box {
             IconButton(
               onClick = { showMoreMenu = true },
-              modifier = Modifier.size(38.dp).testTag("btn_pill_mas"),
+              modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_pill_mas"),
             ) {
               Icon(Icons.Rounded.MoreHoriz, contentDescription = tr("Más opciones", "More options"), modifier = Modifier.size(19.dp))
             }
@@ -326,3 +346,39 @@ internal fun ComposerFloatingActionPill(
     }
   }
 }
+
+/** Posición calculada en píxeles para la cápsula flotante contextual. */
+internal data class FloatingPillPlacement(val xPx: Float, val yPx: Float)
+
+/**
+ * Calcula dónde anclar la cápsula flotante sin tapar el membrete superior ni salirse del lienzo:
+ * prioriza arriba si hay espacio, luego abajo, y si la capa ocupa casi toda la hoja se fija al pie.
+ */
+internal fun computeFloatingPillPlacement(
+  targetLeftPx: Float,
+  targetTopPx: Float,
+  targetWidthPx: Float,
+  targetHeightPx: Float,
+  pillWidthPx: Float,
+  pillHeightPx: Float,
+  containerWidthPx: Float,
+  containerHeightPx: Float,
+  gapPx: Float,
+  edgeMarginPx: Float,
+): FloatingPillPlacement {
+  val spaceAbove = targetTopPx - edgeMarginPx
+  val spaceBelow = containerHeightPx - (targetTopPx + targetHeightPx) - edgeMarginPx
+  val pillY =
+    when {
+      spaceAbove >= pillHeightPx + gapPx -> targetTopPx - pillHeightPx - gapPx
+      spaceBelow >= pillHeightPx + gapPx -> targetTopPx + targetHeightPx + gapPx
+      else -> (containerHeightPx - pillHeightPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+    }
+  val centerX = targetLeftPx + targetWidthPx * 0.5f
+  val maxX = (containerWidthPx - pillWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+  return FloatingPillPlacement(
+    xPx = (centerX - pillWidthPx * 0.5f).coerceIn(edgeMarginPx, maxX),
+    yPx = pillY.coerceIn(edgeMarginPx, (containerHeightPx - pillHeightPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)),
+  )
+}
+

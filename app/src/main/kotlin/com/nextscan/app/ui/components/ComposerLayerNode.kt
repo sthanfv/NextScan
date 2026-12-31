@@ -17,31 +17,44 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.nextscan.app.data.pdf.LocalMultiPagePdfCompiler
+import com.nextscan.app.domain.model.AutoPaginationLimits
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.ui.theme.tr
@@ -64,6 +77,9 @@ internal fun ComposerLayerNode(
   layerZIndex: Float = 1f,
   pageHeightPt: Float = 842f,
   isMultiSelected: Boolean = false,
+  isEditingInline: Boolean = false,
+  onInlineTextChange: (String) -> Unit = {},
+  onInlineCursorRectChange: (Rect) -> Unit = {},
   onTap: () -> Unit,
   onDragStart: () -> Unit,
   onDragEnd: () -> Unit,
@@ -110,7 +126,7 @@ internal fun ComposerLayerNode(
 
   val baseModifier =
     Modifier
-      .zIndex(layerZIndex)
+      .zIndex(if (isEditingInline) 1001f else layerZIndex)
       .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
       .then(sizeModifier)
       .then(
@@ -121,18 +137,25 @@ internal fun ComposerLayerNode(
         },
       )
       .border(borderWidth, borderColor, RoundedCornerShape(3.dp))
-      .clickable { currentOnTap() }
-      .pointerInput(layer.id) {
-        detectDragGestures(
-          onDragStart = { currentOnDragStart() },
-          onDragEnd = { currentOnDragEnd() },
-          onDragCancel = { currentOnDragEnd() },
-          onDrag = { change, drag ->
-            change.consume()
-            currentOnDragDelta(drag.x, drag.y)
-          },
-        )
-      }
+      .then(
+        if (isEditingInline) {
+          Modifier
+        } else {
+          Modifier
+            .clickable { currentOnTap() }
+            .pointerInput(layer.id) {
+              detectDragGestures(
+                onDragStart = { currentOnDragStart() },
+                onDragEnd = { currentOnDragEnd() },
+                onDragCancel = { currentOnDragEnd() },
+                onDrag = { change, drag ->
+                  change.consume()
+                  currentOnDragDelta(drag.x, drag.y)
+                },
+              )
+            }
+        },
+      )
       .then(if (isSelected) Modifier.testTag("caja_activa_estudio") else Modifier.testTag("capa_${layer.id}"))
 
   when (layer) {
@@ -152,6 +175,8 @@ internal fun ComposerLayerNode(
       val fontPx = (layer.fontSizePt / safePageHPt) * fittedRect.height
       val scaledSp = (fontPx / (density.density * density.fontScale.coerceAtLeast(0.5f))).sp
       val safeFontSp = if (scaledSp.value >= 6f) scaledSp else 7.sp
+      val letterPx = (layer.charSpacingPt / safePageHPt) * fittedRect.height
+      val safeLetterSp = (letterPx / (density.density * density.fontScale.coerceAtLeast(0.5f))).sp
       val textAlign =
         when (layer.alignment) {
           ComposerTextAlignment.LEFT -> TextAlign.Start
@@ -159,6 +184,10 @@ internal fun ComposerLayerNode(
           ComposerTextAlignment.RIGHT -> TextAlign.End
           ComposerTextAlignment.JUSTIFY -> TextAlign.Justify
         }
+      val textColor = Color(0xFF000000L or layer.textRgb.toLong())
+      val fontFamily = resolveTextFont(layer)
+      val fontWeight = if (layer.isBold) FontWeight.Bold else FontWeight.Normal
+      val fontStyle = if (layer.isItalic) FontStyle.Italic else FontStyle.Normal
       Box(
         modifier =
           baseModifier
@@ -168,15 +197,95 @@ internal fun ComposerLayerNode(
             )
             .padding(horizontal = 2.dp),
       ) {
-        if (layer.text.isNotBlank()) {
+        if (isEditingInline) {
+          val focusRequester = remember(layer.id) { FocusRequester() }
+          val keyboardController = LocalSoftwareKeyboardController.current
+          var fieldValue by remember(layer.id) {
+            mutableStateOf(TextFieldValue(text = layer.text, selection = TextRange(layer.text.length)))
+          }
+          var lastTextLayout by remember(layer.id) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+          var lastReportedCursorY by remember(layer.id) { mutableStateOf(-1f) }
+          var lastReportedCanvasH by remember(layer.id) { mutableStateOf(-1f) }
+          LaunchedEffect(layer.text) {
+            if (layer.text != fieldValue.text) {
+              val clampedSel = fieldValue.selection.end.coerceIn(0, layer.text.length)
+              fieldValue = TextFieldValue(text = layer.text, selection = TextRange(clampedSel))
+            }
+          }
+          LaunchedEffect(layer.id) {
+            focusRequester.requestFocus()
+            keyboardController?.show()
+          }
+          LaunchedEffect(fieldValue.selection, lastTextLayout, fittedRect.height) {
+            val layout = lastTextLayout ?: return@LaunchedEffect
+            val cursorOffset = fieldValue.selection.end.coerceIn(0, layout.layoutInput.text.length)
+            val rect = layout.getCursorRect(cursorOffset)
+            val cursorMoved = kotlin.math.abs(rect.center.y - lastReportedCursorY) > 1f
+            val viewportResized = kotlin.math.abs(fittedRect.height - lastReportedCanvasH) > 1f
+            if (cursorMoved || viewportResized) {
+              lastReportedCursorY = rect.center.y
+              lastReportedCanvasH = fittedRect.height
+              onInlineCursorRectChange(rect)
+            }
+          }
+          BasicTextField(
+            value = fieldValue,
+            onValueChange = { next ->
+              val bounded =
+                if (next.text.length <= AutoPaginationLimits.MAX_TOTAL_CHARS) {
+                  next
+                } else {
+                  val clipped = next.text.take(AutoPaginationLimits.MAX_TOTAL_CHARS)
+                  TextFieldValue(clipped, TextRange(next.selection.end.coerceAtMost(clipped.length)))
+                }
+              val textChanged = bounded.text != fieldValue.text
+              fieldValue = bounded
+              if (textChanged) onInlineTextChange(bounded.text)
+            },
+            textStyle =
+              TextStyle(
+                color = textColor,
+                fontFamily = fontFamily,
+                fontSize = safeFontSp,
+                letterSpacing = safeLetterSp,
+                lineHeight = safeFontSp * layer.lineSpacingMult,
+                fontWeight = fontWeight,
+                fontStyle = fontStyle,
+                textAlign = textAlign,
+              ),
+            cursorBrush = SolidColor(primary),
+            onTextLayout = { layout ->
+              if (lastTextLayout != layout) lastTextLayout = layout
+            },
+            decorationBox = { innerTextField ->
+              Box(modifier = Modifier.fillMaxWidth()) {
+                if (fieldValue.text.isEmpty()) {
+                  Text(
+                    text = tr("Escribe aquí…", "Type here…"),
+                    color = textColor.copy(alpha = 0.42f),
+                    fontFamily = fontFamily,
+                    fontSize = safeFontSp,
+                    lineHeight = safeFontSp * layer.lineSpacingMult,
+                    fontStyle = FontStyle.Italic,
+                    textAlign = textAlign,
+                    modifier = Modifier.fillMaxWidth(),
+                  )
+                }
+                innerTextField()
+              }
+            },
+            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("input_inline_lienzo"),
+          )
+        } else if (layer.text.isNotBlank()) {
           Text(
             text = layer.text,
-            color = Color(0xFF000000L or layer.textRgb.toLong()),
-            fontFamily = resolveTextFont(layer),
+            color = textColor,
+            fontFamily = fontFamily,
             fontSize = safeFontSp,
+            letterSpacing = safeLetterSp,
             lineHeight = safeFontSp * layer.lineSpacingMult,
-            fontWeight = if (layer.isBold) FontWeight.Bold else FontWeight.Normal,
-            fontStyle = if (layer.isItalic) FontStyle.Italic else FontStyle.Normal,
+            fontWeight = fontWeight,
+            fontStyle = fontStyle,
             textAlign = textAlign,
             modifier = Modifier.fillMaxWidth(),
           )

@@ -248,13 +248,23 @@ fun ProtectPdfPasswordDialog(
     }
   }
 
+  val isCharsetCompatible = isPdfAes128PasswordCompatible(password)
   val validationError =
     when {
+      password.isNotEmpty() && !isCharsetCompatible ->
+        tr("Usa solo letras latinas, números o signos estándar (sin emojis).", "Use only Latin letters, numbers, or standard symbols (no emojis).")
       password.isNotEmpty() && password.length < 4 -> strings.protectTooShortError
+      password.length > MAX_PDF_PASSWORD_LENGTH ->
+        tr("La contraseña admite hasta $MAX_PDF_PASSWORD_LENGTH caracteres.", "Password supports up to $MAX_PDF_PASSWORD_LENGTH characters.")
       confirm.isNotEmpty() && password != confirm -> strings.protectMismatchError
       else -> null
     }
-  val canSubmit = !isBusy && !submitted && password.length >= 4 && password == confirm
+  val canSubmit =
+    !isBusy &&
+      !submitted &&
+      password.length in 4..MAX_PDF_PASSWORD_LENGTH &&
+      isCharsetCompatible &&
+      password == confirm
 
   AlertDialog(
     onDismissRequest = { if (!isBusy && !submitted) onDismiss() },
@@ -277,20 +287,24 @@ fun ProtectPdfPasswordDialog(
         }
         OutlinedTextField(
           value = password,
-          onValueChange = { password = it },
+          onValueChange = { password = it.take(MAX_PDF_PASSWORD_LENGTH + 1) },
           singleLine = true,
           label = { Text(strings.protectPasswordLabel) },
           visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
           trailingIcon = {
             IconButton(onClick = { visible = !visible }, modifier = Modifier.size(48.dp)) {
-              Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, contentDescription = null)
+              Icon(
+                imageVector = if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                contentDescription = if (visible) tr("Ocultar contraseña", "Hide password") else tr("Mostrar contraseña", "Show password"),
+              )
             }
           },
+          isError = password.isNotEmpty() && (!isCharsetCompatible || password.length > MAX_PDF_PASSWORD_LENGTH),
           modifier = Modifier.fillMaxWidth().testTag("input_nueva_clave_pdf"),
         )
         OutlinedTextField(
           value = confirm,
-          onValueChange = { confirm = it },
+          onValueChange = { confirm = it.take(MAX_PDF_PASSWORD_LENGTH + 1) },
           singleLine = true,
           label = { Text(strings.protectConfirmLabel) },
           visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -305,7 +319,7 @@ fun ProtectPdfPasswordDialog(
     confirmButton = {
       Button(
         onClick = {
-          if (!submitted && !isBusy) {
+          if (!submitted && !isBusy && canSubmit) {
             submitted = true
             val chars = password.toCharArray()
             password = ""
@@ -326,3 +340,9 @@ fun ProtectPdfPasswordDialog(
     },
   )
 }
+
+internal const val MAX_PDF_PASSWORD_LENGTH = 64
+
+/** Verifica que la contraseña use caracteres imprimibles ISO-8859-1 compatibles con PDF AES-128 `/V 4 /R 4`. */
+internal fun isPdfAes128PasswordCompatible(password: String): Boolean =
+  password.all { ch -> ch.code in 0x20..0x7E || ch.code in 0xA0..0xFF }

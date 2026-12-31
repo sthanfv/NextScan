@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -141,7 +143,8 @@ internal fun ComposerVectorStyleSheet(
             modifier = Modifier.fillMaxWidth(),
           )
           VectorColorPaletteRow(selectedRgb = layer.colorRgb, onSelect = { onUpdateStamp(layer.copy(colorRgb = it)) })
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          var showStampDatePicker by remember(layer.id) { mutableStateOf(false) }
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FilterChip(
               selected = !layer.dateLabel.isNullOrBlank(),
               onClick = {
@@ -149,11 +152,32 @@ internal fun ComposerVectorStyleSheet(
                 onUpdateStamp(layer.copy(dateLabel = nextDate))
               },
               label = { Text(tr("Mostrar fecha", "Show date")) },
+              modifier = Modifier.heightIn(min = 48.dp),
             )
+            if (!layer.dateLabel.isNullOrBlank()) {
+              AssistChip(
+                onClick = { showStampDatePicker = true },
+                leadingIcon = { Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text(layer.dateLabel) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("btn_sello_ajustar_fecha_hora"),
+              )
+            }
             FilterChip(
               selected = layer.tilted,
               onClick = { onUpdateStamp(layer.copy(tilted = !layer.tilted)) },
               label = { Text(if (layer.tilted) tr("Inclinado (-12°)", "Tilted (-12°)") else tr("Recto (0°)", "Straight (0°)")) },
+              modifier = Modifier.heightIn(min = 48.dp),
+            )
+          }
+          if (showStampDatePicker) {
+            TactileDateTimePickerSheet(
+              title = tr("Fecha y hora del sello", "Stamp date and time"),
+              initial = TactileDateTimeSelection.parseOrNow(layer.dateLabel),
+              onDismiss = { showStampDatePicker = false },
+              onConfirm = { _, formatted ->
+                onUpdateStamp(layer.copy(dateLabel = formatted))
+                showStampDatePicker = false
+              },
             )
           }
           if (availableFonts.isNotEmpty()) {

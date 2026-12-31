@@ -29,12 +29,15 @@
 -keep class com.googlecode.tesseract.android.TessBaseAPI$ProgressValues { *; }
 -keep interface com.googlecode.tesseract.android.TessBaseAPI$ProgressNotifier { *; }
 
-# 4. Eliminación de logs informativos/depuración en compilaciones release (evita fuga de metadatos en logcat)
+# 4. Eliminación total de logs de depuración y diagnóstico en compilaciones release (evita fuga de rutas/metadatos en logcat)
 -assumenosideeffects class android.util.Log {
     public static boolean isLoggable(java.lang.String, int);
     public static int v(...);
     public static int d(...);
     public static int i(...);
+    public static int w(...);
+    public static int e(...);
+    public static int wtf(...);
 }
 
 # 5. Diagnóstico seguro en producción: conserva números de línea sin exponer nombres de archivos fuente internos

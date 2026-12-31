@@ -10,9 +10,25 @@ import androidx.compose.runtime.setValue
 import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.ocr.DocumentSmartProfile
 import com.nextscan.app.data.ocr.PageSelectionMode
+import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.domain.model.PageComposerLayer
+
+/** Instantánea tipográfica copiada desde una capa de texto para pegarla en otro bloque en 1 toque. */
+internal data class CopiedTextStyle(
+  val fontId: String,
+  val familyClass: String,
+  val fontSizePt: Float,
+  val lineSpacingMult: Float,
+  val charSpacingPt: Float,
+  val textRgb: Int,
+  val coverBackground: Boolean,
+  val coverRgb: Int,
+  val isBold: Boolean,
+  val isItalic: Boolean,
+  val alignment: ComposerTextAlignment,
+)
 
 /**
  * Contenedor de estado dedicado para `DirectPageStudioDialog`: centraliza historial multipágina,
@@ -51,11 +67,15 @@ internal class DirectStudioStateHolder(
   var selectionMode by mutableStateOf(PageSelectionMode.PARAGRAPHS)
 
   var showTextBubble by mutableStateOf(false)
+  var editingTextLayerId by mutableStateOf<String?>(null)
+  var inlineEditOriginalText by mutableStateOf<String?>(null)
+  var copiedTextStyle by mutableStateOf<CopiedTextStyle?>(null)
   var showStyleSheet by mutableStateOf(false)
   var showAddFontDialog by mutableStateOf(false)
   var showSignaturePad by mutableStateOf(false)
   var showShapesSheet by mutableStateOf(false)
   var showVectorStyleSheet by mutableStateOf(false)
+  var showQuickPositionBar by mutableStateOf(false)
   var isApplying by mutableStateOf(false)
 
   val effectiveCoverRgb: Int
@@ -77,6 +97,12 @@ internal class DirectStudioStateHolder(
     get() =
       (selectedLayer as? PageComposerLayer.TextBox)
         ?: layers.filterIsInstance<PageComposerLayer.TextBox>().lastOrNull()
+
+  val isInlineEditingText: Boolean
+    get() =
+      editingTextLayerId != null &&
+        selectedLayer?.id == editingTextLayerId &&
+        selectedLayer is PageComposerLayer.TextBox
 
   val canBringForward: Boolean
     get() = selectedLayerIdx in 0 until layers.lastIndex
@@ -106,10 +132,79 @@ internal class DirectStudioStateHolder(
     commitLayers(updated, targetId, recordHistory)
   }
 
+  fun startInlineTextEdit(layerId: String) {
+    if (layerId in lockedLayerIds) return
+    val target = layers.firstOrNull { it.id == layerId } as? PageComposerLayer.TextBox ?: return
+    selectedLayerId = layerId
+    editingTextLayerId = layerId
+    inlineEditOriginalText = target.text
+    showTextBubble = false
+    showStyleSheet = false
+    showVectorStyleSheet = false
+    showQuickPositionBar = false
+    multiSelectActive = false
+    multiSelectedIds = emptySet()
+  }
+
+  fun finishInlineTextEdit() {
+    editingTextLayerId = null
+    inlineEditOriginalText = null
+  }
+
+  fun copyActiveTextStyle(): Boolean {
+    val src = activeTextLayer ?: return false
+    copiedTextStyle =
+      CopiedTextStyle(
+        fontId = src.fontId,
+        familyClass = src.familyClass,
+        fontSizePt = src.fontSizePt,
+        lineSpacingMult = src.lineSpacingMult,
+        charSpacingPt = src.charSpacingPt,
+        textRgb = src.textRgb,
+        coverBackground = src.coverBackground,
+        coverRgb = src.coverRgb,
+        isBold = src.isBold,
+        isItalic = src.isItalic,
+        alignment = src.alignment,
+      )
+    return true
+  }
+
+  fun pasteStyleToSelectedText(): Boolean {
+    val style = copiedTextStyle ?: return false
+    val target = selectedLayer as? PageComposerLayer.TextBox ?: return false
+    userManuallyPickedStyle = true
+    availableFonts.firstOrNull { it.id == style.fontId }?.let { selectedFont = it }
+    updateSelectedLayer(recordHistory = true) { l ->
+      if (l is PageComposerLayer.TextBox && l.id == target.id) {
+        autoFitTextBoxToContent(
+          l.copy(
+            fontId = style.fontId,
+            familyClass = style.familyClass,
+            fontSizePt = style.fontSizePt,
+            lineSpacingMult = style.lineSpacingMult,
+            charSpacingPt = style.charSpacingPt,
+            textRgb = style.textRgb,
+            coverBackground = style.coverBackground,
+            coverRgb = style.coverRgb,
+            isBold = style.isBold,
+            isItalic = style.isItalic,
+            alignment = style.alignment,
+          ),
+        )
+      } else {
+        l
+      }
+    }
+    return true
+  }
+
   fun switchPage(nextPage: Int) {
     if (nextPage == page) return
     history = history.switchPage(nextPage)
     selectedLayerId = null
+    finishInlineTextEdit()
+    showQuickPositionBar = false
     lockedLayerIds = emptySet()
     multiSelectActive = false
     multiSelectedIds = emptySet()
@@ -117,25 +212,44 @@ internal class DirectStudioStateHolder(
   }
 
   fun undoLayer() {
+    val activeInlineId = editingTextLayerId
     val prev = history.undo() ?: return
     history = prev
-    selectedLayerId = prev.layersFor(prev.currentPage).lastOrNull()?.id
+    val restoredLayers = prev.layersFor(prev.currentPage)
+    val keepInline = activeInlineId != null && restoredLayers.any { it.id == activeInlineId && it is PageComposerLayer.TextBox }
+    if (keepInline) {
+      selectedLayerId = activeInlineId
+    } else {
+      finishInlineTextEdit()
+      selectedLayerId = restoredLayers.lastOrNull()?.id
+    }
   }
 
   fun redoLayer() {
+    val activeInlineId = editingTextLayerId
     val next = history.redo() ?: return
     history = next
-    selectedLayerId = next.layersFor(next.currentPage).lastOrNull()?.id
+    val restoredLayers = next.layersFor(next.currentPage)
+    val keepInline = activeInlineId != null && restoredLayers.any { it.id == activeInlineId && it is PageComposerLayer.TextBox }
+    if (keepInline) {
+      selectedLayerId = activeInlineId
+    } else {
+      finishInlineTextEdit()
+      selectedLayerId = restoredLayers.lastOrNull()?.id
+    }
   }
 
   fun deleteSelectedLayer() {
     val id = selectedLayerId ?: return
+    finishInlineTextEdit()
     val (updated, nextSel) =
       DirectStudioFontActions.deleteLayerWithOriginCleanup(layers, id, effectiveCoverRgb)
     commitLayers(updated, selectId = nextSel, recordHistory = true)
   }
 
   fun startMultiSelect() {
+    editingTextLayerId = null
+    inlineEditOriginalText = null
     multiSelectActive = true
     multiSelectedIds = selectedLayerId?.let { setOf(it) } ?: editableLayerIds.take(1).toSet()
   }
@@ -160,6 +274,8 @@ internal class DirectStudioStateHolder(
         smartProfile = smartProfile,
         coverRgb = effectiveCoverRgb,
       ) ?: return
+    editingTextLayerId = null
+    inlineEditOriginalText = null
     userManuallyPickedStyle = true
     selectionMode = PageSelectionMode.HIDDEN
     commitLayers(listOf(allBox), selectId = allBox.id, recordHistory = true)
@@ -167,16 +283,22 @@ internal class DirectStudioStateHolder(
 
   fun toggleSelectedLock() {
     val id = selectedLayerId ?: return
-    lockedLayerIds = if (id in lockedLayerIds) lockedLayerIds - id else lockedLayerIds + id
+    val nextLocked = if (id in lockedLayerIds) lockedLayerIds - id else lockedLayerIds + id
+    lockedLayerIds = nextLocked
+    if (id in nextLocked && editingTextLayerId == id) {
+      finishInlineTextEdit()
+    }
   }
 
   fun dismissAllOverlays() {
     showTextBubble = false
+    finishInlineTextEdit()
     showStyleSheet = false
     showAddFontDialog = false
     showSignaturePad = false
     showShapesSheet = false
     showVectorStyleSheet = false
+    showQuickPositionBar = false
   }
 }
 

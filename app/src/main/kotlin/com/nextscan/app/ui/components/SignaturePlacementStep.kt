@@ -224,10 +224,17 @@ internal fun SignaturePlacementStep(
       @Suppress("DEPRECATION")
       Slider(value = sigWidth, onValueChange = onChangeWidth, valueRange = 0.14f..0.60f, modifier = Modifier.weight(1f))
     }
+    var stampSubmitted by remember { mutableStateOf(false) }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text(tr("Cambiar firma", "Change signature")) }
+      OutlinedButton(onClick = onBack, enabled = !stampSubmitted, modifier = Modifier.weight(1f)) { Text(tr("Cambiar firma", "Change signature")) }
       Button(
-        onClick = { onConfirm(sigAspect) },
+        onClick = {
+          if (!stampSubmitted) {
+            stampSubmitted = true
+            onConfirm(sigAspect)
+          }
+        },
+        enabled = !stampSubmitted,
         modifier = Modifier.weight(1.2f).testTag("btn_estampar_firma"),
       ) { Text(tr("Estampar firma", "Stamp signature")) }
     }

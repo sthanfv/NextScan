@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -19,6 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -55,14 +58,13 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.nextscan.app.core.DocumentSecurityValidator
+import com.nextscan.app.core.runCancelSafeCatching
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfSignaturePlacement
 import com.nextscan.app.ui.theme.nextScanStrings
 import com.nextscan.app.ui.theme.tr
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -70,6 +72,7 @@ import kotlinx.coroutines.withContext
 
 private val INK_BLACK = Color(0xFF0F172A)
 private val INK_BLUE = Color(0xFF1D4ED8)
+internal const val MAX_SIGNATURE_PHOTO_BYTES = 12 * 1024 * 1024
 
 /**
  * Diálogo de firma manuscrita caligráfica HD (curvas Bézier suaves) con soporte de importación
@@ -93,37 +96,53 @@ fun SignaturePadDialog(
   var canvasSize by remember { mutableStateOf(IntSize(640, 260)) }
   var inkColor by remember { mutableStateOf(INK_BLACK) }
   var includeDate by remember { mutableStateOf(true) }
+  var signatureDateTime by remember { mutableStateOf(TactileDateTimeSelection.now(includeTime = false)) }
+  var showDatePickerSheet by remember { mutableStateOf(false) }
   var activeSignaturePng by remember { mutableStateOf<ByteArray?>(null) }
   var photoError by remember { mutableStateOf<String?>(null) }
+  var isImportingPhoto by remember { mutableStateOf(false) }
+  var isAdvancingStep by remember { mutableStateOf(false) }
 
   var targetPage by remember(document.pageCount) { mutableIntStateOf(1) }
   var posX by remember { mutableFloatStateOf(0.54f) }
   var posY by remember { mutableFloatStateOf(0.76f) }
   var sigWidth by remember { mutableFloatStateOf(0.34f) }
 
-  val formattedDate = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date()) }
+  val formattedDate = signatureDateTime.formatCompact()
   val todayText = tr("Firmado $formattedDate", "Signed $formattedDate")
 
   val handlePickedSignatureUri: (android.net.Uri?) -> Unit = { uri ->
-    if (uri != null) {
+    if (uri != null && !isImportingPhoto) {
+      isImportingPhoto = true
       scope.launch {
-        val result =
-          withContext(Dispatchers.Default) {
-            runCatching {
-              val bytes =
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                  ?: throw IllegalArgumentException(s.tr("No se pudo leer la imagen seleccionada.", "Could not read selected image."))
-              SignatureInkProcessor.extractSignaturePngFromPhoto(bytes, inkColor.toArgb()).getOrThrow()
+        try {
+          val result =
+            withContext(Dispatchers.IO) {
+              runCancelSafeCatching {
+                DocumentSecurityValidator.validateIncomingUris(context, listOf(uri), maxCount = 1).getOrThrow()
+                val rawBytes =
+                  context.contentResolver.openInputStream(uri)?.let { stream ->
+                    DocumentSecurityValidator.readStreamBounded(
+                      input = stream,
+                      maxBytes = MAX_SIGNATURE_PHOTO_BYTES,
+                      overflowMessage = s.tr("La foto de firma supera el límite seguro de 12 MB.", "Signature photo exceeds the 12 MB limit."),
+                    )
+                  } ?: throw IllegalArgumentException(s.tr("No se pudo leer la imagen seleccionada.", "Could not read selected image."))
+                DocumentSecurityValidator.validateImageBytes(rawBytes, maxBytes = MAX_SIGNATURE_PHOTO_BYTES).getOrThrow()
+                SignatureInkProcessor.extractSignaturePngFromPhoto(rawBytes, inkColor.toArgb()).getOrThrow()
+              }
             }
-          }
-        result.fold(
-          onSuccess = { png ->
-            photoError = null
-            activeSignaturePng = png
-            step = 1
-          },
-          onFailure = { err -> photoError = err.message ?: s.tr("No se pudo extraer la firma de la imagen.", "Could not extract signature from image.") },
-        )
+          result.fold(
+            onSuccess = { png ->
+              photoError = null
+              activeSignaturePng = png
+              step = 1
+            },
+            onFailure = { err -> photoError = err.message ?: s.tr("No se pudo extraer la firma de la imagen.", "Could not extract signature from image.") },
+          )
+        } finally {
+          isImportingPhoto = false
+        }
       }
     }
   }
@@ -237,9 +256,25 @@ fun SignaturePadDialog(
             color = if (photoError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
           )
 
-          Row(verticalAlignment = Alignment.CenterVertically) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
             Checkbox(checked = includeDate, onCheckedChange = { includeDate = it })
-            Text(tr("Añadir sello debajo: $todayText", "Add date stamp below: $todayText"), style = MaterialTheme.typography.bodySmall)
+            Text(
+              text = tr("Sello:", "Stamp:"),
+              style = MaterialTheme.typography.bodySmall,
+              fontWeight = FontWeight.Medium,
+            )
+            if (includeDate) {
+              AssistChip(
+                onClick = { showDatePickerSheet = true },
+                leadingIcon = { Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text(formattedDate, maxLines = 1) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("btn_firma_ajustar_fecha_hora"),
+              )
+            }
           }
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -249,17 +284,21 @@ fun SignaturePadDialog(
                 currentStroke = emptyList()
                 photoError = null
               },
-              modifier = Modifier.weight(1f),
+              enabled = !isImportingPhoto,
+              modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) { Text(tr("Limpiar", "Clear")) }
 
             OutlinedButton(
               onClick = {
-                onSystemPickerLaunching()
-                runCatching { pickPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                  .recoverCatching { pickPhotoFallback.launch("image/*") }
-                  .onFailure { photoError = s.tr("No se pudo abrir la galería en este teléfono.", "Could not open gallery on this device.") }
+                if (!isImportingPhoto) {
+                  onSystemPickerLaunching()
+                  runCatching { pickPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                    .recoverCatching { pickPhotoFallback.launch("image/*") }
+                    .onFailure { photoError = s.tr("No se pudo abrir la galería en este teléfono.", "Could not open gallery on this device.") }
+                }
               },
-              modifier = Modifier.weight(1.3f).testTag("btn_importar_foto_firma"),
+              enabled = !isImportingPhoto,
+              modifier = Modifier.weight(1.3f).heightIn(min = 48.dp).testTag("btn_importar_foto_firma"),
             ) {
               Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(17.dp))
               Text(tr(" Foto de firma", " Signature photo"))
@@ -271,21 +310,26 @@ fun SignaturePadDialog(
                   activeSignaturePng = savedSignaturePng
                   step = 1
                 },
-                modifier = Modifier.weight(1.1f),
+                enabled = !isImportingPhoto,
+                modifier = Modifier.weight(1.1f).heightIn(min = 48.dp),
               ) { Text(tr("Guardada", "Saved")) }
             }
           }
 
           Button(
             onClick = {
-              val png = SignatureInkProcessor.renderStrokesToHdPng(strokes.toList(), canvasSize, inkColor.toArgb())
-              if (png != null) {
-                activeSignaturePng = png
-                step = 1
+              if (!isAdvancingStep) {
+                isAdvancingStep = true
+                val png = SignatureInkProcessor.renderStrokesToHdPng(strokes.toList(), canvasSize, inkColor.toArgb())
+                if (png != null) {
+                  activeSignaturePng = png
+                  step = 1
+                }
+                isAdvancingStep = false
               }
             },
-            enabled = strokes.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth().testTag("btn_continuar_ubicacion_firma"),
+            enabled = strokes.isNotEmpty() && !isImportingPhoto && !isAdvancingStep,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_continuar_ubicacion_firma"),
           ) { Text(tr("Siguiente: ubicar firma en la hoja →", "Next: position signature on page →")) }
         } else {
           SignaturePlacementStep(
@@ -322,6 +366,17 @@ fun SignaturePadDialog(
           )
         }
       }
+    }
+    if (showDatePickerSheet) {
+      TactileDateTimePickerSheet(
+        title = tr("Fecha y hora de la firma", "Signature date and time"),
+        initial = signatureDateTime,
+        onDismiss = { showDatePickerSheet = false },
+        onConfirm = { picked, _ ->
+          signatureDateTime = picked
+          showDatePickerSheet = false
+        },
+      )
     }
   }
 }

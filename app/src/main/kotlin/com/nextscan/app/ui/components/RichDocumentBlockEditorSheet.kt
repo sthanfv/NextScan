@@ -49,12 +49,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.domain.model.RichDocBlock
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
-import com.nextscan.app.ui.theme.nextScanStrings
 import com.nextscan.app.ui.theme.tr
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.roundToInt
+
+internal const val MAX_RICH_LIST_ITEMS = 40
+internal const val MAX_RICH_TABLE_ROWS = 40
 
 /**
  * Hoja modal de edición detallada para cualquier bloque del **Redactor Profesional de Documentos**:
@@ -72,35 +71,44 @@ internal fun RichDocBlockEditorSheet(
   @Suppress("DEPRECATION")
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   var edited by remember(block) { mutableStateOf(block) }
+  var submitted by remember(block) { mutableStateOf(false) }
 
   ModalBottomSheet(
-    onDismissRequest = onDismiss,
+    onDismissRequest = { if (!submitted) onDismiss() },
     sheetState = sheetState,
     containerColor = nextScanSheetContainerColor(),
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     modifier = Modifier.testTag("sheet_editar_bloque_doc"),
   ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).verticalScroll(rememberScrollState()),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      when (val b = edited) {
-        is RichDocBlock.Heading -> HeadingEditorForm(b) { edited = it }
-        is RichDocBlock.Paragraph -> ParagraphEditorForm(b) { edited = it }
-        is RichDocBlock.BulletList -> BulletListEditorForm(b) { edited = it }
-        is RichDocBlock.Table -> TableEditorForm(b) { edited = it }
-        is RichDocBlock.Callout -> CalloutEditorForm(b) { edited = it }
-        is RichDocBlock.SignatureBlock -> SignatureEditorForm(b, savedSignaturePng) { edited = it }
-        is RichDocBlock.Divider, is RichDocBlock.PageBreak -> Unit
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+      Column(
+        modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        when (val b = edited) {
+          is RichDocBlock.Heading -> HeadingEditorForm(b) { edited = it }
+          is RichDocBlock.Paragraph -> ParagraphEditorForm(b) { edited = it }
+          is RichDocBlock.BulletList -> BulletListEditorForm(b) { edited = it }
+          is RichDocBlock.Table -> TableEditorForm(b) { edited = it }
+          is RichDocBlock.Callout -> CalloutEditorForm(b) { edited = it }
+          is RichDocBlock.SignatureBlock -> SignatureEditorForm(b, savedSignaturePng) { edited = it }
+          is RichDocBlock.Divider, is RichDocBlock.PageBreak -> Unit
+        }
       }
-
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        TextButton(onClick = onDismiss) { Text(tr("Cancelar", "Cancel")) }
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        horizontalArrangement = Arrangement.End,
+      ) {
+        TextButton(onClick = onDismiss, enabled = !submitted) { Text(tr("Cancelar", "Cancel")) }
         Button(
           onClick = {
-            onSave(edited)
-            onDismiss()
+            if (!submitted) {
+              submitted = true
+              onSave(edited)
+              onDismiss()
+            }
           },
+          enabled = !submitted,
           modifier = Modifier.testTag("btn_guardar_bloque_doc"),
         ) { Text(tr("Guardar bloque", "Save block")) }
       }
@@ -136,7 +144,7 @@ private fun HeadingEditorForm(b: RichDocBlock.Heading, onChange: (RichDocBlock.H
 
 @Composable
 private fun ParagraphEditorForm(b: RichDocBlock.Paragraph, onChange: (RichDocBlock.Paragraph) -> Unit) {
-  val isEn = nextScanStrings().isEnglish
+  var showDateSheet by remember { mutableStateOf(false) }
   Text(tr("Editar párrafo", "Edit paragraph"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
   Row(
     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -154,11 +162,7 @@ private fun ParagraphEditorForm(b: RichDocBlock.Paragraph, onChange: (RichDocBlo
       Icon(Icons.Rounded.FormatUnderlined, contentDescription = tr("Subrayado", "Underline"))
     }
   }
-  Row(
-    modifier = Modifier.fillMaxWidth(),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.SpaceBetween,
-  ) {
+  Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text(tr("Tamaño:", "Size:"), style = MaterialTheme.typography.labelMedium)
       IconButton(onClick = { onChange(b.copy(fontSizePt = (b.fontSizePt - 1f).coerceAtLeast(8.5f))) }) {
@@ -181,18 +185,26 @@ private fun ParagraphEditorForm(b: RichDocBlock.Paragraph, onChange: (RichDocBlo
         label = { Text(if (b.lineSpacingMult >= 1.55f) "1.65×" else "1.35×") },
       )
       FilterChip(
-        selected = false,
-        onClick = {
-          val today =
-            if (isEn) SimpleDateFormat("MMMM d, yyyy", Locale.ENGLISH).format(Date())
-            else SimpleDateFormat("d 'de' MMMM 'de' yyyy", Locale.forLanguageTag("es")).format(Date())
-          val sep = if (b.text.isBlank() || b.text.endsWith(" ") || b.text.endsWith("\n")) "" else " "
-          onChange(b.copy(text = (b.text + sep + today).take(4000)))
-        },
+        selected = showDateSheet,
+        onClick = { showDateSheet = true },
         label = { Text(tr("+ Fecha", "+ Date")) },
         modifier = Modifier.testTag("btn_doc_insert_today"),
       )
     }
+  }
+  if (showDateSheet) {
+    TactileDateTimePickerSheet(
+      title = tr("Insertar fecha y hora", "Insert date and time"),
+      initial = TactileDateTimeSelection.now(includeTime = false),
+      useLongFormat = true,
+      confirmLabel = tr("Insertar", "Insert"),
+      onDismiss = { showDateSheet = false },
+      onConfirm = { _, formatted ->
+        val sep = if (b.text.isBlank() || b.text.endsWith(" ") || b.text.endsWith("\n")) "" else " "
+        onChange(b.copy(text = (b.text + sep + formatted).take(4000)))
+        showDateSheet = false
+      },
+    )
   }
   OfficeColorSwatchRow(selectedRgb = b.colorRgb, onSelect = { onChange(b.copy(colorRgb = it)) }, tagPrefix = "color_doc_para")
   OutlinedTextField(
@@ -231,9 +243,10 @@ private fun BulletListEditorForm(b: RichDocBlock.BulletList, onChange: (RichDocB
     }
   }
   OutlinedButton(
-    onClick = { onChange(b.copy(items = b.items + "")) },
-    modifier = Modifier.fillMaxWidth(),
-  ) { Text(tr("+ Añadir otro punto", "+ Add another item")) }
+    enabled = b.items.size < MAX_RICH_LIST_ITEMS,
+    onClick = { if (b.items.size < MAX_RICH_LIST_ITEMS) onChange(b.copy(items = b.items + "")) },
+    modifier = Modifier.fillMaxWidth().testTag("btn_doc_add_list_item"),
+  ) { Text(tr("+ Añadir otro punto (${b.items.size}/$MAX_RICH_LIST_ITEMS)", "+ Add item (${b.items.size}/$MAX_RICH_LIST_ITEMS)")) }
 }
 
 @Composable
@@ -242,20 +255,16 @@ private fun TableEditorForm(b: RichDocBlock.Table, onChange: (RichDocBlock.Table
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     OutlinedButton(
       enabled = b.headers.size < 6,
-      onClick = {
-        val nextH = b.headers + "Col ${b.headers.size + 1}"
-        val nextR = b.rows.map { it + "" }
-        onChange(b.copy(headers = nextH, rows = nextR))
-      },
+      onClick = { onChange(b.copy(headers = b.headers + "Col ${b.headers.size + 1}", rows = b.rows.map { it + "" })) },
     ) { Text(tr("+ Columna", "+ Column")) }
     OutlinedButton(
       enabled = b.headers.size > 2,
-      onClick = {
-        onChange(b.copy(headers = b.headers.dropLast(1), rows = b.rows.map { it.dropLast(1) }))
-      },
+      onClick = { onChange(b.copy(headers = b.headers.dropLast(1), rows = b.rows.map { it.dropLast(1) })) },
     ) { Text(tr("- Columna", "- Column")) }
     OutlinedButton(
-      onClick = { onChange(b.copy(rows = b.rows + listOf(List(b.headers.size) { "" }))) },
+      enabled = b.rows.size < MAX_RICH_TABLE_ROWS,
+      onClick = { if (b.rows.size < MAX_RICH_TABLE_ROWS) onChange(b.copy(rows = b.rows + listOf(List(b.headers.size) { "" }))) },
+      modifier = Modifier.testTag("btn_doc_add_table_row"),
     ) { Text(tr("+ Fila", "+ Row")) }
   }
   Text(tr("Encabezados de columna", "Column headers"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -361,36 +370,25 @@ private fun SignatureEditorForm(
   }
   if (savedSignaturePng != null) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-      Text(
-        text = tr("Incrustar mi firma manuscrita guardada", "Embed my saved handwritten signature"),
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.weight(1f),
-      )
-      Switch(
-        checked = b.signaturePng != null,
-        onCheckedChange = { on -> onChange(b.copy(signaturePng = if (on) savedSignaturePng else null)) },
-      )
+      val sigLabel = tr("Incrustar mi firma manuscrita guardada", "Embed my saved handwritten signature")
+      Text(sigLabel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+      Switch(checked = b.signaturePng != null, onCheckedChange = { on -> onChange(b.copy(signaturePng = if (on) savedSignaturePng else null)) })
     }
   }
 }
 
 /** Diálogo de confirmación para reiniciar el borrador actual a una hoja en blanco. */
 @Composable
-internal fun RichDocResetConfirmDialog(
-  onDismiss: () -> Unit,
-  onConfirm: () -> Unit,
-) {
+internal fun RichDocResetConfirmDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+  val msg =
+    tr(
+      "Se reemplazará el contenido actual por un documento limpio en blanco. Puedes deshacer si cambias de opinión.",
+      "Current content will be replaced with a clean blank document. You can undo if you change your mind.",
+    )
   AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text(tr("¿Reiniciar borrador?", "Reset draft?")) },
-    text = {
-      Text(
-        tr(
-          "Se reemplazará el contenido actual por un documento limpio en blanco. Puedes deshacer si cambias de opinión.",
-          "Current content will be replaced with a clean blank document. You can undo if you change your mind.",
-        ),
-      )
-    },
+    text = { Text(msg) },
     confirmButton = {
       Button(onClick = onConfirm, modifier = Modifier.testTag("btn_confirmar_limpiar_borrador")) { Text(tr("Reiniciar", "Reset")) }
     },

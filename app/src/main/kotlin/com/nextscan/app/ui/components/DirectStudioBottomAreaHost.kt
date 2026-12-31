@@ -9,6 +9,7 @@ import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.ocr.DocumentSmartProfile
 import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.AutoPaginatedTextBatch
+import com.nextscan.app.domain.model.AutoPaginationPlan
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.domain.model.PageComposerLayer
@@ -145,6 +146,8 @@ internal fun DirectStudioTopBarsHost(
   onDeleteSelectedLayers: () -> Unit,
   onClearMultiSelect: () -> Unit,
   onDownloadMissingFont: (String) -> Unit,
+  isInlineEditingText: Boolean = false,
+  onDoneInlineEdit: () -> Unit = {},
 ) {
   PageComposerHeaderBar(
     documentName = documentName,
@@ -165,11 +168,13 @@ internal fun DirectStudioTopBarsHost(
     isBusyApplying = isBusyApplying,
     onConfirmApply = onConfirmApply,
     onOpenQuickGuide = onOpenQuickGuide,
+    isInlineEditingText = isInlineEditingText,
+    onDoneInlineEdit = onDoneInlineEdit,
   )
-  if (showQuickGuideBanner) {
+  if (!isInlineEditingText && showQuickGuideBanner) {
     ComposerQuickGuideBanner(onOpenGuide = onOpenQuickGuide, onDismissBanner = onDismissQuickGuideBanner)
   }
-  if (multiSelectActive) {
+  if (!isInlineEditingText && multiSelectActive) {
     ComposerMultiLayerBar(
       selectedCount = multiSelectedCount,
       allSelected = allEditableSelected,
@@ -179,7 +184,7 @@ internal fun DirectStudioTopBarsHost(
       onClearMultiSelect = onClearMultiSelect,
     )
   }
-  if (smartProfile != null || missingExternalFont != null || fontStatusNotice != null) {
+  if (!isInlineEditingText && (smartProfile != null || missingExternalFont != null || fontStatusNotice != null)) {
     SmartFontDiagnosisBanner(
       smartProfile = smartProfile,
       activeFont = activeFont,
@@ -227,8 +232,52 @@ internal fun DirectStudioBottomAreaHost(
   onOpenTextBubble: () -> Unit,
   onOpenStylePanel: () -> Unit,
   onToggleMultiSelect: () -> Unit,
+  isInlineEditingText: Boolean = false,
+  canSplitIntoPages: Boolean = false,
+  onSplitIntoPages: (AutoPaginationPlan) -> Unit = {},
+  onDoneInlineEdit: () -> Unit = {},
+  showQuickPositionBar: Boolean = false,
+  hasCopiedStyle: Boolean = false,
+  onNudgeSelected: (Float, Float) -> Unit = { _, _ -> },
+  onAlignSelectedOnPage: (LayerPageAlignMode) -> Unit = {},
+  onUpdateHighlight: (PageComposerLayer.HighlightBox) -> Unit = {},
+  onCopyStyle: () -> Unit = {},
+  onPasteStyle: () -> Unit = {},
+  onDismissQuickPosition: () -> Unit = {},
 ) {
   when {
+    isInlineEditingText && selectedLayer is PageComposerLayer.TextBox -> {
+      ComposerInlineFormatBar(
+        layer = selectedLayer,
+        availableFonts = availableFonts,
+        selectedFont = selectedFont,
+        detectedInkRgb = detectedInkRgb,
+        useSampledPaper = useSampledPaper,
+        canSplitIntoPages = canSplitIntoPages,
+        onSelectFont = onSelectFontDescriptor,
+        onOpenAddFontDialog = onOpenAddFontDialog,
+        onUpdateTextBox = onUpdateTextBox,
+        onToggleUseSampledPaper = onToggleUseSampledPaper,
+        onSplitIntoPages = onSplitIntoPages,
+        onDoneEditing = onDoneInlineEdit,
+        hasCopiedStyle = hasCopiedStyle,
+        onAlignBoxOnPage = onAlignSelectedOnPage,
+        onCopyStyle = onCopyStyle,
+        onPasteStyle = onPasteStyle,
+      )
+    }
+    showQuickPositionBar && selectedLayer != null -> {
+      ComposerQuickPositionBar(
+        selectedLayer = selectedLayer,
+        hasCopiedStyle = hasCopiedStyle,
+        onNudge = onNudgeSelected,
+        onAlignOnPage = onAlignSelectedOnPage,
+        onUpdateHighlight = onUpdateHighlight,
+        onCopyStyle = onCopyStyle,
+        onPasteStyle = onPasteStyle,
+        onDismiss = onDismissQuickPosition,
+      )
+    }
     showVectorStyleSheet && (selectedLayer is PageComposerLayer.ShapeBox || selectedLayer is PageComposerLayer.StampBox) -> {
       ComposerVectorStyleSheet(
         layer = selectedLayer,
@@ -273,3 +322,4 @@ internal fun DirectStudioBottomAreaHost(
     }
   }
 }
+
