@@ -1,6 +1,7 @@
 package com.nextscan.app.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +39,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,8 +63,10 @@ import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.domain.model.ScannedPageItem
 import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.NextScanMotion
 import com.nextscan.app.ui.theme.nextScanGlass
 import com.nextscan.app.ui.theme.nextScanStrings
+import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
 
 /** Barra superior flotante sobre la cámara: volver, píldoras Lote/Auto/Libro, aviso y linterna. */
 @Composable
@@ -78,7 +86,12 @@ fun ScannerTopFloatingBar(
   modifier: Modifier = Modifier,
 ) {
   val s = nextScanStrings()
+  val reducedMotion = rememberReducedMotionEnabled()
   val scannerGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
+  var lastRetakePage by remember { mutableIntStateOf(1) }
+  var lastAdvice by remember { mutableStateOf("") }
+  if (retakingPageNumber1Based != null) lastRetakePage = retakingPageNumber1Based
+  if (opticalAdvice.isNotBlank()) lastAdvice = opticalAdvice
   Column(
     modifier =
       modifier
@@ -106,30 +119,19 @@ fun ScannerTopFloatingBar(
       ) {
         ScannerModePill(
           label = if (batchModeEnabled) s.tr("Lote", "Batch") else s.tr("1 pág.", "1 p."),
-          active = batchModeEnabled,
-          activeColor = MaterialTheme.colorScheme.primary,
+          active = batchModeEnabled, activeColor = MaterialTheme.colorScheme.primary,
           activeContentColor = MaterialTheme.colorScheme.onPrimary,
-          icon = Icons.Rounded.BurstMode,
-          testTag = "chip_modo_lote",
-          onClick = onToggleBatchMode,
+          icon = Icons.Rounded.BurstMode, testTag = "chip_modo_lote", onClick = onToggleBatchMode,
         )
         ScannerModePill(
-          label = "Auto",
-          active = autoCaptureEnabled,
-          activeColor = MaterialTheme.colorScheme.secondary,
+          label = "Auto", active = autoCaptureEnabled, activeColor = MaterialTheme.colorScheme.secondary,
           activeContentColor = MaterialTheme.colorScheme.onSecondary,
-          icon = Icons.Rounded.AutoAwesome,
-          testTag = "chip_autocaptura",
-          onClick = onToggleAutoCapture,
+          icon = Icons.Rounded.AutoAwesome, testTag = "chip_autocaptura", onClick = onToggleAutoCapture,
         )
         ScannerModePill(
-          label = s.tr("Libro", "Book"),
-          active = bookModeEnabled,
-          activeColor = MaterialTheme.colorScheme.tertiary,
+          label = s.tr("Libro", "Book"), active = bookModeEnabled, activeColor = MaterialTheme.colorScheme.tertiary,
           activeContentColor = MaterialTheme.colorScheme.onTertiary,
-          icon = Icons.AutoMirrored.Rounded.MenuBook,
-          testTag = "chip_modo_libro",
-          onClick = onToggleBookMode,
+          icon = Icons.AutoMirrored.Rounded.MenuBook, testTag = "chip_modo_libro", onClick = onToggleBookMode,
         )
       }
       Box(modifier = Modifier.nextScanGlass(shape = CircleShape, overrideTier = scannerGlassTier, forceDark = true)) {
@@ -146,43 +148,41 @@ fun ScannerTopFloatingBar(
       }
     }
 
-    if (retakingPageNumber1Based != null) {
-      Surface(
-        shape = RoundedCornerShape(50),
-        color = Color(0xE6D97706),
-        modifier = Modifier.padding(horizontal = 8.dp).testTag("banner_retomar_pagina"),
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+    val bannerState = if (retakingPageNumber1Based != null) 2 else if (opticalAdvice.isNotBlank()) 1 else 0
+    AnimatedContent(
+      targetState = bannerState,
+      transitionSpec = { NextScanMotion.sharedAxisYTransform(targetState > initialState, reducedMotion) },
+      label = "transicion_banner_escaner",
+    ) { stateKey ->
+      when (stateKey) {
+        2 -> Surface(
+          shape = RoundedCornerShape(50),
+          color = Color(0xE6D97706),
+          modifier = Modifier.padding(horizontal = 8.dp).testTag("banner_retomar_pagina"),
         ) {
-          Text(
-            text = s.tr("Retomando página $retakingPageNumber1Based · Captura para reemplazar", "Retaking page $retakingPageNumber1Based · Capture to replace"),
-            color = Color.White,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-          )
-          IconButton(onClick = onCancelRetake, modifier = Modifier.testTag("btn_cancelar_retoma")) {
-            Icon(Icons.Rounded.Close, contentDescription = s.tr("Cancelar retoma", "Cancel retake"), tint = Color.White, modifier = Modifier.size(18.dp))
+          Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)) {
+            val retakeText = s.tr(
+              "Retomando página $lastRetakePage · Captura para reemplazar",
+              "Retaking page $lastRetakePage · Capture to replace",
+            )
+            Text(
+              retakeText, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+              maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            )
+            IconButton(onClick = onCancelRetake, modifier = Modifier.testTag("btn_cancelar_retoma")) {
+              Icon(Icons.Rounded.Close, s.tr("Cancelar retoma", "Cancel retake"), tint = Color.White, modifier = Modifier.size(18.dp))
+            }
           }
         }
-      }
-    } else if (opticalAdvice.isNotBlank()) {
-      val adviceShape = RoundedCornerShape(50)
-      Box(
-        modifier = Modifier.padding(horizontal = 8.dp).nextScanGlass(shape = adviceShape, overrideTier = scannerGlassTier, forceDark = true),
-      ) {
-        Text(
-          text = opticalAdvice,
-          color = Color.White,
-          fontSize = 11.sp,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-        )
+        1 -> Box(
+          modifier = Modifier.padding(horizontal = 8.dp)
+            .nextScanGlass(shape = RoundedCornerShape(50), overrideTier = scannerGlassTier, forceDark = true),
+        ) {
+          Text(
+            lastAdvice, color = Color.White, fontSize = 11.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+          )
+        }
       }
     }
   }
@@ -249,6 +249,7 @@ fun ScannerBottomControlBar(
   modifier: Modifier = Modifier,
 ) {
   val s = nextScanStrings()
+  val reducedMotion = rememberReducedMotionEnabled()
   val scannerGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
   val chipShape = RoundedCornerShape(50)
   val scannedCount = scannedPages.size
@@ -330,12 +331,18 @@ fun ScannerBottomControlBar(
             .testTag("btn_capturar_camara"),
       )
 
-      if (scannedCount == 0 && pendingCaptures == 0) {
-        Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-          Text("0", color = Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+      AnimatedContent(
+        targetState = scannedCount > 0 || pendingCaptures > 0,
+        transitionSpec = { NextScanMotion.sharedAxisZTransform(forward = targetState, reducedMotion = reducedMotion, clipContent = false) },
+        label = "transicion_boton_lote",
+      ) { hasPages ->
+        if (!hasPages) {
+          Box(modifier = Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+            Text("0", color = Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+          }
+        } else {
+          BatchReviewThumbButton(scannedCount, pendingCaptures, lastThumb, onOpenBatchReview)
         }
-      } else {
-        BatchReviewThumbButton(scannedCount, pendingCaptures, lastThumb, onOpenBatchReview)
       }
     }
   }

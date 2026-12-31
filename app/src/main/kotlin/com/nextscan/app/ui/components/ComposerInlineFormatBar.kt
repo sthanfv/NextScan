@@ -62,11 +62,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.core.GlassTier
 import com.nextscan.app.data.pdf.AutoTextPaginator
 import com.nextscan.app.domain.model.AutoPaginationPlan
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.GlassVisualVariant
+import com.nextscan.app.ui.theme.LocalBackdropHazeState
+import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.tr
 import java.util.Locale
 
@@ -113,12 +118,13 @@ internal fun ComposerInlineFormatBar(
   BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
     val isTabletWidth = maxWidth >= 600.dp
     val barShape = if (isTabletWidth) RoundedCornerShape(20.dp) else RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
-    Surface(
+    val glassTier = LocalGlassTier.current
+    val backdropHaze = LocalBackdropHazeState.current
+    NextScanGlassSurface(
       shape = barShape,
-      color = MaterialTheme.colorScheme.surfaceContainerLow,
-      contentColor = MaterialTheme.colorScheme.onSurface,
-      tonalElevation = 6.dp,
-      shadowElevation = 10.dp,
+      hazeState = backdropHaze,
+      overrideTier = if (glassTier == GlassTier.FLAT) GlassTier.FLAT else glassTier,
+      visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
       modifier =
         Modifier
           .fillMaxWidth()

@@ -64,6 +64,8 @@ import androidx.compose.ui.zIndex
 import com.nextscan.app.core.GlassTier
 import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.GlassVisualVariant
+import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.tr
@@ -158,7 +160,8 @@ internal fun ComposerFloatingActionPill(
         .zIndex(1002f)
         .offset { IntOffset(pillX.roundToInt(), pillY.roundToInt()) },
   ) {
-    val pillGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
+    val pillGlassTier = LocalGlassTier.current
+    val backdropHaze = LocalBackdropHazeState.current
     AnimatedVisibility(
       visible = pillVisible,
       enter = fadeIn() + scaleIn(initialScale = 0.90f, animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium)),
@@ -166,8 +169,10 @@ internal fun ComposerFloatingActionPill(
     ) {
       NextScanGlassSurface(
         shape = RoundedCornerShape(24.dp),
-        overrideTier = pillGlassTier,
+        hazeState = backdropHaze,
+        overrideTier = if (pillGlassTier == GlassTier.FLAT) GlassTier.FLAT else pillGlassTier,
         forceDark = true,
+        visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
         modifier = Modifier.testTag("capsula_flotante_capa"),
       ) {
         CompositionLocalProvider(LocalContentColor provides Color(0xFFF3F5FA)) {

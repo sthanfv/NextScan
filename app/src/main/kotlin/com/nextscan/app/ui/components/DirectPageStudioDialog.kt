@@ -43,7 +43,12 @@ import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.domain.model.PageCompositionBatch
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfRichTextBoxSpec
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.nextScanStrings
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 
 /** Compositor Visual Multi-Capa y Estudio Directo de Página (`v2.5.0`). */
@@ -70,6 +75,9 @@ fun DirectPageStudioDialog(
   val s = nextScanStrings()
   val scope = rememberCoroutineScope()
   val state = rememberDirectStudioStateHolder(context, initialPage1Based, document.pageCount, fontCatalog, isNewBlankDocument)
+  val autoSave = rememberDirectStudioAutoSave(context, scope, document, state)
+  val autoSaveState by autoSave.uiState.collectAsState()
+  val studioHazeState = remember { HazeState() }
   val studioSnackbarHost = remember { SnackbarHostState() }
 
   fun reportStudioNotice(message: String, isError: Boolean) {
@@ -175,25 +183,21 @@ fun DirectPageStudioDialog(
   val floatingActions = buildDirectStudioFloatingActions(state, detectedLines, smartProfile, ensureActiveTextBox)
 
   val applyCurrentLayers: (Boolean, (() -> Unit)?) -> Unit = { keepOpen, afterApply ->
-    if (!state.isApplying) {
-      state.isApplying = true
-      scope.launch {
-        try {
-          val cb = if (keepOpen && onApplyComposedLayersKeepOpen != null) onApplyComposedLayersKeepOpen else onApplyComposedLayers
-          DirectStudioFontActions.enrichAndApplyLayers(page, applicableLayers, state.availableFonts, state.selectedFont, fontCatalog, cb, onConfirm)
-          afterApply?.invoke()
-        } finally {
-          state.isApplying = false
-        }
-      }
+    executeComposerLayersCommit(
+      context, scope, document.id, document.updatedAtMs, page, applicableLayers, state, fontCatalog, autoSave,
+      keepOpen, onApplyComposedLayers, onApplyComposedLayersKeepOpen, onConfirm, afterApply,
+    )
+  }
+  val dismissStudio = {
+    if (state.isInlineEditingText) finishInlineEditWithAutoFit(state)
+    else {
+      autoSave.flushNow()
+      onDismiss()
     }
   }
-
-  Dialog(
-    onDismissRequest = { if (state.isInlineEditingText) finishInlineEditWithAutoFit(state) else onDismiss() },
-    properties = DialogProperties(usePlatformDefaultWidth = false),
-  ) {
+  Dialog(onDismissRequest = dismissStudio, properties = DialogProperties(usePlatformDefaultWidth = false)) {
     Surface(modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = MaterialTheme.colorScheme.background) {
+      CompositionLocalProvider(LocalBackdropHazeState provides studioHazeState) {
       Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           DirectStudioTopBarsHost(
@@ -217,10 +221,13 @@ fun DirectPageStudioDialog(
             missingExternalFont = state.missingExternalFont,
             isDownloadingFont = state.isDownloadingFont,
             fontStatusNotice = state.fontStatusNotice,
-            onDismiss = onDismiss,
+            onDismiss = dismissStudio,
             onSelectMode = { state.selectionMode = it },
             onSelectAllPageText = { state.selectAllPageText(detectedLines, smartProfile) },
-            onChangePage = { state.switchPage(it) },
+            onChangePage = { nextP ->
+              autoSave.flushNow()
+              state.switchPage(nextP)
+            },
             onUndo = { state.undoLayer() },
             onRedo = { state.redoLayer() },
             onConfirmApply = { applyCurrentLayers(false, null) },
@@ -236,6 +243,10 @@ fun DirectPageStudioDialog(
             onDownloadMissingFont = triggerFontDownload,
             isInlineEditingText = state.isInlineEditingText,
             onDoneInlineEdit = { finishInlineEditWithAutoFit(state) },
+            autoSaveState = autoSaveState,
+            onRetryAutoSave = { autoSave.retryLastSave() },
+            autoFocusZoomEnabled = state.autoFocusZoomEnabled,
+            onToggleAutoFocusZoom = { state.autoFocusZoomEnabled = !state.autoFocusZoomEnabled },
           )
           DirectPageInteractiveCanvas(
             pageNumber = page,
@@ -301,7 +312,8 @@ fun DirectPageStudioDialog(
             onResizeSelectedNorm = { dwN, dhN -> state.updateSelectedLayer(false) { resizeComposerLayerNorm(it, dwN, dhN) } },
             onSetSelectedBoundsNorm = { nx, ny, nw, nh -> state.updateSelectedLayer(false) { it.withBounds(nx, ny, nw, nh) } },
             onLongPressPageNorm = { nx, ny -> createTextBoxAtNormPoint(state, nx, ny, smartProfile, isNewBlankDocument) },
-            modifier = Modifier.weight(1f),
+            autoFocusZoomEnabled = state.autoFocusZoomEnabled,
+            modifier = Modifier.weight(1f).hazeSource(studioHazeState),
           )
           DirectStudioBottomAreaHost(
             showVectorStyleSheet = state.showVectorStyleSheet,
@@ -363,6 +375,7 @@ fun DirectPageStudioDialog(
         val snackbarBottom = if (state.isInlineEditingText) 78.dp else 68.dp
         SnackbarHost(studioSnackbarHost, Modifier.align(Alignment.BottomCenter).padding(bottom = snackbarBottom).testTag("snackbar_compositor_visual"))
       }
+      }
     }
   }
   if (state.showQuickGuideDialog) {
@@ -372,20 +385,8 @@ fun DirectPageStudioDialog(
     }
   }
   DirectStudioOverlaysBridge(
-    document = document,
-    page = page,
-    state = state,
-    thumbnailLoader = thumbnailLoader,
-    fontCatalog = fontCatalog,
-    savedSignaturePng = savedSignaturePng,
-    smartProfile = smartProfile,
-    imagePickerLauncher = imagePickerLauncher,
-    importFontLauncher = importFontLauncher,
-    triggerFontDownload = triggerFontDownload,
-    onSystemPickerLaunching = onSystemPickerLaunching,
-    onNotice = onNotice,
-    onApplyAutoPaginatedText = onApplyAutoPaginatedText,
-    scope = scope,
-    strings = s,
+    document, page, state, thumbnailLoader, fontCatalog, savedSignaturePng, smartProfile,
+    imagePickerLauncher, importFontLauncher, triggerFontDownload, onSystemPickerLaunching,
+    onNotice, onApplyAutoPaginatedText, scope, s,
   )
 }

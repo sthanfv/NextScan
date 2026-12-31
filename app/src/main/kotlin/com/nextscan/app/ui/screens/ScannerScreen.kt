@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.ImageCapture
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -49,7 +50,9 @@ import com.nextscan.app.ui.components.ScannerBottomControlBar
 import com.nextscan.app.ui.components.ScannerDialogsHost
 import com.nextscan.app.ui.components.ScannerTopFloatingBar
 import com.nextscan.app.ui.components.captureScannerPhotoToBytes
+import com.nextscan.app.ui.theme.NextScanMotion
 import com.nextscan.app.ui.theme.nextScanStrings
+import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
 import com.nextscan.app.ui.viewmodel.BatchScanAction
 import com.nextscan.app.ui.viewmodel.ScanBatchQueueCoordinator
 import kotlinx.coroutines.Dispatchers
@@ -97,6 +100,7 @@ fun ScannerScreen(
   embedSearchableOcr: Boolean = false,
   onToggleEmbedSearchableOcr: (Boolean) -> Unit = {},
   liveQuadAnalyzer: ((ByteArray, Int, Int) -> DocumentQuadModel?)? = null,
+  isActiveTab: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -104,6 +108,7 @@ fun ScannerScreen(
   val lifecycleOwner = LocalLifecycleOwner.current
   val haptics = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
+  val reducedMotion = rememberReducedMotionEnabled()
   var hasCameraPermission by remember {
     mutableStateOf(
       ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
@@ -158,6 +163,17 @@ fun ScannerScreen(
     prevPageCount = scannedPages.size
   }
 
+  LaunchedEffect(isActiveTab) {
+    if (!isActiveTab) {
+      torchEnabled = false
+      runCatching { activeCamera?.cameraControl?.enableTorch(false) }
+      stabilityTracker.reset()
+      stabilityProgress = 0f
+      waitingForNextPage = false
+      detectedLiveQuad = null
+    }
+  }
+
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_STOP) {
@@ -167,7 +183,10 @@ fun ScannerScreen(
     }
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose {
+      torchEnabled = false
       runCatching { activeCamera?.cameraControl?.enableTorch(false) }
+      activeCamera = null
+      imageCapture = null
       lifecycleOwner.lifecycle.removeObserver(observer)
     }
   }
@@ -175,10 +194,11 @@ fun ScannerScreen(
   val handleExitScanner: () -> Unit = {
     if (scannedPages.isNotEmpty()) showExitBatchConfirm = true else onBack()
   }
-  BackHandler(enabled = scannedPages.isNotEmpty()) { showExitBatchConfirm = true }
+  BackHandler(enabled = isActiveTab && scannedPages.isNotEmpty()) { showExitBatchConfirm = true }
 
   val canCaptureNow =
-    !isSensorShooting &&
+    isActiveTab &&
+      !isSensorShooting &&
       pendingBatchCaptures < ScanBatchQueueCoordinator.MAX_PENDING_QUEUE &&
       (batchModeEnabled || !isBusy)
 
@@ -221,29 +241,37 @@ fun ScannerScreen(
       batchModeEnabled = batchModeEnabled,
       onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
       onCameraReady = { cam, cap ->
-        activeCamera = cam
-        imageCapture = cap
+        if (isActiveTab) {
+          activeCamera = cam
+          imageCapture = cap
+        } else {
+          runCatching { cam.cameraControl.enableTorch(false) }
+        }
       },
       onCameraError = onCameraError,
       onFocusTap = { pt -> focusPointNorm = pt },
       onAnalyzeLuma =
-        liveQuadAnalyzer?.let { analyzer ->
-          { luma, width, height, rotationDegrees ->
-            val rawQuad = runCatching { analyzer(luma, width, height) }.getOrNull()
-            val quad = rawQuad?.let { QuadStabilityTracker.rotateNormalizedQuad(it, rotationDegrees) }
-            scope.launch(Dispatchers.Main.immediate) {
-              detectedLiveQuad = quad
-              val captureReady = autoCaptureEnabled && canCaptureNow && imageCapture != null
-              val noModalOpen = !showBatchDialog && inspectingPageId == null && !showExitBatchConfirm
-              if (captureReady && noModalOpen) {
-                val fired = stabilityTracker.record(quad, requireSceneChangeAfterTrigger = batchModeEnabled)
-                stabilityProgress = stabilityTracker.stabilityProgress
-                waitingForNextPage = stabilityTracker.isWaitingForNextPage
-                if (fired) onCaptureClick()
-              } else {
-                stabilityTracker.reset()
-                stabilityProgress = 0f
-                waitingForNextPage = false
+        if (!isActiveTab) {
+          null
+        } else {
+          liveQuadAnalyzer?.let { analyzer ->
+            { luma, width, height, rotationDegrees ->
+              val rawQuad = runCatching { analyzer(luma, width, height) }.getOrNull()
+              val quad = rawQuad?.let { QuadStabilityTracker.rotateNormalizedQuad(it, rotationDegrees) }
+              scope.launch(Dispatchers.Main.immediate) {
+                detectedLiveQuad = quad
+                val captureReady = isActiveTab && autoCaptureEnabled && canCaptureNow && imageCapture != null
+                val noModalOpen = !showBatchDialog && inspectingPageId == null && !showExitBatchConfirm
+                if (captureReady && noModalOpen) {
+                  val fired = stabilityTracker.record(quad, requireSceneChangeAfterTrigger = batchModeEnabled)
+                  stabilityProgress = stabilityTracker.stabilityProgress
+                  waitingForNextPage = stabilityTracker.isWaitingForNextPage
+                  if (fired) onCaptureClick()
+                } else {
+                  stabilityTracker.reset()
+                  stabilityProgress = 0f
+                  waitingForNextPage = false
+                }
               }
             }
           }
@@ -251,7 +279,11 @@ fun ScannerScreen(
       modifier = Modifier.fillMaxSize(),
     )
 
-    if (hasCameraPermission) {
+    AnimatedVisibility(
+      visible = hasCameraPermission && isActiveTab,
+      enter = NextScanMotion.sharedAxisZEnter(reducedMotion),
+      exit = NextScanMotion.sharedAxisZExit(reducedMotion),
+    ) {
       LiveQuadOverlay(
         quad = detectedLiveQuad,
         bookModeEnabled = bookModeEnabled,
@@ -263,82 +295,70 @@ fun ScannerScreen(
       )
     }
 
-    AnimatedVisibility(visible = shutterFlashVisible, enter = fadeIn(), exit = fadeOut()) {
+    val flashMs = if (reducedMotion) 0 else 90
+    AnimatedVisibility(
+      visible = shutterFlashVisible && isActiveTab,
+      enter = fadeIn(animationSpec = tween(durationMillis = flashMs)),
+      exit = fadeOut(animationSpec = tween(durationMillis = flashMs)),
+    ) {
       Box(modifier = Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.55f)))
     }
 
+    val toggleWithReset: (() -> Unit) -> () -> Unit = { action ->
+      {
+        if (isActiveTab) {
+          stabilityTracker.reset()
+          action()
+        }
+      }
+    }
     ScannerTopFloatingBar(
-      opticalAdvice = opticalAdvice,
-      torchEnabled = torchEnabled,
-      onBack = handleExitScanner,
+      opticalAdvice = opticalAdvice, torchEnabled = torchEnabled,
+      onBack = { if (isActiveTab) handleExitScanner() },
       onToggleTorch = {
-        val next = !torchEnabled
-        torchEnabled = next
-        runCatching { activeCamera?.cameraControl?.enableTorch(next) }
+        if (!isActiveTab) return@ScannerTopFloatingBar
+        torchEnabled = !torchEnabled
+        runCatching { activeCamera?.cameraControl?.enableTorch(torchEnabled) }
       },
-      batchModeEnabled = batchModeEnabled,
-      bookModeEnabled = bookModeEnabled,
-      autoCaptureEnabled = autoCaptureEnabled,
-      retakingPageNumber1Based = retakingPageNumber,
-      onToggleBatchMode = {
-        stabilityTracker.reset()
-        onToggleBatchMode()
-      },
-      onToggleBookMode = {
-        stabilityTracker.reset()
-        onToggleBookMode()
-      },
-      onToggleAutoCapture = {
-        stabilityTracker.reset()
-        onToggleAutoCapture()
-      },
-      onCancelRetake = { onBatchAction(BatchScanAction.CancelRetake) },
+      batchModeEnabled = batchModeEnabled, bookModeEnabled = bookModeEnabled,
+      autoCaptureEnabled = autoCaptureEnabled, retakingPageNumber1Based = retakingPageNumber,
+      onToggleBatchMode = toggleWithReset(onToggleBatchMode),
+      onToggleBookMode = toggleWithReset(onToggleBookMode),
+      onToggleAutoCapture = toggleWithReset(onToggleAutoCapture),
+      onCancelRetake = { if (isActiveTab) onBatchAction(BatchScanAction.CancelRetake) },
       modifier = Modifier.align(Alignment.TopCenter),
     )
 
     ScannerBottomControlBar(
-      activeFilter = activeFilter,
-      scannedPages = scannedPages,
-      pendingCaptures = pendingBatchCaptures,
-      lastThumb = lastThumb,
-      hasCameraPermission = hasCameraPermission,
-      canCaptureNow = canCaptureNow,
-      isBusy = isBusy && pendingBatchCaptures == 0,
-      isWideLayout = isWideLayout,
-      thumbnailLoader = thumbnailLoader,
-      onSelectFilter = onSelectFilter,
-      onImportFromGallery = onImportFromGallery,
+      activeFilter = activeFilter, scannedPages = scannedPages, pendingCaptures = pendingBatchCaptures,
+      lastThumb = lastThumb, hasCameraPermission = hasCameraPermission, canCaptureNow = canCaptureNow,
+      isBusy = isBusy && pendingBatchCaptures == 0, isWideLayout = isWideLayout, thumbnailLoader = thumbnailLoader,
+      onSelectFilter = { if (isActiveTab) onSelectFilter(it) },
+      onImportFromGallery = { if (isActiveTab) onImportFromGallery() },
       onCaptureClick = onCaptureClick,
       onInspectPage = { pageId ->
-        returnToBatchAfterInspect = false
-        inspectingPageId = pageId
+        if (isActiveTab) {
+          returnToBatchAfterInspect = false
+          inspectingPageId = pageId
+        }
       },
-      onOpenBatchReview = { showBatchDialog = true },
+      onOpenBatchReview = { if (isActiveTab) showBatchDialog = true },
       modifier = Modifier.align(Alignment.BottomCenter),
     )
   }
 
   ScannerDialogsHost(
-    scannedPages = scannedPages,
-    activeFilter = activeFilter,
-    exportProfile = exportProfile,
-    localDocName = localDocName,
-    batchTargetFolder = batchTargetFolder,
-    existingFolders = existingFolders,
-    isBusy = isBusy,
-    thumbnailLoader = thumbnailLoader,
-    embedSearchableOcr = embedSearchableOcr,
-    showBatchDialog = showBatchDialog,
-    inspectingPageId = inspectingPageId,
-    returnToBatchAfterInspect = returnToBatchAfterInspect,
-    showExitBatchConfirm = showExitBatchConfirm,
+    scannedPages = scannedPages, activeFilter = activeFilter, exportProfile = exportProfile,
+    localDocName = localDocName, batchTargetFolder = batchTargetFolder, existingFolders = existingFolders,
+    isBusy = isBusy, thumbnailLoader = thumbnailLoader, embedSearchableOcr = embedSearchableOcr,
+    showBatchDialog = showBatchDialog, inspectingPageId = inspectingPageId,
+    returnToBatchAfterInspect = returnToBatchAfterInspect, showExitBatchConfirm = showExitBatchConfirm,
     onDocNameChange = { v ->
       val clean = v.take(48)
       localDocName = clean
       onBatchDocNameChange(clean)
     },
-    onSelectFolder = onSelectBatchFolder,
-    onSelectExportProfile = onSelectExportProfile,
+    onSelectFolder = onSelectBatchFolder, onSelectExportProfile = onSelectExportProfile,
     onInspectFromBatch = { pageId ->
       showBatchDialog = false
       returnToBatchAfterInspect = true
@@ -355,11 +375,8 @@ fun ScannerScreen(
       returnToBatchAfterInspect = false
       onBatchAction(BatchScanAction.StartRetake(pageId))
     },
-    onReprocessPage = onReprocessPage,
-    onBatchAction = onBatchAction,
-    onMovePage = onMovePage,
-    onRemovePage = onRemovePage,
-    onExportPdf = onExportPdf,
+    onReprocessPage = onReprocessPage, onBatchAction = onBatchAction,
+    onMovePage = onMovePage, onRemovePage = onRemovePage, onExportPdf = onExportPdf,
     onToggleEmbedSearchableOcr = onToggleEmbedSearchableOcr,
     onDismissExitConfirm = { showExitBatchConfirm = false },
     onReviewFromExitConfirm = { showBatchDialog = true },

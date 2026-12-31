@@ -120,25 +120,25 @@ internal fun computeInlineFocusCamera(
   val baseZoom =
     if (isCompactWidth) {
       when {
-        layer.fontSizePt <= 10.5f -> 1.55f
-        layer.fontSizePt <= 13.5f -> 1.32f
-        layer.fontSizePt <= 18f -> 1.16f
-        else -> 1.05f
+        layer.fontSizePt <= 10.5f -> 1.72f
+        layer.fontSizePt <= 13.5f -> 1.50f
+        layer.fontSizePt <= 18f -> 1.28f
+        else -> 1.12f
       }
     } else {
       when {
-        layer.fontSizePt <= 10.5f -> 1.28f
-        layer.fontSizePt <= 13.5f -> 1.14f
+        layer.fontSizePt <= 10.5f -> 1.36f
+        layer.fontSizePt <= 13.5f -> 1.20f
         else -> 1.0f
       }
     }
   val lowerLiftZoom =
-    if (focusNormY > 0.60f) {
-      if (isCompactWidth) 1.34f else 1.20f
+    if (focusNormY > 0.55f) {
+      if (isCompactWidth) 1.48f else 1.26f
     } else {
       1f
     }
-  val targetZoom = maxOf(baseZoom, lowerLiftZoom, if (currentZoom > 1.8f) currentZoom else 1f).coerceIn(1f, 2.2f)
+  val targetZoom = maxOf(baseZoom, lowerLiftZoom, if (currentZoom > 1.8f) currentZoom else 1f).coerceIn(1f, 2.35f)
   val vpCenterX = viewport.width * 0.5f
   val vpCenterY = viewport.height * 0.5f
   val desiredScreenY = viewport.height * (if (isCompactWidth) 0.40f else 0.44f)

@@ -12,6 +12,12 @@ import dev.chrisbanes.haze.HazeTint
 import kotlin.math.max
 import kotlin.math.min
 
+/** Estilo visual del cristal sin sobrecargar la GPU ni perder legibilidad en documentos. */
+enum class GlassVisualVariant {
+  CLASSIC,
+  WINDOWS_LIQUID,
+}
+
 /** Tokens visuales de «Cristal Vivo» (Mica + HyperOS 4 + iOS 26) pre-instanciados (cero GC). */
 @Immutable
 data class NextScanGlassTokens(
@@ -64,6 +70,58 @@ object NextScanGlassPalette {
   private val LIGHT_SHEEN_LITE =
     Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.40f), Color.Transparent))
   private val NO_SHEEN = Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+
+  // Pinceles estilo Windows 11 Fluent / Liquid Glass (reflejo diagonal en esquinas, cero GC)
+  private val DARK_WINDOWS_BORDER =
+    Brush.linearGradient(
+      listOf(
+        Color.White.copy(alpha = 0.44f),
+        Color(0xFF93C5FD).copy(alpha = 0.16f),
+        Color.White.copy(alpha = 0.06f),
+        Color.White.copy(alpha = 0.14f),
+      ),
+    )
+  private val LIGHT_WINDOWS_BORDER =
+    Brush.linearGradient(
+      listOf(
+        Color.White.copy(alpha = 0.98f),
+        Color(0xFFDBEAFE).copy(alpha = 0.58f),
+        Color(0xFF0F172A).copy(alpha = 0.10f),
+        Color.White.copy(alpha = 0.72f),
+      ),
+    )
+  private val DARK_WINDOWS_SHEEN =
+    Brush.verticalGradient(
+      listOf(Color.White.copy(alpha = 0.18f), Color(0xFFBFDBFE).copy(alpha = 0.04f), Color.Transparent),
+    )
+  private val LIGHT_WINDOWS_SHEEN =
+    Brush.verticalGradient(
+      listOf(Color.White.copy(alpha = 0.72f), Color(0xFFEFF6FF).copy(alpha = 0.18f), Color.Transparent),
+    )
+  private val DARK_WINDOWS_LITE_BRUSH =
+    Brush.linearGradient(listOf(Color(0xEC1B2848), Color(0xF0111B33), Color(0xEA162340)))
+  private val LIGHT_WINDOWS_LITE_BRUSH =
+    Brush.linearGradient(listOf(Color(0xF4FFFFFF), Color(0xEEF2F7FF), Color(0xF0E6EFFC)))
+
+  // Tintes acrílicos Windows para blur real en paneles principales de edición (WCAG AA >= 4.8:1)
+  private val DARK_WINDOWS_TINT = Color(0xFF0F1930).copy(alpha = 0.78f)
+  private val LIGHT_WINDOWS_TINT = Color(0xFFF6F9FF).copy(alpha = 0.80f)
+  private val DARK_WINDOWS_HAZE_STYLE =
+    HazeStyle(
+      backgroundColor = DARK_BASE,
+      tint = HazeTint(DARK_WINDOWS_TINT),
+      blurRadius = 26.dp,
+      noiseFactor = 0.04f,
+      fallbackTint = HazeTint(DARK_FALLBACK_LITE),
+    )
+  private val LIGHT_WINDOWS_HAZE_STYLE =
+    HazeStyle(
+      backgroundColor = LIGHT_BASE,
+      tint = HazeTint(LIGHT_WINDOWS_TINT),
+      blurRadius = 26.dp,
+      noiseFactor = 0.03f,
+      fallbackTint = HazeTint(LIGHT_FALLBACK_LITE),
+    )
 
   private val DARK_REAL_TOKENS =
     NextScanGlassTokens(
@@ -182,6 +240,26 @@ object NextScanGlassPalette {
 
   /** Retorna el [HazeStyle] pre-instanciado para el modo `REAL` sin crear objetos en recomposición. */
   fun realHazeStyle(isDark: Boolean): HazeStyle = if (isDark) DARK_REAL_HAZE_STYLE else LIGHT_REAL_HAZE_STYLE
+
+  /** Retorna el [HazeStyle] acrílico estilo Windows 11 Liquid Glass pre-instanciado. */
+  fun windowsLiquidHazeStyle(isDark: Boolean): HazeStyle =
+    if (isDark) DARK_WINDOWS_HAZE_STYLE else LIGHT_WINDOWS_HAZE_STYLE
+
+  /** Retorna el borde especular diagonal pre-instanciado para paneles Windows Liquid Glass. */
+  fun windowsLiquidBorderBrush(isDark: Boolean): Brush =
+    if (isDark) DARK_WINDOWS_BORDER else LIGHT_WINDOWS_BORDER
+
+  /** Retorna el brillo superior sutil pre-instanciado para paneles Windows Liquid Glass. */
+  fun windowsLiquidSheenBrush(isDark: Boolean): Brush =
+    if (isDark) DARK_WINDOWS_SHEEN else LIGHT_WINDOWS_SHEEN
+
+  /** Retorna el degradado ligero pre-instanciado para paneles Windows Liquid Glass sin GPU blur. */
+  fun windowsLiquidLiteBrush(isDark: Boolean): Brush =
+    if (isDark) DARK_WINDOWS_LITE_BRUSH else LIGHT_WINDOWS_LITE_BRUSH
+
+  /** Retorna el tinte de superficie acrílica Windows Liquid Glass para verificaciones de contraste. */
+  fun windowsLiquidTint(isDark: Boolean): Color =
+    if (isDark) DARK_WINDOWS_TINT else LIGHT_WINDOWS_TINT
 
   /** Compone [foreground] translúcido sobre [backdrop] opaco (usado en las pruebas WCAG AA). */
   fun compositeOver(foreground: Color, backdrop: Color): Color {

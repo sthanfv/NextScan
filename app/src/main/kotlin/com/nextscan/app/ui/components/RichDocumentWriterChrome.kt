@@ -2,11 +2,13 @@ package com.nextscan.app.ui.components
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +51,8 @@ import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.RichDocBlock
 import com.nextscan.app.domain.model.RichDocumentDraft
 import com.nextscan.app.domain.model.RichDocumentTemplate
+import com.nextscan.app.ui.theme.GlassVisualVariant
+import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.nextScanStrings
@@ -70,6 +74,8 @@ internal fun RichDocTopBar(
   onRedo: () -> Unit,
   onOpenPageSetup: () -> Unit,
   onCompilePdf: () -> Unit,
+  autoSaveState: AutoSaveUiState = AutoSaveUiState.Idle,
+  onRetryAutoSave: (() -> Unit)? = null,
 ) {
   val s = nextScanStrings()
   val marginLabel =
@@ -79,73 +85,118 @@ internal fun RichDocTopBar(
       "AMPLIO" -> "Wide"
       else -> "Normal"
     }
-  val barGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
+  val barGlassTier = LocalGlassTier.current
+  val backdropHaze = LocalBackdropHazeState.current
   NextScanGlassSurface(
     shape = RoundedCornerShape(20.dp),
-    overrideTier = barGlassTier,
+    hazeState = backdropHaze,
+    overrideTier = if (barGlassTier == GlassTier.FLAT) GlassTier.FLAT else barGlassTier,
+    visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).testTag("cabecera_cristal_redactor"),
   ) {
-  Row(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(2.dp),
-  ) {
-    IconButton(onClick = onClose, enabled = !isCompiling, modifier = Modifier.testTag("btn_cerrar_redactor")) {
-      Icon(Icons.Rounded.Close, contentDescription = s.tr("Cerrar redactor", "Close writer"))
-    }
-    Column(modifier = Modifier.weight(1f)) {
-      Text(
-        text = draft.title.ifBlank { s.tr("Documento profesional", "Professional document") },
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Text(
-        text = s.tr(
-          "${draft.pageFormat.label} · $marginLabel · $estWords pal. · ~$estPages pág.",
-          "${draft.pageFormat.label} · $marginLabel · $estWords w · ~$estPages p.",
-        ),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
-    IconButton(
-      enabled = canUndo && !isCompiling,
-      onClick = onUndo,
-      modifier = Modifier.testTag("btn_redactor_undo"),
-    ) { Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = s.tr("Deshacer", "Undo")) }
-    IconButton(
-      enabled = canRedo && !isCompiling,
-      onClick = onRedo,
-      modifier = Modifier.testTag("btn_redactor_redo"),
-    ) { Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = s.tr("Rehacer", "Redo")) }
-    IconButton(
-      onClick = onOpenPageSetup,
-      enabled = !isCompiling,
-      modifier = Modifier.testTag("btn_redactor_diseno_pagina"),
-    ) { Icon(Icons.Rounded.Tune, contentDescription = s.tr("Diseño de página y márgenes", "Page layout & margins")) }
-    Button(
-      enabled = !isCompiling && draft.blocks.isNotEmpty(),
-      onClick = onCompilePdf,
-      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-      modifier = Modifier.testTag("btn_compilar_documento_pdf"),
-    ) {
-      if (isCompiling) {
-        CircularProgressIndicator(
-          modifier = Modifier.size(16.dp),
-          strokeWidth = 2.dp,
-          color = MaterialTheme.colorScheme.onPrimary,
-        )
-      } else {
-        Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(s.tr("Crear PDF", "Create PDF"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+      val isCompactWidth = maxWidth < 520.dp
+      val isUltraNarrow = maxWidth < 340.dp
+      Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = if (isUltraNarrow) 2.dp else 4.dp, vertical = 2.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(if (isUltraNarrow) 0.dp else 2.dp),
+        ) {
+          IconButton(onClick = onClose, enabled = !isCompiling, modifier = Modifier.testTag("btn_cerrar_redactor")) {
+            Icon(Icons.Rounded.Close, contentDescription = s.tr("Cerrar redactor", "Close writer"))
+          }
+          if (!isCompactWidth) {
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
+              Text(
+                text = draft.title.ifBlank { s.tr("Documento profesional", "Professional document") },
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Text(
+                  text = s.tr(
+                    "${draft.pageFormat.label} · $marginLabel · $estWords pal. · ~$estPages pág.",
+                    "${draft.pageFormat.label} · $marginLabel · $estWords w · ~$estPages p.",
+                  ),
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f, fill = false),
+                )
+                AutoSaveStatusPill(state = autoSaveState, onRetry = onRetryAutoSave)
+              }
+            }
+          } else {
+            Spacer(modifier = Modifier.weight(1f))
+          }
+          IconButton(
+            enabled = canUndo && !isCompiling,
+            onClick = onUndo,
+            modifier = Modifier.testTag("btn_redactor_undo"),
+          ) { Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = s.tr("Deshacer", "Undo")) }
+          IconButton(
+            enabled = canRedo && !isCompiling,
+            onClick = onRedo,
+            modifier = Modifier.testTag("btn_redactor_redo"),
+          ) { Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = s.tr("Rehacer", "Redo")) }
+          IconButton(
+            onClick = onOpenPageSetup,
+            enabled = !isCompiling,
+            modifier = Modifier.testTag("btn_redactor_diseno_pagina"),
+          ) { Icon(Icons.Rounded.Tune, contentDescription = s.tr("Diseño de página y márgenes", "Page layout & margins")) }
+          Button(
+            enabled = !isCompiling && draft.blocks.isNotEmpty(),
+            onClick = onCompilePdf,
+            contentPadding = PaddingValues(horizontal = if (isUltraNarrow) 8.dp else 12.dp, vertical = 8.dp),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("btn_compilar_documento_pdf"),
+          ) {
+            if (isCompiling) {
+              CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onPrimary,
+              )
+            } else {
+              Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(4.dp))
+              Text(
+                if (isUltraNarrow) s.tr("PDF", "PDF") else s.tr("Crear PDF", "Create PDF"),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        }
+        if (isCompactWidth) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text(
+              text = s.tr(
+                "${draft.pageFormat.label} · $marginLabel · $estWords pal. · ~$estPages pág.",
+                "${draft.pageFormat.label} · $marginLabel · $estWords w · ~$estPages p.",
+              ),
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
+            )
+            AutoSaveStatusPill(state = autoSaveState, onRetry = onRetryAutoSave)
+          }
+        }
       }
     }
-  }
   }
 }
 
@@ -212,10 +263,13 @@ internal fun RichDocInsertBlockBar(
   onAppendBlock: (block: RichDocBlock, openEditor: Boolean) -> Unit,
 ) {
   val s = nextScanStrings()
-  val dockGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
+  val dockGlassTier = LocalGlassTier.current
+  val backdropHaze = LocalBackdropHazeState.current
   NextScanGlassSurface(
     shape = RoundedCornerShape(20.dp),
-    overrideTier = dockGlassTier,
+    hazeState = backdropHaze,
+    overrideTier = if (dockGlassTier == GlassTier.FLAT) GlassTier.FLAT else dockGlassTier,
+    visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).testTag("barra_bloques_cristal_redactor"),
   ) {
     Row(

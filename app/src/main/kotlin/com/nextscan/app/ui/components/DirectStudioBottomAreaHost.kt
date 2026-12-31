@@ -148,6 +148,10 @@ internal fun DirectStudioTopBarsHost(
   onDownloadMissingFont: (String) -> Unit,
   isInlineEditingText: Boolean = false,
   onDoneInlineEdit: () -> Unit = {},
+  autoSaveState: AutoSaveUiState = AutoSaveUiState.Idle,
+  onRetryAutoSave: (() -> Unit)? = null,
+  autoFocusZoomEnabled: Boolean = true,
+  onToggleAutoFocusZoom: (() -> Unit)? = null,
 ) {
   PageComposerHeaderBar(
     documentName = documentName,
@@ -170,6 +174,10 @@ internal fun DirectStudioTopBarsHost(
     onOpenQuickGuide = onOpenQuickGuide,
     isInlineEditingText = isInlineEditingText,
     onDoneInlineEdit = onDoneInlineEdit,
+    autoSaveState = autoSaveState,
+    onRetryAutoSave = onRetryAutoSave,
+    autoFocusZoomEnabled = autoFocusZoomEnabled,
+    onToggleAutoFocusZoom = onToggleAutoFocusZoom,
   )
   if (!isInlineEditingText && showQuickGuideBanner) {
     ComposerQuickGuideBanner(onOpenGuide = onOpenQuickGuide, onDismissBanner = onDismissQuickGuideBanner)

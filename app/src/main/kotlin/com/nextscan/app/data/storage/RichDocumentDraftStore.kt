@@ -26,6 +26,8 @@ object RichDocumentDraftStore {
   internal const val MAX_TABLE_COLS = 8
   internal const val MAX_TABLE_ROWS = 200
 
+  private val ioLock = Any()
+
   private fun confinedDraftFile(context: Context): File? {
     val docsDir = File(context.filesDir, "documents").apply { mkdirs() }
     val target = File(docsDir, DRAFT_FILE_NAME)
@@ -34,31 +36,40 @@ object RichDocumentDraftStore {
     return if (targetCanon.startsWith(baseCanon + File.separator)) target else null
   }
 
-  fun saveDraft(context: Context, draft: RichDocumentDraft) {
-    runCatching {
-      val dst = confinedDraftFile(context) ?: return
-      val root =
-        JSONObject()
-          .put("title", sanitizeSingleLine(draft.title, 72))
-          .put("folder", VaultMetadataStore.sanitizeFolderName(draft.folder))
-          .put("pageFormat", draft.pageFormat.name)
-          .put("landscape", draft.landscape)
-          .put("marginPreset", draft.marginPreset.name)
-          .put("fontFamily", draft.fontFamily.name)
-          .put("headerText", sanitizeSingleLine(draft.headerText, 90))
-          .put("footerText", sanitizeSingleLine(draft.footerText, 80))
-          .put("showPageNumbers", draft.showPageNumbers)
-          .put("blocks", encodeBlocks(draft.blocks.take(MAX_BLOCKS)))
-      val serialized = root.toString()
-      if (serialized.toByteArray(Charsets.UTF_8).size > MAX_DRAFT_BYTES) return
-      val tmp = File(dst.parentFile, "$DRAFT_FILE_NAME.tmp")
-      tmp.writeText(serialized, Charsets.UTF_8)
-      if (!tmp.renameTo(dst)) {
-        tmp.copyTo(dst, overwrite = true)
-        tmp.delete()
+  /** Guarda el borrador de forma atómica y thread-safe devolviendo `true` solo si se persistió completo. */
+  fun saveDraft(context: Context, draft: RichDocumentDraft): Boolean =
+    synchronized(ioLock) {
+      var tmpFile: File? = null
+      runCatching {
+        val dst = confinedDraftFile(context) ?: return@synchronized false
+        val root =
+          JSONObject()
+            .put("title", sanitizeSingleLine(draft.title, 72))
+            .put("folder", VaultMetadataStore.sanitizeFolderName(draft.folder))
+            .put("pageFormat", draft.pageFormat.name)
+            .put("landscape", draft.landscape)
+            .put("marginPreset", draft.marginPreset.name)
+            .put("fontFamily", draft.fontFamily.name)
+            .put("headerText", sanitizeSingleLine(draft.headerText, 90))
+            .put("footerText", sanitizeSingleLine(draft.footerText, 80))
+            .put("showPageNumbers", draft.showPageNumbers)
+            .put("blocks", encodeBlocks(draft.blocks.take(MAX_BLOCKS)))
+        val payload = root.toString().toByteArray(Charsets.UTF_8)
+        if (payload.size > MAX_DRAFT_BYTES) return@synchronized false
+        val tmp = File(dst.parentFile, "$DRAFT_FILE_NAME.${UUID.randomUUID()}.tmp")
+        tmpFile = tmp
+        tmp.writeBytes(payload)
+        if (!tmp.renameTo(dst)) {
+          tmp.copyTo(dst, overwrite = true)
+          tmp.delete()
+        }
+        tmpFile = null
+        true
+      }.getOrElse {
+        runCatching { tmpFile?.delete() }
+        false
       }
     }
-  }
 
   fun loadDraft(context: Context, savedSignaturePng: ByteArray? = null): RichDocumentDraft? =
     runCatching {
@@ -86,7 +97,7 @@ object RichDocumentDraftStore {
     }.getOrNull()
 
   fun clearDraft(context: Context) {
-    runCatching { confinedDraftFile(context)?.delete() }
+    synchronized(ioLock) { runCatching { confinedDraftFile(context)?.delete() } }
   }
 
   private fun encodeBlocks(blocks: List<RichDocBlock>): JSONArray {
@@ -221,9 +232,14 @@ object RichDocumentDraftStore {
   private fun sanitizeFloat(value: Float, fallback: Float, min: Float, max: Float): Float =
     if (value.isFinite()) value.coerceIn(min, max) else fallback
 
-  private fun sanitizeSingleLine(raw: String, maxLen: Int): String =
-    raw.filter { !it.isISOControl() }.trim().take(maxLen)
+  private fun isDangerousBidiOrControl(ch: Char): Boolean {
+    val code = ch.code
+    return ch.isISOControl() || code in 0x202A..0x202E || code in 0x2066..0x2069 || code == 0x200E || code == 0x200F
+  }
 
-  private fun sanitizeMultiLine(raw: String, maxLen: Int): String =
-    raw.replace("\r\n", "\n").filter { it == '\n' || !it.isISOControl() }.take(maxLen)
+  internal fun sanitizeSingleLine(raw: String, maxLen: Int): String =
+    raw.filter { !isDangerousBidiOrControl(it) }.trim().take(maxLen)
+
+  internal fun sanitizeMultiLine(raw: String, maxLen: Int): String =
+    raw.replace("\r\n", "\n").filter { it == '\n' || !isDangerousBidiOrControl(it) }.take(maxLen)
 }

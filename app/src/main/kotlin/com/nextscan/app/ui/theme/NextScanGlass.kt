@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import com.nextscan.app.core.GlassTier
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -56,30 +57,42 @@ fun Modifier.nextScanGlass(
   hazeState: HazeState? = null,
   overrideTier: GlassTier? = null,
   forceDark: Boolean? = null,
+  visualVariant: GlassVisualVariant = GlassVisualVariant.CLASSIC,
 ): Modifier {
   val tier = overrideTier ?: LocalGlassTier.current
   val isDark = forceDark ?: LocalIsDarkTheme.current
   val tokens = NextScanGlassPalette.forTier(tier, isDark)
+  val isWindowsLiquid = visualVariant == GlassVisualVariant.WINDOWS_LIQUID
+  val resolvedBorder = if (isWindowsLiquid) NextScanGlassPalette.windowsLiquidBorderBrush(isDark) else tokens.borderBrush
+  val resolvedSheen = if (isWindowsLiquid) NextScanGlassPalette.windowsLiquidSheenBrush(isDark) else tokens.topSheenBrush
+  val resolvedBorderWidth = if (isWindowsLiquid) 1.dp else tokens.borderWidth
   return when {
-    tier == GlassTier.REAL && hazeState != null ->
+    tier == GlassTier.REAL && hazeState != null -> {
+      val style =
+        if (isWindowsLiquid) NextScanGlassPalette.windowsLiquidHazeStyle(isDark)
+        else NextScanGlassPalette.realHazeStyle(isDark)
       this
         .clip(shape)
-        .hazeEffect(state = hazeState, style = NextScanGlassPalette.realHazeStyle(isDark)) {
+        .hazeEffect(state = hazeState, style = style) {
           blurEnabled = true
         }
         .drawBehind {
-          drawRect(brush = tokens.topSheenBrush, size = Size(size.width, size.height * 0.42f))
+          drawRect(brush = resolvedSheen, size = Size(size.width, size.height * if (isWindowsLiquid) 0.48f else 0.42f))
         }
-        .border(tokens.borderWidth, tokens.borderBrush, shape)
+        .border(resolvedBorderWidth, resolvedBorder, shape)
+    }
     tier == GlassTier.LITE || (tier == GlassTier.REAL && hazeState == null) -> {
       val liteTokens = NextScanGlassPalette.forTier(GlassTier.LITE, isDark)
+      val liteFill = if (isWindowsLiquid) NextScanGlassPalette.windowsLiquidLiteBrush(isDark) else liteTokens.liteBrush
+      val liteBorder = if (isWindowsLiquid) NextScanGlassPalette.windowsLiquidBorderBrush(isDark) else liteTokens.borderBrush
+      val liteSheen = if (isWindowsLiquid) NextScanGlassPalette.windowsLiquidSheenBrush(isDark) else liteTokens.topSheenBrush
       this
         .clip(shape)
-        .background(liteTokens.liteBrush, shape)
+        .background(liteFill, shape)
         .drawBehind {
-          drawRect(brush = liteTokens.topSheenBrush, size = Size(size.width, size.height * 0.38f))
+          drawRect(brush = liteSheen, size = Size(size.width, size.height * if (isWindowsLiquid) 0.46f else 0.38f))
         }
-        .border(liteTokens.borderWidth, liteTokens.borderBrush, shape)
+        .border(if (isWindowsLiquid) 1.dp else liteTokens.borderWidth, liteBorder, shape)
     }
     else ->
       this
@@ -160,6 +173,7 @@ fun NextScanGlassSurface(
   hazeState: HazeState? = null,
   overrideTier: GlassTier? = null,
   forceDark: Boolean? = null,
+  visualVariant: GlassVisualVariant = GlassVisualVariant.CLASSIC,
   content: @Composable BoxScope.() -> Unit,
 ) {
   Box(modifier = modifier) {
@@ -167,7 +181,13 @@ fun NextScanGlassSurface(
       modifier =
         Modifier
           .matchParentSize()
-          .nextScanGlass(shape = shape, hazeState = hazeState, overrideTier = overrideTier, forceDark = forceDark),
+          .nextScanGlass(
+            shape = shape,
+            hazeState = hazeState,
+            overrideTier = overrideTier,
+            forceDark = forceDark,
+            visualVariant = visualVariant,
+          ),
     )
     content()
   }

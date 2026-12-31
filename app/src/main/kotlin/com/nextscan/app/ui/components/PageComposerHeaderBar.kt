@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,8 +33,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
 import com.nextscan.app.core.GlassTier
 import com.nextscan.app.data.ocr.PageSelectionMode
+import com.nextscan.app.ui.theme.GlassVisualVariant
+import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.tr
@@ -61,48 +66,97 @@ internal fun PageComposerHeaderBar(
   onOpenQuickGuide: (() -> Unit)? = null,
   isInlineEditingText: Boolean = false,
   onDoneInlineEdit: () -> Unit = {},
+  autoSaveState: AutoSaveUiState = AutoSaveUiState.Idle,
+  onRetryAutoSave: (() -> Unit)? = null,
+  autoFocusZoomEnabled: Boolean = true,
+  onToggleAutoFocusZoom: (() -> Unit)? = null,
 ) {
-  val headerGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
+  val headerGlassTier = LocalGlassTier.current
+  val backdropHaze = LocalBackdropHazeState.current
   Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
   NextScanGlassSurface(
     shape = RoundedCornerShape(20.dp),
-    overrideTier = headerGlassTier,
+    hazeState = backdropHaze,
+    overrideTier = if (headerGlassTier == GlassTier.FLAT) GlassTier.FLAT else headerGlassTier,
+    visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
     modifier = Modifier.fillMaxWidth().widthIn(max = 1040.dp).testTag("cabecera_cristal_compositor"),
   ) {
     if (isInlineEditingText) {
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-      ) {
-        IconButton(onClick = onDoneInlineEdit, modifier = Modifier.testTag("btn_cerrar_edicion_inline")) {
-          Icon(Icons.Rounded.Close, contentDescription = tr("Terminar edición", "Finish editing"))
-        }
-        if (onUndo != null && onRedo != null) {
-          IconButton(enabled = canUndo, onClick = onUndo, modifier = Modifier.testTag("btn_composer_undo")) {
-            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("Deshacer cambio", "Undo"), modifier = Modifier.size(19.dp))
+      BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val isNarrowInline = maxWidth < 400.dp
+        Column(modifier = Modifier.fillMaxWidth()) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            IconButton(onClick = onDoneInlineEdit, modifier = Modifier.testTag("btn_cerrar_edicion_inline")) {
+              Icon(Icons.Rounded.Close, contentDescription = tr("Terminar edición", "Finish editing"))
+            }
+            if (onUndo != null && onRedo != null) {
+              IconButton(enabled = canUndo, onClick = onUndo, modifier = Modifier.testTag("btn_composer_undo")) {
+                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("Deshacer cambio", "Undo"), modifier = Modifier.size(19.dp))
+              }
+              IconButton(enabled = canRedo, onClick = onRedo, modifier = Modifier.testTag("btn_composer_redo")) {
+                Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = tr("Rehacer cambio", "Redo"), modifier = Modifier.size(19.dp))
+              }
+            }
+            if (!isNarrowInline) {
+              Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(
+                  text = tr("Editando en la hoja", "Editing on page"),
+                  style = MaterialTheme.typography.titleSmall,
+                  fontWeight = FontWeight.SemiBold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                AutoSaveStatusPill(state = autoSaveState, onRetry = onRetryAutoSave)
+              }
+            } else {
+              Spacer(modifier = Modifier.weight(1f))
+            }
+            if (onToggleAutoFocusZoom != null) {
+              IconButton(
+                onClick = onToggleAutoFocusZoom,
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_toggle_zoom_enfoque"),
+              ) {
+                Icon(
+                  imageVector = if (autoFocusZoomEnabled) Icons.Rounded.ZoomOut else Icons.Rounded.ZoomIn,
+                  contentDescription =
+                    if (autoFocusZoomEnabled) tr("Ver hoja completa (1×)", "Full page view (1×)")
+                    else tr("Activar zoom de enfoque", "Enable focus zoom"),
+                  tint = if (autoFocusZoomEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(20.dp),
+                )
+              }
+            }
+            Button(
+              onClick = onDoneInlineEdit,
+              shape = RoundedCornerShape(12.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+              modifier = Modifier.heightIn(min = 48.dp).testTag("btn_listo_inline_header"),
+            ) {
+              Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(modifier = Modifier.width(4.dp))
+              Text(text = tr("Listo", "Done"), fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
           }
-          IconButton(enabled = canRedo, onClick = onRedo, modifier = Modifier.testTag("btn_composer_redo")) {
-            Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = tr("Rehacer cambio", "Redo"), modifier = Modifier.size(19.dp))
+          if (isNarrowInline) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, bottom = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = tr("Editando en la hoja", "Editing on page"),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              AutoSaveStatusPill(state = autoSaveState, onRetry = onRetryAutoSave)
+            }
           }
-        }
-        Text(
-          text = tr("Editando en la hoja", "Editing on page"),
-          style = MaterialTheme.typography.titleSmall,
-          fontWeight = FontWeight.SemiBold,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-        )
-        Button(
-          onClick = onDoneInlineEdit,
-          shape = RoundedCornerShape(12.dp),
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-          modifier = Modifier.heightIn(min = 48.dp).testTag("btn_listo_inline_header"),
-        ) {
-          Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(4.dp))
-          Text(text = tr("Listo", "Done"), fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
       }
     } else {
@@ -203,6 +257,7 @@ internal fun PageComposerHeaderBar(
               if (isUltraNarrow) {
                 PageStepper(page = page, total = totalPages, onChange = onChangePage)
               }
+              AutoSaveStatusPill(state = autoSaveState, onRetry = onRetryAutoSave)
               if (onOpenQuickGuide != null) {
                 IconButton(onClick = onOpenQuickGuide, modifier = Modifier.testTag("btn_composer_guia")) {
                   Icon(
@@ -212,6 +267,15 @@ internal fun PageComposerHeaderBar(
                   )
                 }
               }
+            }
+          }
+          if (!isCompactWidth && autoSaveState !is AutoSaveUiState.Idle) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
+              horizontalArrangement = Arrangement.End,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              AutoSaveStatusPill(state = autoSaveState, onRetry = onRetryAutoSave)
             }
           }
         }

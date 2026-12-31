@@ -37,6 +37,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.core.GlassTier
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.GlassVisualVariant
+import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.nextScanSpringPress
@@ -65,10 +67,13 @@ internal fun PageComposerUnifiedBottomDock(
   onToggleMultiSelect: (() -> Unit)? = null,
 ) {
   val isVectorSelected = selectedLayer is PageComposerLayer.ShapeBox || selectedLayer is PageComposerLayer.StampBox
-  val dockGlassTier = if (LocalGlassTier.current == GlassTier.FLAT) GlassTier.FLAT else GlassTier.LITE
+  val dockGlassTier = LocalGlassTier.current
+  val backdropHaze = LocalBackdropHazeState.current
   NextScanGlassSurface(
     shape = RoundedCornerShape(22.dp),
-    overrideTier = dockGlassTier,
+    hazeState = backdropHaze,
+    overrideTier = if (dockGlassTier == GlassTier.FLAT) GlassTier.FLAT else dockGlassTier,
+    visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
     modifier = Modifier.fillMaxWidth().testTag("dock_unificado_compositor"),
   ) {
     Row(

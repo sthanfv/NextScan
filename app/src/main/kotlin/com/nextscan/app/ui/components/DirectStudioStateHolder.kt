@@ -76,6 +76,7 @@ internal class DirectStudioStateHolder(
   var showShapesSheet by mutableStateOf(false)
   var showVectorStyleSheet by mutableStateOf(false)
   var showQuickPositionBar by mutableStateOf(false)
+  var autoFocusZoomEnabled by mutableStateOf(true)
   var isApplying by mutableStateOf(false)
 
   val effectiveCoverRgb: Int
@@ -121,6 +122,11 @@ internal class DirectStudioStateHolder(
 
   fun setLayersDirect(updated: List<PageComposerLayer>) {
     history = history.commitPageLayers(page, updated, recordHistory = false)
+  }
+
+  fun restoreDraftPages(restored: Map<Int, List<PageComposerLayer>>) {
+    if (restored.isEmpty() || history.pagesLayers.isNotEmpty()) return
+    history = history.copy(pagesLayers = restored)
   }
 
   fun updateSelectedLayer(

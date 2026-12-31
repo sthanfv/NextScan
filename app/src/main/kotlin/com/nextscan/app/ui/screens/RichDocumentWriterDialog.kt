@@ -15,11 +15,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,6 +30,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nextscan.app.data.pdf.RichDocumentPdfCompiler
 import com.nextscan.app.data.storage.RichDocumentDraftStore
 import com.nextscan.app.data.storage.VaultMetadataStore
@@ -34,6 +40,8 @@ import com.nextscan.app.domain.model.RichDocBlock
 import com.nextscan.app.domain.model.RichDocumentDraft
 import com.nextscan.app.domain.model.RichDocumentTemplate
 import com.nextscan.app.domain.model.duplicate
+import com.nextscan.app.ui.components.AUTOSAVE_DEBOUNCE_MS
+import com.nextscan.app.ui.components.AutoSaveUiState
 import com.nextscan.app.ui.components.RichDocBlockEditorSheet
 import com.nextscan.app.ui.components.RichDocBlockPreviewCard
 import com.nextscan.app.ui.components.RichDocInsertBlockBar
@@ -43,10 +51,14 @@ import com.nextscan.app.ui.components.RichDocSheetChromeStrip
 import com.nextscan.app.ui.components.RichDocTitleAndTemplates
 import com.nextscan.app.ui.components.RichDocTopBar
 import com.nextscan.app.ui.theme.nextScanStrings
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private val richWriterDisposalIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 /**
  * **Redactor Profesional de Documentos Multipágina (tipo Word → PDF)** 100 % offline:
@@ -76,17 +88,59 @@ fun RichDocumentWriterDialog(
   var showResetConfirm by remember { mutableStateOf(false) }
   var isCompiling by remember { mutableStateOf(false) }
   var activeTemplate by remember { mutableStateOf<RichDocumentTemplate?>(null) }
+  var autoSaveState by remember { mutableStateOf<AutoSaveUiState>(AutoSaveUiState.Idle) }
+  var retrySaveTick by remember { mutableIntStateOf(0) }
+  var hasPendingWrite by remember { mutableStateOf(false) }
+  val latestDraft by rememberUpdatedState(draft)
+  val latestIsLoaded by rememberUpdatedState(isDraftLoaded)
+  val appContext = remember(context) { context.applicationContext ?: context }
 
   LaunchedEffect(Unit) {
-    val restored = withContext(Dispatchers.IO) { RichDocumentDraftStore.loadDraft(context, savedSignaturePng) }
-    if (restored != null) draft = restored
+    val restored = withContext(Dispatchers.IO) { RichDocumentDraftStore.loadDraft(appContext, savedSignaturePng) }
+    if (restored != null) {
+      draft = restored
+      autoSaveState = AutoSaveUiState.Saved(System.currentTimeMillis(), 1)
+    }
     isDraftLoaded = true
   }
 
-  LaunchedEffect(draft, isDraftLoaded) {
+  LaunchedEffect(draft, isDraftLoaded, retrySaveTick) {
     if (!isDraftLoaded) return@LaunchedEffect
-    delay(350)
-    withContext(Dispatchers.IO) { RichDocumentDraftStore.saveDraft(context, draft) }
+    val isImmediateRetry = retrySaveTick > 0 && autoSaveState is AutoSaveUiState.Error
+    hasPendingWrite = true
+    autoSaveState = AutoSaveUiState.Pending(1)
+    if (!isImmediateRetry) delay(AUTOSAVE_DEBOUNCE_MS)
+    autoSaveState = AutoSaveUiState.Saving(1)
+    val savedOk = withContext(Dispatchers.IO) { RichDocumentDraftStore.saveDraft(appContext, draft) }
+    if (savedOk) {
+      hasPendingWrite = false
+      autoSaveState = AutoSaveUiState.Saved(System.currentTimeMillis(), 1)
+    } else {
+      autoSaveState =
+        AutoSaveUiState.Error(
+          if (strings.isEnglish) "Could not save draft." else "No se pudo guardar el borrador.",
+          1,
+        )
+    }
+  }
+
+  val lifecycleOwner = LocalLifecycleOwner.current
+  DisposableEffect(lifecycleOwner) {
+    val observer =
+      LifecycleEventObserver { _, event ->
+        if (event == Lifecycle.Event.ON_STOP && latestIsLoaded && hasPendingWrite) {
+          val snapshot = latestDraft
+          richWriterDisposalIoScope.launch { RichDocumentDraftStore.saveDraft(appContext, snapshot) }
+        }
+      }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(observer)
+      if (latestIsLoaded && hasPendingWrite) {
+        val snapshot = latestDraft
+        richWriterDisposalIoScope.launch { RichDocumentDraftStore.saveDraft(appContext, snapshot) }
+      }
+    }
   }
 
   fun commitDraft(next: RichDocumentDraft) {
@@ -148,6 +202,8 @@ fun RichDocumentWriterDialog(
             draft = next
           },
           onOpenPageSetup = { showPageSetup = true },
+          autoSaveState = autoSaveState,
+          onRetryAutoSave = { retrySaveTick += 1 },
           onCompilePdf = {
             if (isCompiling) return@RichDocTopBar
             isCompiling = true
@@ -160,7 +216,8 @@ fun RichDocumentWriterDialog(
                   }
                 res.fold(
                   onSuccess = { compiled ->
-                    withContext(Dispatchers.IO) { RichDocumentDraftStore.clearDraft(context) }
+                    hasPendingWrite = false
+                    withContext(Dispatchers.IO) { RichDocumentDraftStore.clearDraft(appContext) }
                     val defaultTitle = if (strings.isEnglish) "Drafted_Document" else "Documento_Redactado"
                     val safeTitle = draftSnapshot.title.trim().ifBlank { defaultTitle }
                     val safeFolder = VaultMetadataStore.sanitizeFolderName(draftSnapshot.folder)

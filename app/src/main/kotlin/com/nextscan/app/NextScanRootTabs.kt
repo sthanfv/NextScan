@@ -45,6 +45,7 @@ internal fun RootScannerTabContent(
   isWideLayout: Boolean,
   onImportFromGallery: () -> Unit,
   liveQuadAnalyzer: ((ByteArray, Int, Int) -> DocumentQuadModel?)?,
+  isActiveTab: Boolean = true,
 ) {
   ScannerScreen(
     scannedPages = state.scannedPages,
@@ -81,5 +82,6 @@ internal fun RootScannerTabContent(
     embedSearchableOcr = state.embedSearchableOcrOnBatch,
     onToggleEmbedSearchableOcr = { enabled -> viewModel.updateScanConfig(embedSearchableOcr = enabled) },
     liveQuadAnalyzer = liveQuadAnalyzer,
+    isActiveTab = isActiveTab,
   )
 }

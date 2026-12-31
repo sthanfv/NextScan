@@ -1,6 +1,7 @@
 package com.nextscan.app.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.ScannedPageItem
+import com.nextscan.app.ui.theme.NextScanMotion
+import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
 import com.nextscan.app.ui.theme.tr
 
 /**
@@ -60,15 +63,24 @@ internal fun ScannerLiveBatchFilmstrip(
   onOpenBatchReview: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  if (scannedPages.isEmpty() && pendingCaptures <= 0) return
+  val reducedMotion = rememberReducedMotionEnabled()
+  val isVisible = scannedPages.isNotEmpty() || pendingCaptures > 0
   val listState = rememberLazyListState()
   LaunchedEffect(scannedPages.size, pendingCaptures) {
-    val target = (scannedPages.size + pendingCaptures - 1).coerceAtLeast(0)
-    listState.animateScrollToItem(target)
+    if (isVisible) {
+      val target = (scannedPages.size + pendingCaptures - 1).coerceAtLeast(0)
+      listState.animateScrollToItem(target)
+    }
   }
 
+  AnimatedVisibility(
+    visible = isVisible,
+    enter = NextScanMotion.sharedAxisYEnter(fromBottom = true, reducedMotion = reducedMotion),
+    exit = NextScanMotion.sharedAxisYExit(toTop = false, reducedMotion = reducedMotion),
+    modifier = modifier.fillMaxWidth(),
+  ) {
   Row(
-    modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp),
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
@@ -130,6 +142,7 @@ internal fun ScannerLiveBatchFilmstrip(
         }
       }
     }
+  }
   }
 }
 

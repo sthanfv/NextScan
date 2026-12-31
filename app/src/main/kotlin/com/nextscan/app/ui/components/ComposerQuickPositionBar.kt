@@ -52,7 +52,12 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.core.GlassTier
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.GlassVisualVariant
+import com.nextscan.app.ui.theme.LocalBackdropHazeState
+import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.tr
 import kotlin.math.abs
 
@@ -82,12 +87,13 @@ internal fun ComposerQuickPositionBar(
   BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
     val isTabletWidth = maxWidth >= 600.dp
     val shape = if (isTabletWidth) RoundedCornerShape(20.dp) else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-    Surface(
+    val glassTier = LocalGlassTier.current
+    val backdropHaze = LocalBackdropHazeState.current
+    NextScanGlassSurface(
       shape = shape,
-      color = MaterialTheme.colorScheme.surfaceContainerLow,
-      contentColor = MaterialTheme.colorScheme.onSurface,
-      tonalElevation = 6.dp,
-      shadowElevation = 10.dp,
+      hazeState = backdropHaze,
+      overrideTier = if (glassTier == GlassTier.FLAT) GlassTier.FLAT else glassTier,
+      visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
       modifier =
         Modifier
           .fillMaxWidth()

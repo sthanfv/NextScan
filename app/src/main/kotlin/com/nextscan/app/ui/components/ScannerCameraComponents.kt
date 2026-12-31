@@ -12,6 +12,7 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -68,6 +70,8 @@ import com.nextscan.app.core.CameraHardwareProfile
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.domain.model.ScannedPageItem
+import com.nextscan.app.ui.theme.NextScanMotion
+import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
 import com.nextscan.app.ui.theme.tr
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -90,29 +94,43 @@ fun CameraViewportCard(
   modifier: Modifier = Modifier,
 ) {
   val bgColor = if (hasCameraPermission) Color.Black else MaterialTheme.colorScheme.background
-  Box(modifier = modifier.background(bgColor)) {
-    if (hasCameraPermission) {
-      CameraPreviewSurface(
-        batchModeEnabled = batchModeEnabled,
-        onReady = onCameraReady,
-        onError = onCameraError,
-        onFocusTap = onFocusTap,
-        onAnalyzeLuma = onAnalyzeLuma,
-      )
-    } else {
-      Column(
-        modifier = Modifier.fillMaxSize().padding(20.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        Text(
-          text = tr("Activa la cámara para escanear documentos", "Enable camera to scan documents"),
-          style = MaterialTheme.typography.titleSmall,
-          color = MaterialTheme.colorScheme.onBackground,
+  val reducedMotion = rememberReducedMotionEnabled()
+  Box(modifier = modifier.background(bgColor).clipToBounds()) {
+    AnimatedContent(
+      targetState = hasCameraPermission,
+      transitionSpec = {
+        NextScanMotion.sharedAxisZTransform(
+          forward = targetState,
+          reducedMotion = reducedMotion,
+          clipContent = true,
         )
-        Spacer(modifier = Modifier.height(10.dp))
-        Button(onClick = onRequestPermission, modifier = Modifier.testTag("btn_permitir_camara")) {
-          Text(tr("Permitir cámara", "Allow camera"))
+      },
+      label = "transicion_permiso_camara",
+      modifier = Modifier.fillMaxSize(),
+    ) { granted ->
+      if (granted) {
+        CameraPreviewSurface(
+          batchModeEnabled = batchModeEnabled,
+          onReady = onCameraReady,
+          onError = onCameraError,
+          onFocusTap = onFocusTap,
+          onAnalyzeLuma = onAnalyzeLuma,
+        )
+      } else {
+        Column(
+          modifier = Modifier.fillMaxSize().padding(20.dp),
+          verticalArrangement = Arrangement.Center,
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          Text(
+            text = tr("Activa la cámara para escanear documentos", "Enable camera to scan documents"),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+          )
+          Spacer(modifier = Modifier.height(10.dp))
+          Button(onClick = onRequestPermission, modifier = Modifier.testTag("btn_permitir_camara")) {
+            Text(tr("Permitir cámara", "Allow camera"))
+          }
         }
       }
     }

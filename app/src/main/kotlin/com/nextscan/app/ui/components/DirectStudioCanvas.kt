@@ -79,6 +79,7 @@ internal fun DirectPageInteractiveCanvas(
   onInlineTextChange: (String, String) -> Unit = { _, _ -> },
   onTransformSelectedLayer: ((scaleFactor: Float, deltaAngleDeg: Float) -> Unit)? = null,
   onLongPressPageNorm: ((Float, Float) -> Unit)? = null,
+  autoFocusZoomEnabled: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
@@ -114,16 +115,17 @@ internal fun DirectPageInteractiveCanvas(
   val selectedLayer = remember(layers, selectedLayerId) { layers.firstOrNull { it.id == selectedLayerId } }
   val isEditingInline = editingLayerId != null && selectedLayer?.id == editingLayerId && selectedLayer is PageComposerLayer.TextBox
   var wasEditingInline by remember(pageNumber) { mutableStateOf(false) }
-  LaunchedEffect(isEditingInline, editingLayerId, fittedRect, previewBoxSize, cursorLocalCenterY) {
+  LaunchedEffect(isEditingInline, editingLayerId, fittedRect, previewBoxSize, cursorLocalCenterY, autoFocusZoomEnabled) {
     val activeText = selectedLayer as? PageComposerLayer.TextBox
-    if (isEditingInline && activeText != null) {
+    if (isEditingInline && activeText != null && autoFocusZoomEnabled) {
       wasEditingInline = true
       val isCompactWidth = with(density) { previewBoxSize.width.toDp() } < 600.dp
-      val cam = computeInlineFocusCamera(activeText, fittedRect, previewBoxSize, cursorLocalCenterY, canvasZoom, isCompactWidth)
+      val focusLocalY = if (cursorLocalCenterY > 1f) cursorLocalCenterY else fittedRect.height * activeText.heightNorm * 0.5f
+      val cam = computeInlineFocusCamera(activeText, fittedRect, previewBoxSize, focusLocalY, canvasZoom, isCompactWidth)
       canvasZoom = cam.zoom
       panX = cam.panX
       panY = cam.panY
-    } else if (wasEditingInline) {
+    } else if (wasEditingInline || (isEditingInline && !autoFocusZoomEnabled)) {
       wasEditingInline = false
       canvasZoom = 1f
       panX = 0f
@@ -370,13 +372,11 @@ internal fun DirectPageInteractiveCanvas(
             },
             onMoveDeltaPx = moveByPx,
           )
-        } else if (isEditingInline && selectedLayer is PageComposerLayer.TextBox && !floatingActions.isLocked) {
+        } else if (isEditingInline && !floatingActions.isLocked) {
+          val inlineBox = selectedLayer
           ComposerInlineLiveHandles(
-            layer = selectedLayer,
-            fittedRect = fittedRect,
-            primary = primary,
-            onBeginMove = { beginMoveGesture(selectedLayer) },
-            onMoveDeltaPx = moveByPx,
+            layer = inlineBox, fittedRect = fittedRect, primary = primary,
+            onBeginMove = { beginMoveGesture(inlineBox) }, onMoveDeltaPx = moveByPx,
             onBeginRightResize = { beginResizeHandle(LayerResizeHandle.RIGHT_EDGE) },
             onRightResizeDeltaPx = { dx -> resizeHandleByPx(LayerResizeHandle.RIGHT_EDGE, dx, 0f) },
             onEndGesture = endInteractiveGesture,

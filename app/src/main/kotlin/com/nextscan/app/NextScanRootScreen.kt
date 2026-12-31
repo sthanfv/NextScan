@@ -2,9 +2,7 @@ package com.nextscan.app
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -39,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -71,8 +70,10 @@ import com.nextscan.app.ui.screens.PdfViewerDialog
 import com.nextscan.app.ui.screens.RichDocumentWriterDialog
 import com.nextscan.app.ui.theme.LocalNextScanStrings
 import com.nextscan.app.ui.theme.NextScanLiquidBackdrop
+import com.nextscan.app.ui.theme.NextScanMotion
 import com.nextscan.app.ui.theme.NextScanNoticeTranslator
 import com.nextscan.app.ui.theme.provideNextScanStrings
+import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
 import com.nextscan.app.ui.viewmodel.LibraryAction
 import com.nextscan.app.ui.viewmodel.NextScanViewModel
 import com.nextscan.app.ui.viewmodel.PdfEditorToolAction
@@ -150,12 +151,17 @@ fun NextScanRootScreen(
     BoxWithConstraints(modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
       val isWideLayout = maxWidth >= 600.dp
       val isFullScreenCamera = state.selectedTab == NextScanTab.ESCANEAR && !isWideLayout
+      val reducedMotion = rememberReducedMotionEnabled()
 
       Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = if (isFullScreenCamera) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         floatingActionButton = {
-          if (state.selectedTab == NextScanTab.DOCUMENTOS) {
+          AnimatedVisibility(
+            visible = state.selectedTab == NextScanTab.DOCUMENTOS,
+            enter = NextScanMotion.sharedAxisZEnter(reducedMotion),
+            exit = NextScanMotion.sharedAxisZExit(reducedMotion),
+          ) {
             ExtendedFloatingActionButton(
               onClick = { showCreateMenuSheet = true },
               containerColor = MaterialTheme.colorScheme.primary,
@@ -187,21 +193,35 @@ fun NextScanRootScreen(
             Column(
               modifier = Modifier.fillMaxSize().then(if (isWideLayout) Modifier.widthIn(max = 1120.dp) else Modifier),
             ) {
-              if (state.isBusy) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                if (state.busyMessage.isNotBlank()) {
-                  Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-                    val localizedBusy = NextScanNoticeTranslator.localize(state.busyMessage, strings.isEnglish)
-                    Text(localizedBusy, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+              var lastBusyMessage by remember { mutableStateOf(state.busyMessage) }
+              if (state.isBusy && state.busyMessage.isNotBlank()) lastBusyMessage = state.busyMessage
+              AnimatedVisibility(
+                visible = state.isBusy,
+                enter = NextScanMotion.sharedAxisYEnter(fromBottom = false, reducedMotion = reducedMotion),
+                exit = NextScanMotion.sharedAxisYExit(toTop = true, reducedMotion = reducedMotion),
+              ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                  LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                  if (lastBusyMessage.isNotBlank()) {
+                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                      val localizedBusy = NextScanNoticeTranslator.localize(lastBusyMessage, strings.isEnglish)
+                      Text(localizedBusy, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    }
                   }
                 }
               }
 
               AnimatedContent(
                 targetState = state.selectedTab,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                transitionSpec = {
+                  NextScanMotion.sharedAxisXTransform(
+                    forward = targetState.ordinal > initialState.ordinal,
+                    reducedMotion = reducedMotion,
+                    clipContent = true,
+                  )
+                },
                 label = "transicion_pantallas",
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
               ) { tab ->
                 when (tab) {
                   NextScanTab.DOCUMENTOS ->
@@ -234,6 +254,7 @@ fun NextScanRootScreen(
                       isWideLayout = isWideLayout,
                       onImportFromGallery = launchers.launchImageImport,
                       liveQuadAnalyzer = liveQuadAnalyzer,
+                      isActiveTab = tab == state.selectedTab,
                     )
                   NextScanTab.EDITOR_PDF ->
                     PdfEditorScreen(

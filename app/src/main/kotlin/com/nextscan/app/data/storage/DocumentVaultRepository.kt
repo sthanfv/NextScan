@@ -243,7 +243,12 @@ class DocumentVaultRepository(
   /** Mueve un documento a la papelera local por 30 días preservando carpeta y texto OCR. */
   suspend fun moveDocumentToTrash(entry: PdfDocumentEntry): Result<TrashedDocumentEntry> =
     runIo {
-      trashManager.moveToTrash(entry).also { if (it.isSuccess) SharedPdfCacheHelper.purgeAllSharedCopies(context) }
+      trashManager.moveToTrash(entry).also {
+        if (it.isSuccess) {
+          DirectStudioDraftStore.clearDraft(context, entry.id)
+          SharedPdfCacheHelper.purgeAllSharedCopies(context)
+        }
+      }
     }
 
   /** Lista documentos recuperables en la papelera y purga automáticamente los vencidos (> 30 días). */
@@ -279,6 +284,7 @@ class DocumentVaultRepository(
         }
         metadataStore.removeDocId(entry.id)
         ocrIndexStore.removeDocId(entry.id)
+        DirectStudioDraftStore.clearDraft(context, entry.id)
         SharedPdfCacheHelper.purgeAllSharedCopies(context)
         Unit
       }

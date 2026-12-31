@@ -1,18 +1,13 @@
 package com.nextscan.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -49,9 +44,8 @@ import com.nextscan.app.ui.components.AppUpdateCheckDialog
 import com.nextscan.app.ui.components.BatchDeleteConfirmDialog
 import com.nextscan.app.ui.components.BatchMoveToFolderDialog
 import com.nextscan.app.ui.components.ChangelogHistoryDialog
-import com.nextscan.app.ui.components.DocumentRowCard
-import com.nextscan.app.ui.components.DocumentsEmptyStateCard
 import com.nextscan.app.ui.components.DocumentsLibraryTopHeader
+import com.nextscan.app.ui.components.DocumentsLibraryViewport
 import com.nextscan.app.ui.components.LibraryBatchSelectionBar
 import com.nextscan.app.ui.components.LibraryFilterAndSortBar
 import com.nextscan.app.ui.components.LibrarySearchBar
@@ -63,8 +57,10 @@ import com.nextscan.app.ui.components.VaultToolsBottomSheet
 import com.nextscan.app.ui.components.VisualEffectsBottomSheet
 import com.nextscan.app.ui.components.filterAndSortLibraryDocuments
 import com.nextscan.app.ui.theme.LocalGlassTier
+import com.nextscan.app.ui.theme.NextScanMotion
 import com.nextscan.app.ui.theme.nextScanGlass
 import com.nextscan.app.ui.theme.nextScanStrings
+import com.nextscan.app.ui.theme.rememberReducedMotionEnabled
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
@@ -163,6 +159,7 @@ fun DocumentsLibraryScreen(
   val allVisibleSelected = remember(filteredDocs, selectedMergeIds) { filteredDocs.isNotEmpty() && filteredDocs.all { it.id in selectedMergeIds } }
 
   val glassTier = LocalGlassTier.current
+  val reducedMotion = rememberReducedMotionEnabled()
   val activeLibraryHaze = if (glassTier == GlassTier.REAL) rememberHazeState(blurEnabled = true) else null
   var headerHeightPx by remember { mutableIntStateOf(0) }
   val headerTopPadding = with(LocalDensity.current) { headerHeightPx.toDp() }.coerceAtLeast(80.dp) + 8.dp
@@ -170,59 +167,33 @@ fun DocumentsLibraryScreen(
 
   Box(modifier = modifier.fillMaxSize()) {
     val contentHazeModifier = if (activeLibraryHaze != null) Modifier.hazeSource(state = activeLibraryHaze) else Modifier
-    if (filteredDocs.isEmpty()) {
-      Box(modifier = Modifier.fillMaxSize().then(contentHazeModifier).padding(top = headerTopPadding, start = 16.dp, end = 16.dp)) {
-        DocumentsEmptyStateCard(
-          hasAnyDocuments = documents.isNotEmpty(),
-          selectedFolder = selectedFolder,
-          searchQuery = searchQuery,
-        )
-      }
-    } else if (isWideLayout) {
-      LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 300.dp),
-        modifier = Modifier.fillMaxSize().then(contentHazeModifier).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(top = headerTopPadding, bottom = 88.dp),
-      ) {
-        gridItems(filteredDocs, key = { it.id }) { entry ->
-          val match = ocrMatches[entry.id]
-          DocumentRowCard(
-            entry = entry, isSelectedForMerge = entry.id in selectedMergeIds, mergeModeActive = selectedMergeIds.isNotEmpty(),
-            thumbnailLoader = thumbnailLoader, onToggleMerge = { onToggleMerge(entry.id) },
-            onOpenViewer = { onOpenViewerAtPage(entry, match?.pageIndex0Based ?: 0) }, onOpenEditor = { onOpenEditor(entry) },
-            onExportSaf = { onExportSaf(entry) }, onShare = { onShare(entry) }, onRequestDelete = { pendingDelete = entry },
-            onRequestRename = { pendingRename = entry }, onRequestMoveFolder = { pendingFolder = entry },
-            onCompressPdf = { onCompressDocument(entry) }, onIndexOcr = { onIndexDocumentOcr(entry) },
-            onOpenConverter = { onOpenConverterForDoc(entry) }, onMakeSearchableOcr = { onMakeDocumentSearchableOcr(entry) },
-            onProtectWithPassword = { onProtectDocumentWithPassword(entry) }, onTogglePin = { onTogglePinDocument(entry) },
-            isOcrIndexed = entry.id in indexedDocIds, ocrMatch = match, modifier = Modifier.animateItem(),
-          )
-        }
-      }
-    } else {
-      LazyColumn(
-        modifier = Modifier.fillMaxSize().then(contentHazeModifier).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(top = headerTopPadding, bottom = 88.dp),
-      ) {
-        items(filteredDocs, key = { it.id }) { entry ->
-          val match = ocrMatches[entry.id]
-          DocumentRowCard(
-            entry = entry, isSelectedForMerge = entry.id in selectedMergeIds, mergeModeActive = selectedMergeIds.isNotEmpty(),
-            thumbnailLoader = thumbnailLoader, onToggleMerge = { onToggleMerge(entry.id) },
-            onOpenViewer = { onOpenViewerAtPage(entry, match?.pageIndex0Based ?: 0) }, onOpenEditor = { onOpenEditor(entry) },
-            onExportSaf = { onExportSaf(entry) }, onShare = { onShare(entry) }, onRequestDelete = { pendingDelete = entry },
-            onRequestRename = { pendingRename = entry }, onRequestMoveFolder = { pendingFolder = entry },
-            onCompressPdf = { onCompressDocument(entry) }, onIndexOcr = { onIndexDocumentOcr(entry) },
-            onOpenConverter = { onOpenConverterForDoc(entry) }, onMakeSearchableOcr = { onMakeDocumentSearchableOcr(entry) },
-            onProtectWithPassword = { onProtectDocumentWithPassword(entry) }, onTogglePin = { onTogglePinDocument(entry) },
-            isOcrIndexed = entry.id in indexedDocIds, ocrMatch = match, modifier = Modifier.animateItem(),
-          )
-        }
-      }
-    }
+    DocumentsLibraryViewport(
+      filteredDocs = filteredDocs,
+      hasAnyDocuments = documents.isNotEmpty(),
+      selectedFolder = selectedFolder,
+      searchQuery = searchQuery,
+      isWideLayout = isWideLayout,
+      headerTopPadding = headerTopPadding,
+      selectedMergeIds = selectedMergeIds,
+      indexedDocIds = indexedDocIds,
+      ocrMatches = ocrMatches,
+      thumbnailLoader = thumbnailLoader,
+      onToggleMerge = onToggleMerge,
+      onOpenViewerAtPage = onOpenViewerAtPage,
+      onOpenEditor = onOpenEditor,
+      onExportSaf = onExportSaf,
+      onShare = onShare,
+      onRequestDelete = { pendingDelete = it },
+      onRequestRename = { pendingRename = it },
+      onRequestMoveFolder = { pendingFolder = it },
+      onCompressDocument = onCompressDocument,
+      onIndexDocumentOcr = onIndexDocumentOcr,
+      onOpenConverterForDoc = onOpenConverterForDoc,
+      onMakeDocumentSearchableOcr = onMakeDocumentSearchableOcr,
+      onProtectDocumentWithPassword = onProtectDocumentWithPassword,
+      onTogglePinDocument = onTogglePinDocument,
+      modifier = contentHazeModifier,
+    )
 
     // Cabecera flotante «Cristal Vivo»: capa de vidrio aislada detrás de los controles interactivos
     Box(
@@ -252,19 +223,37 @@ fun DocumentsLibraryScreen(
           onOpenSettings = { showAppearanceSheet = true },
           onOpenTrash = { showTrashSheet = true },
         )
-        if (recoverableDraft != null) {
-          RecoverableDraftBanner(
-            draftInfo = recoverableDraft, onResumeDraft = onResumeRecoverableDraft, onDiscardDraft = onDiscardRecoverableDraft,
-          )
+        var lastDraft by remember { mutableStateOf(recoverableDraft) }
+        if (recoverableDraft != null) lastDraft = recoverableDraft
+        AnimatedVisibility(
+          visible = recoverableDraft != null,
+          enter = NextScanMotion.sharedAxisYEnter(fromBottom = false, reducedMotion = reducedMotion),
+          exit = NextScanMotion.sharedAxisYExit(toTop = true, reducedMotion = reducedMotion),
+        ) {
+          lastDraft?.let { draft ->
+            RecoverableDraftBanner(
+              draftInfo = draft, onResumeDraft = onResumeRecoverableDraft, onDiscardDraft = onDiscardRecoverableDraft,
+            )
+          }
         }
-        if (documents.isNotEmpty()) {
-          LibrarySearchBar(onQueryChange = { searchQuery = it })
-          LibraryFilterAndSortBar(
-            selectedFolder = selectedFolder, sortOrder = sortOrder, pinnedCount = pinnedCount,
-            onSelectFolder = onSelectFolder, onSelectSortOrder = onSelectSortOrder, availableFolders = availableFolders,
-          )
+        AnimatedVisibility(
+          visible = documents.isNotEmpty(),
+          enter = NextScanMotion.sharedAxisYEnter(fromBottom = false, reducedMotion = reducedMotion),
+          exit = NextScanMotion.sharedAxisYExit(toTop = true, reducedMotion = reducedMotion),
+        ) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LibrarySearchBar(onQueryChange = { searchQuery = it })
+            LibraryFilterAndSortBar(
+              selectedFolder = selectedFolder, sortOrder = sortOrder, pinnedCount = pinnedCount,
+              onSelectFolder = onSelectFolder, onSelectSortOrder = onSelectSortOrder, availableFolders = availableFolders,
+            )
+          }
         }
-        if (selectedMergeIds.isNotEmpty()) {
+        AnimatedVisibility(
+          visible = selectedMergeIds.isNotEmpty(),
+          enter = NextScanMotion.sharedAxisYEnter(fromBottom = false, reducedMotion = reducedMotion),
+          exit = NextScanMotion.sharedAxisYExit(toTop = true, reducedMotion = reducedMotion),
+        ) {
           LibraryBatchSelectionBar(
             selectedCount = selectedMergeIds.size, allVisibleSelected = allVisibleSelected,
             onToggleSelectAll = { if (allVisibleSelected) onClearBatchSelection() else onSelectAllVisible(filteredDocs.mapTo(LinkedHashSet()) { it.id }) },
