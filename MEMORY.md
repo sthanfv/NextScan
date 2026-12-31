@@ -1799,3 +1799,28 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - **APK oficial:** `NextScan-v2.6.1-R8-instalable.apk` (22969815 bytes / 21.91 MB)
 - **SHA-256:** `5FFCFDDC8E18026D9E030861E44BB649C9D61A63FFEE957AC054DBB9901C1F43`
 - **Firma verificada (`apksigner`):** `CN=sthanfv` (`b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`)
+
+---
+
+## Mejora continua — Háptica avanzada, realce visual en tiradores táctiles OCR y verificación `verifyAll` (2026-12-31)
+
+### Qué cambió y por qué
+1. **Módulo dedicado de tiradores táctiles con háptica progresiva y realce visual (`ComposerRangeDragHandle.kt`, `359L`):**
+   - **Háptica semántica diferenciada (sin permiso `VIBRATE`, respetando ajustes del sistema):** mapea cada transición a la constante `HapticFeedbackConstants` nativa más expresiva según nivel de API (`GESTURE_START` al agarrar, `SEGMENT_FREQUENT_TICK` con *throttle* de `18 ms` al avanzar caracteres, `SEGMENT_TICK` al cruzar renglones OCR, `CONFIRM` al invertir/cruzar tiradores por encima del ancla fija y `GESTURE_END` al soltar en Android 14+ / API 34+, degradando limpiamente hasta `TEXT_HANDLE_MOVE` / `CLOCK_TICK` / `VIRTUAL_KEY` / `CONTEXT_CLICK` en API 26–33).
+   - **Realce visual en vivo durante el arrastre:** animación elástica `spring` de escala `1.0× → 1.24×` (instantánea si `rememberReducedMotionEnabled()` está activo), halo radial luminoso y anillo especular vía `drawBehind`, guía vertical de corte que une el tirador con el borde exacto del renglón, elevación `4 dp → 10 dp`, núcleo blanco ampliado (`6 dp → 8 dp`) y `stateDescription` accesible (`Arrastrando tirador` / `Listo para arrastrar`) preservando `≥ 48 dp`.
+   - **Insignia flotante en vivo (`RangeActiveDragBadge` / `indicador_rango_activo`):** durante el arrastre reemplaza temporalmente la barra contextual (`barra_rango_ocr`) para evitar solapamientos visuales y muestra el conteo vivo de renglones y caracteres seleccionados en cristal líquido; al soltar, restaura inmediatamente `barra_rango_ocr`.
+2. **Integración y realce dinámico en `ComposerRangeSelectionOverlay.kt` (`359L`):**
+   - Emite `SELECTION_INIT` al tocar un renglón OCR y anima la opacidad de relleno (`0.24 → 0.34`), opacidad de borde (`0.72 → 0.96`) y grosor (`1.1 dp → 1.6 dp`) de todos los fragmentos resaltados mientras se ajusta cualquiera de los tiradores.
+3. **Suite dedicada de pruebas (`NextScanRangeHapticsAndHighlightTest.kt`, `215L`):**
+   - Valida el mapeo de constantes hápticas para API 34+ y API 26, la detección de inversión de tiradores y la secuencia completa en Compose UI (`SELECTION_INIT`, `DRAG_START`, `LINE_CROSS`, `DRAG_END`, `CHAR_STEP`, `HANDLE_INVERT`), junto con `indicador_rango_activo`, ocultamiento/restauración de `barra_rango_ocr` y transiciones de `StateDescription`.
+
+### Archivos afectados
+- **Nuevos:** `ui/components/ComposerRangeDragHandle.kt` (`359L`), `app/src/test/kotlin/com/nextscan/app/NextScanRangeHapticsAndHighlightTest.kt` (`215L`).
+- **Modificados:** `ui/components/ComposerRangeSelectionOverlay.kt` (`359L`), `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Estado actual del sistema
+- Versión base del proyecto en `version.properties`: `2.6.1` (`versionCode = 44`).
+- Todos los archivos `.kt` modificados y creados cumplen `≤ 400` líneas y `0` puntos y coma (`;`).
+- `./gradlew verifyAll --console=plain`: ✅ **`BUILD SUCCESSFUL`** (`47` suites, **`245/245` pruebas en verde**, `0` fallos, `0` Detekt, `0` Lint, `:detekt-rules:test` y `:baselineprofile` compilados).
+- `compile_applet`: ✅ Validado en cierre.
+
