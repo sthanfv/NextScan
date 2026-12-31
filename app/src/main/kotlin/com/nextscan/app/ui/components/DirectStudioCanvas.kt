@@ -5,14 +5,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -33,19 +29,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.nextscan.app.data.ocr.DetectedPdfParagraph
+import com.nextscan.app.data.ocr.OcrFragmentSelection
 import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.ComposerFloatingActions
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.ui.theme.nextScanStrings
-import kotlin.math.roundToInt
 
 /**
  * Lienzo interactivo multi-capa del Compositor Visual de Página (`v2.5.0`):
@@ -80,6 +74,11 @@ internal fun DirectPageInteractiveCanvas(
   onTransformSelectedLayer: ((scaleFactor: Float, deltaAngleDeg: Float) -> Unit)? = null,
   onLongPressPageNorm: ((Float, Float) -> Unit)? = null,
   autoFocusZoomEnabled: Boolean = true,
+  activeRangeSelection: OcrFragmentSelection? = null,
+  onRangeSelectionChange: (OcrFragmentSelection?) -> Unit = {},
+  onEditRangeSelection: (OcrFragmentSelection) -> Unit = {},
+  onEraseRangeSelection: (OcrFragmentSelection) -> Unit = {},
+  onCopyRangeSelection: (OcrFragmentSelection) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
@@ -264,50 +263,22 @@ internal fun DirectPageInteractiveCanvas(
         ComposerOriginErasePatches(layers = layers, fittedRect = fittedRect)
 
         if (!isEditingInline && showLineGuides && selectionMode != PageSelectionMode.HIDDEN) {
-          val useParagraphs = selectionMode == PageSelectionMode.PARAGRAPHS && detectedParagraphs.isNotEmpty() && onSelectDetectedParagraph != null
-          if (useParagraphs) {
-            detectedParagraphs.forEachIndexed { idx, para ->
-              if (DirectStudioFontActions.isGuideCoveredByLayers(para.xNorm, para.yNorm, para.widthNorm, para.heightNorm, layers)) {
-                return@forEachIndexed
-              }
-              val lx = (fittedRect.left + para.xNorm * fittedRect.width).roundToInt()
-              val ly = (fittedRect.top + para.yNorm * fittedRect.height).roundToInt()
-              val lw = with(density) { (fittedRect.width * para.widthNorm).toDp().coerceAtLeast(18.dp) }
-              val lh = with(density) { (fittedRect.height * para.heightNorm).toDp().coerceAtLeast(12.dp) }
-              Box(
-                modifier =
-                  Modifier
-                    .zIndex(0.4f)
-                    .offset { IntOffset(lx, ly) }
-                    .size(width = lw, height = lh)
-                    .background(primary.copy(alpha = 0.06f), RoundedCornerShape(4.dp))
-                    .border(0.9.dp, primary.copy(alpha = 0.42f), RoundedCornerShape(4.dp))
-                    .clickable { onSelectDetectedParagraph(para) }
-                    .testTag("linea_detectada_$idx"),
-              )
-            }
-          } else {
-            detectedLines.forEachIndexed { idx, ln ->
-              if (DirectStudioFontActions.isGuideCoveredByLayers(ln.xNorm, ln.yNorm, ln.widthNorm, ln.heightNorm, layers)) {
-                return@forEachIndexed
-              }
-              val lx = (fittedRect.left + ln.xNorm * fittedRect.width).roundToInt()
-              val ly = (fittedRect.top + ln.yNorm * fittedRect.height).roundToInt()
-              val lw = with(density) { (fittedRect.width * ln.widthNorm).toDp().coerceAtLeast(14.dp) }
-              val lh = with(density) { (fittedRect.height * ln.heightNorm).toDp().coerceAtLeast(8.dp) }
-              Box(
-                modifier =
-                  Modifier
-                    .zIndex(0.4f)
-                    .offset { IntOffset(lx, ly) }
-                    .size(width = lw, height = lh)
-                    .background(primary.copy(alpha = 0.08f), RoundedCornerShape(2.dp))
-                    .border(0.75.dp, primary.copy(alpha = 0.38f), RoundedCornerShape(2.dp))
-                    .clickable { onSelectDetectedLine(ln) }
-                    .testTag("linea_detectada_$idx"),
-              )
-            }
-          }
+          ComposerDetectedGuidesLayer(
+            selectionMode = selectionMode,
+            detectedLines = detectedLines,
+            detectedParagraphs = detectedParagraphs,
+            layers = layers,
+            fittedRect = fittedRect,
+            canvasZoom = canvasZoom,
+            primary = primary,
+            activeRangeSelection = activeRangeSelection,
+            onSelectDetectedParagraph = onSelectDetectedParagraph,
+            onSelectDetectedLine = onSelectDetectedLine,
+            onRangeSelectionChange = onRangeSelectionChange,
+            onEditRangeSelection = onEditRangeSelection,
+            onEraseRangeSelection = onEraseRangeSelection,
+            onCopyRangeSelection = onCopyRangeSelection,
+          )
         }
 
         if (isInteracting && selectedLayer != null) {

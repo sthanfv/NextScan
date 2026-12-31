@@ -36,4 +36,5 @@ data class AutoPaginatedTextBatch(
   val templateTextBox: PageComposerLayer.TextBox,
   val chunks: List<String>,
   val linkStyleAcrossPages: Boolean,
+  val firstPageErasePatches: List<PageComposerLayer.TextBox> = emptyList(),
 )

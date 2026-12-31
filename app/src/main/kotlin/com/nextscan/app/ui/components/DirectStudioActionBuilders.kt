@@ -5,6 +5,7 @@ import com.nextscan.app.data.ocr.DocumentSmartProfile
 import com.nextscan.app.domain.model.ComposerFloatingActions
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.PageComposerLayer
+import kotlinx.coroutines.launch
 
 /**
  * Construye las acciones de la barra flotante de selección para `DirectPageStudioDialog`,
@@ -244,7 +245,29 @@ internal fun deleteMultiSelectedLayers(state: DirectStudioStateHolder) {
   state.multiSelectActive = false
 }
 
-/** Dispara el paginado automático al tocar el chip de división dentro de la barra en línea. */
+/**
+ * Reúne todos los parches limpiadores necesarios en la hoja inicial antes de estampar el bloque
+ * paginado: parches `isErasePatch` previos de la página (incluidos fragmentos parciales OCR),
+ * limpieza de `originBounds` si la caja fue movida/achicada y los parches de texto inferior desplazado.
+ */
+internal fun collectFirstPageErasePatches(
+  pageLayers: List<PageComposerLayer>,
+  activeBox: PageComposerLayer.TextBox,
+  extraErasePatches: List<PageComposerLayer.TextBox>,
+): List<PageComposerLayer.TextBox> {
+  val existing = pageLayers.filterIsInstance<PageComposerLayer.TextBox>().filter { it.isErasePatch }
+  val originPatches =
+    DirectStudioFontActions.expandOriginEraseLayers(listOf(activeBox))
+      .filterIsInstance<PageComposerLayer.TextBox>()
+      .filter { it.isErasePatch }
+  val seen = HashSet<String>()
+  return (existing + originPatches + extraErasePatches).filter { patch ->
+    val key = "${patch.xNorm}:${patch.yNorm}:${patch.widthNorm}:${patch.heightNorm}:${patch.coverRgb}"
+    seen.add(key)
+  }
+}
+
+/** Dispara el paginado automático al tocar el chip de división o el asistente de desbordamiento. */
 internal fun dispatchInlineAutoSplit(
   scope: kotlinx.coroutines.CoroutineScope,
   state: DirectStudioStateHolder,
@@ -252,13 +275,101 @@ internal fun dispatchInlineAutoSplit(
   fontCatalog: PdfFontCatalogManager,
   chunks: List<String>,
   handler: ((com.nextscan.app.domain.model.AutoPaginatedTextBatch) -> Unit)?,
+  firstPageErasePatches: List<PageComposerLayer.TextBox> = emptyList(),
 ) {
+  if (state.isApplying) return
   val base = state.activeTextLayer ?: return
   val cb = handler ?: return
+  state.isApplying = true
   finishInlineEditWithAutoFit(state)
-  dispatchAutoPaginatedText(
-    scope, page, base, state.availableFonts, state.selectedFont, fontCatalog,
-    base.alignment, base.isBold, base.isItalic, state.effectiveCoverRgb, chunks, true, cb,
-  )
+  val mergedPatches = collectFirstPageErasePatches(state.layers, base, firstPageErasePatches)
+  scope.launch {
+    try {
+      val batch =
+        DirectStudioFontActions.buildAutoPaginatedBatch(
+          page, base, state.availableFonts, state.selectedFont, fontCatalog,
+          base.alignment, base.isBold, base.isItalic, state.effectiveCoverRgb, chunks, true, mergedPatches,
+        )
+      cb(batch)
+    } finally {
+      state.isApplying = false
+    }
+  }
+}
+
+/** Convierte una selección táctil por rango OCR en un cuadro editable y abre el cursor en vivo. */
+internal fun applyOcrRangeEdit(
+  state: DirectStudioStateHolder,
+  fontCatalog: PdfFontCatalogManager,
+  detectedLines: List<DetectedPdfTextLine>,
+  selection: com.nextscan.app.data.ocr.OcrFragmentSelection,
+) {
+  val ordered =
+    com.nextscan.app.data.ocr.OcrRangeSelectionEngine.sortLinesInReadingOrder(
+      detectedLines.filterNot { ln ->
+        DirectStudioFontActions.isGuideCoveredByLayers(ln.xNorm, ln.yNorm, ln.widthNorm, ln.heightNorm, state.layers)
+      },
+    )
+  val slices = com.nextscan.app.data.ocr.OcrRangeSelectionEngine.computeSelectedSlices(ordered, selection)
+  val dom = slices.maxByOrNull { it.sliceText.length }?.line ?: return
+  state.userManuallyPickedStyle = true
+  val (matched, missing) = fontCatalog.matchDetectedPdfFont(dom.fontFamily, dom.familyClass)
+  state.selectedFont = matched
+  state.missingExternalFont = missing
+  state.detectedInkRgb = dom.colorRgb
+  val plan =
+    com.nextscan.app.data.ocr.OcrRangeSelectionEngine.buildRangeEditPlan(
+      orderedLines = ordered,
+      selection = selection,
+      matchedFont = matched,
+      coverRgb = state.effectiveCoverRgb,
+    ) ?: return
+  state.activeRangeSelection = null
+  state.commitLayers(state.layers + plan.erasePatches + plan.textBox, selectId = plan.textBox.id, recordHistory = true)
+  state.startInlineTextEdit(plan.textBox.id)
+}
+
+/** Borra únicamente los renglones o fragmentos del rango OCR seleccionado usando parches tono papel. */
+internal fun applyOcrRangeErase(
+  state: DirectStudioStateHolder,
+  detectedLines: List<DetectedPdfTextLine>,
+  selection: com.nextscan.app.data.ocr.OcrFragmentSelection,
+) {
+  val ordered =
+    com.nextscan.app.data.ocr.OcrRangeSelectionEngine.sortLinesInReadingOrder(
+      detectedLines.filterNot { ln ->
+        DirectStudioFontActions.isGuideCoveredByLayers(ln.xNorm, ln.yNorm, ln.widthNorm, ln.heightNorm, state.layers)
+      },
+    )
+  val patches =
+    com.nextscan.app.data.ocr.OcrRangeSelectionEngine.buildRangeErasePatches(
+      orderedLines = ordered,
+      selection = selection,
+      coverRgb = state.effectiveCoverRgb,
+    )
+  if (patches.isEmpty()) return
+  state.activeRangeSelection = null
+  state.commitLayers(state.layers + patches, selectId = null, recordHistory = true)
+}
+
+/** Copia al portapapeles el texto exacto del rango OCR seleccionado. */
+internal fun copyOcrRangeText(
+  context: android.content.Context,
+  detectedLines: List<DetectedPdfTextLine>,
+  layers: List<PageComposerLayer>,
+  selection: com.nextscan.app.data.ocr.OcrFragmentSelection,
+  onNotice: (String, Boolean) -> Unit,
+  strings: com.nextscan.app.ui.theme.NextScanStrings,
+) {
+  val ordered =
+    com.nextscan.app.data.ocr.OcrRangeSelectionEngine.sortLinesInReadingOrder(
+      detectedLines.filterNot { ln ->
+        DirectStudioFontActions.isGuideCoveredByLayers(ln.xNorm, ln.yNorm, ln.widthNorm, ln.heightNorm, layers)
+      },
+    )
+  val text = com.nextscan.app.data.ocr.OcrRangeSelectionEngine.extractSelectedText(ordered, selection)
+  if (text.isBlank()) return
+  writePlainTextToClipboard(context, text)
+  onNotice(strings.tr("Sección copiada al portapapeles.", "Selection copied to clipboard."), false)
 }
 

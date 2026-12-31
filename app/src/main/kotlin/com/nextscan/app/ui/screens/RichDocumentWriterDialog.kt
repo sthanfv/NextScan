@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -41,6 +43,7 @@ import com.nextscan.app.domain.model.RichDocumentDraft
 import com.nextscan.app.domain.model.RichDocumentTemplate
 import com.nextscan.app.domain.model.duplicate
 import com.nextscan.app.ui.components.AUTOSAVE_DEBOUNCE_MS
+import com.nextscan.app.ui.components.AutoSaveSavedToastHost
 import com.nextscan.app.ui.components.AutoSaveUiState
 import com.nextscan.app.ui.components.RichDocBlockEditorSheet
 import com.nextscan.app.ui.components.RichDocBlockPreviewCard
@@ -180,6 +183,7 @@ fun RichDocumentWriterDialog(
       color = MaterialTheme.colorScheme.surface,
       modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding().testTag("dialog_redactor_documentos"),
     ) {
+      Box(modifier = Modifier.fillMaxSize()) {
       Column(modifier = Modifier.fillMaxSize()) {
         RichDocTopBar(
           draft = draft,
@@ -325,6 +329,8 @@ fun RichDocumentWriterDialog(
           savedSignaturePng = savedSignaturePng,
           onAppendBlock = ::appendBlock,
         )
+      }
+      AutoSaveSavedToastHost(autoSaveState, Modifier.align(Alignment.TopCenter).padding(top = 60.dp))
       }
     }
   }

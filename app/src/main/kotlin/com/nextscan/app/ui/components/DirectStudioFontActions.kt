@@ -240,6 +240,7 @@ internal object DirectStudioFontActions {
     coverRgb: Int,
     chunks: List<String>,
     linkStyle: Boolean,
+    firstPageErasePatches: List<PageComposerLayer.TextBox> = emptyList(),
   ): com.nextscan.app.domain.model.AutoPaginatedTextBatch {
     val desc = availableFonts.firstOrNull { it.id == base.fontId } ?: selectedFont
     val ttf = withContext(Dispatchers.IO) { fontCatalog.loadFontBytesForPdf(desc, isBold) }
@@ -252,7 +253,7 @@ internal object DirectStudioFontActions {
         customTtfBytes = ttf,
         familyClass = desc.familyClass,
       )
-    return com.nextscan.app.domain.model.AutoPaginatedTextBatch(page, tpl, chunks, linkStyle)
+    return com.nextscan.app.domain.model.AutoPaginatedTextBatch(page, tpl, chunks, linkStyle, firstPageErasePatches)
   }
 
   fun applySmartProfileToTextBox(

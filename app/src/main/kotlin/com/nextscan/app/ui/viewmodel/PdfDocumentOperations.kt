@@ -123,7 +123,9 @@ internal class PdfDocumentOperations(
               text = chunkText,
             )
           }
-        working = engine.composePageLayersOnPdf(working, PageCompositionBatch(targetPage, listOf(layer)))
+        val pageLayers =
+          if (idx == 0 && batch.firstPageErasePatches.isNotEmpty()) batch.firstPageErasePatches + layer else listOf(layer)
+        working = engine.composePageLayersOnPdf(working, PageCompositionBatch(targetPage, pageLayers))
           .getOrElse { return@mutateBytes Result.failure(it) }
       }
       Result.success(working)

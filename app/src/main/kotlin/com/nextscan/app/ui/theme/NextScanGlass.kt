@@ -65,6 +65,7 @@ fun Modifier.nextScanGlass(
   val isWindowsLiquid = visualVariant == GlassVisualVariant.WINDOWS_LIQUID
   val resolvedBorder = if (isWindowsLiquid) NextScanGlassPalette.windowsLiquidBorderBrush(isDark) else tokens.borderBrush
   val resolvedSheen = if (isWindowsLiquid) NextScanGlassPalette.windowsLiquidSheenBrush(isDark) else tokens.topSheenBrush
+  val resolvedEdge = NextScanGlassPalette.specularEdgeBrush(isDark, isWindowsLiquid)
   val resolvedBorderWidth = if (isWindowsLiquid) 1.dp else tokens.borderWidth
   return when {
     tier == GlassTier.REAL && hazeState != null -> {
@@ -77,7 +78,8 @@ fun Modifier.nextScanGlass(
           blurEnabled = true
         }
         .drawBehind {
-          drawRect(brush = resolvedSheen, size = Size(size.width, size.height * if (isWindowsLiquid) 0.48f else 0.42f))
+          drawRect(brush = resolvedSheen, size = Size(size.width, size.height * if (isWindowsLiquid) 0.50f else 0.42f))
+          drawLine(brush = resolvedEdge, start = Offset(0f, 1f), end = Offset(size.width, 1f), strokeWidth = 1.5f)
         }
         .border(resolvedBorderWidth, resolvedBorder, shape)
     }
@@ -91,6 +93,7 @@ fun Modifier.nextScanGlass(
         .background(liteFill, shape)
         .drawBehind {
           drawRect(brush = liteSheen, size = Size(size.width, size.height * if (isWindowsLiquid) 0.46f else 0.38f))
+          drawLine(brush = resolvedEdge, start = Offset(0f, 1f), end = Offset(size.width, 1f), strokeWidth = 1.2f)
         }
         .border(if (isWindowsLiquid) 1.dp else liteTokens.borderWidth, liteBorder, shape)
     }

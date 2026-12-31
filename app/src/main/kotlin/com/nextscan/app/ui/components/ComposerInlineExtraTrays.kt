@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FormatAlignCenter
 import androidx.compose.material.icons.rounded.FormatLineSpacing
 import androidx.compose.material.icons.rounded.FormatListNumbered
@@ -244,6 +245,9 @@ internal fun InlineTextUtilsTray(
   onCopyStyle: () -> Unit,
   onPasteStyle: () -> Unit,
   onClose: () -> Unit,
+  onPasteReplaceText: (() -> Unit)? = null,
+  onCopyText: (() -> Unit)? = null,
+  onClearText: (() -> Unit)? = null,
 ) {
   Row(
     modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
@@ -255,6 +259,30 @@ internal fun InlineTextUtilsTray(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+      if (onPasteReplaceText != null) {
+        AssistChip(
+          onClick = onPasteReplaceText,
+          leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp)) },
+          label = { Text(tr("Pegar y reemplazar", "Paste & replace"), maxLines = 1) },
+          modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_pegar_reemplazar"),
+        )
+      }
+      if (onCopyText != null) {
+        AssistChip(
+          onClick = onCopyText,
+          leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp)) },
+          label = { Text(tr("Copiar texto", "Copy text"), maxLines = 1) },
+          modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_copiar_texto"),
+        )
+      }
+      if (onClearText != null) {
+        AssistChip(
+          onClick = onClearText,
+          leadingIcon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp)) },
+          label = { Text(tr("Vaciar", "Clear"), maxLines = 1) },
+          modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_vaciar"),
+        )
+      }
       AssistChip(
         onClick = onToggleBullets,
         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, contentDescription = null, modifier = Modifier.size(16.dp)) },

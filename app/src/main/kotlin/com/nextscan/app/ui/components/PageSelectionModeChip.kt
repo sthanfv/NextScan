@@ -47,6 +47,7 @@ internal fun PageSelectionModeMenuChip(
     when (selectionMode) {
       PageSelectionMode.PARAGRAPHS -> tr("Párrafos ($paragraphCount)", "Paragraphs ($paragraphCount)")
       PageSelectionMode.LINES -> tr("Renglones ($lineCount)", "Lines ($lineCount)")
+      PageSelectionMode.RANGE -> tr("Sección", "Section")
       PageSelectionMode.HIDDEN -> tr("Sin guías", "No guides")
     }
 
@@ -109,6 +110,29 @@ internal fun PageSelectionModeMenuChip(
           onSelectMode(PageSelectionMode.LINES)
         },
         modifier = Modifier.testTag("menu_modo_renglones"),
+      )
+      DropdownMenuItem(
+        text = {
+          Column {
+            Text(tr("Seleccionar sección", "Select section"), fontWeight = FontWeight.SemiBold)
+            Text(
+              tr("Arrastra dos tiradores para elegir líneas o fragmentos", "Drag two handles to select lines or fragments"),
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        },
+        leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        trailingIcon = {
+          if (selectionMode == PageSelectionMode.RANGE) {
+            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+          }
+        },
+        onClick = {
+          expanded = false
+          onSelectMode(PageSelectionMode.RANGE)
+        },
+        modifier = Modifier.testTag("menu_modo_seccion"),
       )
       HorizontalDivider()
       DropdownMenuItem(

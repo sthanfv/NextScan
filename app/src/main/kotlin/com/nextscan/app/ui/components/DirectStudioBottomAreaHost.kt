@@ -51,11 +51,12 @@ internal fun dispatchAutoPaginatedText(
   chunks: List<String>,
   linkStyle: Boolean,
   handler: (AutoPaginatedTextBatch) -> Unit,
+  firstPageErasePatches: List<PageComposerLayer.TextBox> = emptyList(),
 ) {
   scope.launch {
     val batch =
       DirectStudioFontActions.buildAutoPaginatedBatch(
-        page, base, availableFonts, selectedFont, fontCatalog, alignment, isBold, isItalic, coverRgb, chunks, linkStyle,
+        page, base, availableFonts, selectedFont, fontCatalog, alignment, isBold, isItalic, coverRgb, chunks, linkStyle, firstPageErasePatches,
       )
     handler(batch)
   }
@@ -252,6 +253,11 @@ internal fun DirectStudioBottomAreaHost(
   onCopyStyle: () -> Unit = {},
   onPasteStyle: () -> Unit = {},
   onDismissQuickPosition: () -> Unit = {},
+  detectedLines: List<com.nextscan.app.domain.model.DetectedPdfTextLine> = emptyList(),
+  allPageLayers: List<PageComposerLayer> = emptyList(),
+  pageHeightPt: Float = 842f,
+  onSplitWithReflow: ((List<String>, List<PageComposerLayer.TextBox>) -> Unit)? = null,
+  onNotice: (String, Boolean) -> Unit = { _, _ -> },
 ) {
   when {
     isInlineEditingText && selectedLayer is PageComposerLayer.TextBox -> {
@@ -272,6 +278,11 @@ internal fun DirectStudioBottomAreaHost(
         onAlignBoxOnPage = onAlignSelectedOnPage,
         onCopyStyle = onCopyStyle,
         onPasteStyle = onPasteStyle,
+        detectedLines = detectedLines,
+        allPageLayers = allPageLayers,
+        pageHeightPt = pageHeightPt,
+        onSplitWithReflow = onSplitWithReflow,
+        onNotice = onNotice,
       )
     }
     showQuickPositionBar && selectedLayer != null -> {

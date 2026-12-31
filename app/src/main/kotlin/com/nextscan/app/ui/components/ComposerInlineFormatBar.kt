@@ -62,16 +62,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import com.nextscan.app.core.GlassTier
-import com.nextscan.app.data.pdf.AutoTextPaginator
+import com.nextscan.app.data.pdf.PageTextOverflowPlanner
 import com.nextscan.app.domain.model.AutoPaginationPlan
 import com.nextscan.app.domain.model.ComposerTextAlignment
+import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.ui.theme.GlassVisualVariant
 import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.NextScanGlassSurface
+import com.nextscan.app.ui.theme.nextScanStrings
 import com.nextscan.app.ui.theme.tr
 import java.util.Locale
 
@@ -100,20 +103,22 @@ internal fun ComposerInlineFormatBar(
   onAlignBoxOnPage: (LayerPageAlignMode) -> Unit = {},
   onCopyStyle: () -> Unit = {},
   onPasteStyle: () -> Unit = {},
+  detectedLines: List<DetectedPdfTextLine> = emptyList(),
+  allPageLayers: List<PageComposerLayer> = emptyList(),
+  pageHeightPt: Float = 842f,
+  onSplitWithReflow: ((List<String>, List<PageComposerLayer.TextBox>) -> Unit)? = null,
+  onNotice: (String, Boolean) -> Unit = { _, _ -> },
 ) {
+  val context = LocalContext.current
+  val s = nextScanStrings()
   var expandedTray by remember(layer.id) { mutableStateOf(InlineExpandTray.NONE) }
+  var showOverflowAssistant by remember(layer.id) { mutableStateOf(false) }
   val activeFont = availableFonts.firstOrNull { it.id == layer.fontId } ?: selectedFont
-  val paginationPlan =
-    remember(layer.text, layer.fontSizePt, layer.lineSpacingMult, layer.isBold, layer.widthNorm, layer.yNorm) {
-      AutoTextPaginator.plan(
-        rawText = layer.text,
-        fontSizePt = layer.fontSizePt,
-        lineSpacingMult = layer.lineSpacingMult,
-        isBold = layer.isBold,
-        widthNorm = layer.widthNorm,
-        firstPageStartYNorm = layer.yNorm,
-      )
+  val overflowAnalysis =
+    remember(layer, detectedLines, allPageLayers, pageHeightPt) {
+      PageTextOverflowPlanner.analyze(layer, detectedLines, allPageLayers, pageHeightPt = pageHeightPt)
     }
+  val paginationPlan = overflowAnalysis.directPlan
 
   BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
     val isTabletWidth = maxWidth >= 600.dp
@@ -193,6 +198,22 @@ internal fun ComposerInlineFormatBar(
               onCopyStyle = onCopyStyle,
               onPasteStyle = onPasteStyle,
               onClose = { expandedTray = InlineExpandTray.NONE },
+              onPasteReplaceText = {
+                val (clip, wasTrimmed) = readSanitizedClipboardText(context)
+                if (clip.isEmpty()) {
+                  onNotice(s.tr("El portapapeles está vacío.", "Clipboard is empty."), false)
+                } else {
+                  onUpdateTextBox(true) { autoFitTextBoxToContent(it.copy(text = clip)) }
+                  if (wasTrimmed) {
+                    onNotice(s.tr("Texto ajustado al límite seguro de 60 000 caracteres.", "Text trimmed to safe 60,000-character limit."), true)
+                  }
+                }
+              },
+              onCopyText = {
+                writePlainTextToClipboard(context, layer.text)
+                onNotice(s.tr("Texto copiado al portapapeles.", "Text copied to clipboard."), false)
+              },
+              onClearText = { onUpdateTextBox(true) { it.copy(text = "") } },
             )
             InlineExpandTray.DATETIME -> TactileDateTimeInlineTray(
               onApplyText = { formatted ->
@@ -308,18 +329,17 @@ internal fun ComposerInlineFormatBar(
             label = { Text(tr("Texto+", "Text+"), maxLines = 1) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_utilidades"),
           )
+          ComposerInlineCapacityChip(
+            analysis = overflowAnalysis,
+            onClick = { showOverflowAssistant = true },
+          )
           if (canSplitIntoPages && paginationPlan.requiresExtraPages && paginationPlan.isWithinLimits) {
             val totalSheets = paginationPlan.chunks.size
             FilterChip(
               selected = true,
               onClick = { onSplitIntoPages(paginationPlan) },
               leadingIcon = { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(16.dp)) },
-              label = {
-                Text(
-                  tr("$totalSheets hojas · Dividir", "$totalSheets pages · Split"),
-                  maxLines = 1,
-                )
-              },
+              label = { Text(tr("$totalSheets hojas · Dividir", "$totalSheets pages · Split"), maxLines = 1) },
               colors =
                 FilterChipDefaults.filterChipColors(
                   selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
@@ -337,16 +357,35 @@ internal fun ComposerInlineFormatBar(
         ) {
           Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(4.dp))
-          Text(
-            text = tr("Listo", "Done"),
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-          )
+          Text(text = tr("Listo", "Done"), fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
       }
     }
   }
-}
+  }
+  if (showOverflowAssistant) {
+    ComposerOverflowAssistantDialog(
+      analysis = overflowAnalysis,
+      fontSizePt = layer.fontSizePt,
+      canSplitIntoPages = canSplitIntoPages,
+      onContinueWithReflow = {
+        showOverflowAssistant = false
+        val plan = overflowAnalysis.reflowPlan ?: return@ComposerOverflowAssistantDialog
+        val patches = PageTextOverflowPlanner.buildLowerTextErasePatches(overflowAnalysis.lowerLines, layer.coverRgb)
+        if (onSplitWithReflow != null) onSplitWithReflow(plan.chunks, patches) else onSplitIntoPages(plan)
+      },
+      onContinueNewPagesDirect = {
+        showOverflowAssistant = false
+        onSplitIntoPages(paginationPlan)
+      },
+      onTrimToAvailableSpace = {
+        showOverflowAssistant = false
+        val trimmed = PageTextOverflowPlanner.trimTextToFitLines(layer, overflowAnalysis.slotCapacityLines)
+        onUpdateTextBox(true) { autoFitTextBoxToContent(it.copy(text = trimmed)) }
+      },
+      onDismiss = { showOverflowAssistant = false },
+    )
+  }
 }
 
 private fun toggleTray(current: InlineExpandTray, target: InlineExpandTray): InlineExpandTray =

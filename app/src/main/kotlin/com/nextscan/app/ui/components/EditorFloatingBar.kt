@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextscan.app.core.GlassTier
+import com.nextscan.app.ui.theme.GlassVisualVariant
 import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.nextScanGlass
 import com.nextscan.app.ui.theme.nextScanSheetContainerColor
@@ -90,7 +91,11 @@ fun EditorFloatingActionBar(
         .padding(horizontal = 14.dp, vertical = 12.dp)
         .fillMaxWidth()
         .then(if (isFlat) Modifier.shadow(8.dp, barShape, clip = false) else Modifier)
-        .nextScanGlass(shape = barShape, hazeState = hazeState),
+        .nextScanGlass(
+          shape = barShape,
+          hazeState = hazeState,
+          visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
+        ),
   ) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
       Row(

@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.ocr.DocumentSmartProfile
+import com.nextscan.app.data.ocr.OcrFragmentSelection
 import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.DetectedPdfTextLine
@@ -65,6 +66,7 @@ internal class DirectStudioStateHolder(
   var guideDismissed by mutableStateOf(initialGuideDismissed)
   var showQuickGuideDialog by mutableStateOf(false)
   var selectionMode by mutableStateOf(PageSelectionMode.PARAGRAPHS)
+  var activeRangeSelection by mutableStateOf<OcrFragmentSelection?>(null)
 
   var showTextBubble by mutableStateOf(false)
   var editingTextLayerId by mutableStateOf<String?>(null)
@@ -148,6 +150,7 @@ internal class DirectStudioStateHolder(
     showStyleSheet = false
     showVectorStyleSheet = false
     showQuickPositionBar = false
+    activeRangeSelection = null
     multiSelectActive = false
     multiSelectedIds = emptySet()
   }
@@ -211,6 +214,7 @@ internal class DirectStudioStateHolder(
     selectedLayerId = null
     finishInlineTextEdit()
     showQuickPositionBar = false
+    activeRangeSelection = null
     lockedLayerIds = emptySet()
     multiSelectActive = false
     multiSelectedIds = emptySet()
@@ -305,6 +309,7 @@ internal class DirectStudioStateHolder(
     showShapesSheet = false
     showVectorStyleSheet = false
     showQuickPositionBar = false
+    activeRangeSelection = null
   }
 }
 

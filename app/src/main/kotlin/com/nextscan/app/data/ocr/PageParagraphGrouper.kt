@@ -10,6 +10,7 @@ import kotlin.math.min
 enum class PageSelectionMode(val labelEs: String) {
   PARAGRAPHS("Párrafos"),
   LINES("Renglones"),
+  RANGE("Sección"),
   HIDDEN("Sin guías"),
 }
 

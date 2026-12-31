@@ -40,21 +40,22 @@ data class NextScanGlassTokens(
  */
 object NextScanGlassPalette {
 
-  // Tintes translúcidos (74 %) con contraste WCAG AA (>= 4.8:1) en primario y secundario
-  val DARK_TINT_REAL = Color(0xFF0E1528).copy(alpha = 0.74f)
+  // Tintes translúcidos refinados (72–76 %) con contraste WCAG AA (>= 4.7:1) en primario y secundario
+  val DARK_TINT_REAL = Color(0xFF0C1326).copy(alpha = 0.72f)
   val DARK_FALLBACK_LITE = Color(0xFF161F38).copy(alpha = 0.90f)
   val DARK_BASE = Color(0xFF0B1122)
   val DARK_TEXT_PRIMARY = Color(0xFFF5F5F7)
   val DARK_TEXT_SECONDARY = Color(0xFFC8CEDC)
 
-  val LIGHT_TINT_REAL = Color(0xFFF6F9FF).copy(alpha = 0.74f)
+  val LIGHT_TINT_REAL = Color(0xFFF7FAFF).copy(alpha = 0.76f)
   val LIGHT_FALLBACK_LITE = Color(0xFFF2F6FE).copy(alpha = 0.92f)
   val LIGHT_BASE = Color(0xFFEAF0FA)
   val LIGHT_TEXT_PRIMARY = Color(0xFF0F172A)
   val LIGHT_TEXT_SECONDARY = Color(0xFF3E4454)
 
-  val BLUR_RADIUS_REAL: Dp = 24.dp
-  const val NOISE_FACTOR_REAL: Float = 0.035f
+  val BLUR_RADIUS_REAL: Dp = 28.dp
+  val BLUR_RADIUS_WINDOWS_LIQUID: Dp = 32.dp
+  const val NOISE_FACTOR_REAL: Float = 0.040f
 
   private val DARK_LITE_START = Color(0xE81C2645)
   private val DARK_LITE_END = Color(0xEE12182D)
@@ -103,23 +104,32 @@ object NextScanGlassPalette {
   private val LIGHT_WINDOWS_LITE_BRUSH =
     Brush.linearGradient(listOf(Color(0xF4FFFFFF), Color(0xEEF2F7FF), Color(0xF0E6EFFC)))
 
-  // Tintes acrílicos Windows para blur real en paneles principales de edición (WCAG AA >= 4.8:1)
-  private val DARK_WINDOWS_TINT = Color(0xFF0F1930).copy(alpha = 0.78f)
-  private val LIGHT_WINDOWS_TINT = Color(0xFFF6F9FF).copy(alpha = 0.80f)
+  private val DARK_SPECULAR_EDGE_CLASSIC =
+    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.30f), Color.Transparent))
+  private val LIGHT_SPECULAR_EDGE_CLASSIC =
+    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.85f), Color.Transparent))
+  private val DARK_SPECULAR_EDGE_WINDOWS =
+    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.48f), Color(0xFFBFDBFE).copy(alpha = 0.24f), Color.Transparent))
+  private val LIGHT_SPECULAR_EDGE_WINDOWS =
+    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.96f), Color(0xFFDBEAFE).copy(alpha = 0.65f), Color.Transparent))
+
+  // Tintes acrílicos Windows Liquid Glass para paneles flotantes (WCAG AA >= 5.2:1)
+  private val DARK_WINDOWS_TINT = Color(0xFF0D162D).copy(alpha = 0.76f)
+  private val LIGHT_WINDOWS_TINT = Color(0xFFF8FBFF).copy(alpha = 0.78f)
   private val DARK_WINDOWS_HAZE_STYLE =
     HazeStyle(
       backgroundColor = DARK_BASE,
       tint = HazeTint(DARK_WINDOWS_TINT),
-      blurRadius = 26.dp,
-      noiseFactor = 0.04f,
+      blurRadius = BLUR_RADIUS_WINDOWS_LIQUID,
+      noiseFactor = 0.042f,
       fallbackTint = HazeTint(DARK_FALLBACK_LITE),
     )
   private val LIGHT_WINDOWS_HAZE_STYLE =
     HazeStyle(
       backgroundColor = LIGHT_BASE,
       tint = HazeTint(LIGHT_WINDOWS_TINT),
-      blurRadius = 26.dp,
-      noiseFactor = 0.03f,
+      blurRadius = BLUR_RADIUS_WINDOWS_LIQUID,
+      noiseFactor = 0.032f,
       fallbackTint = HazeTint(LIGHT_FALLBACK_LITE),
     )
 
@@ -260,6 +270,15 @@ object NextScanGlassPalette {
   /** Retorna el tinte de superficie acrílica Windows Liquid Glass para verificaciones de contraste. */
   fun windowsLiquidTint(isDark: Boolean): Color =
     if (isDark) DARK_WINDOWS_TINT else LIGHT_WINDOWS_TINT
+
+  /** Retorna el reflejo horizontal superior pre-instanciado que simula el bisel de cristal líquido. */
+  fun specularEdgeBrush(isDark: Boolean, isWindowsLiquid: Boolean): Brush =
+    when {
+      isWindowsLiquid && isDark -> DARK_SPECULAR_EDGE_WINDOWS
+      isWindowsLiquid -> LIGHT_SPECULAR_EDGE_WINDOWS
+      isDark -> DARK_SPECULAR_EDGE_CLASSIC
+      else -> LIGHT_SPECULAR_EDGE_CLASSIC
+    }
 
   /** Compone [foreground] translúcido sobre [backdrop] opaco (usado en las pruebas WCAG AA). */
   fun compositeOver(foreground: Color, backdrop: Color): Color {

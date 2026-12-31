@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextscan.app.domain.model.PdfReaderTheme
+import com.nextscan.app.ui.theme.GlassVisualVariant
 import com.nextscan.app.ui.theme.nextScanGlass
 import com.nextscan.app.ui.theme.nextScanStrings
 import dev.chrisbanes.haze.HazeState
@@ -93,7 +94,12 @@ fun ViewerTopGlassCapsule(
         .fillMaxWidth()
         .statusBarsPadding()
         .padding(horizontal = 10.dp, vertical = 6.dp)
-        .nextScanGlass(shape = capsuleShape, hazeState = hazeState, forceDark = true),
+        .nextScanGlass(
+          shape = capsuleShape,
+          hazeState = hazeState,
+          forceDark = true,
+          visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
+        ),
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -213,7 +219,12 @@ fun ViewerBottomGlassCapsule(
         .fillMaxWidth()
         .navigationBarsPadding()
         .padding(horizontal = 10.dp, vertical = 8.dp)
-        .nextScanGlass(shape = bottomShape, hazeState = hazeState, forceDark = true),
+        .nextScanGlass(
+          shape = bottomShape,
+          hazeState = hazeState,
+          forceDark = true,
+          visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
+        ),
   ) {
     Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
       if (totalPages > 2) {

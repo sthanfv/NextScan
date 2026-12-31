@@ -225,12 +225,7 @@ internal fun ComposerFloatingActionPill(
                   },
                 )
                 DropdownMenuItem(
-                  text = {
-                    Column {
-                      Text(tr("Editar renglones", "Edit lines"), fontWeight = FontWeight.SemiBold)
-                      Text(tr("Toca una línea suelta para precisión", "Tap a single line for precision"), style = MaterialTheme.typography.labelSmall)
-                    }
-                  },
+                  text = { Text(tr("Editar renglones", "Edit lines"), fontWeight = FontWeight.SemiBold) },
                   leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ShortText, contentDescription = null, modifier = Modifier.size(18.dp)) },
                   trailingIcon = { if (selectionMode == PageSelectionMode.LINES) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) },
                   onClick = {
@@ -238,14 +233,18 @@ internal fun ComposerFloatingActionPill(
                     onSelectMode(PageSelectionMode.LINES)
                   },
                 )
+                DropdownMenuItem(
+                  text = { Text(tr("Seleccionar sección", "Select section"), fontWeight = FontWeight.SemiBold) },
+                  leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                  trailingIcon = { if (selectionMode == PageSelectionMode.RANGE) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) },
+                  onClick = {
+                    showScopeMenu = false
+                    onSelectMode(PageSelectionMode.RANGE)
+                  },
+                )
                 HorizontalDivider()
                 DropdownMenuItem(
-                  text = {
-                    Column {
-                      Text(tr("Seleccionar toda la hoja", "Select entire page"), fontWeight = FontWeight.SemiBold)
-                      Text(tr("Mueve o cambia estilo de todo el texto", "Move or restyle all page text"), style = MaterialTheme.typography.labelSmall)
-                    }
-                  },
+                  text = { Text(tr("Seleccionar toda la hoja", "Select entire page"), fontWeight = FontWeight.SemiBold) },
                   leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp)) },
                   onClick = {
                     showScopeMenu = false
