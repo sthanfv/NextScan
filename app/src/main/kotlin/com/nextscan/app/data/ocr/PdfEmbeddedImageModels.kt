@@ -44,14 +44,29 @@ data class DetectedPdfImageObject(
       pixelWidth == other.pixelWidth &&
       pixelHeight == other.pixelHeight &&
       formatLabel == other.formatLabel &&
-      kind == other.kind
+      kind == other.kind &&
+      hasAlphaMask == other.hasAlphaMask &&
+      safeToRescale == other.safeToRescale &&
+      maxSafeZoom == other.maxSafeZoom &&
+      ((extractedBytes == null && other.extractedBytes == null) ||
+        (extractedBytes != null && other.extractedBytes != null && extractedBytes.contentEquals(other.extractedBytes)))
   }
 
   override fun hashCode(): Int {
     var r = id.hashCode()
     r = 31 * r + resourceName.hashCode()
+    r = 31 * r + xNorm.hashCode()
+    r = 31 * r + yNorm.hashCode()
+    r = 31 * r + widthNorm.hashCode()
+    r = 31 * r + heightNorm.hashCode()
     r = 31 * r + pixelWidth
     r = 31 * r + pixelHeight
+    r = 31 * r + formatLabel.hashCode()
+    r = 31 * r + kind.hashCode()
+    r = 31 * r + hasAlphaMask.hashCode()
+    r = 31 * r + safeToRescale.hashCode()
+    r = 31 * r + maxSafeZoom.hashCode()
+    r = 31 * r + (extractedBytes?.contentHashCode() ?: 0)
     return r
   }
 }

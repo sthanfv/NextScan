@@ -34,7 +34,7 @@ internal data class CopiedTextStyle(
 
 /**
  * Contenedor de estado dedicado para `DirectPageStudioDialog`: centraliza historial multipágina,
- * tipografía, capas, selección múltiple y visibilidad de hojas auxiliares fuera del Composable raíz.
+ * tipografía, capas, visibilidad/bloqueo por página y gestos con registro único en Undo.
  */
 internal class DirectStudioStateHolder(
   initialPage: Int,
@@ -61,14 +61,26 @@ internal class DirectStudioStateHolder(
   var detectedInkRgb by mutableIntStateOf(0x111114)
 
   var selectedLayerId by mutableStateOf<String?>(null)
-  var lockedLayerIds by mutableStateOf<Set<String>>(emptySet())
-  var hiddenLayerIds by mutableStateOf<Set<String>>(emptySet())
+  private var lockedLayerIdsByPage by mutableStateOf<Map<Int, Set<String>>>(emptyMap())
+  private var hiddenLayerIdsByPage by mutableStateOf<Map<Int, Set<String>>>(emptyMap())
+  var lockedLayerIds: Set<String>
+    get() = lockedLayerIdsByPage[page].orEmpty()
+    set(value) {
+      lockedLayerIdsByPage = if (value.isEmpty()) lockedLayerIdsByPage - page else lockedLayerIdsByPage + (page to value)
+    }
+  var hiddenLayerIds: Set<String>
+    get() = hiddenLayerIdsByPage[page].orEmpty()
+    set(value) {
+      hiddenLayerIdsByPage = if (value.isEmpty()) hiddenLayerIdsByPage - page else hiddenLayerIdsByPage + (page to value)
+    }
+
   var showLayersDrawer by mutableStateOf(false)
   var showDiagnosisBanner by mutableStateOf(true)
   var showInsertPageDialog by mutableStateOf(false)
   var pendingDetectedImage by mutableStateOf<DetectedPdfImageObject?>(null)
   var replacingLayerId by mutableStateOf<String?>(null)
   var pendingStructuralInsert by mutableStateOf(false)
+  var pendingInsertAt1Based by mutableIntStateOf(0)
   var isClosingStudio by mutableStateOf(false)
   var multiSelectActive by mutableStateOf(false)
   var multiSelectedIds by mutableStateOf<Set<String>>(emptySet())
@@ -90,6 +102,7 @@ internal class DirectStudioStateHolder(
   var showQuickPositionBar by mutableStateOf(false)
   var autoFocusZoomEnabled by mutableStateOf(true)
   var isApplying by mutableStateOf(false)
+  private var gestureBeforeLayers: Map<Int, List<PageComposerLayer>>? = null
 
   val effectiveCoverRgb: Int
     get() = if (useSampledPaper) sampledPaperRgb else 0xFFFFFF
@@ -136,6 +149,26 @@ internal class DirectStudioStateHolder(
     history = history.commitPageLayers(page, updated, recordHistory = false)
   }
 
+  /** Captura el estado previo al comenzar un gesto continuo (giro o pulsación mantenida de flecha). */
+  fun beginHistoryGesture() {
+    if (gestureBeforeLayers == null) {
+      gestureBeforeLayers = history.pagesLayers
+    }
+  }
+
+  /** Consolida un gesto continuo como un único paso de Deshacer si hubo cambio real. */
+  fun commitHistoryGesture() {
+    val before = gestureBeforeLayers ?: return
+    gestureBeforeLayers = null
+    if (before == history.pagesLayers) return
+    val entry = MultiPageHistoryEntry(page = page, beforeLayers = before, afterLayers = history.pagesLayers)
+    history =
+      history.copy(
+        undoStack = (history.undoStack + entry).takeLast(MultiPageComposerHistory.MAX_HISTORY_STEPS),
+        redoStack = emptyList(),
+      )
+  }
+
   fun restoreDraftPages(restored: Map<Int, List<PageComposerLayer>>) {
     if (restored.isEmpty() || history.pagesLayers.isNotEmpty()) return
     history = history.copy(pagesLayers = restored)
@@ -175,17 +208,8 @@ internal class DirectStudioStateHolder(
     val src = activeTextLayer ?: return false
     copiedTextStyle =
       CopiedTextStyle(
-        fontId = src.fontId,
-        familyClass = src.familyClass,
-        fontSizePt = src.fontSizePt,
-        lineSpacingMult = src.lineSpacingMult,
-        charSpacingPt = src.charSpacingPt,
-        textRgb = src.textRgb,
-        coverBackground = src.coverBackground,
-        coverRgb = src.coverRgb,
-        isBold = src.isBold,
-        isItalic = src.isItalic,
-        alignment = src.alignment,
+        src.fontId, src.familyClass, src.fontSizePt, src.lineSpacingMult, src.charSpacingPt,
+        src.textRgb, src.coverBackground, src.coverRgb, src.isBold, src.isItalic, src.alignment,
       )
     return true
   }
@@ -199,17 +223,10 @@ internal class DirectStudioStateHolder(
       if (l is PageComposerLayer.TextBox && l.id == target.id) {
         autoFitTextBoxToContent(
           l.copy(
-            fontId = style.fontId,
-            familyClass = style.familyClass,
-            fontSizePt = style.fontSizePt,
-            lineSpacingMult = style.lineSpacingMult,
-            charSpacingPt = style.charSpacingPt,
-            textRgb = style.textRgb,
-            coverBackground = style.coverBackground,
-            coverRgb = style.coverRgb,
-            isBold = style.isBold,
-            isItalic = style.isItalic,
-            alignment = style.alignment,
+            fontId = style.fontId, familyClass = style.familyClass, fontSizePt = style.fontSizePt,
+            lineSpacingMult = style.lineSpacingMult, charSpacingPt = style.charSpacingPt,
+            textRgb = style.textRgb, coverBackground = style.coverBackground, coverRgb = style.coverRgb,
+            isBold = style.isBold, isItalic = style.isItalic, alignment = style.alignment,
           ),
         )
       } else {
@@ -221,13 +238,12 @@ internal class DirectStudioStateHolder(
 
   fun switchPage(nextPage: Int) {
     if (nextPage == page) return
+    commitHistoryGesture()
     history = history.switchPage(nextPage)
     selectedLayerId = null
     finishInlineTextEdit()
     showQuickPositionBar = false
     activeRangeSelection = null
-    lockedLayerIds = emptySet()
-    hiddenLayerIds = emptySet()
     showLayersDrawer = false
     showDiagnosisBanner = true
     multiSelectActive = false
@@ -236,20 +252,24 @@ internal class DirectStudioStateHolder(
   }
 
   fun remapAfterInsert(insertAt1Based: Int, jumpToPage: Int?) {
+    commitHistoryGesture()
+    fun shiftSetMap(src: Map<Int, Set<String>>): Map<Int, Set<String>> =
+      buildMap { src.forEach { (p, ids) -> put(if (p >= insertAt1Based) p + 1 else p, ids) } }
+    lockedLayerIdsByPage = shiftSetMap(lockedLayerIdsByPage)
+    hiddenLayerIdsByPage = shiftSetMap(hiddenLayerIdsByPage)
     history = history.remapPagesAfterInsert(insertAt1Based, jumpToPage)
     if (jumpToPage != null && jumpToPage != page) {
       selectedLayerId = null
       finishInlineTextEdit()
       showQuickPositionBar = false
       activeRangeSelection = null
-      lockedLayerIds = emptySet()
-      hiddenLayerIds = emptySet()
       showLayersDrawer = false
       showDiagnosisBanner = true
     }
   }
 
   fun undoLayer() {
+    commitHistoryGesture()
     val activeInlineId = editingTextLayerId
     val prev = history.undo() ?: return
     history = prev
@@ -264,6 +284,7 @@ internal class DirectStudioStateHolder(
   }
 
   fun redoLayer() {
+    commitHistoryGesture()
     val activeInlineId = editingTextLayerId
     val next = history.redo() ?: return
     history = next
@@ -279,9 +300,12 @@ internal class DirectStudioStateHolder(
 
   fun deleteSelectedLayer() {
     val id = selectedLayerId ?: return
+    if (id in lockedLayerIds) return
     finishInlineTextEdit()
     val (updated, nextSel) =
       DirectStudioFontActions.deleteLayerWithOriginCleanup(layers, id, effectiveCoverRgb)
+    hiddenLayerIds = hiddenLayerIds - id
+    lockedLayerIds = lockedLayerIds - id
     commitLayers(updated, selectId = nextSel, recordHistory = true)
   }
 
@@ -327,9 +351,7 @@ internal class DirectStudioStateHolder(
   fun toggleLayerLock(id: String) {
     val nextLocked = if (id in lockedLayerIds) lockedLayerIds - id else lockedLayerIds + id
     lockedLayerIds = nextLocked
-    if (id in nextLocked && editingTextLayerId == id) {
-      finishInlineTextEdit()
-    }
+    if (id in nextLocked && editingTextLayerId == id) finishInlineTextEdit()
   }
 
   fun toggleLayerVisibility(id: String) {

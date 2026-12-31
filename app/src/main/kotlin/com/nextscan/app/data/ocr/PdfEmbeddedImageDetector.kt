@@ -2,60 +2,53 @@ package com.nextscan.app.data.ocr
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.nextscan.app.core.DocumentSecurityValidator
+import com.nextscan.app.data.pdf.PdfPageTreeNavigator
 import com.nextscan.app.data.pdf.PdfRawObjectCodec
 import com.nextscan.app.data.pdf.PdfRawObjectParserHelpers
 import java.io.ByteArrayOutputStream
 import java.util.zip.Inflater
 import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 
 /**
- * Detector puro Kotlin de imágenes, sellos y emblemas XObject (`/Subtype /Image`) embebidos en una
- * página PDF, con seguimiento ligero de la matriz de transformación gráfica (`q`, `Q`, `cm`, `Do`).
- * - Ignora fondos escaneados de página completa (`> 85 %` del área) para evitar falsos positivos.
- * - Identifica formato real (`JPEG`, `PNG/Flate`, `JPEG2000`, `TIFF/FAX`, `JBIG2`), presencia de
- *   `/SMask` y margen seguro de reescalado.
- * - Extrae bytes JPEG directos cuando están disponibles o recorta desde `renderedPageBitmap` como respaldo.
+ * Detector puro Kotlin de imágenes, sellos y emblemas XObject (`/Subtype /Image` y `/Subtype /Form`
+ * recursivo) embebidos en una página PDF, respetando `/Rotate`, `/CropBox` y `PdfContentStreamTokenizer`.
  */
 object PdfEmbeddedImageDetector {
 
   private const val MAX_INFLATED_CONTENT_BYTES = 4 * 1024 * 1024
   private const val MAX_OBJECTS_PER_PAGE = 48
+  private const val MAX_FORM_DEPTH = 4
   private const val MIN_SIDE_NORM = 0.022f
   private const val FULL_PAGE_COVERAGE = 0.85f
 
   private data class Matrix2D(
-    val a: Double = 1.0,
-    val b: Double = 0.0,
-    val c: Double = 0.0,
-    val d: Double = 1.0,
-    val e: Double = 0.0,
-    val f: Double = 0.0,
+    val a: Double = 1.0, val b: Double = 0.0, val c: Double = 0.0,
+    val d: Double = 1.0, val e: Double = 0.0, val f: Double = 0.0,
   ) {
     /** Multiplica `newM × this` siguiendo la convención matricial posfija de ISO 32000-1 (`cm`). */
     fun preConcat(m: Matrix2D): Matrix2D =
       Matrix2D(
-        a = m.a * a + m.b * c,
-        b = m.a * b + m.b * d,
-        c = m.c * a + m.d * c,
-        d = m.c * b + m.d * d,
-        e = m.e * a + m.f * c + e,
-        f = m.e * b + m.f * d + f,
+        a = m.a * a + m.b * c, b = m.a * b + m.b * d,
+        c = m.c * a + m.d * c, d = m.c * b + m.d * d,
+        e = m.e * a + m.f * c + e, f = m.e * b + m.f * d + f,
       )
 
     fun mapPoint(x: Double, y: Double): Pair<Double, Double> = (a * x + c * y + e) to (b * x + d * y + f)
   }
 
-  private data class XObjectMeta(
-    val objNum: Int,
-    val pixelWidth: Int,
-    val pixelHeight: Int,
-    val formatLabel: String,
-    val isJpeg: Boolean,
-    val hasAlphaMask: Boolean,
-    val streamBytes: ByteArray?,
-  )
+  private sealed interface XObjectEntry {
+    data class Image(
+      val objNum: Int, val pixelWidth: Int, val pixelHeight: Int, val formatLabel: String,
+      val isJpeg: Boolean, val hasAlphaMask: Boolean, val streamBytes: ByteArray?,
+    ) : XObjectEntry
+
+    data class Form(
+      val objNum: Int, val headerPart: String, val matrix: Matrix2D, val streamBytes: ByteArray?,
+    ) : XObjectEntry
+  }
+
+  private data class PageGeom(val x0: Double, val y0: Double, val w: Double, val h: Double, val rotateDeg: Int)
 
   /** Detecta todos los sellos, logotipos e imágenes incrustados dentro de [page1Based]. */
   fun detectImagesOnPage(
@@ -67,26 +60,21 @@ object PdfEmbeddedImageDetector {
     return runCatching {
       val info = PdfRawObjectCodec.parseIndirectObjectsWithTrailer(pdfBytes)
       val byNum = info.objects.associateBy { it.objNum }
-      val orderedPages = collectOrderedPageObjects(byNum, info.rootRef)
-      val pageObj = orderedPages.getOrNull(page1Based - 1) ?: return emptyList()
-      val (x0, y0, pageW, pageH) = resolvePageBox(pageObj.headerPart, byNum)
-      val xObjectRefs = resolveXObjectMap(pageObj.headerPart, byNum)
-      if (xObjectRefs.isEmpty()) return emptyList()
+      val pageObj = PdfPageTreeNavigator.collectOrderedPageObjects(byNum, info.rootRef).getOrNull(page1Based - 1) ?: return emptyList()
+      val geom = resolvePageGeom(pageObj.headerPart, byNum)
+      val xObjects = resolveXObjectMap(pageObj.headerPart, byNum)
+      if (xObjects.isEmpty()) return emptyList()
       val contentText = readPageContentsText(pageObj.headerPart, byNum)
       if (contentText.isBlank()) return emptyList()
-
-      val rawFound = scanContentStreamForImages(contentText, xObjectRefs, byNum, x0, y0, pageW, pageH, renderedPageBitmap)
-      deduplicateOverlapping(rawFound).take(MAX_OBJECTS_PER_PAGE)
+      val found = ArrayList<DetectedPdfImageObject>()
+      scanStream(contentText, xObjects, byNum, geom, renderedPageBitmap, Matrix2D(), emptySet(), 0, found)
+      deduplicateOverlapping(found).take(MAX_OBJECTS_PER_PAGE)
     }.getOrDefault(emptyList())
   }
 
   /** Recorta de forma segura la región normalizada del bitmap renderizado como imagen PNG reutilizable. */
   fun cropBitmapRegionAsPng(
-    bitmap: Bitmap?,
-    xNorm: Float,
-    yNorm: Float,
-    widthNorm: Float,
-    heightNorm: Float,
+    bitmap: Bitmap?, xNorm: Float, yNorm: Float, widthNorm: Float, heightNorm: Float,
   ): ByteArray? {
     val bmp = bitmap?.takeIf { !it.isRecycled && it.width >= 32 && it.height >= 32 } ?: return null
     val left = (xNorm * bmp.width).toInt().coerceIn(0, bmp.width - 2)
@@ -96,84 +84,52 @@ object PdfEmbeddedImageDetector {
     return runCatching {
       val cropped = Bitmap.createBitmap(bmp, left, top, cropW, cropH)
       try {
-        val out = ByteArrayOutputStream()
-        cropped.compress(Bitmap.CompressFormat.PNG, 100, out)
-        out.toByteArray()
+        ByteArrayOutputStream().also { cropped.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
       } finally {
         if (cropped !== bmp) cropped.recycle()
       }
     }.getOrNull()
   }
 
-  /** Resuelve los bytes listos para mover/reemplazar una capa `ImageBox` a partir del objeto detectado. */
+  /** Resuelve y valida por seguridad los bytes listos para mover/reemplazar una capa `ImageBox`. */
   fun resolveEditableImageBytes(obj: DetectedPdfImageObject, renderedPageBitmap: Bitmap?): ByteArray? {
-    val direct = obj.extractedBytes?.takeIf { bytes ->
-      val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-      BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-      opts.outWidth > 0 && opts.outHeight > 0
-    }
-    if (direct != null) return direct
-    return cropBitmapRegionAsPng(renderedPageBitmap, obj.xNorm, obj.yNorm, obj.widthNorm, obj.heightNorm)
-  }
-
-  private fun collectOrderedPageObjects(
-    byNum: Map<Int, PdfRawObjectCodec.ParsedPdfObject>,
-    rootRef: String?,
-  ): List<PdfRawObjectCodec.ParsedPdfObject> {
-    val rootObj = parseRefNum(rootRef)?.let { byNum[it] }
-    val pagesRef = rootObj?.headerPart?.let { Regex("""/Pages\s+(\d+)\s+\d+\s+R""").find(it)?.groupValues?.get(1)?.toIntOrNull() }
-    val visited = HashSet<Int>()
-    val result = ArrayList<PdfRawObjectCodec.ParsedPdfObject>()
-    fun walk(nodeNum: Int) {
-      if (!visited.add(nodeNum)) return
-      val node = byNum[nodeNum] ?: return
-      val h = node.headerPart
-      if (Regex("""/Type\s*/Pages\b""").containsMatchIn(h)) {
-        Regex("""(\d+)\s+\d+\s+R""").findAll(extractArraySlice(h, "Kids").orEmpty()).forEach { m ->
-          m.groupValues[1].toIntOrNull()?.let(::walk)
+    val direct =
+      if (obj.hasAlphaMask && obj.formatLabel == "JPEG") {
+        null
+      } else {
+        obj.extractedBytes?.takeIf { bytes ->
+          DocumentSecurityValidator.validateImageBytes(bytes).isSuccess && run {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            opts.outWidth > 0 && opts.outHeight > 0
+          }
         }
-      } else if (Regex("""/Type\s*/Page\b""").containsMatchIn(h)) {
-        result += node
       }
-    }
-    if (pagesRef != null) walk(pagesRef)
-    if (result.isEmpty()) {
-      byNum.values.forEach { obj ->
-        if (Regex("""/Type\s*/Page\b(?!s)""").containsMatchIn(obj.headerPart)) result += obj
-      }
-    }
-    return result
+    return direct ?: cropBitmapRegionAsPng(renderedPageBitmap, obj.xNorm, obj.yNorm, obj.widthNorm, obj.heightNorm)
   }
 
-  private fun resolvePageBox(pageHeader: String, byNum: Map<Int, PdfRawObjectCodec.ParsedPdfObject>): DoubleArray {
-    var raw = extractBoxValues(pageHeader, "CropBox") ?: extractBoxValues(pageHeader, "MediaBox")
-    if (raw == null) {
-      val parentNum = Regex("""/Parent\s+(\d+)\s+\d+\s+R""").find(pageHeader)?.groupValues?.get(1)?.toIntOrNull()
-      val parentH = parentNum?.let { byNum[it]?.headerPart }
-      if (parentH != null) raw = extractBoxValues(parentH, "CropBox") ?: extractBoxValues(parentH, "MediaBox")
-    }
-    val box = raw ?: doubleArrayOf(0.0, 0.0, 595.0, 842.0)
-    val w = (box[2] - box[0]).coerceAtLeast(72.0)
-    val h = (box[3] - box[1]).coerceAtLeast(72.0)
-    return doubleArrayOf(box[0], box[1], w, h)
-  }
-
-  private fun extractBoxValues(header: String, key: String): DoubleArray? {
-    val slice = extractArraySlice(header, key) ?: return null
-    val nums = Regex("""-?\d+(?:\.\d+)?""").findAll(slice).mapNotNull { it.value.toDoubleOrNull() }.toList()
-    if (nums.size < 4) return null
-    val x0 = min(nums[0], nums[2])
-    val y0 = min(nums[1], nums[3])
-    val x1 = max(nums[0], nums[2])
-    val y1 = max(nums[1], nums[3])
-    return doubleArrayOf(x0, y0, x1, y1)
+  private fun resolvePageGeom(pageHeader: String, byNum: Map<Int, PdfRawObjectCodec.ParsedPdfObject>): PageGeom {
+    val box =
+      PdfPageTreeNavigator.findInheritedValue(pageHeader, byNum) { h ->
+        PdfPageTreeNavigator.extractBoxValues(h, "CropBox") ?: PdfPageTreeNavigator.extractBoxValues(h, "MediaBox")
+      } ?: doubleArrayOf(0.0, 0.0, 595.0, 842.0)
+    val rotRaw =
+      PdfPageTreeNavigator.findInheritedValue(pageHeader, byNum) { h ->
+        PdfRawObjectParserHelpers.extractIntField(h, "Rotate")
+      } ?: 0
+    return PageGeom(
+      box[0], box[1], (box[2] - box[0]).coerceAtLeast(72.0), (box[3] - box[1]).coerceAtLeast(72.0),
+      PdfPageTreeNavigator.normalizeRotationDeg(rotRaw),
+    )
   }
 
   private fun resolveXObjectMap(
-    pageHeader: String,
+    header: String,
     byNum: Map<Int, PdfRawObjectCodec.ParsedPdfObject>,
-  ): Map<String, XObjectMeta> {
-    val resSlice = extractResourcesDict(pageHeader, byNum) ?: return emptyMap()
+    depth: Int = 0,
+  ): Map<String, XObjectEntry> {
+    if (depth > PdfPageTreeNavigator.MAX_TREE_DEPTH) return emptyMap()
+    val resSlice = extractResourcesDict(header, byNum, depth) ?: return emptyMap()
     val xObjIdx = resSlice.indexOf("/XObject")
     if (xObjIdx < 0) return emptyMap()
     val afterKey = PdfRawObjectParserHelpers.skipWs(resSlice, xObjIdx + 8)
@@ -182,43 +138,57 @@ object PdfEmbeddedImageDetector {
         val end = PdfRawObjectParserHelpers.findBalancedDictEnd(resSlice, afterKey)
         if (end > afterKey) resSlice.substring(afterKey, end) else ""
       } else {
-        Regex("""(\d+)\s+\d+\s+R""").find(resSlice.substring(afterKey))?.groupValues?.get(1)?.toIntOrNull()
+        PdfPageTreeNavigator.ANCHORED_REF.find(resSlice.substring(afterKey))?.groupValues?.get(1)?.toIntOrNull()
           ?.let { byNum[it]?.headerPart }.orEmpty()
       }
-    val map = LinkedHashMap<String, XObjectMeta>()
+    val map = LinkedHashMap<String, XObjectEntry>()
     Regex("""/([A-Za-z0-9_.+-]+)\s+(\d+)\s+\d+\s+R""").findAll(xObjDict).forEach { m ->
       val name = m.groupValues[1]
       val num = m.groupValues[2].toIntOrNull() ?: return@forEach
       val target = byNum[num] ?: return@forEach
-      if (Regex("""/Subtype\s*/Image\b""").containsMatchIn(target.headerPart)) {
-        val pw = PdfRawObjectParserHelpers.extractIntField(target.headerPart, "Width") ?: 0
-        val ph = PdfRawObjectParserHelpers.extractIntField(target.headerPart, "Height") ?: 0
-        val filter = Regex("""/Filter\s*(?:\[?\s*/([A-Za-z0-9]+))""").find(target.headerPart)?.groupValues?.get(1).orEmpty()
+      val th = target.headerPart
+      if (Regex("""/Subtype\s*/Image\b""").containsMatchIn(th)) {
+        val pw = PdfRawObjectParserHelpers.extractIntField(th, "Width") ?: 0
+        val ph = PdfRawObjectParserHelpers.extractIntField(th, "Height") ?: 0
+        val filter = Regex("""/Filter\s*(?:\[?\s*/([A-Za-z0-9]+))""").find(th)?.groupValues?.get(1).orEmpty()
         val (fmt, isJpg) = classifyPdfImageFilterFormat(filter)
-        val hasMask = target.headerPart.contains("/SMask") || target.headerPart.contains("/Mask")
-        map[name] = XObjectMeta(num, pw, ph, fmt, isJpg, hasMask, target.streamBytes)
+        val hasMask = th.contains("/SMask") || th.contains("/Mask")
+        map[name] = XObjectEntry.Image(num, pw, ph, fmt, isJpg, hasMask, target.streamBytes)
+      } else if (Regex("""/Subtype\s*/Form\b""").containsMatchIn(th)) {
+        map[name] = XObjectEntry.Form(num, th, parseFormMatrix(th), target.streamBytes)
       }
     }
     return map
   }
 
-  private fun extractResourcesDict(pageHeader: String, byNum: Map<Int, PdfRawObjectCodec.ParsedPdfObject>): String? {
-    val idx = pageHeader.indexOf("/Resources")
+  private fun parseFormMatrix(header: String): Matrix2D {
+    val slice = PdfPageTreeNavigator.extractArraySlice(header, "Matrix") ?: return Matrix2D()
+    val v = Regex("""-?\d+(?:\.\d+)?""").findAll(slice).mapNotNull { it.value.toDoubleOrNull() }.toList()
+    return if (v.size >= 6) Matrix2D(v[0], v[1], v[2], v[3], v[4], v[5]) else Matrix2D()
+  }
+
+  private fun extractResourcesDict(
+    header: String,
+    byNum: Map<Int, PdfRawObjectCodec.ParsedPdfObject>,
+    depth: Int = 0,
+  ): String? {
+    if (depth > PdfPageTreeNavigator.MAX_TREE_DEPTH) return null
+    val idx = header.indexOf("/Resources")
     if (idx >= 0) {
-      val after = PdfRawObjectParserHelpers.skipWs(pageHeader, idx + 10)
-      if (pageHeader.startsWith("<<", after)) {
-        val end = PdfRawObjectParserHelpers.findBalancedDictEnd(pageHeader, after)
-        if (end > after) return pageHeader.substring(after, end)
+      val after = PdfRawObjectParserHelpers.skipWs(header, idx + 10)
+      if (header.startsWith("<<", after)) {
+        val end = PdfRawObjectParserHelpers.findBalancedDictEnd(header, after)
+        if (end > after) return header.substring(after, end)
       }
-      Regex("""(\d+)\s+\d+\s+R""").find(pageHeader.substring(after))?.groupValues?.get(1)?.toIntOrNull()
+      PdfPageTreeNavigator.ANCHORED_REF.find(header.substring(after))?.groupValues?.get(1)?.toIntOrNull()
         ?.let { return byNum[it]?.headerPart }
     }
-    val parentNum = Regex("""/Parent\s+(\d+)\s+\d+\s+R""").find(pageHeader)?.groupValues?.get(1)?.toIntOrNull()
-    return parentNum?.let { byNum[it]?.headerPart }?.let { extractResourcesDict(it, byNum) }
+    val parentNum = Regex("""/Parent\s+(\d+)\s+\d+\s+R""").find(header)?.groupValues?.get(1)?.toIntOrNull()
+    return parentNum?.let { byNum[it]?.headerPart }?.let { extractResourcesDict(it, byNum, depth + 1) }
   }
 
   private fun readPageContentsText(pageHeader: String, byNum: Map<Int, PdfRawObjectCodec.ParsedPdfObject>): String {
-    val arraySlice = extractArraySlice(pageHeader, "Contents")
+    val arraySlice = PdfPageTreeNavigator.extractArraySlice(pageHeader, "Contents")
     val refs =
       if (arraySlice != null) {
         Regex("""(\d+)\s+\d+\s+R""").findAll(arraySlice).mapNotNull { it.groupValues[1].toIntOrNull() }.toList()
@@ -229,118 +199,124 @@ object PdfEmbeddedImageDetector {
     for (num in refs) {
       val obj = byNum[num] ?: continue
       val raw = obj.streamBytes ?: continue
-      val decoded =
-        if (obj.headerPart.contains("/FlateDecode")) inflateBounded(raw)
-        else raw
-      if (decoded != null) {
-        sb.append(String(decoded, Charsets.ISO_8859_1)).append('\n')
-      }
-      if (sb.length > MAX_INFLATED_CONTENT_BYTES) break
+      val remaining = MAX_INFLATED_CONTENT_BYTES - sb.length
+      if (remaining <= 0) break
+      val decoded = if (obj.headerPart.contains("/FlateDecode")) inflateBounded(raw, remaining) else raw.takeIf { it.size <= remaining }
+      if (decoded != null) sb.append(String(decoded, Charsets.ISO_8859_1)).append('\n')
     }
     return sb.toString()
   }
 
-  private fun scanContentStreamForImages(
+  private fun scanStream(
     stream: String,
-    xObjects: Map<String, XObjectMeta>,
+    xObjects: Map<String, XObjectEntry>,
     byNum: Map<Int, PdfRawObjectCodec.ParsedPdfObject>,
-    boxX0: Double,
-    boxY0: Double,
-    pageW: Double,
-    pageH: Double,
+    geom: PageGeom,
     renderedBmp: Bitmap?,
-  ): List<DetectedPdfImageObject> {
-    val found = ArrayList<DetectedPdfImageObject>()
+    initialCtm: Matrix2D,
+    visitedForms: Set<Int>,
+    depth: Int,
+    out: MutableList<DetectedPdfImageObject>,
+  ) {
     val stack = ArrayDeque<Matrix2D>()
-    var ctm = Matrix2D()
+    var ctm = initialCtm
     val nums = ArrayDeque<Double>()
     var lastName: String? = null
-    val tokenRegex = Regex("""-?\d+(?:\.\d+)?|/[A-Za-z0-9_.+-]+|\bq\b|\bQ\b|\bcm\b|\bDo\b""")
-
-    tokenRegex.findAll(stream).forEach { m ->
-      val tok = m.value
-      when {
-        tok == "q" -> stack.addLast(ctm)
-        tok == "Q" -> if (stack.isNotEmpty()) ctm = stack.removeLast()
-        tok == "cm" -> {
-          if (nums.size >= 6) {
-            val vals = List(6) { nums.removeLast() }.reversed()
-            ctm = ctm.preConcat(Matrix2D(vals[0], vals[1], vals[2], vals[3], vals[4], vals[5]))
-          }
-          nums.clear()
+    for (tok in PdfContentStreamTokenizer.tokenize(stream)) {
+      when (tok) {
+        is PdfContentToken.Name -> lastName = tok.value
+        is PdfContentToken.Number -> {
+          nums.addLast(tok.value)
+          if (nums.size > 12) nums.removeFirst()
         }
-        tok == "Do" -> {
-          val name = lastName
-          if (name != null) {
-            val meta = xObjects[name]
-            if (meta != null) {
-              buildDetectedImage(meta, name, ctm, boxX0, boxY0, pageW, pageH, renderedBmp, found.size)?.let(found::add)
+        is PdfContentToken.Operator ->
+          when (tok.value) {
+            "q" -> stack.addLast(ctm)
+            "Q" -> if (stack.isNotEmpty()) ctm = stack.removeLast()
+            "cm" -> {
+              if (nums.size >= 6) {
+                val vals = List(6) { nums.removeLast() }.reversed()
+                ctm = ctm.preConcat(Matrix2D(vals[0], vals[1], vals[2], vals[3], vals[4], vals[5]))
+              }
+              nums.clear()
             }
+            "Do" -> {
+              val name = lastName
+              lastName = null
+              nums.clear()
+              if (name == null || out.size >= MAX_OBJECTS_PER_PAGE) continue
+              when (val entry = xObjects[name]) {
+                is XObjectEntry.Image -> buildDetectedImage(entry, name, ctm, geom, renderedBmp, out.size)?.let(out::add)
+                is XObjectEntry.Form -> {
+                  if (depth < MAX_FORM_DEPTH && entry.objNum !in visitedForms) {
+                    val raw = entry.streamBytes ?: continue
+                    val decoded = if (entry.headerPart.contains("/FlateDecode")) inflateBounded(raw) else raw.takeIf { it.size <= MAX_INFLATED_CONTENT_BYTES }
+                    if (decoded != null) {
+                      val formXObjs = resolveXObjectMap(entry.headerPart, byNum, depth + 1).ifEmpty { xObjects }
+                      val formText = String(decoded, Charsets.ISO_8859_1)
+                      scanStream(
+                        formText, formXObjs, byNum, geom, renderedBmp,
+                        ctm.preConcat(entry.matrix), visitedForms + entry.objNum, depth + 1, out,
+                      )
+                    }
+                  }
+                }
+                null -> Unit
+              }
+            }
+            else -> nums.clear()
           }
-          lastName = null
-          nums.clear()
-        }
-        tok.startsWith("/") -> lastName = tok.drop(1)
-        else -> {
-          tok.toDoubleOrNull()?.let { d ->
-            nums.addLast(d)
-            if (nums.size > 12) nums.removeFirst()
-          }
-        }
       }
     }
-    return found.takeIf { it.isNotEmpty() || byNum.isEmpty() } ?: emptyList()
+  }
+
+  private fun mapCornerToVisualNorm(px: Double, py: Double, geom: PageGeom): Pair<Double, Double> {
+    val ux = (px - geom.x0) / geom.w
+    val uy = 1.0 - (py - geom.y0) / geom.h
+    return when (geom.rotateDeg) {
+      90 -> (1.0 - uy) to ux
+      180 -> (1.0 - ux) to (1.0 - uy)
+      270 -> uy to (1.0 - ux)
+      else -> ux to uy
+    }
   }
 
   private fun buildDetectedImage(
-    meta: XObjectMeta,
-    name: String,
-    ctm: Matrix2D,
-    boxX0: Double,
-    boxY0: Double,
-    pageW: Double,
-    pageH: Double,
-    renderedBmp: Bitmap?,
-    index: Int,
+    meta: XObjectEntry.Image, name: String, ctm: Matrix2D, geom: PageGeom, renderedBmp: Bitmap?, index: Int,
   ): DetectedPdfImageObject? {
     val corners = listOf(ctm.mapPoint(0.0, 0.0), ctm.mapPoint(1.0, 0.0), ctm.mapPoint(1.0, 1.0), ctm.mapPoint(0.0, 1.0))
+      .map { mapCornerToVisualNorm(it.first, it.second, geom) }
     val minX = corners.minOf { it.first }
     val maxX = corners.maxOf { it.first }
     val minY = corners.minOf { it.second }
     val maxY = corners.maxOf { it.second }
-    val xn = ((minX - boxX0) / pageW).toFloat().coerceIn(0f, 0.98f)
-    val wn = ((maxX - minX) / pageW).toFloat().coerceIn(0f, 1f - xn)
-    val yn = (1.0 - (maxY - boxY0) / pageH).toFloat().coerceIn(0f, 0.98f)
-    val hn = ((maxY - minY) / pageH).toFloat().coerceIn(0f, 1f - yn)
-    if (wn < MIN_SIDE_NORM || hn < MIN_SIDE_NORM) return null
-    if (wn * hn > FULL_PAGE_COVERAGE) return null
+    val xn = minX.toFloat().coerceIn(0f, 0.98f)
+    val yn = minY.toFloat().coerceIn(0f, 0.98f)
+    val wn = (maxX - minX).toFloat().coerceIn(0f, 1f - xn)
+    val hn = (maxY - minY).toFloat().coerceIn(0f, 1f - yn)
+    if (wn < MIN_SIDE_NORM || hn < MIN_SIDE_NORM || wn * hn > FULL_PAGE_COVERAGE) return null
 
-    val aspect = (wn / hn.coerceAtLeast(0.01f))
+    val aspect = wn / hn.coerceAtLeast(0.01f)
     val kind =
       when {
         meta.hasAlphaMask || (wn <= 0.38f && hn <= 0.34f && aspect in 0.45f..2.2f) -> PdfEmbeddedObjectKind.SEAL_OR_LOGO
         aspect > 4.2f || aspect < 0.2f -> PdfEmbeddedObjectKind.GRAPHIC_BAND
         else -> PdfEmbeddedObjectKind.IMAGE
       }
-    val effectiveDpi = if (wn > 0.01f && meta.pixelWidth > 0) meta.pixelWidth / (wn * 8.27f) else 150f
-    val safeRescale = effectiveDpi >= 130f
-    val maxSafeZoom = (effectiveDpi / 96f).coerceIn(1.0f, 4.0f)
-    val directBytes = if (meta.isJpeg && meta.streamBytes != null && meta.streamBytes.size <= 4 * 1024 * 1024) meta.streamBytes else null
+    val visualPageWidthIn = (if (geom.rotateDeg == 90 || geom.rotateDeg == 270) geom.h else geom.w) / 72.0
+    val effectiveDpi = if (wn > 0.01f && meta.pixelWidth > 0) (meta.pixelWidth / (wn * visualPageWidthIn)).toFloat() else 150f
+    val maxSafeZoom = ((effectiveDpi / 96f).coerceIn(1.0f, 4.0f) * 10f).toInt() / 10f
+    val directBytes =
+      if (meta.isJpeg && !meta.hasAlphaMask && meta.streamBytes != null && meta.streamBytes.size <= MAX_INFLATED_CONTENT_BYTES) {
+        meta.streamBytes
+      } else {
+        null
+      }
     val fallbackCrop = if (directBytes == null && renderedBmp != null) cropBitmapRegionAsPng(renderedBmp, xn, yn, wn, hn) else null
     return DetectedPdfImageObject(
-      id = "pdf_img_${meta.objNum}_$index",
-      resourceName = name,
-      xNorm = xn,
-      yNorm = yn,
-      widthNorm = wn,
-      heightNorm = hn,
-      pixelWidth = meta.pixelWidth,
-      pixelHeight = meta.pixelHeight,
-      formatLabel = meta.formatLabel,
-      kind = kind,
-      hasAlphaMask = meta.hasAlphaMask,
-      safeToRescale = safeRescale,
-      maxSafeZoom = ((maxSafeZoom * 10f).toInt() / 10f),
+      id = "pdf_img_${meta.objNum}_$index", resourceName = name, xNorm = xn, yNorm = yn, widthNorm = wn, heightNorm = hn,
+      pixelWidth = meta.pixelWidth, pixelHeight = meta.pixelHeight, formatLabel = meta.formatLabel, kind = kind,
+      hasAlphaMask = meta.hasAlphaMask, safeToRescale = effectiveDpi >= 130f, maxSafeZoom = maxSafeZoom,
       extractedBytes = directBytes ?: fallbackCrop,
     )
   }
@@ -357,19 +333,7 @@ object PdfEmbeddedImageDetector {
     return out
   }
 
-  private fun extractArraySlice(header: String, key: String): String? {
-    val idx = header.indexOf("/$key")
-    if (idx < 0) return null
-    val open = header.indexOf('[', idx + key.length + 1)
-    if (open < 0 || open - idx > 24) return null
-    val close = header.indexOf(']', open + 1)
-    return if (close > open) header.substring(open + 1, close) else null
-  }
-
-  private fun parseRefNum(ref: String?): Int? =
-    ref?.trim()?.split(Regex("""\s+"""))?.firstOrNull()?.toIntOrNull()
-
-  private fun inflateBounded(data: ByteArray): ByteArray? {
+  private fun inflateBounded(data: ByteArray, maxBytes: Int = MAX_INFLATED_CONTENT_BYTES): ByteArray? {
     val inflater = Inflater()
     return runCatching {
       inflater.setInput(data)
@@ -380,8 +344,8 @@ object PdfEmbeddedImageDetector {
         if (count == 0) {
           if (inflater.needsInput() || inflater.needsDictionary()) break
         } else {
+          if (out.size() + count > maxBytes) return@runCatching null
           out.write(buf, 0, count)
-          if (out.size() > MAX_INFLATED_CONTENT_BYTES) break
         }
       }
       out.toByteArray()

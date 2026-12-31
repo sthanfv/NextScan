@@ -91,6 +91,8 @@ internal fun DirectPageInteractiveCanvas(
   hiddenLayerIds: Set<String> = emptySet(),
   onSelectDetectedImage: ((DetectedPdfImageObject) -> Unit)? = null,
   onRotateLayerToDeg: ((Float) -> Unit)? = null,
+  onBeginRotate: (() -> Unit)? = null,
+  onEndRotate: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
@@ -123,6 +125,7 @@ internal fun DirectPageInteractiveCanvas(
     } else Rect.Zero
   }
   val selectedLayer = remember(layers, selectedLayerId) { layers.firstOrNull { it.id == selectedLayerId } }
+  val isSelectedVisible = selectedLayer != null && selectedLayer.id !in hiddenLayerIds
   val isEditingInline = editingLayerId != null && selectedLayer?.id == editingLayerId && selectedLayer is PageComposerLayer.TextBox
   var wasEditingInline by remember(pageNumber) { mutableStateOf(false) }
   LaunchedEffect(isEditingInline, editingLayerId, fittedRect, previewBoxSize, cursorLocalCenterY, autoFocusZoomEnabled) {
@@ -298,7 +301,7 @@ internal fun DirectPageInteractiveCanvas(
           )
         }
 
-        if (isInteracting && selectedLayer != null) {
+        if (isInteracting && isSelectedVisible) {
           val guideSnapshot =
             activeGuideState ?: snapMoveToMagneticGuides(
               selectedLayer.xNorm,
@@ -341,7 +344,7 @@ internal fun DirectPageInteractiveCanvas(
           )
         }
 
-        if (selectedLayer != null && !isEditingInline && !isRangeMode) {
+        if (isSelectedVisible && !isEditingInline && !isRangeMode) {
           ComposerSelectionOverlay(
             selectedLayer = selectedLayer, fittedRect = fittedRect,
             containerWidthPx = previewBoxSize.width.toFloat(), containerHeightPx = previewBoxSize.height.toFloat(),
@@ -351,8 +354,10 @@ internal fun DirectPageInteractiveCanvas(
             onMoveDragStateChange = { dragging -> if (dragging) beginMoveGesture(selectedLayer) else endInteractiveGesture() },
             onMoveDeltaPx = moveByPx,
             onRotateLayerToDeg = onRotateLayerToDeg,
+            onBeginRotate = onBeginRotate,
+            onEndRotate = onEndRotate,
           )
-        } else if (isEditingInline && !floatingActions.isLocked) {
+        } else if (isEditingInline && isSelectedVisible && !floatingActions.isLocked) {
           val inlineBox = selectedLayer
           ComposerInlineLiveHandles(
             layer = inlineBox, fittedRect = fittedRect, primary = primary,
@@ -384,7 +389,7 @@ internal fun DirectPageInteractiveCanvas(
         onAnyHandleDraggingChange = { isRangeHandleDragging = it },
       )
     }
-    val magnifierFocus = rangeDragFocus ?: if (isInteracting && selectedLayer != null) {
+    val magnifierFocus = rangeDragFocus ?: if (isInteracting && isSelectedVisible) {
       (selectedLayer.xNorm + selectedLayer.widthNorm * 0.5f).coerceIn(0f, 1f) to
         (selectedLayer.yNorm + selectedLayer.heightNorm * 0.5f).coerceIn(0f, 1f)
     } else null

@@ -249,7 +249,7 @@ class NextScanViewModel(
               _uiState.update { it.copy(savedSignature = SignaturePngAsset(png)) }
             }
         spec?.let {
-          runDocumentMutation(it.busyLabel, it.fallbackError, reloadEditor = it.reloadEditor, isCommittedSave = it.isCommittedSave, block = it.execute)
+          runDocumentMutation(it.busyLabel, it.fallbackError, it.reloadEditor, isCommittedSave = it.isCommittedSave, onResult = it.onResult, block = it.execute)
         }
       }
     }
@@ -352,45 +352,44 @@ class NextScanViewModel(
   }
 
   private fun <T> launchBusyTask(
-    busyLabel: String, fallbackError: String, block: suspend () -> Result<T>,
-    queueIfBusy: Boolean = false, onDropped: () -> Unit = {}, onSuccess: suspend (T) -> Unit,
+    busyLabel: String, fallbackError: String, block: suspend () -> Result<T>, queueIfBusy: Boolean = false,
+    onDropped: () -> Unit = {}, onError: (Throwable) -> Unit = {}, onSuccess: suspend (T) -> Unit,
   ) {
     if (_uiState.value.isBusy) {
-      val accepted =
-        queueIfBusy && draftCoordinator.enqueueIfBusy {
-          launchBusyTask(busyLabel, fallbackError, block, true, onDropped, onSuccess)
-        }
+      val accepted = queueIfBusy && draftCoordinator.enqueueIfBusy { launchBusyTask(busyLabel, fallbackError, block, true, onDropped, onError, onSuccess) }
       if (!accepted) onDropped()
       return
     }
     setBusy(busyLabel)
     viewModelScope.launch {
       draftCoordinator.awaitDraftReady()
-      try { block().fold(onSuccess = { onSuccess(it) }, onFailure = { err -> reportFailure(err, fallbackError) }) }
-      finally { draftCoordinator.drainNextIfIdle() }
+      try {
+        block().onSuccess { onSuccess(it) }.onFailure { err ->
+          reportFailure(err, fallbackError)
+          onError(err)
+        }
+      } finally { draftCoordinator.drainNextIfIdle() }
     }
   }
-
   private fun runDocumentMutation(
     busyLabel: String, fallbackError: String, reloadEditor: Boolean = false, clearMerge: Boolean = false,
     openViewerOnSuccess: Boolean = false, renamedFromId: String? = null, queueIfBusy: Boolean = false,
-    isCommittedSave: Boolean = false, block: suspend () -> Result<PdfDocumentEntry>,
-  ) = launchBusyTask(busyLabel, fallbackError, block, queueIfBusy = queueIfBusy) { entry ->
+    isCommittedSave: Boolean = false, onResult: ((Result<PdfDocumentEntry>) -> Unit)? = null, block: suspend () -> Result<PdfDocumentEntry>,
+  ) = launchBusyTask(
+    busyLabel, fallbackError, block, queueIfBusy = queueIfBusy,
+    onDropped = { onResult?.invoke(Result.failure(IllegalStateException("Hay otra operación en curso."))) },
+    onError = { err -> onResult?.invoke(Result.failure(err)) },
+  ) { entry ->
     val s = vaultOps.loadSnapshot()
     _uiState.update {
       PdfEditorMutationResolver.applyMutationResult(
-        it, s.documents, s.trashedDocuments, entry, reloadEditor, clearMerge,
-        openViewerOnSuccess, renamedFromId, draftManager, isCommittedSave,
+        it, s.documents, s.trashedDocuments, entry, reloadEditor, clearMerge, openViewerOnSuccess, renamedFromId, draftManager, isCommittedSave,
       ).copy(ocrIndex = s.ocrIndex)
     }
+    onResult?.invoke(Result.success(entry))
   }
-
-  private fun setBusy(msg: String) =
-    _uiState.update { it.copy(isBusy = true, busyMessage = draftCoordinator.formatBusyWithQueue(msg), errorMessage = null) }
-
-  private fun updateBusyProgress(msg: String) =
-    _uiState.update { if (it.isBusy) it.copy(busyMessage = draftCoordinator.formatBusyWithQueue(msg)) else it }
-
+  private fun setBusy(msg: String) = _uiState.update { it.copy(isBusy = true, busyMessage = draftCoordinator.formatBusyWithQueue(msg), errorMessage = null) }
+  private fun updateBusyProgress(msg: String) = _uiState.update { if (it.isBusy) it.copy(busyMessage = draftCoordinator.formatBusyWithQueue(msg)) else it }
   private fun reportFailure(err: Throwable, fallback: String) = _uiState.update {
     it.copy(isBusy = false, busyMessage = "", errorMessage = DocumentSecurityValidator.toFriendlyMessage(err, fallback))
   }

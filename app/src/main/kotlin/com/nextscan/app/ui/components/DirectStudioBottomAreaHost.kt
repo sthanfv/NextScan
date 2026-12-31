@@ -191,7 +191,8 @@ internal fun DirectStudioTopBarsHost(
     onRetryAutoSave = onRetryAutoSave,
     autoFocusZoomEnabled = autoFocusZoomEnabled,
     onToggleAutoFocusZoom = onToggleAutoFocusZoom,
-    diagnosisBannerVisible = showDiagnosisBanner && (smartProfile != null || missingExternalFont != null || fontStatusNotice != null),
+    diagnosisBannerVisible =
+      showDiagnosisBanner && (smartProfile != null || missingExternalFont != null || fontStatusNotice != null || detectedImageCount > 0),
     hasDiagnosisAlert = !missingExternalFont.isNullOrBlank(),
     onToggleDiagnosisBanner = onToggleDiagnosisBanner,
   )
@@ -208,7 +209,7 @@ internal fun DirectStudioTopBarsHost(
       onClearMultiSelect = onClearMultiSelect,
     )
   }
-  val hasDiagnosisContent = smartProfile != null || missingExternalFont != null || fontStatusNotice != null
+  val hasDiagnosisContent = smartProfile != null || missingExternalFont != null || fontStatusNotice != null || detectedImageCount > 0
   AnimatedVisibility(
     visible = !isInlineEditingText && showDiagnosisBanner && hasDiagnosisContent,
     enter = fadeIn(tween(180)) + expandVertically(tween(200)),
@@ -269,7 +270,9 @@ internal fun DirectStudioBottomAreaHost(
   onDoneInlineEdit: () -> Unit = {},
   showQuickPositionBar: Boolean = false,
   hasCopiedStyle: Boolean = false,
-  onNudgeSelected: (Float, Float) -> Unit = { _, _ -> },
+  onNudgeSelected: (Float, Float, Boolean) -> Unit = { _, _, _ -> },
+  onBeginNudgeGesture: () -> Unit = {},
+  onEndNudgeGesture: () -> Unit = {},
   onAlignSelectedOnPage: (LayerPageAlignMode) -> Unit = {},
   onUpdateHighlight: (PageComposerLayer.HighlightBox) -> Unit = {},
   onCopyStyle: () -> Unit = {},
@@ -324,6 +327,8 @@ internal fun DirectStudioBottomAreaHost(
         selectedLayer = selectedLayer,
         hasCopiedStyle = hasCopiedStyle,
         onNudge = onNudgeSelected,
+        onBeginNudgeGesture = onBeginNudgeGesture,
+        onEndNudgeGesture = onEndNudgeGesture,
         onAlignOnPage = onAlignSelectedOnPage,
         onUpdateHighlight = onUpdateHighlight,
         onCopyStyle = onCopyStyle,

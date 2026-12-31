@@ -77,39 +77,20 @@ internal fun SmartFontDiagnosisBanner(
     !missingExternalFont.isNullOrBlank() &&
       detectedName != null &&
       !detectedName.equals(missingExternalFont, ignoreCase = true)
+  val imgBadge =
+    if (detectedImageCount == 1) tr("1 imagen/sello detectado", "1 image/seal detected")
+    else tr("$detectedImageCount imágenes/sellos detectados", "$detectedImageCount images/seals detected")
   val primaryLine =
     when {
       isOpenEquivalentHint -> tr("Detectada: «$detectedName» · $ptFormatted pt", "Detected: \"$detectedName\" · $ptFormatted pt")
       !missingExternalFont.isNullOrBlank() -> tr("Detectada: «$missingExternalFont» · $ptFormatted pt", "Detected: \"$missingExternalFont\" · $ptFormatted pt")
       smartProfile != null && smartProfile.detectedLineCount > 0 -> smartProfile.summaryBadgeEs
+      detectedImageCount > 0 -> imgBadge
       else -> tr("Estilo activo: ${activeFont.displayName} · $ptFormatted pt", "Active style: ${activeFont.displayName} · $ptFormatted pt")
     }
-  val secondaryLine =
-    when {
-      isDownloadingFont -> tr("Descargando y verificando tipografía de forma segura…", "Downloading and verifying font securely…")
-      isOpenEquivalentHint ->
-        tr(
-          "Adaptado al PDF · Equivalente: $missingExternalFont · Activa: ${activeFont.displayName}",
-          "Adapted to PDF · Equivalent: $missingExternalFont · Active: ${activeFont.displayName}",
-        )
-      !missingExternalFont.isNullOrBlank() ->
-        tr(
-          "Adaptado al PDF · Equivalente local: ${activeFont.displayName}",
-          "Adapted to PDF · Local equivalent: ${activeFont.displayName}",
-        )
-      smartProfile != null && !smartProfile.detectedHierarchyHintEs.isNullOrBlank() ->
-        tr(
-          "Adaptado al PDF · ${smartProfile.detectedHierarchyHintEs} · ${activeFont.displayName}",
-          "Adapted to PDF · ${smartProfile.detectedHierarchyHintEs} · ${activeFont.displayName}",
-        )
-      smartProfile != null && smartProfile.detectedLineCount > 0 -> {
-        val ls = String.format(Locale.US, "%.2f", smartProfile.dominantLineSpacingMult)
-        val imgExtra = if (detectedImageCount > 0) " · $detectedImageCount img/sello" else ""
-        val esTxt = "Adaptado al PDF · Interlineado ${ls}× · ${activeFont.displayName}$imgExtra"
-        tr(esTxt, "Adapted to PDF · Line spacing ${ls}× · ${activeFont.displayName}$imgExtra")
-      }
-      else -> tr("Documento nuevo · Estilo libre", "New document · Free style")
-    }
+  val secondaryLine = resolveDiagnosisSecondaryLine(
+    smartProfile, activeFont, missingExternalFont, isDownloadingFont, isOpenEquivalentHint, detectedImageCount,
+  )
 
   Surface(
     shape = RoundedCornerShape(12.dp),

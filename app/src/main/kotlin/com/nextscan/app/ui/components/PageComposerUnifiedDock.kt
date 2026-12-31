@@ -74,7 +74,7 @@ internal fun PageComposerUnifiedBottomDock(
   NextScanGlassSurface(
     shape = RoundedCornerShape(22.dp),
     hazeState = backdropHaze,
-    overrideTier = if (dockGlassTier == GlassTier.FLAT) GlassTier.FLAT else dockGlassTier,
+    overrideTier = dockGlassTier,
     visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
     modifier = Modifier.fillMaxWidth().testTag("dock_unificado_compositor"),
   ) {

@@ -350,7 +350,7 @@ class NextScanDirectPageProV262Test {
           ComposerQuickPositionBar(
             selectedLayer = highlight,
             hasCopiedStyle = false,
-            onNudge = { _, _ -> nudgeCount++ },
+            onNudge = { _, _, _ -> nudgeCount++ },
             onAlignOnPage = {},
             onUpdateHighlight = { highlight = it },
             onCopyStyle = {},

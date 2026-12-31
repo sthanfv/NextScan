@@ -5,9 +5,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.nextscan.app.data.ocr.DetectedPdfImageObject
@@ -15,6 +13,7 @@ import com.nextscan.app.data.ocr.PageLayoutAnalyzer
 import com.nextscan.app.data.ocr.PdfEmbeddedImageDetector
 import com.nextscan.app.domain.model.BlankPageInsertPosition
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.ui.theme.NextScanStrings
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -55,8 +54,17 @@ internal fun filterUnliftedDetectedImages(
   }
 }
 
-/** Mueve una capa específica hacia adelante (`+1`) o atrás (`-1`) en el orden Z del lienzo. */
-internal fun reorderLayerById(state: DirectStudioStateHolder, id: String, delta: Int) {
+/** Mueve una capa específica hacia adelante (`+1`) o atrás (`-1`) respetando bloqueo de capa. */
+internal fun reorderLayerById(
+  state: DirectStudioStateHolder,
+  id: String,
+  delta: Int,
+  onLocked: (() -> Unit)? = null,
+) {
+  if (id in state.lockedLayerIds) {
+    onLocked?.invoke()
+    return
+  }
   val idx = state.layers.indexOfFirst { it.id == id }
   val target = idx + delta
   if (idx < 0 || target !in state.layers.indices) return
@@ -72,8 +80,16 @@ internal fun duplicateSingleLayerById(state: DirectStudioStateHolder, id: String
   state.commitLayers(updated, selectId = createdIds.firstOrNull() ?: id, recordHistory = true)
 }
 
-/** Elimina una capa concreta limpiando también su parche corrector de origen si correspondía. */
-internal fun deleteSingleLayerById(state: DirectStudioStateHolder, id: String) {
+/** Elimina una capa concreta (si no está bloqueada) limpiando también su parche de origen o sello. */
+internal fun deleteSingleLayerById(
+  state: DirectStudioStateHolder,
+  id: String,
+  onLocked: (() -> Unit)? = null,
+) {
+  if (id in state.lockedLayerIds) {
+    onLocked?.invoke()
+    return
+  }
   if (state.editingTextLayerId == id) state.finishInlineTextEdit()
   val (updated, nextSel) =
     DirectStudioFontActions.deleteLayerWithOriginCleanup(state.layers, id, state.effectiveCoverRgb)
@@ -166,19 +182,23 @@ internal fun handleStudioPickedOrReplacedImage(
             withContext(Dispatchers.Default) {
               PageLayoutAnalyzer.samplePaperBackgroundRgb(pageBmp, pendingPdfObj.xNorm, pendingPdfObj.yNorm, pendingPdfObj.widthNorm, pendingPdfObj.heightNorm)
             }
+          val padX = (pendingPdfObj.widthNorm * 0.03f).coerceAtMost(0.008f)
+          val padY = (pendingPdfObj.heightNorm * 0.03f).coerceAtMost(0.008f)
+          val patchX = (pendingPdfObj.xNorm - padX).coerceAtLeast(0f)
+          val patchY = (pendingPdfObj.yNorm - padY).coerceAtLeast(0f)
           val patch =
             PageComposerLayer.TextBox(
               id = "erase_img_${pendingPdfObj.id}",
-              xNorm = pendingPdfObj.xNorm,
-              yNorm = pendingPdfObj.yNorm,
-              widthNorm = pendingPdfObj.widthNorm,
-              heightNorm = pendingPdfObj.heightNorm,
+              xNorm = patchX,
+              yNorm = patchY,
+              widthNorm = (pendingPdfObj.widthNorm + padX * 2f).coerceAtMost(1f - patchX),
+              heightNorm = (pendingPdfObj.heightNorm + padY * 2f).coerceAtMost(1f - patchY),
               text = "",
               coverBackground = true,
               coverRgb = sampled,
               isErasePatch = true,
             )
-          val replacement =
+          val baseBox =
             PageComposerLayer.ImageBox(
               id = "replaced_img_${pendingPdfObj.id}",
               xNorm = pendingPdfObj.xNorm,
@@ -188,6 +208,8 @@ internal fun handleStudioPickedOrReplacedImage(
               imageBytes = norm,
               keepAspectRatio = true,
             )
+          val pageH = pageBmp?.let { if (it.width > 0) (595f * it.height / it.width).coerceIn(280f, 1684f) else 842f } ?: 842f
+          val replacement = fitReplacedImageWithinBox(baseBox, norm, pageH)
           state.pendingDetectedImage = null
           state.commitLayers(state.layers + patch + replacement, selectId = replacement.id, recordHistory = true)
         },
@@ -206,7 +228,8 @@ internal fun handleStudioPickedOrReplacedImage(
     onSuccess = { img ->
       val existing = replaceId?.let { id -> state.layers.firstOrNull { it.id == id } }
       if (existing is PageComposerLayer.ImageBox) {
-        val swapped = existing.copy(imageBytes = img.imageBytes)
+        val pageH = pageBmp?.let { if (it.width > 0) (595f * it.height / it.width).coerceIn(280f, 1684f) else 842f } ?: 842f
+        val swapped = fitReplacedImageWithinBox(existing, img.imageBytes, pageH)
         state.commitLayers(state.layers.map { if (it.id == existing.id) swapped else it }, selectId = swapped.id, recordHistory = true)
       } else {
         state.commitLayers(state.layers + img, selectId = img.id, recordHistory = true)
@@ -214,70 +237,6 @@ internal fun handleStudioPickedOrReplacedImage(
     },
     onError = { msg -> onNotice(msg, true) },
   )
-}
-
-/**
- * Inserta una hoja en blanco sin cerrar el estudio:
- * 1. Vuelca y espera de forma síncrona el borrador pendiente (`flushAndWait`).
- * 2. Marca `pendingStructuralInsert` para que el cambio en `updatedAtMs` re-vincule el borrador.
- * 3. Remapea el historial en memoria y los índices de autoguardado.
- * 4. Ofrece acción *"Ir a ella"* en el snackbar si el usuario decidió quedarse en la hoja actual.
- */
-internal fun handleInsertBlankPageInStudio(
-  scope: CoroutineScope,
-  state: DirectStudioStateHolder,
-  autoSave: DirectStudioAutoSaveController,
-  position: BlankPageInsertPosition,
-  jumpToNewPage: Boolean,
-  totalPages: Int,
-  onInsertBlankPageAt: ((BlankPageInsertPosition, Int) -> Unit)?,
-  onAddBlankPage: (() -> Unit)?,
-  snackbarHost: SnackbarHostState,
-  strings: NextScanStrings,
-) {
-  state.showInsertPageDialog = false
-  val refPage = state.page
-  val insertAt1Based =
-    when (position) {
-      BlankPageInsertPosition.BEFORE_CURRENT -> refPage
-      BlankPageInsertPosition.AFTER_CURRENT -> refPage + 1
-      BlankPageInsertPosition.AT_END -> totalPages + 1
-    }
-  scope.launch {
-    val flushed = autoSave.flushAndWait(state.history.pagesLayers)
-    if (!flushed) {
-      snackbarHost.currentSnackbarData?.dismiss()
-      snackbarHost.showSnackbar(
-        strings.tr("No se pudo guardar antes de insertar la hoja.", "Could not save before inserting page."),
-        duration = SnackbarDuration.Short,
-      )
-      return@launch
-    }
-    state.pendingStructuralInsert = true
-    if (onInsertBlankPageAt != null) {
-      onInsertBlankPageAt(position, refPage)
-    } else {
-      onAddBlankPage?.invoke()
-    }
-    autoSave.remapPagesAfterInsert(insertAt1Based)
-    state.remapAfterInsert(insertAt1Based, jumpToPage = if (jumpToNewPage) insertAt1Based else null)
-    val label =
-      when (position) {
-        BlankPageInsertPosition.BEFORE_CURRENT -> strings.tr("Hoja agregada antes de la pág. $refPage", "Page added before page $refPage")
-        BlankPageInsertPosition.AFTER_CURRENT -> strings.tr("Hoja agregada como pág. $insertAt1Based", "Page added as page $insertAt1Based")
-        BlankPageInsertPosition.AT_END -> strings.tr("Hoja agregada al final (pág. $insertAt1Based)", "Page added at end (page $insertAt1Based)")
-      }
-    snackbarHost.currentSnackbarData?.dismiss()
-    val res =
-      snackbarHost.showSnackbar(
-        message = label,
-        actionLabel = if (!jumpToNewPage) strings.tr("Ir a ella", "Go to it") else null,
-        duration = SnackbarDuration.Short,
-      )
-    if (res == SnackbarResult.ActionPerformed) {
-      state.switchPage(insertAt1Based)
-    }
-  }
 }
 
 /** Aloja la barra lateral de capas, el diálogo de sello/imagen PDF y el selector de posición de hoja. */
@@ -291,7 +250,7 @@ internal fun DirectStudioSideOverlaysHost(
   autoSave: DirectStudioAutoSaveController,
   snackbarHost: SnackbarHostState,
   imagePickerLauncher: ActivityResultLauncher<PickVisualMediaRequest>,
-  onInsertBlankPageAt: ((BlankPageInsertPosition, Int) -> Unit)?,
+  onInsertBlankPageAt: ((BlankPageInsertPosition, Int, (Result<PdfDocumentEntry>) -> Unit) -> Unit)?,
   onAddBlankPage: (() -> Unit)?,
   onSystemPickerLaunching: () -> Unit,
   onNotice: (String, Boolean) -> Unit,
@@ -299,6 +258,7 @@ internal fun DirectStudioSideOverlaysHost(
   strings: NextScanStrings,
   drawerModifier: Modifier = Modifier,
 ) {
+  val lockedMsg = strings.tr("Desbloquea esta capa antes de modificarla.", "Unlock this layer before editing it.")
   ComposerLayersSideDrawer(
     visible = state.showLayersDrawer && !state.isInlineEditingText,
     layers = state.layers,
@@ -315,10 +275,14 @@ internal fun DirectStudioSideOverlaysHost(
     },
     onToggleVisibility = state::toggleLayerVisibility,
     onToggleLock = state::toggleLayerLock,
-    onBringForward = { id -> reorderLayerById(state, id, +1) },
-    onSendBackward = { id -> reorderLayerById(state, id, -1) },
+    onBringForward = { id -> reorderLayerById(state, id, +1) { onNotice(lockedMsg, false) } },
+    onSendBackward = { id -> reorderLayerById(state, id, -1) { onNotice(lockedMsg, false) } },
     onDuplicate = { id -> duplicateSingleLayerById(state, id) },
     onReplace = { layer ->
+      if (layer.id in state.lockedLayerIds) {
+        onNotice(lockedMsg, false)
+        return@ComposerLayersSideDrawer
+      }
       state.showLayersDrawer = false
       when (layer) {
         is PageComposerLayer.ImageBox -> {
@@ -328,12 +292,13 @@ internal fun DirectStudioSideOverlaysHost(
         is PageComposerLayer.TextBox -> state.startInlineTextEdit(layer.id)
         is PageComposerLayer.SignatureBox -> {
           state.selectedLayerId = layer.id
+          state.replacingLayerId = layer.id
           state.showSignaturePad = true
         }
         else -> Unit
       }
     },
-    onDelete = { id -> deleteSingleLayerById(state, id) },
+    onDelete = { id -> deleteSingleLayerById(state, id) { onNotice(lockedMsg, false) } },
     onStartMultiSelect = state::startMultiSelect,
     onDismiss = { state.showLayersDrawer = false },
     modifier = drawerModifier,

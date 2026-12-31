@@ -1835,3 +1835,39 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - **APK oficial:** `NextScan-v2.6.2-R8-instalable.apk` (23019259 bytes / 21.95 MB)
 - **SHA-256:** `B9DC23962CB764FD3ECFA2C17A32C722F85A5320AA8B36DA43836E781F63FD68`
 - **Firma verificada (`apksigner`):** `CN=sthanfv` (`b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`)
+
+---
+
+## Remediación forense integral — Bloques A, B y C (`v2.6.2`, 2026-12-31)
+
+### Qué cambió y por qué
+1. **Bloque A — Integridad de datos, borradores, inserción de hojas y deshacer agrupado:**
+   - Extraído `DirectStudioDraftCodec.kt` (`228L`) para aislar la codificación, sanitización BiDi/control, validación de imágenes y floats finitos del borrador.
+   - `DirectStudioDraftStore.kt` (`226L`) incorpora `preserveAcrossOneCommit` (con re-vinculación única y limpieza segura de clave) y `remapDraftPagesAfterInsert(...)` atómico; corregido el encadenamiento de `root.remove(KEY_PRESERVE_ONCE)` (`Any?`).
+   - `DirectStudioInsertPageAction.kt` (`207L`) coordina `handleInsertBlankPageInStudio` esperando un `CompletableDeferred<Result<PdfDocumentEntry>>` real (timeout `25 s`), solo remapea y notifica éxito ante `Result.isSuccess`, bloquea el cierre en `handleDismissStudioSafely` si `flushAndWait` devuelve `false` y encapsula `fitReplacedImageWithinBox` y `resolveDiagnosisSecondaryLine`.
+   - Propagado `onResult: ((Result<PdfDocumentEntry>) -> Unit)?` en `NextScanUiState`, `PdfEditorMutationResolver`, `NextScanViewModel`, `NextScanRootScreen`, `PdfEditorScreen` y `PdfEditorDialogsHost`.
+   - `DirectStudioStateHolder.kt` (`394L`) mantiene `lockedLayerIdsByPage` y `hiddenLayerIdsByPage` por hoja, remapeados al insertar páginas, además de `beginHistoryGesture()` / `commitHistoryGesture()` para agrupar gestos continuos (rotación y flechas) en una sola entrada de Deshacer y bloqueo al borrar capas protegidas.
+   - `DirectStudioFontActions.kt` (`367L`) limpia automáticamente parches `erase_img_<sufijo>` vinculados al eliminar capas `lifted_img_` o `replaced_img_`.
+   - `DirectStudioPageActions`, `DirectStudioOverlaysBridge`, `DirectStudioDraftBridge`, `DirectPageStudioDialog`, `DirectStudioCanvas`, `DirectStudioActionBuilders` y `ComposerSelectionOverlay` actualizados para respetar capas ocultas/bloqueadas, reemplazar `SignatureBox` vía `replacingLayerId` y reenviar eventos de inicio/fin de gesto.
+2. **Bloque B — Analizador PDF, Form XObjects, `/Rotate`, `/SMask` y `/CropBox`:**
+   - Nuevos utilitarios compartidos `PdfContentStreamTokenizer.kt` (`101L`, omite literales `(...)`, hex `<...>` preservando `<<`/`>>` y comentarios `%`) y `PdfPageTreeNavigator.kt` (`90L`, recorrido `/Catalog → /Pages → /Kids` con `MAX_TREE_DEPTH = 16`, protección anti-ciclos, herencia y normalización de `/Rotate`).
+   - `PdfEmbeddedImageDetector.kt` (`354L`) añade recorrido recursivo de `/Subtype /Form` con `/Matrix` (`MAX_FORM_DEPTH = 4`), aplicación real de `/Rotate`, cálculo DPI con ancho visual efectivo, `inflateBounded` *fail-closed*, rechazo de JPEG opaco cuando existe `/SMask` y validación con `DocumentSecurityValidator.validateImageBytes(...)`.
+   - `PdfEmbeddedImageModels.kt` (`84L`) completa `equals`/`hashCode` (incluyendo `hasAlphaMask`, `safeToRescale`, `maxSafeZoom` y `extractedBytes.contentEquals`).
+   - `PdfBlankPageInserter.kt` (`68L`) reutiliza `PdfPageTreeNavigator`, prioriza `/CropBox` heredado sobre `/MediaBox` e intercambia ancho/alto en `/Rotate 90/270`.
+3. **Bloque C — Gestos, internacionalización, accesibilidad y diseño compacto:**
+   - `ComposerRotationHandle.kt` (`274L`) estandariza `Icons.AutoMirrored.Rounded.RotateRight`, evita reiniciar `pointerInput` por cambios de `handleX`/`handleY`, acota `badgeX` y añade doble toque en `indicador_rotacion_grados` para reiniciar a `0°`.
+   - Extraído `ComposerQuickPositionWidgets.kt` (`181L`) con `RepeatNudgeIconButton` (un único `Surface` accesible `Role.Button` con gesto tap vs. pulsación continua y `onEndGesture()` en `finally`) y `HighlightStyleRow`; `ComposerQuickPositionBar.kt` (`278L`) evita desbordamiento en títulos estrechos (`weight(1f)` + elipsis).
+   - `ComposerLayersDrawer.kt` (`357L`) traduce dinámicamente tipos y `layer.kind.labelEn` con `tr(...)`; `DirectStudioControls.kt` (`380L`) y `DirectStudioBottomAreaHost.kt` (`388L`) soportan hojas solo imagen (`detectedImageCount > 0`) e i18n `img/sello` ↔ `img/seal`.
+   - `PageComposerHeaderBar.kt` (`325L`) añade `horizontalScroll` en la fila secundaria para anchos `< 360 dp`; `ComposerDetectedObjectsAndInsertDialog.kt` (`318L`) centra objetivos táctiles `48 dp` sobre el rectángulo exacto del sello y usa `toggleable(role = Role.Checkbox)` en `chk_ir_a_nueva_hoja`.
+   - Limpiado `overrideTier` redundante en `ComposerQuickPositionBar`, `ComposerLayersDrawer`, `PageComposerHeaderBar` y `PageComposerUnifiedDock`.
+
+### Archivos de prueba y decisiones técnicas
+- **Nueva suite:** `app/src/test/kotlin/com/nextscan/app/NextScanForensicV265AuditTest.kt` (borradores y remap, `/CropBox` + `/Rotate 90`, tokenizador PDF ante cadenas trampa, `Form XObject` recursivo, DPI real, `/SMask` *fail-safe*, bloqueo/visibilidad por hoja, Undo agrupado, borrado de `erase_img_` vinculado y verificaciones Compose UI en ES/EN y `320 dp`).
+- **Suites ajustadas a firma de 3 parámetros de `onNudge`:** `NextScanStudioProToolsV265Test.kt`, `NextScanDirectPageProV262Test.kt`, `NextScanLiquidGlassAndAutoSaveV264Test.kt`.
+- **Inmutabilidad preservada:** `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md` y `app/src/main/assets/CHANGELOG.md` permanecen intactos en `v2.6.2` / `versionCode = 45`.
+- **Reglas de calidad:** todos los archivos `.kt` modificados o creados cumplen `≤ 400` líneas y `0` puntos y coma (`;`).
+
+### Estado actual del sistema y verificación
+- `./gradlew verifyAll --console=plain` (corrida 3): `:app:detekt` ✅, `:app:compileDebugKotlin` ✅ (`0` advertencias), `:app:compileDebugUnitTestKotlin` ✅, `:app:lintDebug` ✅; `:app:testDebugUnitTest` ejecutó `263` pruebas (`262` en verde, `1` fallo en `NextScanForensicV265AuditTest` porque `switchPage(2)` limpia `selectedLayerId`).
+- Corregido en `NextScanForensicV265AuditTest.kt` restableciendo `holder.selectedLayerId = "t1"` antes de `updateSelectedLayer`; corrida focalizada `./gradlew :app:testDebugUnitTest --tests "com.nextscan.app.NextScanForensicV265AuditTest" --console=plain`: ✅ **`BUILD SUCCESSFUL in 26s`**.
+- Sin repositorio `.git` en el espacio de trabajo actual (no se crearon commits).

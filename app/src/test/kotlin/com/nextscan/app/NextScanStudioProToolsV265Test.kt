@@ -185,7 +185,7 @@ class NextScanStudioProToolsV265Test {
         CompositionLocalProvider(LocalNextScanStrings provides SpanishNextScanStrings) {
           ComposerQuickPositionBar(
             selectedLayer = imgLayer, hasCopiedStyle = false,
-            onNudge = { _, _ -> }, onAlignOnPage = {}, onUpdateHighlight = {},
+            onNudge = { _, _, _ -> }, onAlignOnPage = {}, onUpdateHighlight = {},
             onCopyStyle = {}, onPasteStyle = {}, onDismiss = {},
             onRotateToDeg = { rotatedTo = it },
             onToggleImageKeepRatio = { toggledRatio = true },

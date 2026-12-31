@@ -175,10 +175,11 @@ internal fun nudgeSelectedLayer(
   state: DirectStudioStateHolder,
   dxNorm: Float,
   dyNorm: Float,
+  recordHistory: Boolean = true,
 ) {
   val id = state.selectedLayerId ?: return
   if (id in state.lockedLayerIds) return
-  state.updateSelectedLayer(recordHistory = true) { layer ->
+  state.updateSelectedLayer(recordHistory = recordHistory) { layer ->
     moveComposerLayerNorm(layer, dxNorm, dyNorm)
   }
 }

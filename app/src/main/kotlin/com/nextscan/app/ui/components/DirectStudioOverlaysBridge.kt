@@ -61,7 +61,10 @@ internal fun DirectStudioOverlaysBridge(
     onDismissTextBubble = dismissOverlay,
     onDismissStyleSheet = dismissOverlay,
     onDismissAddFontDialog = dismissOverlay,
-    onDismissSignaturePad = dismissOverlay,
+    onDismissSignaturePad = {
+      state.replacingLayerId = null
+      dismissOverlay()
+    },
     onDismissShapesSheet = dismissOverlay,
     onDismissVectorStyleSheet = dismissOverlay,
     onOpenAddFontFromStyle = {
@@ -99,7 +102,15 @@ internal fun DirectStudioOverlaysBridge(
     onDownloadFontFamily = triggerFontDownload,
     onSystemPickerLaunching = onSystemPickerLaunching,
     onSignatureCreated = { sig ->
-      state.commitLayers(layers + sig, selectId = sig.id, recordHistory = true)
+      val replaceId = state.replacingLayerId
+      state.replacingLayerId = null
+      val existing = replaceId?.let { id -> layers.firstOrNull { it.id == id } as? PageComposerLayer.SignatureBox }
+      if (existing != null) {
+        val swapped = existing.copy(signaturePng = sig.signaturePng, dateLabel = sig.dateLabel)
+        state.commitLayers(layers.map { if (it.id == existing.id) swapped else it }, selectId = swapped.id, recordHistory = true)
+      } else {
+        state.commitLayers(layers + sig, selectId = sig.id, recordHistory = true)
+      }
     },
     onShapeInserted = { k, r, f ->
       val sh = createAddedShapeLayer(layers.size, k, r, f)

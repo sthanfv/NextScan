@@ -64,7 +64,7 @@ fun PdfEditorDialogsHost(
   onAppendImageWithConfig: (Float, Boolean) -> Unit,
   onAppendExternalPdf: () -> Unit,
   onAppendBlankPage: () -> Unit,
-  onInsertBlankPageAt: ((BlankPageInsertPosition, Int) -> Unit)? = null,
+  onInsertBlankPageAt: ((BlankPageInsertPosition, Int, (Result<PdfDocumentEntry>) -> Unit) -> Unit)? = null,
   onAppendScanBatch: () -> Unit,
   onStampSignature: (ByteArray, PdfSignaturePlacement) -> Unit,
   onAddTextAnnotation: (PdfTextAnnotation) -> Unit,

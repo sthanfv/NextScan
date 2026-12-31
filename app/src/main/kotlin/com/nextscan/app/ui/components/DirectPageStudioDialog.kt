@@ -65,7 +65,7 @@ fun DirectPageStudioDialog(
   savedSignaturePng: ByteArray? = null,
   isNewBlankDocument: Boolean = false,
   onAddBlankPage: (() -> Unit)? = null,
-  onInsertBlankPageAt: ((BlankPageInsertPosition, Int) -> Unit)? = null,
+  onInsertBlankPageAt: ((BlankPageInsertPosition, Int, (Result<PdfDocumentEntry>) -> Unit) -> Unit)? = null,
   onSystemPickerLaunching: () -> Unit = {},
   onNotice: (String, Boolean) -> Unit = { _, _ -> },
   onDismiss: () -> Unit,
@@ -112,9 +112,10 @@ fun DirectPageStudioDialog(
     if (detectedLines.isEmpty()) null else DocumentSmartDiagnosis.analyzePage(document, detectedLines, true, fontCatalog)
   }
   LaunchedEffect(smartProfile) { smartProfile?.let { applySmartProfileIfAutomatic(state, it, isNewBlankDocument) } }
-  LaunchedEffect(page, smartProfile, state.showDiagnosisBanner, state.isDownloadingFont, state.fontStatusNotice) {
+  LaunchedEffect(page, smartProfile, detectedImages.size, state.showDiagnosisBanner, state.isDownloadingFont, state.fontStatusNotice) {
     val hasAlert = state.isDownloadingFont || state.fontStatusNotice?.second == true
-    if (state.showDiagnosisBanner && !hasAlert && smartProfile != null) {
+    val hasInfo = smartProfile != null || detectedImages.isNotEmpty()
+    if (state.showDiagnosisBanner && !hasAlert && hasInfo) {
       kotlinx.coroutines.delay(4_500L)
       state.showDiagnosisBanner = false
     }
@@ -173,8 +174,8 @@ fun DirectPageStudioDialog(
   val estPageHeightPt = remember(pageBmp) {
     pageBmp?.let { if (it.width > 0) (595f * it.height / it.width).coerceIn(280f, 1684f) else 842f } ?: 842f
   }
-  val applicableLayers = remember(layers) {
-    layers.filter { l -> l !is PageComposerLayer.TextBox || l.text.isNotBlank() || l.coverBackground }
+  val applicableLayers = remember(layers, state.hiddenLayerIds) {
+    layers.filter { l -> l.id !in state.hiddenLayerIds && (l !is PageComposerLayer.TextBox || l.text.isNotBlank() || l.coverBackground) }
   }
   val ensureActiveTextBox: () -> PageComposerLayer.TextBox = {
     activeTextLayer ?: DirectStudioFontActions.createAdaptedTextBox(
@@ -190,14 +191,7 @@ fun DirectPageStudioDialog(
     )
   }
   val dismissStudio = {
-    if (state.isInlineEditingText) finishInlineEditWithAutoFit(state)
-    else if (!state.isClosingStudio) {
-      state.isClosingStudio = true
-      scope.launch {
-        try { autoSave.flushAndWait(state.history.pagesLayers) } finally { state.isClosingStudio = false }
-        onDismiss()
-      }
-    }
+    handleDismissStudioSafely(scope, state, autoSave, ::reportStudioNotice, onDismiss, s)
   }
   Dialog(onDismissRequest = dismissStudio, properties = DialogProperties(usePlatformDefaultWidth = false)) {
     Surface(modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = MaterialTheme.colorScheme.background) {
@@ -306,7 +300,9 @@ fun DirectPageStudioDialog(
             onRevealBottomDock = { state.showBottomDockInRange = true },
             detectedImages = detectedImages, hiddenLayerIds = state.hiddenLayerIds,
             onSelectDetectedImage = { state.pendingDetectedImage = it },
-            onRotateLayerToDeg = { deg -> state.updateSelectedLayer(true) { rotateLayerToDegrees(it, deg) } },
+            onRotateLayerToDeg = { deg -> state.updateSelectedLayer(false) { rotateLayerToDegrees(it, deg) } },
+            onBeginRotate = state::beginHistoryGesture,
+            onEndRotate = state::commitHistoryGesture,
             modifier = Modifier.weight(1f).hazeSource(studioHazeState),
           )
           DirectStudioBottomAreaHost(
@@ -358,7 +354,9 @@ fun DirectPageStudioDialog(
             onDoneInlineEdit = { finishInlineEditWithAutoFit(state) },
             showQuickPositionBar = state.showQuickPositionBar,
             hasCopiedStyle = state.copiedTextStyle != null,
-            onNudgeSelected = { dx, dy -> nudgeSelectedLayer(state, dx, dy) },
+            onNudgeSelected = { dx, dy, rec -> nudgeSelectedLayer(state, dx, dy, rec) },
+            onBeginNudgeGesture = state::beginHistoryGesture,
+            onEndNudgeGesture = state::commitHistoryGesture,
             onAlignSelectedOnPage = { mode -> alignSelectedLayerOnPage(state, mode) },
             onUpdateHighlight = { hi -> state.commitLayers(layers.map { if (it.id == hi.id) hi else it }, hi.id, true) },
             onCopyStyle = { if (state.copyActiveTextStyle()) reportStudioNotice(s.tr("Estilo copiado.", "Style copied."), false) },

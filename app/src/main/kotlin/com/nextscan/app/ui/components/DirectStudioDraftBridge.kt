@@ -27,10 +27,10 @@ private val disposalIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 /**
  * Enlace de ciclo de vida del autoguardado de `3 s` para `DirectPageStudioDialog`:
- * - Lee siempre el `updatedAtMs` más reciente del PDF fuente sin sellar marcas obsoletas.
- * - Reporta de forma honesta omisiones parciales o errores de disco (`ComposerDraftSaveOutcome`).
- * - Vuelca los cambios pendientes al pasar a `ON_STOP` y también al desmontar el diálogo en un
- *   scope de E/S independiente que no muere con la cancelación de Compose.
+ * - Solo re-vincula o remapea el borrador en disco cuando ocurre una inserción estructural
+ *   explícita (`pendingStructuralInsert`), nunca ante cambios externos inesperados.
+ * - Conserva páginas pendientes al guardar una sola hoja en sesiones multipágina.
+ * - Vuelca los cambios pendientes al pasar a `ON_STOP` y al desmontar en un scope de E/S propio.
  */
 @Composable
 internal fun rememberDirectStudioAutoSave(
@@ -62,18 +62,22 @@ internal fun rememberDirectStudioAutoSave(
     }
 
   var draftReady by remember(document.id) { mutableStateOf(false) }
-  var lastObservedStamp by remember(document.id) { mutableStateOf(document.updatedAtMs) }
   LaunchedEffect(document.id, document.updatedAtMs) {
-    if (state.pendingStructuralInsert || (draftReady && lastObservedStamp != document.updatedAtMs && state.history.pagesLayers.isNotEmpty())) {
+    if (state.pendingStructuralInsert) {
+      val insertIdx = state.pendingInsertAt1Based
       state.pendingStructuralInsert = false
-      lastObservedStamp = document.updatedAtMs
+      state.pendingInsertAt1Based = 0
       withContext(Dispatchers.IO) {
-        DirectStudioDraftStore.rebindDraftSourceStamp(appContext, document.id, document.updatedAtMs)
+        if (insertIdx > 0) {
+          DirectStudioDraftStore.remapDraftPagesAfterInsert(appContext, document.id, document.updatedAtMs, insertIdx)
+        } else {
+          DirectStudioDraftStore.rebindDraftSourceStamp(appContext, document.id, document.updatedAtMs)
+        }
       }
       draftReady = true
       return@LaunchedEffect
     }
-    lastObservedStamp = document.updatedAtMs
+    if (draftReady) return@LaunchedEffect
     val restored =
       withContext(Dispatchers.IO) {
         DirectStudioDraftStore.loadDraft(appContext, document.id, document.updatedAtMs)
@@ -120,7 +124,7 @@ internal fun rememberDirectStudioAutoSave(
 /**
  * Aplica de forma serializada y sin duplicados las capas activas sobre el PDF definitivo:
  * - Solo marca como confirmada la página si existe un receptor válido para los cambios.
- * - Conserva el borrador local de las demás páginas que sigan sin aplicar en sesiones multipágina.
+ * - Conserva de forma segura el borrador de las demás páginas pendientes (`preserveAcrossOneCommit`).
  */
 internal fun executeComposerLayersCommit(
   context: Context,
@@ -153,7 +157,13 @@ internal fun executeComposerLayersCommit(
         if (remainingPages.isEmpty()) {
           DirectStudioDraftStore.clearDraft(appContext, documentId)
         } else {
-          DirectStudioDraftStore.saveDraft(appContext, documentId, sourceUpdatedAtMs, remainingPages)
+          DirectStudioDraftStore.saveDraft(
+            context = appContext,
+            docId = documentId,
+            sourceUpdatedAtMs = sourceUpdatedAtMs,
+            layersByPage = remainingPages,
+            preserveAcrossOneCommit = !keepOpen,
+          )
         }
       }
       afterApply?.invoke()

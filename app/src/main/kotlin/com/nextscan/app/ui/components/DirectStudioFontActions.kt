@@ -158,7 +158,16 @@ internal object DirectStudioFontActions {
       val updated = layers.map { if (it.id == targetId) erasePatch else it }
       return updated to null
     }
-    val remaining = layers.filterNot { it.id == targetId }
+    val linkedEraseId =
+      when {
+        targetId.startsWith("lifted_img_") -> "erase_img_${targetId.removePrefix("lifted_img_")}"
+        targetId.startsWith("replaced_img_") -> "erase_img_${targetId.removePrefix("replaced_img_")}"
+        else -> null
+      }
+    val remaining =
+      layers.filterNot { layer ->
+        layer.id == targetId || (linkedEraseId != null && layer.id == linkedEraseId && layer is PageComposerLayer.TextBox && layer.isErasePatch)
+      }
     val nextSelect = remaining.lastOrNull { !(it is PageComposerLayer.TextBox && it.isErasePatch) }?.id
     return remaining to nextSelect
   }

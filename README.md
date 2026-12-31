@@ -27,7 +27,7 @@ Combina una interfaz nativa **Content-First** con **Skin Adaptativo «Mica / Cri
 
 ---
 
-## Capacidades Principales (`v2.5.0`)
+## Capacidades Principales (`v2.6.2`)
 
 1. **Redactor Profesional Multipágina (tipo Word → PDF) y Compositor Visual Multi-Capa:**
    - **Botón unificado «Crear» en la biblioteca:** ofrece *Redactar documento (tipo Word → PDF)*, *Nuevo PDF en blanco (diseño libre)*, *Escanear con cámara*, *Importar archivo PDF* e *Importar fotos de galería*.

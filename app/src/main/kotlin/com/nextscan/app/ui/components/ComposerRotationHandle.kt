@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -139,10 +139,13 @@ internal fun ComposerRotationEdgeHandle(
 
   val handleX = (handleCenterX - hitHalfPx).roundToInt()
   val handleY = (handleCenterY - hitHalfPx).roundToInt()
+  val latestHandleX by rememberUpdatedState(handleX)
+  val latestHandleY by rememberUpdatedState(handleY)
   val showBadgeOnLeft = handleCenterX + badgeOffsetX + badgeWidthPx > containerWidthPx && handleCenterX - badgeOffsetX - badgeWidthPx > 0f
-  val badgeX =
+  val rawBadgeX =
     if (showBadgeOnLeft) (handleCenterX - badgeOffsetX - badgeWidthPx).roundToInt()
     else (handleCenterX + badgeOffsetX).roundToInt()
+  val badgeX = rawBadgeX.coerceIn(0, (containerWidthPx - badgeWidthPx).roundToInt().coerceAtLeast(0))
   val badgeY = (handleCenterY - with(density) { 13.dp.toPx() }).roundToInt()
 
   // Línea conectora sutil entre la orilla del contenedor y el tirador de giro
@@ -179,12 +182,12 @@ internal fun ComposerRotationEdgeHandle(
             },
           )
         }
-        .pointerInput(layerId, handleX, handleY) {
+        .pointerInput(layerId) {
           detectDragGestures(
             onDragStart = { localDown ->
               isDragging = true
               lastSnappedDeg = -1
-              val absDown = Offset(handleX + localDown.x, handleY + localDown.y)
+              val absDown = Offset(latestHandleX + localDown.x, latestHandleY + localDown.y)
               lastPointerLocal = absDown
               startPointerAngle = pointerAngleFromCenterDeg(latestCenter, absDown)
               startLayerAngle = latestAngle
@@ -228,12 +231,12 @@ internal fun ComposerRotationEdgeHandle(
       modifier = Modifier.size(30.dp).scale(scale),
     ) {
       Box(contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.RotateRight, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = null, modifier = Modifier.size(18.dp))
       }
     }
   }
 
-  // Indicador compacto en grados 0°..359° acoplado a la orilla junto al tirador
+  // Indicador compacto en grados 0°..359° acoplado a la orilla junto al tirador (doble toque -> 0°)
   Surface(
     shape = RoundedCornerShape(10.dp),
     color = pillColor,
@@ -243,7 +246,17 @@ internal fun ComposerRotationEdgeHandle(
     modifier =
       Modifier
         .offset { IntOffset(badgeX, badgeY) }
-        .testTag("indicador_rotacion_grados"),
+        .testTag("indicador_rotacion_grados")
+        .pointerInput(layerId) {
+          detectTapGestures(
+            onDoubleTap = {
+              haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+              latestBegin()
+              latestRotate(0f)
+              latestEnd()
+            },
+          )
+        },
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),

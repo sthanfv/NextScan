@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -75,10 +77,13 @@ internal fun ComposerDetectedImagesOverlay(
     detectedImages.forEach { obj ->
       val leftPx = fittedRect.left + obj.xNorm * fittedRect.width
       val topPx = fittedRect.top + obj.yNorm * fittedRect.height
-      val widthPx = (obj.widthNorm * fittedRect.width).coerceAtLeast(with(density) { 48.dp.toPx() })
-      val heightPx = (obj.heightNorm * fittedRect.height).coerceAtLeast(with(density) { 48.dp.toPx() })
-      val boxW = with(density) { widthPx.toDp() }
-      val boxH = with(density) { heightPx.toDp() }
+      val rawW = (obj.widthNorm * fittedRect.width).coerceAtLeast(4f)
+      val rawH = (obj.heightNorm * fittedRect.height).coerceAtLeast(4f)
+      val minHitPx = with(density) { 48.dp.toPx() }
+      val hitW = rawW.coerceAtLeast(minHitPx)
+      val hitH = rawH.coerceAtLeast(minHitPx)
+      val hitLeft = leftPx - (hitW - rawW) * 0.5f
+      val hitTop = topPx - (hitH - rawH) * 0.5f
       val badgeLabel =
         if (obj.kind == PdfEmbeddedObjectKind.SEAL_OR_LOGO) tr("Sello", "Seal")
         else tr("Imagen", "Image")
@@ -88,15 +93,21 @@ internal fun ComposerDetectedImagesOverlay(
           "Detected $badgeLabel (${obj.formatLabel}, ${obj.pixelWidth}×${obj.pixelHeight}). Tap to edit.",
         )
       Box(
+        contentAlignment = Alignment.Center,
         modifier =
           Modifier
-            .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
-            .size(width = boxW, height = boxH)
-            .background(accentColor.copy(alpha = 0.06f), RoundedCornerShape(4.dp))
+            .offset { IntOffset(hitLeft.roundToInt(), hitTop.roundToInt()) }
+            .size(width = with(density) { hitW.toDp() }, height = with(density) { hitH.toDp() })
             .semantics { contentDescription = a11yDesc }
             .testTag("guia_imagen_pdf_${obj.resourceName}")
             .clickable { onSelectDetectedImage(obj) },
       ) {
+        Box(
+          modifier =
+            Modifier
+              .size(width = with(density) { rawW.toDp() }, height = with(density) { rawH.toDp() })
+              .background(accentColor.copy(alpha = 0.06f), RoundedCornerShape(4.dp)),
+        )
         Surface(
           shape = RoundedCornerShape(6.dp),
           color = accentColor.copy(alpha = 0.88f),
@@ -242,9 +253,18 @@ internal fun InsertBlankPagePositionDialog(
         )
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          modifier = Modifier.fillMaxWidth().clickable { jumpToNewPage = !jumpToNewPage }.padding(top = 2.dp),
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .toggleable(
+                value = jumpToNewPage,
+                role = Role.Checkbox,
+                onValueChange = { jumpToNewPage = it },
+              )
+              .padding(top = 2.dp),
         ) {
-          Checkbox(checked = jumpToNewPage, onCheckedChange = { jumpToNewPage = it }, modifier = Modifier.testTag("chk_ir_a_nueva_hoja"))
+          Checkbox(checked = jumpToNewPage, onCheckedChange = null, modifier = Modifier.padding(end = 8.dp).testTag("chk_ir_a_nueva_hoja"))
           Text(tr("Ir a la nueva hoja al crearla", "Jump to new page after adding"), style = MaterialTheme.typography.bodySmall)
         }
       }

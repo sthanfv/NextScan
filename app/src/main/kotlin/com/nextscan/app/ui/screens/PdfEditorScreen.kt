@@ -90,7 +90,7 @@ fun PdfEditorScreen(
   onAppendExternalPdf: () -> Unit,
   onAppendScanBatch: () -> Unit,
   onAppendBlankPage: () -> Unit = {},
-  onInsertBlankPageAt: ((BlankPageInsertPosition, Int) -> Unit)? = null,
+  onInsertBlankPageAt: ((BlankPageInsertPosition, Int, (Result<PdfDocumentEntry>) -> Unit) -> Unit)? = null,
   onAppendImageWithConfig: (Float, Boolean) -> Unit = { _, _ -> },
   onStampSignature: (ByteArray, PdfSignaturePlacement) -> Unit,
   onAddTextAnnotation: (PdfTextAnnotation) -> Unit,

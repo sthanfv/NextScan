@@ -68,20 +68,21 @@ import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.tr
 
+@Composable
 private fun layerTypeMeta(layer: PageComposerLayer): Triple<ImageVector, String, String> =
   when (layer) {
     is PageComposerLayer.TextBox ->
-      Triple(Icons.Rounded.Title, "Texto", layer.text.replace('\n', ' ').trim().take(26).ifBlank { "(vacío)" })
+      Triple(Icons.Rounded.Title, tr("Texto", "Text"), layer.text.replace('\n', ' ').trim().take(26).ifBlank { tr("(vacío)", "(empty)") })
     is PageComposerLayer.ImageBox ->
-      Triple(Icons.Rounded.Image, "Imagen", "${toClockDegrees360(layer.rotationDeg)}°")
+      Triple(Icons.Rounded.Image, tr("Imagen", "Image"), "${toClockDegrees360(layer.rotationDeg)}°")
     is PageComposerLayer.SignatureBox ->
-      Triple(Icons.Rounded.Draw, "Firma", layer.dateLabel.orEmpty().ifBlank { "${toClockDegrees360(layer.rotationDeg)}°" })
+      Triple(Icons.Rounded.Draw, tr("Firma", "Signature"), layer.dateLabel.orEmpty().ifBlank { "${toClockDegrees360(layer.rotationDeg)}°" })
     is PageComposerLayer.HighlightBox ->
-      Triple(Icons.Rounded.BorderColor, "Resaltado", "${(layer.alpha * 100).toInt()} %")
+      Triple(Icons.Rounded.BorderColor, tr("Resaltado", "Highlight"), "${(layer.alpha * 100).toInt()} %")
     is PageComposerLayer.ShapeBox ->
-      Triple(Icons.Rounded.Category, "Forma", layer.kind.labelEs)
+      Triple(Icons.Rounded.Category, tr("Forma", "Shape"), tr(layer.kind.labelEs, layer.kind.labelEn))
     is PageComposerLayer.StampBox ->
-      Triple(Icons.Rounded.Verified, "Sello", layer.label.take(22))
+      Triple(Icons.Rounded.Verified, tr("Sello", "Seal"), layer.label.take(22))
   }
 
 /**
@@ -123,7 +124,7 @@ internal fun ComposerLayersSideDrawer(
     NextScanGlassSurface(
       shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
       hazeState = backdropHaze,
-      overrideTier = if (glassTier == GlassTier.FLAT) GlassTier.FLAT else glassTier,
+      overrideTier = glassTier,
       visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
       modifier =
         Modifier

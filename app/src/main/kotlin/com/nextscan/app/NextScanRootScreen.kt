@@ -282,7 +282,7 @@ fun NextScanRootScreen(
                       onAppendExternalPdf = launchers.launchAppendExternalPdf,
                       onAppendScanBatch = { viewModel.performEditorTool(PdfEditorToolAction.AppendScanBatch) },
                       onAppendBlankPage = { viewModel.performEditorTool(PdfEditorToolAction.AppendBlankPage) },
-                      onInsertBlankPageAt = { pos, ref -> viewModel.performEditorTool(PdfEditorToolAction.InsertBlankPageAt(pos, ref)) },
+                      onInsertBlankPageAt = { pos, ref, onRes -> viewModel.performEditorTool(PdfEditorToolAction.InsertBlankPageAt(pos, ref, onRes)) },
                       onAppendImageWithConfig = launchers.launchAppendImageWithSpec,
                       onStampSignature = { pngBytes, placement ->
                         viewModel.performEditorTool(PdfEditorToolAction.StampSignature(pngBytes, placement))

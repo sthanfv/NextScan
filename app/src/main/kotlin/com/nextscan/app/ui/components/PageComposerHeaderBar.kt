@@ -1,5 +1,6 @@
 package com.nextscan.app.ui.components
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
@@ -81,7 +83,7 @@ internal fun PageComposerHeaderBar(
   NextScanGlassSurface(
     shape = RoundedCornerShape(20.dp),
     hazeState = backdropHaze,
-    overrideTier = if (headerGlassTier == GlassTier.FLAT) GlassTier.FLAT else headerGlassTier,
+    overrideTier = headerGlassTier,
     visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
     modifier = Modifier.fillMaxWidth().widthIn(max = 1040.dp).testTag("cabecera_cristal_compositor"),
   ) {
@@ -248,12 +250,19 @@ internal fun PageComposerHeaderBar(
           }
           if (isCompactWidth && (isUltraNarrow || detectedLineCount > 0 || onOpenQuickGuide != null)) {
             Row(
-              modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp, bottom = 4.dp),
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .then(if (isUltraNarrow) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                  .padding(start = 10.dp, end = 6.dp, bottom = 4.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
               if (detectedLineCount > 0) {
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                Box(
+                  modifier = if (isUltraNarrow) Modifier else Modifier.weight(1f),
+                  contentAlignment = Alignment.CenterStart,
+                ) {
                   PageSelectionModeMenuChip(
                     selectionMode = selectionMode,
                     paragraphCount = detectedParagraphCount.coerceAtLeast(1),
@@ -268,7 +277,7 @@ internal fun PageComposerHeaderBar(
                   style = MaterialTheme.typography.labelMedium,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
-                  modifier = Modifier.weight(1f),
+                  modifier = if (isUltraNarrow) Modifier.widthIn(max = 140.dp) else Modifier.weight(1f),
                 )
               }
               if (isUltraNarrow) {

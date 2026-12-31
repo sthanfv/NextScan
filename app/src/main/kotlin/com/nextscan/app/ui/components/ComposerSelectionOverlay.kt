@@ -57,6 +57,8 @@ internal fun ComposerSelectionOverlay(
   onMoveDragStateChange: (Boolean) -> Unit,
   onMoveDeltaPx: (Float, Float) -> Unit,
   onRotateLayerToDeg: ((Float) -> Unit)? = null,
+  onBeginRotate: (() -> Unit)? = null,
+  onEndRotate: (() -> Unit)? = null,
 ) {
   val isLocked = floatingActions.isLocked
   val density = LocalDensity.current
@@ -193,9 +195,15 @@ internal fun ComposerSelectionOverlay(
           boxHeightPx = heightPx,
           containerWidthPx = containerWidthPx,
           primary = primary,
-          onBeginRotate = { onMoveDragStateChange(true) },
+          onBeginRotate = {
+            onBeginRotate?.invoke()
+            onMoveDragStateChange(true)
+          },
           onRotateToDeg = onRotateLayerToDeg,
-          onEndRotate = { onMoveDragStateChange(false) },
+          onEndRotate = {
+            onMoveDragStateChange(false)
+            onEndRotate?.invoke()
+          },
         )
       }
     }

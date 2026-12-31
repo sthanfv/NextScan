@@ -22,6 +22,7 @@ internal object PdfEditorMutationResolver {
     val fallbackError: String,
     val reloadEditor: Boolean,
     val isCommittedSave: Boolean = false,
+    val onResult: ((Result<PdfDocumentEntry>) -> Unit)? = null,
     val execute: suspend () -> Result<PdfDocumentEntry>,
   )
 
@@ -138,7 +139,7 @@ internal object PdfEditorMutationResolver {
       PdfEditorToolAction.AppendBlankPage ->
         Spec("Añadiendo página en blanco A4…", "No se pudo añadir la página en blanco.", true) { pdfOps.appendBlankA4Page(doc, src, step, pages) }
       is PdfEditorToolAction.InsertBlankPageAt ->
-        Spec("Insertando nueva hoja…", "No se pudo insertar la hoja.", true) {
+        Spec("Insertando nueva hoja…", "No se pudo insertar la hoja.", true, onResult = action.onResult) {
           pdfOps.insertBlankPageAt(doc, action.position, action.referencePage1Based, src, step, pages)
         }
       else -> null

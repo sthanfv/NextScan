@@ -302,7 +302,7 @@ class NextScanLiquidGlassAndAutoSaveV264Test {
             ComposerQuickPositionBar(
               selectedLayer = textLayer,
               hasCopiedStyle = false,
-              onNudge = { _, _ -> },
+              onNudge = { _, _, _ -> },
               onAlignOnPage = {},
               onUpdateHighlight = {},
               onCopyStyle = {},

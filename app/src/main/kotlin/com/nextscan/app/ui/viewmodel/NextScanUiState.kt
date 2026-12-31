@@ -234,6 +234,7 @@ sealed interface PdfEditorToolAction {
   data class InsertBlankPageAt(
     val position: BlankPageInsertPosition,
     val referencePage1Based: Int,
+    val onResult: ((Result<PdfDocumentEntry>) -> Unit)? = null,
   ) : PdfEditorToolAction
   data class AppendImagePage(
     val uri: Uri,
