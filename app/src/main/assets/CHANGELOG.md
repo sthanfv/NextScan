@@ -4,6 +4,18 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.6.6] - 2027-01-01
+
+### Corregido
+- **Apertura rápida del Visor PDF sin atascos:** corregido el fallo por el que algunas páginas se quedaban pegadas mostrando «Renderizando página 1…» al abrir un documento o al activar el recorte automático de márgenes.
+- **Lectura continua más ligera:** liberada automáticamente la memoria de las páginas lejanas al desplazarse en documentos largos.
+- **Vista de 2 páginas con gesto táctil:** ahora puedes pasar pliegos deslizando el dedo en modo libro igual que en la vista normal.
+- **Botón de disparo del escáner siempre libre:** subido el aviso flotante después de tomar una foto para que nunca tape los controles del escáner.
+
+### Mejorado
+- **Lectura en voz alta y vista de lectura limpia:** mensajes más claros cuando el documento aún se está preparando o es una página escaneada que necesita OCR.
+- **Mayor fluidez al abrir sellos y herramientas avanzadas** evitando pausas en pantalla.
+
 ## [2.6.5] - 2027-01-01
 
 ### Añadido
@@ -478,6 +490,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sthanfv/NextScan/compare/v1.6.4...v1.7.0
 [1.6.4]: https://github.com/sthanfv/NextScan/compare/v1.6.3...v1.6.4
+[2.6.6]: https://github.com/sthanfv/NextScan/compare/v2.6.5...v2.6.6
 [2.6.5]: https://github.com/sthanfv/NextScan/compare/v2.6.4...v2.6.5
 [2.6.4]: https://github.com/sthanfv/NextScan/compare/v2.6.3...v2.6.4
 [2.6.3]: https://github.com/sthanfv/NextScan/compare/v2.6.2...v2.6.3

@@ -2222,3 +2222,12 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - Sin repositorio `.git` en el espacio de trabajo actual (no se ejecutaron commits).
 
 
+
+---
+
+## Cierre Release oficial — NextScan `v2.6.6` (`versionCode = 49`, 2027-01-01)
+
+### Qué se incorporó, validó y publicó
+- Incorporado el commit `9ef8703` de `origin/main` (correcciones completas del Visor PDF Élite en `PdfViewerRenderController`, `PdfViewerReadingSurface`, `PdfViewerDialog` y `PdfViewerReflowAndTtsSheet`, mejoras de fluidez y cancelación en controladores, elevación del `SnackbarHost` en el escáner, `NextScanDebugStrictMode` en debug, suites E2E/regresión `NextScanPdfViewerPatchRegressionTest`, `NextScanGoogleStandardE2EContractTest`, `NextScanDocumentScanningE2EUiTest` y flujos locales Maestro).
+- Versión subida a **`2.6.6` (`VERSION_CODE = 49`)** en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` y `README.md` (notas en lenguaje sencillo y claro).
+- Validación y compilación ejecutadas con `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`.
