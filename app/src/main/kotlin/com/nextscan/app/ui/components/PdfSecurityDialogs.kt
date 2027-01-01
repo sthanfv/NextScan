@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.nextscan.app.domain.model.PdfRedactionRect
@@ -184,7 +185,13 @@ fun PdfSafeReadConfirmSheet(
         Icon(Icons.Rounded.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
         Column(modifier = Modifier.weight(1f)) {
           Text(strings.safeReadTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-          Text(documentName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+          Text(
+            text = documentName,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
         }
       }
       Text(strings.safeReadSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -217,7 +224,7 @@ fun PdfSafeReadConfirmSheet(
           enabled = !isBusy && !submitted,
           modifier = Modifier.weight(1.4f).heightIn(min = 48.dp).testTag("btn_abrir_modo_seguro"),
         ) {
-          Text(strings.safeReadConfirmButton, maxLines = 1)
+          Text(strings.safeReadConfirmButton, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }
       Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))

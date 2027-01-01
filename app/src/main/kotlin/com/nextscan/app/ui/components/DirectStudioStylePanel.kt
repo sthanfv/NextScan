@@ -3,6 +3,7 @@ package com.nextscan.app.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -134,7 +136,7 @@ internal fun DirectStudioInlineStylePanel(
           Tab(
             selected = selectedTab == idx,
             onClick = { selectedTab = idx },
-            modifier = Modifier.heightIn(min = 42.dp).testTag("tab_estilo_$tagKey"),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("tab_estilo_$tagKey"),
             text = {
               Text(
                 text = title,
@@ -171,7 +173,7 @@ internal fun DirectStudioInlineStylePanel(
                       onClick = onOpenAddFontDialog,
                       leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
                       label = { Text(tr("Más fuentes", "More fonts"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                      modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("btn_mas_fuentes_estudio"),
+                      modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_mas_fuentes_estudio"),
                     )
                   } else {
                     FilterChip(
@@ -179,7 +181,7 @@ internal fun DirectStudioInlineStylePanel(
                       onClick = { onSelectFont(font) },
                       colors = chipColors,
                       label = { Text(font.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                      modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("chip_fuente_${font.id}"),
+                      modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("chip_fuente_${font.id}"),
                     )
                   }
                 }
@@ -216,22 +218,22 @@ internal fun DirectStudioInlineStylePanel(
               value = fontSizePt,
               onValueChange = { onChangeFontSizePt((it * 2f).roundToInt() / 2f) },
               valueRange = 6.5f..36f,
-              modifier = Modifier.fillMaxWidth().height(28.dp),
+              modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               FilterChip(
                 selected = isBold,
                 onClick = onToggleBold,
                 colors = chipColors,
-                label = { Text(tr("Negrita", "Bold"), fontWeight = FontWeight.Bold) },
-                modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("chip_negrita_estudio"),
+                label = { Text(tr("Negrita", "Bold"), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("chip_negrita_estudio"),
               )
               FilterChip(
                 selected = isItalic,
                 onClick = onToggleItalic,
                 colors = chipColors,
-                label = { Text(tr("Cursiva", "Italic"), fontStyle = FontStyle.Italic) },
-                modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("chip_cursiva_estudio"),
+                label = { Text(tr("Cursiva", "Italic"), fontStyle = FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("chip_cursiva_estudio"),
               )
             }
           }
@@ -252,8 +254,8 @@ internal fun DirectStudioInlineStylePanel(
                     selected = textAlignment == align,
                     onClick = { onSelectAlignment(align) },
                     colors = chipColors,
-                    label = { Text(alignLabel, maxLines = 1) },
-                    modifier = Modifier.weight(1f).heightIn(min = 40.dp).testTag("chip_alineacion_${align.name.lowercase()}"),
+                    label = { Text(alignLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("chip_alineacion_${align.name.lowercase()}"),
                   )
                 }
               }
@@ -272,8 +274,8 @@ internal fun DirectStudioInlineStylePanel(
                     selected = abs(lineSpacingMult - mult) < 0.08f,
                     onClick = { onSelectLineSpacing(mult) },
                     colors = chipColors,
-                    label = { Text(lbl, maxLines = 1) },
-                    modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+                    label = { Text(lbl, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                   )
                 }
               }
@@ -300,22 +302,22 @@ internal fun DirectStudioInlineStylePanel(
                   selected = useSampledPaperColor,
                   onClick = { onToggleUseSampledPaper(true) },
                   colors = chipColors,
-                  label = { Text(tr("Tono del papel", "Paper tone"), maxLines = 1) },
-                  modifier = Modifier.weight(1f).heightIn(min = 40.dp).testTag("chip_tono_papel"),
+                  label = { Text(tr("Tono del papel", "Paper tone"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                  modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("chip_tono_papel"),
                 )
                 FilterChip(
                   selected = !useSampledPaperColor,
                   onClick = { onToggleUseSampledPaper(false) },
                   colors = chipColors,
-                  label = { Text(tr("Blanco puro", "Pure white"), maxLines = 1) },
-                  modifier = Modifier.weight(1f).heightIn(min = 40.dp).testTag("chip_blanco_puro"),
+                  label = { Text(tr("Blanco puro", "Pure white"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                  modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("chip_blanco_puro"),
                 )
               }
             }
             Row(
-              modifier = Modifier.fillMaxWidth(),
+              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
               Text(tr("Tinta:", "Ink:"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
               val standardInks = listOf(0x111114, 0x1E3A8A, 0x0A84FF, 0x15803D, 0xD92D20)
@@ -326,6 +328,7 @@ internal fun DirectStudioInlineStylePanel(
                   contentAlignment = Alignment.Center,
                   modifier =
                     Modifier
+                      .minimumInteractiveComponentSize()
                       .size(30.dp)
                       .clip(CircleShape)
                       .background(Color(0xFF000000L or rgb.toLong()))
@@ -354,8 +357,8 @@ internal fun DirectStudioInlineStylePanel(
                   FilterChip(
                     selected = false,
                     onClick = { onApplyBoxPreset(pw, ph) },
-                    label = { Text(tr("Caja: $lbl", "Box: $lbl"), maxLines = 1) },
-                    modifier = Modifier.weight(1f).heightIn(min = 40.dp).testTag("preset_caja_$key"),
+                    label = { Text(tr("Caja: $lbl", "Box: $lbl"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("preset_caja_$key"),
                   )
                 }
               }

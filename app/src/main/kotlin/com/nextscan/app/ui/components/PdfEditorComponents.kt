@@ -376,6 +376,7 @@ fun CleanEditablePageTile(
       fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
       color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
       maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
     )
   }
 }

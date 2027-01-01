@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -152,10 +153,16 @@ fun PdfTextAnnotateDialog(
             tr("Azul", "Blue") to 0x0A84FF,
             tr("Rojo", "Red") to 0xD92D20,
           ).forEach { (lbl, rgb) ->
-            FilterChip(selected = colorRgb == rgb, onClick = { colorRgb = rgb }, label = { Text(lbl) })
+            FilterChip(
+              selected = colorRgb == rgb, onClick = { colorRgb = rgb },
+              label = { Text(lbl, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
           }
           listOf(10f to "10pt", 12f to "12pt", 16f to "16pt", 22f to "22pt").forEach { (sz, lbl) ->
-            FilterChip(selected = fontSize == sz, onClick = { fontSize = sz }, label = { Text(lbl) })
+            FilterChip(
+              selected = fontSize == sz, onClick = { fontSize = sz },
+              label = { Text(lbl, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
           }
         }
 
@@ -285,13 +292,16 @@ fun PdfWatermarkDialog(
           label = { Text(tr("Texto diagonal en todas las hojas", "Diagonal text across all pages")) },
           modifier = Modifier.fillMaxWidth(),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           listOf(
             tr("CONFIDENCIAL", "CONFIDENTIAL"),
             tr("COPIA", "COPY"),
             tr("BORRADOR", "DRAFT"),
           ).forEach { preset ->
-            FilterChip(selected = watermarkText == preset, onClick = { watermarkText = preset }, label = { Text(preset) })
+            FilterChip(
+              selected = watermarkText == preset, onClick = { watermarkText = preset },
+              label = { Text(preset, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
           }
         }
       }

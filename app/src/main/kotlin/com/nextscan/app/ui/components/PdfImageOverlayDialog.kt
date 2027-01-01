@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -194,7 +195,7 @@ fun PdfImageOverlayDialog(
                 widthNorm = pw.coerceAtMost((0.98f - posX).coerceAtLeast(0.08f))
                 heightNorm = ph.coerceAtMost((0.98f - posY).coerceAtLeast(0.06f))
               },
-              label = { Text(lbl) },
+              label = { Text(lbl, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
           }
           TextButton(onClick = onPickAnotherImage) { Text(tr("Cambiar imagen", "Change image")) }

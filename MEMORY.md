@@ -1918,3 +1918,37 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - `compile_applet`: ✅ **`Build succeeded - the applet is compiled`**.
 - Sin repositorio `.git` en el espacio de trabajo actual (no se crearon commits).
 
+---
+
+## Soporte nativo multi-densidad, reglas Detekt Compose y auditoría forense integral (`v2.6.3`, 2026-12-31)
+
+### Qué cambió y por qué
+1. **Soporte nativo multi-densidad y pantallas extremas en Gradle, Manifiesto y tema adaptativo:**
+   - `app/build.gradle.kts`: habilitados `vectorDrawables { useSupportLibrary = true }`, `bundle` por densidad y ABI preservando idiomas (`density.enableSplit = true`, `abi.enableSplit = true`, `language.enableSplit = false`), campos `BuildConfig` (`ADAPTIVE_MULTI_DENSITY_ENABLED = true`, `MIN_ADAPTIVE_FONT_SCALE = 0.85f`, `MAX_ADAPTIVE_FONT_SCALE = 2.0f`) y `detekt { source.setFrom("src/main/kotlin", "src/test/kotlin") }` para cobertura explícita bajo AGP `9.1.1`.
+   - `app/src/main/AndroidManifest.xml`: añadidos `<supports-screens ... anyDensity="true" resizeable="true" />` y `configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density|fontScale|uiMode"` en `MainActivity` para reaccionar en vivo sin recreaciones destructivas ni escalado de compatibilidad.
+   - `NextScanAdaptiveDisplay.kt` y `NextScanAdaptiveText.kt`: conectados a las cotas `BuildConfig`, reemplazado `style.merge(...)` por `style.copy(..., lineHeight = TextUnit.Unspecified)` y blindados con guardas `.isFinite()` frente a valores `NaN`/`Infinity`.
+2. **Tres nuevas reglas personalizadas de auditoría Compose en `:detekt-rules` (Detekt 2.0):**
+   - `ComposeTextOverflowGuard.kt`: exige `overflow` explícito en `Text`/`BasicText` con `maxLines` o `softWrap = false`.
+   - `ComposeFixedHeightClipGuard.kt`: prohíbe `.height(...)` rígido en contenedores/botones Compose que alojan texto (exige `heightIn(min = ...)`).
+   - `ComposeSelectorTouchAndOverlapGuard.kt`: audita objetivos táctiles `≥ 48 dp` en botones, chips, pestañas, `ToggleButton` y `Slider`/`RangeSlider`, y exige `maxLines = 1` o `AdaptiveSingleLineText` en etiquetas de chips.
+   - Registradas en `NextScanRuleSetProvider.kt`, activadas en `config/detekt/detekt.yml` y verificadas con `NextScanComposeRulesTest.kt`.
+3. **Remediación forense de 135 hallazgos Compose + 4 `Slider` + endurecimiento de red y geometría:**
+   - El escaneo inicial con las nuevas reglas detectó **135 violaciones reales en 38 archivos UI** más **4 `Slider` con `.height(26–30.dp)`** (`DirectStudioControls`, `DirectStudioStylePanel`, `ComposerVectorStyleSheet`, `PdfViewerOverlays`) y varias filas de chips/controles sin `horizontalScroll`/`FlowRow`; todos fueron remediados a **0 hallazgos**.
+   - **Endurecimiento TLS homogéneo (`SecureGoogleFontGateway.kt`):** añadidos `hostnameVerifier = getDefaultHostnameVerifier()`, `SSLContext` TLS 1.3/1.2 y `Cache-Control: no-store` igualando `SecureAppUpdateChecker` y `SecureOcrLanguageGateway`.
+   - **Resiliencia geométrica (`ComposerRangeAutoScroll.kt` y `DirectStudioCanvasGestures.kt`):** corregido el rango vacío en `coerceIn(24f, viewport.height * 0.28f)` para ventanas divididas `< 86 px` y blindadas las funciones de auto-scroll, proyección y cámara contra `NaN`/`Infinity`/`Offset.Unspecified`.
+
+### Archivos afectados
+- **Configuración y reglas:** `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `config/detekt/detekt.yml`, `detekt-rules/src/main/kotlin/com/nextscan/detekt/{NextScanRuleSetProvider,ComposeTextOverflowGuard,ComposeFixedHeightClipGuard,ComposeSelectorTouchAndOverlapGuard}.kt`, `detekt-rules/src/test/kotlin/com/nextscan/detekt/NextScanComposeRulesTest.kt`.
+- **Tema, red, gestos y 39 archivos UI remediados:** `NextScanAdaptiveDisplay.kt`, `NextScanAdaptiveText.kt`, `SecureGoogleFontGateway.kt`, `ComposerRangeAutoScroll.kt`, `DirectStudioCanvasGestures.kt`, `PdfViewerOverlays.kt`, y los 38 componentes UI auditados (incluyendo `DirectStudioControls`, `DirectStudioStylePanel`, `ComposerVectorStyleSheet`, `ComposerShapeStampSheets`, `RichDocumentBlockEditorSheet`, `ScannerCameraComponents`, `ChangelogHistoryDialog`, `DocumentLibraryDialogs`, etc.).
+- **Pruebas y documentación:** `ArchitectureStandardsTest.kt`, `NextScanAdaptiveAndAutoScrollTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md` y artefacto `walkthrough.md`.
+
+### Decisiones técnicas tomadas
+- **Traversal PSI sin helpers inline:** bajo Kotlin `2.3.20` + Detekt 2.0, las reglas personalizadas evitan `org.jetbrains.kotlin.psi.psiUtil.*` y recorren `parent`/`firstChild`/`nextSibling` directamente.
+- **Inmutabilidad preservada:** `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md` y `app/src/main/assets/CHANGELOG.md` se mantienen intactos en `v2.6.3` (`versionCode = 46`). Todo archivo `.kt` cumple `≤ 400` líneas, `≤ 160` caracteres por línea y `0` puntos y coma.
+
+### Estado actual del sistema
+- `./gradlew verifyAll --console=plain`: ✅ **`BUILD SUCCESSFUL in 1m 28s`** (`:detekt-rules:test`, `:app:detekt` con `0` incidencias, `:baselineprofile`, `:app:testDebugUnitTest` con `273/273` pruebas aprobadas y `:app:lintDebug` en verde).
+- `compile_applet`: ✅ verificado en el cierre del turno.
+- Sin repositorio `.git` en el espacio de trabajo actual (no se crearon commits).
+
+

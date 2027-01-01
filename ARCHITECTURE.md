@@ -40,7 +40,7 @@ NextScan/
 │       └── jni_bridge.rs                # Frontera JNI segura (panic=unwind, catch_unwind, JSON escapado)
 ├── version.properties                   # Fuente única aislada de versión SemVer 2.0.0 (v2.6.3 / versionCode = 46)
 ├── app/
-│   ├── build.gradle.kts                 # AGP 9.1.1, Kotlin 2.3.20, Compose BOM 2026.12.00, Haze 1.7.3, Baseline Profile 1.5.0, profileinstaller 1.4.1, localeFilters (es, en), verifyNativeLibsPresentForRelease enlazado a assembleRelease/bundleRelease, minSdk 26, targetSdk 37
+│   ├── build.gradle.kts                 # AGP 9.1.1, Kotlin 2.3.20, Compose BOM 2026.12.00, Haze 1.7.3, Baseline Profile 1.5.0, profileinstaller 1.4.1, localeFilters (es, en), vectorDrawables + bundle density/abi split + BuildConfig multi-densidad (0.85f..2.0f), detekt.source explícito, verifyNativeLibsPresentForRelease enlazado a assembleRelease/bundleRelease, minSdk 26, targetSdk 37
 │   ├── proguard-rules.pro               # Reglas R8 (Full Mode) con includedescriptorclasses para Rust JNI (31 métodos), eliminación de Log.v/d/i y Tesseract4Android/Leptonica
 │   ├── src/main/baseline-prof.txt       # Perfil base ART declarativo para precompilar rutas críticas de arranque y biblioteca
 │   ├── src/main/res/xml/                # data_extraction_rules.xml (exclusión total cloud/transfer), file_paths.xml (confinado a cacheDir/shared_docs/) y network_security_config.xml (HTTPS estricto para Google Fonts, GitHub Releases y tessdata_fast)
@@ -73,8 +73,11 @@ NextScan/
 │   └── src/main/kotlin/com/nextscan/detekt/
 │       ├── NextScanRuleSetProvider.kt   # Proveedor del conjunto de reglas «nextscan»
 │       ├── MaxFileLines.kt              # Límite estricto configurable (maxLines = 400) por archivo .kt
-│       └── NoSemicolons.kt              # Prohíbe ';' y ';;' (permite solo el terminador obligatorio único de enum con miembros)
-├── config/detekt/detekt.yml             # Análisis estático Detekt 2.0 + reglas personalizadas nextscan
+│       ├── NoSemicolons.kt              # Prohíbe ';' y ';;' (permite solo el terminador obligatorio único de enum con miembros)
+│       ├── ComposeTextOverflowGuard.kt  # Exige overflow explícito en Text/BasicText con maxLines o softWrap = false
+│       ├── ComposeFixedHeightClipGuard.kt # Bloquea .height(...) rígido en contenedores/botones Compose con texto
+│       └── ComposeSelectorTouchAndOverlapGuard.kt # Audita objetivos >= 48 dp en botones/chips/tabs/Slider y maxLines = 1 en chips
+├── config/detekt/detekt.yml             # Análisis estático Detekt 2.0 + 5 reglas personalizadas nextscan
 ├── README.md / ARCHITECTURE.md / MEMORY.md / CHANGELOG.md / NOTICE.md / LICENSE
 ```
 

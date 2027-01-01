@@ -206,25 +206,25 @@ internal fun ComposerQuickPositionBar(
           AssistChip(
             onClick = { onAlignOnPage(LayerPageAlignMode.LEFT_MARGIN) },
             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.FormatAlignLeft, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            label = { Text(tr("Izq.", "Left"), maxLines = 1) },
+            label = { Text(tr("Izq.", "Left"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("btn_pos_izq"),
           )
           AssistChip(
             onClick = { onAlignOnPage(LayerPageAlignMode.CENTER_H) },
             leadingIcon = { Icon(Icons.Rounded.FormatAlignCenter, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            label = { Text(tr("Centro", "Center"), maxLines = 1) },
+            label = { Text(tr("Centro", "Center"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("btn_pos_centro"),
           )
           AssistChip(
             onClick = { onAlignOnPage(LayerPageAlignMode.RIGHT_MARGIN) },
             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.FormatAlignRight, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            label = { Text(tr("Der.", "Right"), maxLines = 1) },
+            label = { Text(tr("Der.", "Right"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("btn_pos_der"),
           )
           AssistChip(
             onClick = { onAlignOnPage(LayerPageAlignMode.FULL_WIDTH) },
             leadingIcon = { Icon(Icons.Rounded.WidthFull, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            label = { Text(tr("Ancho hoja", "Full width"), maxLines = 1) },
+            label = { Text(tr("Ancho hoja", "Full width"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("btn_pos_ancho"),
           )
 
@@ -232,7 +232,7 @@ internal fun ComposerQuickPositionBar(
             AssistChip(
               onClick = onCopyStyle,
               leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp)) },
-              label = { Text(tr("Copiar estilo", "Copy style"), maxLines = 1) },
+              label = { Text(tr("Copiar estilo", "Copy style"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
               modifier = Modifier.heightIn(min = 48.dp).testTag("btn_pos_copiar_estilo"),
             )
             if (hasCopiedStyle) {
@@ -240,7 +240,7 @@ internal fun ComposerQuickPositionBar(
                 selected = true,
                 onClick = onPasteStyle,
                 leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text(tr("Pegar estilo", "Paste style"), maxLines = 1) },
+                label = { Text(tr("Pegar estilo", "Paste style"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 colors =
                   FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -257,7 +257,7 @@ internal fun ComposerQuickPositionBar(
                 selected = activeDeg == target,
                 onClick = { onRotateToDeg(normalizeAngleDeg(target.toFloat())) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                label = { Text("$target°", maxLines = 1) },
+                label = { Text("$target°", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("chip_rotar_$target"),
               )
             }
@@ -267,7 +267,7 @@ internal fun ComposerQuickPositionBar(
               selected = selectedLayer.keepAspectRatio,
               onClick = onToggleImageKeepRatio,
               leadingIcon = { Icon(Icons.Rounded.AspectRatio, contentDescription = null, modifier = Modifier.size(15.dp)) },
-              label = { Text(tr("Proporción", "Aspect"), maxLines = 1) },
+              label = { Text(tr("Proporción", "Aspect"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
               modifier = Modifier.heightIn(min = 48.dp).testTag("chip_proporcion_imagen"),
             )
           }

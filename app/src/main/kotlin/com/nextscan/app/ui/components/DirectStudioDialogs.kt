@@ -1,5 +1,6 @@
 package com.nextscan.app.ui.components
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -47,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.nextscan.app.data.pdf.AutoTextPaginator
@@ -76,23 +78,23 @@ internal fun DirectStudioBottomBar(
       onClick = onOpenTextBubble,
       shape = RoundedCornerShape(14.dp),
       contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-      modifier = Modifier.testTag("btn_abrir_burbuja_texto"),
+      modifier = Modifier.heightIn(min = 48.dp).testTag("btn_abrir_burbuja_texto"),
     ) {
       Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
       Spacer(modifier = Modifier.width(5.dp))
-      Text(if (!hasText) tr("Escribir", "Write") else tr("Editar texto", "Edit text"), maxLines = 1)
+      Text(if (!hasText) tr("Escribir", "Write") else tr("Editar texto", "Edit text"), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 
     FilledTonalButton(
       onClick = onOpenStyleSheet,
       shape = RoundedCornerShape(14.dp),
       contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-      modifier = Modifier.testTag("btn_abrir_panel_estilo"),
+      modifier = Modifier.heightIn(min = 48.dp).testTag("btn_abrir_panel_estilo"),
     ) {
       Icon(Icons.Rounded.FormatSize, contentDescription = null, modifier = Modifier.size(16.dp))
       Spacer(modifier = Modifier.width(4.dp))
       val ptShort = String.format(Locale.US, "%.1f", fontSizePt).removeSuffix(".0")
-      Text(tr("Estilo (${ptShort}pt)", "Style (${ptShort}pt)"), maxLines = 1)
+      Text(tr("Estilo (${ptShort}pt)", "Style (${ptShort}pt)"), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 
     Button(
@@ -100,12 +102,13 @@ internal fun DirectStudioBottomBar(
       shape = RoundedCornerShape(14.dp),
       contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
       onClick = onConfirmApply,
-      modifier = Modifier.weight(1f).testTag("btn_aplicar_texto_pdf"),
+      modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_aplicar_texto_pdf"),
     ) {
       Text(
         text = if (!hasText && coverBackground) tr("Aplicar corrector", "Apply whiteout") else tr("Aplicar", "Apply"),
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
     }
   }
@@ -179,8 +182,8 @@ internal fun FloatingInlineTextEditorDialog(
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {

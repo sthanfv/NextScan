@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.ui.theme.tr
@@ -174,7 +175,7 @@ internal fun HighlightStyleRow(
       selected = highlight.alpha > 0.45f,
       onClick = { onUpdateHighlight(highlight.copy(alpha = nextAlpha)) },
       leadingIcon = { Icon(Icons.Rounded.Opacity, contentDescription = null, modifier = Modifier.size(16.dp)) },
-      label = { Text(tr("Opacidad $pctLabel", "Opacity $pctLabel"), maxLines = 1) },
+      label = { Text(tr("Opacidad $pctLabel", "Opacity $pctLabel"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
       modifier = Modifier.heightIn(min = 48.dp).testTag("btn_resaltado_opacidad"),
     )
   }

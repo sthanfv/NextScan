@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nextscan.app.BuildConfig
 
 /** Nivel de amplitud efectiva de ventana considerando tanto el ancho en dp como `fontScale`. */
 enum class DisplaySizeTier {
@@ -103,9 +104,13 @@ fun resolveNextScanDisplayProfile(
   smallestScreenWidthDp: Int = widthDp.value.toInt(),
   isMultiWindow: Boolean = false,
 ): NextScanDisplayProfile {
-  val safeW = widthDp.value.coerceAtLeast(240f)
-  val safeH = heightDp.value.coerceAtLeast(240f)
-  val safeFontScale = fontScale.coerceIn(0.85f, 2.0f)
+  val safeW = widthDp.value.takeIf { it.isFinite() }?.coerceAtLeast(240f) ?: 411f
+  val safeH = heightDp.value.takeIf { it.isFinite() }?.coerceAtLeast(240f) ?: 891f
+  val safeFontScale =
+    fontScale
+      .takeIf { it.isFinite() }
+      ?.coerceIn(BuildConfig.MIN_ADAPTIVE_FONT_SCALE, BuildConfig.MAX_ADAPTIVE_FONT_SCALE)
+      ?: 1f
   // El ancho efectivo penaliza suavemente cuando el usuario amplía la fuente del sistema
   val effectiveW = safeW / safeFontScale.coerceAtLeast(1f)
   val isLandscape = safeW > safeH

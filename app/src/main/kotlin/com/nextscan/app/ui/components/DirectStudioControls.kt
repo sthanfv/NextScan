@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -125,11 +126,11 @@ internal fun SmartFontDiagnosisBanner(
                 strokeWidth = 2.dp,
               )
               Spacer(modifier = Modifier.width(5.dp))
-              Text(tr("Buscando…", "Searching…"), maxLines = 1)
+              Text(tr("Buscando…", "Searching…"), maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else {
               Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
               Spacer(modifier = Modifier.width(4.dp))
-              Text(tr("Descargar", "Download"), maxLines = 1)
+              Text(tr("Descargar", "Download"), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
           }
         }
@@ -229,7 +230,7 @@ internal fun DirectStudioStyleBottomSheet(
           FilterChip(
             selected = font.id == selectedFont.id,
             onClick = { onSelectFont(font) },
-            label = { Text(font.displayName) },
+            label = { Text(font.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.testTag("chip_fuente_${font.id}"),
           )
         }
@@ -237,49 +238,50 @@ internal fun DirectStudioStyleBottomSheet(
           selected = false,
           onClick = onOpenAddFontDialog,
           leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
-          label = { Text(tr("Más fuentes", "More fonts")) },
+          label = { Text(tr("Más fuentes", "More fonts"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.testTag("btn_mas_fuentes_estudio"),
         )
       }
 
       HorizontalDivider()
-      Row(
+      FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
           text = tr("2. Tamaño: ${String.format(Locale.US, "%.1f", fontSizePt)} pt", "2. Size: ${String.format(Locale.US, "%.1f", fontSizePt)} pt"),
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.primary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-          IconButton(onClick = { onChangeFontSizePt((fontSizePt - 0.5f).coerceAtLeast(6.5f)) }) {
-            Icon(Icons.Rounded.Remove, contentDescription = tr("Reducir tamaño", "Decrease size"), modifier = Modifier.size(20.dp))
-          }
-          IconButton(onClick = { onChangeFontSizePt((fontSizePt + 0.5f).coerceAtMost(36f)) }) {
-            Icon(Icons.Rounded.Add, contentDescription = tr("Aumentar tamaño", "Increase size"), modifier = Modifier.size(20.dp))
-          }
-          FilterChip(
-            selected = isBold,
-            onClick = onToggleBold,
-            label = { Text(tr("Negrita", "Bold"), fontWeight = FontWeight.Bold) },
-            modifier = Modifier.testTag("chip_negrita_estudio"),
-          )
-          FilterChip(
-            selected = isItalic,
-            onClick = onToggleItalic,
-            label = { Text(tr("Cursiva", "Italic"), fontStyle = FontStyle.Italic) },
-            modifier = Modifier.testTag("chip_cursiva_estudio"),
-          )
+        IconButton(onClick = { onChangeFontSizePt((fontSizePt - 0.5f).coerceAtLeast(6.5f)) }) {
+          Icon(Icons.Rounded.Remove, contentDescription = tr("Reducir tamaño", "Decrease size"), modifier = Modifier.size(20.dp))
         }
+        IconButton(onClick = { onChangeFontSizePt((fontSizePt + 0.5f).coerceAtMost(36f)) }) {
+          Icon(Icons.Rounded.Add, contentDescription = tr("Aumentar tamaño", "Increase size"), modifier = Modifier.size(20.dp))
+        }
+        FilterChip(
+          selected = isBold,
+          onClick = onToggleBold,
+          label = { Text(tr("Negrita", "Bold"), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+          modifier = Modifier.testTag("chip_negrita_estudio"),
+        )
+        FilterChip(
+          selected = isItalic,
+          onClick = onToggleItalic,
+          label = { Text(tr("Cursiva", "Italic"), fontStyle = FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+          modifier = Modifier.testTag("chip_cursiva_estudio"),
+        )
       }
       @Suppress("DEPRECATION")
       Slider(
         value = fontSizePt,
         onValueChange = { onChangeFontSizePt((it * 2f).roundToInt() / 2f) },
         valueRange = 6.5f..36f,
-        modifier = Modifier.fillMaxWidth().height(30.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
       )
 
       Text(
@@ -291,7 +293,7 @@ internal fun DirectStudioStyleBottomSheet(
           FilterChip(
             selected = textAlignment == align,
             onClick = { onSelectAlignment(align) },
-            label = { Text(tr(align.labelEs, align.labelEn)) },
+            label = { Text(tr(align.labelEs, align.labelEn), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.testTag("chip_alineacion_${align.name.lowercase()}"),
           )
         }
@@ -306,7 +308,7 @@ internal fun DirectStudioStyleBottomSheet(
           FilterChip(
             selected = abs(lineSpacingMult - mult) < 0.08f,
             onClick = { onSelectLineSpacing(mult) },
-            label = { Text(lbl) },
+            label = { Text(lbl, maxLines = 1, overflow = TextOverflow.Ellipsis) },
           )
         }
       }
@@ -329,13 +331,13 @@ internal fun DirectStudioStyleBottomSheet(
           FilterChip(
             selected = useSampledPaperColor,
             onClick = { onToggleUseSampledPaper(true) },
-            label = { Text(tr("Tono real del papel (automático)", "Real paper tone (auto)")) },
+            label = { Text(tr("Tono real del papel (automático)", "Real paper tone (auto)"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.testTag("chip_tono_papel"),
           )
           FilterChip(
             selected = !useSampledPaperColor,
             onClick = { onToggleUseSampledPaper(false) },
-            label = { Text(tr("Blanco puro", "Pure white")) },
+            label = { Text(tr("Blanco puro", "Pure white"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.testTag("chip_blanco_puro"),
           )
         }
@@ -353,7 +355,11 @@ internal fun DirectStudioStyleBottomSheet(
             add(tr("Rojo", "Red") to 0xD92D20)
           }
         inkOptions.forEach { (lbl, rgb) ->
-          FilterChip(selected = textRgb == rgb, onClick = { onSelectTextRgb(rgb) }, label = { Text(lbl) })
+          FilterChip(
+            selected = textRgb == rgb,
+            onClick = { onSelectTextRgb(rgb) },
+            label = { Text(lbl, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+          )
         }
       }
 
@@ -367,7 +373,7 @@ internal fun DirectStudioStyleBottomSheet(
           FilterChip(
             selected = false,
             onClick = { onApplyBoxPreset(dims.first, dims.second) },
-            label = { Text(tr("Caja: $lbl", "Box: $lbl")) },
+            label = { Text(tr("Caja: $lbl", "Box: $lbl"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.testTag("preset_caja_$tagSuffix"),
           )
         }

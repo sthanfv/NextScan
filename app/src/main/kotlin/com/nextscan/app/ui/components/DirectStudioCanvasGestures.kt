@@ -54,13 +54,18 @@ internal fun computeCanvasPanBounds(
   edgeAllowancePx: Float = 24f,
   rangeDragActive: Boolean = false,
 ): CanvasPanBounds {
-  if (viewport.width <= 0 || viewport.height <= 0 || fittedRect.width <= 1f || fittedRect.height <= 1f) {
+  val validInputs =
+    zoom.isFinite() && edgeAllowancePx.isFinite() &&
+      fittedRect.width.isFinite() && fittedRect.height.isFinite()
+  val hasCanvas = viewport.width > 0 && viewport.height > 0 && fittedRect.width > 1f && fittedRect.height > 1f
+  if (!validInputs || !hasCanvas) {
     return CanvasPanBounds(0f, 0f)
   }
   val safeZoom = zoom.coerceIn(1f, 3.5f)
   val scaledW = fittedRect.width * safeZoom
   val scaledH = fittedRect.height * safeZoom
-  val effectiveAllowance = if (rangeDragActive) maxOf(edgeAllowancePx, 48f) else edgeAllowancePx
+  val safeAllowance = edgeAllowancePx.coerceAtLeast(0f)
+  val effectiveAllowance = if (rangeDragActive) maxOf(safeAllowance, 48f) else safeAllowance
   val maxX =
     if (safeZoom <= 1.02f) 0f
     else ((scaledW - viewport.width) * 0.5f + effectiveAllowance).coerceAtLeast(
@@ -270,7 +275,12 @@ internal fun computeInlineFocusCamera(
   currentZoom: Float,
   isCompactWidth: Boolean = true,
 ): InlineFocusCamera {
-  if (viewport.width <= 0 || viewport.height <= 0 || fittedRect.width <= 1f || fittedRect.height <= 1f) {
+  val validInputs =
+    cursorLocalCenterY.isFinite() && currentZoom.isFinite() &&
+      fittedRect.left.isFinite() && fittedRect.top.isFinite() &&
+      fittedRect.width.isFinite() && fittedRect.height.isFinite()
+  val hasCanvas = viewport.width > 0 && viewport.height > 0 && fittedRect.width > 1f && fittedRect.height > 1f
+  if (!validInputs || !hasCanvas) {
     return InlineFocusCamera(1f, 0f, 0f)
   }
   val boxCenterX = fittedRect.left + (layer.xNorm + layer.widthNorm * 0.5f) * fittedRect.width

@@ -42,10 +42,30 @@ android {
     ndk {
       abiFilters += listOf("arm64-v8a", "armeabi-v7a")
     }
+    vectorDrawables {
+      useSupportLibrary = true
+    }
+    // Constantes de soporte nativo multi-densidad y límites de escala tipográfica extrema
+    buildConfigField("boolean", "ADAPTIVE_MULTI_DENSITY_ENABLED", "true")
+    buildConfigField("float", "MIN_ADAPTIVE_FONT_SCALE", "0.85f")
+    buildConfigField("float", "MAX_ADAPTIVE_FONT_SCALE", "2.0f")
   }
 
   androidResources {
     localeFilters += listOf("es", "en")
+  }
+
+  // Distribución óptima multi-densidad y multi-ABI en AAB preservando ES/EN dinámicos en vivo
+  bundle {
+    density {
+      enableSplit = true
+    }
+    abi {
+      enableSplit = true
+    }
+    language {
+      enableSplit = false
+    }
   }
 
   // Reproducibilidad F-Droid / IzzyOnDroid (sin bloque de dependencias cifrado de Play)
@@ -113,6 +133,7 @@ android {
 }
 
 detekt {
+  source.setFrom("src/main/kotlin", "src/test/kotlin")
   config.setFrom(rootProject.file("config/detekt/detekt.yml"))
   buildUponDefaultConfig = true
   parallel = true

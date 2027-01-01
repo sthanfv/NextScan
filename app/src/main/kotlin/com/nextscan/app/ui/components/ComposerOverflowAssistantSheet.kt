@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -283,7 +284,7 @@ internal fun ComposerInlineCapacityChip(
       } else {
         null
       },
-    label = { Text(capLabel, maxLines = 1) },
+    label = { Text(capLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     colors =
       if (analysis.severity == TextOverflowSeverity.EXCEEDS_SYSTEM_LIMIT) {
         androidx.compose.material3.FilterChipDefaults.filterChipColors(

@@ -135,6 +135,7 @@ internal fun ComposerStampLayerContent(
               fontSize = safeDateSp,
               fontWeight = FontWeight.SemiBold,
               maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
         }

@@ -54,6 +54,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -161,7 +162,10 @@ fun PdfHighlightDialog(
             tr("Cian", "Cyan") to 0x38BDF8,
             tr("Rosa", "Pink") to 0xFB7185,
           ).forEach { (lbl, rgb) ->
-            FilterChip(selected = colorRgb == rgb, onClick = { colorRgb = rgb }, label = { Text(lbl) })
+            FilterChip(
+              selected = colorRgb == rgb, onClick = { colorRgb = rgb },
+              label = { Text(lbl, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
           }
           listOf(
             Triple(tr("Palabra", "Word"), 0.18f, 0.018f),
@@ -175,7 +179,7 @@ fun PdfHighlightDialog(
                 widthNorm = presetW.coerceAtMost((0.985f - posX).coerceAtLeast(0.06f))
                 heightNorm = presetH.coerceAtMost((0.98f - posY).coerceAtLeast(0.015f))
               },
-              label = { Text(lbl) },
+              label = { Text(lbl, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
           }
         }

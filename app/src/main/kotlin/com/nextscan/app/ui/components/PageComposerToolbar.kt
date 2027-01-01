@@ -88,38 +88,38 @@ internal fun PageComposerLayerActionStrip(
       AssistChip(
         onClick = onAddText,
         leadingIcon = { Icon(Icons.Rounded.Title, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text(tr("+ Texto", "+ Text")) },
+        label = { Text(tr("+ Texto", "+ Text"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("btn_composer_add_text"),
       )
       AssistChip(
         onClick = onAddShapeOrStamp,
         leadingIcon = { Icon(Icons.Rounded.Category, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text(tr("+ Formas", "+ Shapes")) },
+        label = { Text(tr("+ Formas", "+ Shapes"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("btn_composer_add_shape"),
       )
       AssistChip(
         onClick = onAddImage,
         leadingIcon = { Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text(tr("+ Imagen", "+ Image")) },
+        label = { Text(tr("+ Imagen", "+ Image"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("btn_composer_add_image"),
       )
       AssistChip(
         onClick = onAddSignature,
         leadingIcon = { Icon(Icons.Rounded.Draw, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text(tr("+ Firma", "+ Sign")) },
+        label = { Text(tr("+ Firma", "+ Sign"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("btn_composer_add_signature"),
       )
       AssistChip(
         onClick = onAddHighlight,
         leadingIcon = { Icon(Icons.Rounded.BorderColor, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text(tr("+ Resaltar", "+ Highlight")) },
+        label = { Text(tr("+ Resaltar", "+ Highlight"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("btn_composer_add_highlight"),
       )
       if (canAddBlankPage) {
         AssistChip(
           onClick = onAddBlankPage,
           leadingIcon = { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(16.dp)) },
-          label = { Text(tr("+ Hoja", "+ Page")) },
+          label = { Text(tr("+ Hoja", "+ Page"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.testTag("btn_composer_add_page"),
         )
       }
@@ -227,7 +227,7 @@ internal fun PageComposerLayerActionStrip(
               ) {
                 Icon(Icons.Rounded.ArrowDownward, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(3.dp))
-                Text(tr("Atrás", "Send back"), maxLines = 1)
+                Text(tr("Atrás", "Send back"), maxLines = 1, overflow = TextOverflow.Ellipsis)
               }
               TextButton(
                 enabled = canBringForward,
@@ -237,7 +237,7 @@ internal fun PageComposerLayerActionStrip(
               ) {
                 Icon(Icons.Rounded.ArrowUpward, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(3.dp))
-                Text(tr("Al frente", "Bring front"), maxLines = 1)
+                Text(tr("Al frente", "Bring front"), maxLines = 1, overflow = TextOverflow.Ellipsis)
               }
             }
           }

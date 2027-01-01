@@ -264,7 +264,7 @@ private fun NewBlankPdfSheetStep(
           FilterChip(
             selected = format == option,
             onClick = { format = option },
-            label = { Text(option.label, maxLines = 1) },
+            label = { Text(option.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.testTag("chip_formato_${option.name.lowercase()}"),
           )
         }
@@ -280,13 +280,13 @@ private fun NewBlankPdfSheetStep(
         FilterChip(
           selected = !landscape,
           onClick = { landscape = false },
-          label = { Text(s.tr("Vertical", "Portrait"), maxLines = 1) },
+          label = { Text(s.tr("Vertical", "Portrait"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.testTag("chip_orientacion_vertical"),
         )
         FilterChip(
           selected = landscape,
           onClick = { landscape = true },
-          label = { Text(s.tr("Horizontal", "Landscape"), maxLines = 1) },
+          label = { Text(s.tr("Horizontal", "Landscape"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.testTag("chip_orientacion_horizontal"),
         )
       }
@@ -333,7 +333,11 @@ private fun NewBlankPdfSheetStep(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           suggestedFolders.forEach { f ->
-            FilterChip(selected = folder == f, onClick = { folder = f }, label = { Text(f.ifBlank { s.tr("Sin carpeta", "No folder") }, maxLines = 1) })
+            FilterChip(
+              selected = folder == f,
+              onClick = { folder = f },
+              label = { Text(f.ifBlank { s.tr("Sin carpeta", "No folder") }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
           }
         }
       }
@@ -344,7 +348,7 @@ private fun NewBlankPdfSheetStep(
       horizontalArrangement = Arrangement.End,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      TextButton(onClick = onDismiss) { Text(s.cancelButton, maxLines = 1) }
+      TextButton(onClick = onDismiss) { Text(s.cancelButton, maxLines = 1, overflow = TextOverflow.Ellipsis) }
       Button(
         onClick = {
           val safeTitle = title.trim().ifBlank { s.tr("Documento_Nuevo", "New_Document") }

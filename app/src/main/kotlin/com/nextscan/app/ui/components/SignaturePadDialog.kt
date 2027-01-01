@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Close
@@ -54,6 +56,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -175,12 +178,18 @@ fun SignaturePadDialog(
 
         if (step == 0) {
           Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            FilterChip(selected = inkColor == INK_BLACK, onClick = { inkColor = INK_BLACK }, label = { Text(tr("Tinta negra", "Black ink")) })
-            FilterChip(selected = inkColor == INK_BLUE, onClick = { inkColor = INK_BLUE }, label = { Text(tr("Tinta azul", "Blue ink")) })
+            FilterChip(
+              selected = inkColor == INK_BLACK, onClick = { inkColor = INK_BLACK },
+              label = { Text(tr("Tinta negra", "Black ink"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
+            FilterChip(
+              selected = inkColor == INK_BLUE, onClick = { inkColor = INK_BLUE },
+              label = { Text(tr("Tinta azul", "Blue ink"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
             if (strokes.isNotEmpty()) {
               IconButton(onClick = { strokes.removeAt(strokes.lastIndex) }) {
                 Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = tr("Deshacer último trazo", "Undo last stroke"))
@@ -271,7 +280,7 @@ fun SignaturePadDialog(
               AssistChip(
                 onClick = { showDatePickerSheet = true },
                 leadingIcon = { Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text(formattedDate, maxLines = 1) },
+                label = { Text(formattedDate, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("btn_firma_ajustar_fecha_hora"),
               )
             }
@@ -286,7 +295,7 @@ fun SignaturePadDialog(
               },
               enabled = !isImportingPhoto,
               modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            ) { Text(tr("Limpiar", "Clear")) }
+            ) { Text(tr("Limpiar", "Clear"), maxLines = 1, overflow = TextOverflow.Ellipsis) }
 
             OutlinedButton(
               onClick = {
@@ -301,7 +310,7 @@ fun SignaturePadDialog(
               modifier = Modifier.weight(1.3f).heightIn(min = 48.dp).testTag("btn_importar_foto_firma"),
             ) {
               Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(17.dp))
-              Text(tr(" Foto de firma", " Signature photo"))
+              Text(tr(" Foto de firma", " Signature photo"), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
 
             if (savedSignaturePng != null) {
@@ -312,7 +321,7 @@ fun SignaturePadDialog(
                 },
                 enabled = !isImportingPhoto,
                 modifier = Modifier.weight(1.1f).heightIn(min = 48.dp),
-              ) { Text(tr("Guardada", "Saved")) }
+              ) { Text(tr("Guardada", "Saved"), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
           }
 

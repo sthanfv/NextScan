@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.ui.theme.tr
 
@@ -256,7 +257,7 @@ fun ChangelogHistoryDialog(
           FilterChip(
             selected = idx == selectedIdx,
             onClick = { selectedIdx = idx },
-            label = { Text(chipText) },
+            label = { Text(chipText, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.testTag("chip_version_${item.version}"),
           )
         }

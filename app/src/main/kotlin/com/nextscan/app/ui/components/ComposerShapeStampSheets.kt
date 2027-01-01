@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,6 +59,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.domain.model.ComposerShapeKind
 import com.nextscan.app.domain.model.QuickStampPreset
@@ -121,18 +124,18 @@ internal fun ComposerShapesAndStampsSheet(
         IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar formas y sellos", "Close shapes & stamps")) }
       }
 
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
           selected = activeTab == 0,
           onClick = { activeTab = 0 },
-          label = { Text(tr("Formas y casillas", "Shapes & checkboxes")) },
-          modifier = Modifier.testTag("tab_galeria_formas"),
+          label = { Text(tr("Formas y casillas", "Shapes & checkboxes"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+          modifier = Modifier.heightIn(min = 48.dp).testTag("tab_galeria_formas"),
         )
         FilterChip(
           selected = activeTab == 1,
           onClick = { activeTab = 1 },
-          label = { Text(tr("Sellos rápidos", "Quick stamps")) },
-          modifier = Modifier.testTag("tab_galeria_sellos"),
+          label = { Text(tr("Sellos rápidos", "Quick stamps"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+          modifier = Modifier.heightIn(min = 48.dp).testTag("tab_galeria_sellos"),
         )
       }
 
@@ -171,19 +174,29 @@ internal fun ComposerShapesAndStampsSheet(
           }
         }
       } else {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
           val today = formatTodayStampDate()
           FilterChip(
             selected = stampIncludeDate,
             onClick = { stampIncludeDate = !stampIncludeDate },
-            label = { Text(tr("Con fecha ($today)", "With date ($today)")) },
-            modifier = Modifier.testTag("chip_sello_con_fecha"),
+            label = { Text(tr("Con fecha ($today)", "With date ($today)"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("chip_sello_con_fecha"),
           )
           FilterChip(
             selected = stampTilted,
             onClick = { stampTilted = !stampTilted },
-            label = { Text(if (stampTilted) tr("Inclinado (-12°)", "Tilted (-12°)") else tr("Recto (0°)", "Straight (0°)")) },
-            modifier = Modifier.testTag("chip_sello_inclinado"),
+            label = {
+              Text(
+                if (stampTilted) tr("Inclinado (-12°)", "Tilted (-12°)") else tr("Recto (0°)", "Straight (0°)"),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("chip_sello_inclinado"),
           )
         }
 
@@ -265,7 +278,11 @@ internal fun VectorColorPaletteRow(
   selectedRgb: Int,
   onSelect: (Int) -> Unit,
 ) {
-  Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(
+    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
     COMPOSER_VECTOR_PALETTE.forEach { (name, rgb) ->
       val selected = rgb == selectedRgb
       val swatchColor = Color(0xFF000000L or rgb.toLong())

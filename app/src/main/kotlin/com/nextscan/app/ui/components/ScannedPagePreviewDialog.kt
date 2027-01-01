@@ -303,7 +303,7 @@ fun ScannedPagePreviewDialog(
                     ) {
                       Icon(Icons.Rounded.Crop, contentDescription = null, modifier = Modifier.size(18.dp))
                       Spacer(modifier = Modifier.width(4.dp))
-                      Text(tr("Recortar", "Crop"), maxLines = 1)
+                      Text(tr("Recortar", "Crop"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                   }
                 }
@@ -330,7 +330,7 @@ fun ScannedPagePreviewDialog(
                     FilterChip(
                       selected = page.filterMode == mode,
                       onClick = { if (!isBusy && page.filterMode != mode) onChangeFilter(mode) },
-                      label = { Text(modeLabel, maxLines = 1) },
+                      label = { Text(modeLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     )
                   }
                 }

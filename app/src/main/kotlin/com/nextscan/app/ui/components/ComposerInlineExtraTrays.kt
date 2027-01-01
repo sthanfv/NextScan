@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.ui.theme.tr
 import java.text.SimpleDateFormat
@@ -165,7 +166,7 @@ internal fun InlineSpacingTray(
           FilterChip(
             selected = abs(lineSpacingMult - preset) < 0.05f,
             onClick = { onChangeLineSpacing(preset) },
-            label = { Text(label, maxLines = 1) },
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("chip_inline_interlineado_$tagSuffix"),
           )
         }
@@ -212,19 +213,19 @@ internal fun InlineSpacingTray(
       AssistChip(
         onClick = { onAlignBoxOnPage(LayerPageAlignMode.FULL_WIDTH) },
         leadingIcon = { Icon(Icons.Rounded.WidthFull, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text(tr("Ancho hoja", "Full width"), maxLines = 1) },
+        label = { Text(tr("Ancho hoja", "Full width"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_ancho_hoja"),
       )
       AssistChip(
         onClick = { onAlignBoxOnPage(LayerPageAlignMode.CENTER_H) },
         leadingIcon = { Icon(Icons.Rounded.FormatAlignCenter, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text(tr("Centrar", "Center"), maxLines = 1) },
+        label = { Text(tr("Centrar", "Center"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_centrar_caja"),
       )
       AssistChip(
         onClick = onAutoFitBox,
         leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text(tr("Ajustar", "Auto-fit"), maxLines = 1) },
+        label = { Text(tr("Ajustar", "Auto-fit"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_ajustar_caja"),
       )
     }
@@ -263,7 +264,7 @@ internal fun InlineTextUtilsTray(
         AssistChip(
           onClick = onPasteReplaceText,
           leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp)) },
-          label = { Text(tr("Pegar y reemplazar", "Paste & replace"), maxLines = 1) },
+          label = { Text(tr("Pegar y reemplazar", "Paste & replace"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_pegar_reemplazar"),
         )
       }
@@ -271,7 +272,7 @@ internal fun InlineTextUtilsTray(
         AssistChip(
           onClick = onCopyText,
           leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp)) },
-          label = { Text(tr("Copiar texto", "Copy text"), maxLines = 1) },
+          label = { Text(tr("Copiar texto", "Copy text"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_copiar_texto"),
         )
       }
@@ -279,38 +280,38 @@ internal fun InlineTextUtilsTray(
         AssistChip(
           onClick = onClearText,
           leadingIcon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp)) },
-          label = { Text(tr("Vaciar", "Clear"), maxLines = 1) },
+          label = { Text(tr("Vaciar", "Clear"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_vaciar"),
         )
       }
       AssistChip(
         onClick = onToggleBullets,
         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text(tr("Viñetas", "Bullets"), maxLines = 1) },
+        label = { Text(tr("Viñetas", "Bullets"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_vinetas"),
       )
       AssistChip(
         onClick = onToggleNumbered,
         leadingIcon = { Icon(Icons.Rounded.FormatListNumbered, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text(tr("Numerar", "Numbered"), maxLines = 1) },
+        label = { Text(tr("Numerar", "Numbered"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_numerada"),
       )
       AssistChip(
         onClick = onCycleCase,
         leadingIcon = { Icon(Icons.Rounded.TextFields, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text(tr("Aa Mayús.", "Aa Case"), maxLines = 1) },
+        label = { Text(tr("Aa Mayús.", "Aa Case"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_mayus"),
       )
       AssistChip(
         onClick = onInsertDate,
         leadingIcon = { Icon(Icons.Rounded.Today, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text(tr("Fecha", "Date"), maxLines = 1) },
+        label = { Text(tr("Fecha", "Date"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_fecha"),
       )
       AssistChip(
         onClick = onCopyStyle,
         leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        label = { Text(tr("Copiar estilo", "Copy style"), maxLines = 1) },
+        label = { Text(tr("Copiar estilo", "Copy style"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_copiar_estilo"),
       )
       if (hasCopiedStyle) {
@@ -318,7 +319,7 @@ internal fun InlineTextUtilsTray(
           selected = true,
           onClick = onPasteStyle,
           leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp)) },
-          label = { Text(tr("Pegar estilo", "Paste style"), maxLines = 1) },
+          label = { Text(tr("Pegar estilo", "Paste style"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           colors =
             FilterChipDefaults.filterChipColors(
               selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,

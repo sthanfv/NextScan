@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.ui.theme.tr
 import java.util.Locale
@@ -174,6 +175,7 @@ private fun TactileWheelColumn(
       style = MaterialTheme.typography.labelSmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
     )
     Box(
       modifier =
@@ -242,6 +244,7 @@ private fun TactileWheelColumn(
                 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
               textAlign = TextAlign.Center,
               maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
         }

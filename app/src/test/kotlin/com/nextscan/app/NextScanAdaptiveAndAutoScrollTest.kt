@@ -270,4 +270,73 @@ class NextScanAdaptiveAndAutoScrollTest {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("resplandor_autoscroll_rango").assertDoesNotExist()
   }
+
+  @Test
+  fun resolucionesExtremasYValoresNoFinitosNoCausanRecortesNiNaN() {
+    // 280 dp + fontScale 2.0 + mdpi (160 dpi) y xxxhdpi (640 dpi) + tablet 1280×800
+    val extremeMdpi = resolveNextScanDisplayProfile(280.dp, 480.dp, fontScale = 2.0f, densityDpi = 160, smallestScreenWidthDp = 280)
+    assertEquals(DisplaySizeTier.ULTRA_COMPACT, extremeMdpi.tier)
+    assertEquals(2.0f, extremeMdpi.fontScale, 0.001f)
+    assertTrue(extremeMdpi.isShortHeight && extremeMdpi.useUltraCompactChrome)
+
+    val extremeXxxhdpi = resolveNextScanDisplayProfile(320.dp, 640.dp, fontScale = 1.8f, densityDpi = 640, smallestScreenWidthDp = 320)
+    assertEquals(DisplaySizeTier.ULTRA_COMPACT, extremeXxxhdpi.tier)
+    assertEquals(640, extremeXxxhdpi.densityDpi)
+
+    val hugeTablet = resolveNextScanDisplayProfile(1280.dp, 800.dp, fontScale = 0.85f, densityDpi = 320, smallestScreenWidthDp = 800)
+    assertEquals(DisplaySizeTier.LARGE, hugeTablet.tier)
+    assertEquals(DeviceFormFactor.LARGE_TABLET_OR_DESKTOP, hugeTablet.formFactor)
+    assertTrue(hugeTablet.isWideScreen)
+
+    // Resiliencia frente a NaN / Infinity y viewport diminuto en pantalla dividida
+    val nanProfile = resolveNextScanDisplayProfile(Float.NaN.dp, Float.POSITIVE_INFINITY.dp, fontScale = Float.NaN)
+    assertTrue(nanProfile.windowWidthDp.value.isFinite() && nanProfile.fontScale.isFinite())
+
+    val (minNan, maxNan) = computeAdaptiveFontBoundsSp(Float.NaN, Float.POSITIVE_INFINITY, Float.NaN, Float.NEGATIVE_INFINITY)
+    assertTrue(minNan.isFinite() && maxNan.isFinite() && minNan >= 7.5f && minNan <= maxNan)
+
+    val nanScroll = computeRangeAutoScrollStep(Offset.Unspecified, IntSize(1080, 1920), Float.NaN, 120f, 90f, 800f, 500f, true)
+    assertEquals(RangeAutoScrollStep.Idle, nanScroll)
+
+    // Viewport diminuto (< 86 px) no debe lanzar IllegalArgumentException en coerceIn
+    val tinyViewportStep = computeRangeAutoScrollStep(Offset(20f, 35f), IntSize(40, 40), 0.016f, 180f, 120f, 600f, 400f, true)
+    assertTrue(tinyViewportStep.panDeltaX.isFinite() && tinyViewportStep.panDeltaY.isFinite())
+
+    val nanNorm = screenPointToClampedPageNorm(Offset.Unspecified, Rect(0f, 0f, 100f, 100f), IntSize(100, 100), Float.NaN, 0f, 0f)
+    assertEquals(Offset(0.5f, 0.5f), nanNorm)
+
+    val nanBounds = computeCanvasPanBounds(Rect(0f, 0f, 100f, 100f), IntSize(100, 100), zoom = Float.NaN, edgeAllowancePx = Float.NaN)
+    assertEquals(0f, nanBounds.maxPanX, 0.001f)
+    assertEquals(0f, nanBounds.maxPanY, 0.001f)
+  }
+
+  @Test
+  fun uiExtremaEn280dpConXxxhdpiYFuente200SinSolapamientoVertical() {
+    composeRule.setContent {
+      CompositionLocalProvider(LocalDensity provides Density(density = 4f, fontScale = 2.0f)) {
+        NextScanTheme(darkTheme = false) {
+          Box(modifier = Modifier.width(280.dp).height(520.dp)) {
+            ProvideNextScanDisplayProfile {
+              Column(modifier = Modifier.fillMaxWidth()) {
+                DocumentsLibraryTopHeader(
+                  documentCount = 99, trashedCount = 5, biometricLockEnabled = true,
+                  onToggleBiometricLock = {}, onOpenVaultTools = {}, onOpenSettings = {}, onOpenTrash = {},
+                )
+                EditorFloatingActionBar(
+                  canMoveUp = true, canMoveDown = true, canDelete = true, onOpenViewer = {},
+                  onMoveUp = {}, onMoveDown = {}, onRotate = {}, onDuplicate = {}, onDelete = {},
+                  onOpenDirectStudio = {},
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    val settingsBounds = composeRule.onNodeWithTag("btn_ajustes_app").getUnclippedBoundsInRoot()
+    val studioBounds = composeRule.onNodeWithTag("btn_editor_direct_studio").getUnclippedBoundsInRoot()
+    assertTrue("Ajustes debe caber dentro de 280 dp incluso a 2.0× (right=${settingsBounds.right})", settingsBounds.right <= 281.dp)
+    assertTrue("Estudio Directo no debe solaparse con la cabecera superior", studioBounds.top >= settingsBounds.bottom - 1.dp)
+  }
 }

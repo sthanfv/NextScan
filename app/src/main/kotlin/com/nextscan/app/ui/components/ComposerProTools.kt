@@ -271,12 +271,13 @@ internal fun ComposerMultiLayerBar(
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.padding(end = 4.dp).testTag("txt_conteo_capas_lote"),
       )
       TextButton(onClick = onToggleSelectAll, modifier = Modifier.heightIn(min = 48.dp).testTag("btn_capas_seleccionar_todas")) {
         Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(4.dp))
-        Text(if (allSelected) tr("Ninguna", "None") else tr("Todas", "All"), maxLines = 1)
+        Text(if (allSelected) tr("Ninguna", "None") else tr("Todas", "All"), maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       FilledTonalButton(
         enabled = selectedCount > 0,
@@ -286,7 +287,7 @@ internal fun ComposerMultiLayerBar(
       ) {
         Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(4.dp))
-        Text(tr("Duplicar", "Duplicate"), maxLines = 1)
+        Text(tr("Duplicar", "Duplicate"), maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       FilledTonalButton(
         enabled = selectedCount > 0,
@@ -296,7 +297,7 @@ internal fun ComposerMultiLayerBar(
       ) {
         Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(4.dp))
-        Text(tr("Borrar", "Delete"), maxLines = 1)
+        Text(tr("Borrar", "Delete"), maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       IconButton(onClick = onClearMultiSelect, modifier = Modifier.testTag("btn_capas_salir_lote")) {
         Icon(Icons.Rounded.Close, contentDescription = tr("Salir de selección de capas", "Exit multi-layer selection"))
@@ -329,7 +330,7 @@ internal fun ComposerQuickGuideBanner(
         modifier = Modifier.weight(1f),
       )
       TextButton(onClick = onOpenGuide, modifier = Modifier.heightIn(min = 48.dp).testTag("btn_abrir_guia_rapida")) {
-        Text(tr("Ver", "View"), fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(tr("Ver", "View"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       IconButton(onClick = onDismissBanner, modifier = Modifier.testTag("btn_ocultar_banner_guia")) {
         Icon(Icons.Rounded.Close, contentDescription = tr("Ocultar guía rápida", "Hide quick guide"), modifier = Modifier.size(18.dp))

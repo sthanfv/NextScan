@@ -186,20 +186,20 @@ internal fun InlineColorTray(
       FilterChip(
         selected = coverBackground,
         onClick = { onToggleCoverBackground(!coverBackground) },
-        label = { Text(tr("Cubrir fondo", "Cover background"), maxLines = 1) },
+        label = { Text(tr("Cubrir fondo", "Cover background"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.heightIn(min = 48.dp),
       )
       if (coverBackground) {
         FilterChip(
           selected = useSampledPaper,
           onClick = { onToggleUseSampledPaper(true) },
-          label = { Text(tr("Tono papel", "Paper tone"), maxLines = 1) },
+          label = { Text(tr("Tono papel", "Paper tone"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.heightIn(min = 48.dp),
         )
         FilterChip(
           selected = !useSampledPaper,
           onClick = { onToggleUseSampledPaper(false) },
-          label = { Text(tr("Blanco", "White"), maxLines = 1) },
+          label = { Text(tr("Blanco", "White"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.heightIn(min = 48.dp),
         )
       }

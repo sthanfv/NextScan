@@ -88,6 +88,7 @@ internal fun TactileDateTimeInlineTray(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp).testTag("preview_fecha_hora_tactil"),
           )
         }
@@ -95,13 +96,13 @@ internal fun TactileDateTimeInlineTray(
           selected = selection.includeTime,
           onClick = { selection = selection.copy(includeTime = !selection.includeTime) },
           leadingIcon = { Icon(Icons.Rounded.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp)) },
-          label = { Text(tr("Hora", "Time"), maxLines = 1) },
+          label = { Text(tr("Hora", "Time"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.heightIn(min = 48.dp).testTag("chip_incluir_hora"),
         )
         AssistChip(
           onClick = { selection = TactileDateTimeSelection.now(includeTime = selection.includeTime) },
           leadingIcon = { Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp)) },
-          label = { Text(tr("Ahora", "Now"), maxLines = 1) },
+          label = { Text(tr("Ahora", "Now"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.heightIn(min = 48.dp).testTag("btn_fecha_ahora"),
         )
       }
@@ -112,7 +113,7 @@ internal fun TactileDateTimeInlineTray(
         modifier = Modifier.heightIn(min = 48.dp).testTag("btn_aplicar_fecha_hora"),
       ) {
         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(17.dp))
-        Text(tr(" Insertar", " Insert"), maxLines = 1)
+        Text(tr(" Insertar", " Insert"), maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       IconButton(onClick = onClose, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
         Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar selector", "Close picker"), modifier = Modifier.size(18.dp))
@@ -212,13 +213,13 @@ internal fun TactileDateTimePickerSheet(
           selected = selection.includeTime,
           onClick = { selection = selection.copy(includeTime = !selection.includeTime) },
           leadingIcon = { Icon(Icons.Rounded.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp)) },
-          label = { Text(tr("Incluir hora", "Include time")) },
+          label = { Text(tr("Incluir hora", "Include time"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.heightIn(min = 48.dp).testTag("chip_incluir_hora"),
         )
         AssistChip(
           onClick = { selection = TactileDateTimeSelection.now(includeTime = selection.includeTime) },
           leadingIcon = { Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp)) },
-          label = { Text(tr("Hoy / Ahora", "Today / Now")) },
+          label = { Text(tr("Hoy / Ahora", "Today / Now"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.heightIn(min = 48.dp).testTag("btn_fecha_ahora"),
         )
       }

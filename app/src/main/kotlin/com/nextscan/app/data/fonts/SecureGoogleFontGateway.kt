@@ -12,6 +12,7 @@ import java.net.URI
 import java.net.URLEncoder
 import java.net.UnknownHostException
 import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -135,6 +136,13 @@ class SecureGoogleFontGateway(
       val conn = (URI(url).toURL().openConnection() as? HttpsURLConnection)
         ?: throw SecurityException("Se bloqueó una conexión que no utiliza cifrado HTTPS.")
       return try {
+        conn.hostnameVerifier = HttpsURLConnection.getDefaultHostnameVerifier()
+        runCatching { SSLContext.getInstance("TLSv1.3") }
+          .recoverCatching { SSLContext.getInstance("TLSv1.2") }
+          .onSuccess { ctx ->
+            ctx.init(null, null, null)
+            conn.sslSocketFactory = ctx.socketFactory
+          }
         conn.requestMethod = "GET"
         conn.instanceFollowRedirects = false
         conn.connectTimeout = 7_500
@@ -142,6 +150,7 @@ class SecureGoogleFontGateway(
         conn.useCaches = false
         conn.setRequestProperty("User-Agent", userAgent)
         conn.setRequestProperty("Accept", "*/*")
+        conn.setRequestProperty("Cache-Control", "no-store")
 
         val status = conn.responseCode
         if (status in 300..399) {

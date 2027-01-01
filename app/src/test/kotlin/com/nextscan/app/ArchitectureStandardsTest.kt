@@ -274,4 +274,47 @@ class ArchitectureStandardsTest {
     }
     assertTrue("Sentencias empaquetadas con ';' detectadas:\n${violations.joinToString("\n")}", violations.isEmpty())
   }
+
+  @Test
+  fun gradleManifiestoYDetektGarantizanSoporteMultiDensidadYAuditoriaCompose() {
+    val root = projectRoot()
+    val appGradle = File(root, "app/build.gradle.kts").readText()
+    assertTrue("app/build.gradle.kts debe habilitar vectorDrawables", appGradle.contains("useSupportLibrary = true"))
+    assertTrue(
+      "app/build.gradle.kts debe habilitar split por densidad en AAB",
+      Regex("""density\s*\{\s*enableSplit\s*=\s*true\s*\}""").containsMatchIn(appGradle),
+    )
+    assertTrue(
+      "app/build.gradle.kts debe preservar idiomas ES/EN en AAB",
+      Regex("""language\s*\{\s*enableSplit\s*=\s*false\s*\}""").containsMatchIn(appGradle),
+    )
+    assertTrue("app/build.gradle.kts debe exponer ADAPTIVE_MULTI_DENSITY_ENABLED", appGradle.contains("ADAPTIVE_MULTI_DENSITY_ENABLED"))
+    assertTrue("app/build.gradle.kts debe configurar source.setFrom en detekt", appGradle.contains("source.setFrom("))
+
+    val manifest = File(root, "app/src/main/AndroidManifest.xml").readText()
+    assertTrue("AndroidManifest debe declarar <supports-screens> con anyDensity=true", manifest.contains("android:anyDensity=\"true\""))
+    assertTrue("MainActivity debe declarar density|fontScale en configChanges", manifest.contains("density|fontScale"))
+
+    val detektYml = File(root, "config/detekt/detekt.yml").readText()
+    listOf(
+      "ComposeTextOverflowGuard:",
+      "ComposeFixedHeightClipGuard:",
+      "ComposeSelectorTouchAndOverlapGuard:",
+    ).forEach { ruleKey ->
+      assertTrue("detekt.yml debe activar $ruleKey", detektYml.contains(ruleKey))
+    }
+
+    // Verifica verificación de hostname TLS explícita en las 3 pasarelas HTTPS autorizadas
+    val gateways =
+      listOf(
+        "app/src/main/kotlin/com/nextscan/app/data/fonts/SecureGoogleFontGateway.kt",
+        "app/src/main/kotlin/com/nextscan/app/data/updates/SecureAppUpdateChecker.kt",
+        "app/src/main/kotlin/com/nextscan/app/data/ocr/SecureOcrLanguageGateway.kt",
+      )
+    gateways.forEach { rel ->
+      val text = File(root, rel).readText()
+      assertTrue("$rel debe fijar hostnameVerifier por defecto", text.contains("getDefaultHostnameVerifier()"))
+      assertTrue("$rel debe desactivar caché HTTP (no-store)", text.contains("no-store"))
+    }
+  }
 }

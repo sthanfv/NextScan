@@ -169,3 +169,11 @@ nextscan:
     maxLines: 400
   NoSemicolons:
     active: true
+  ComposeTextOverflowGuard:
+    active: true
+  ComposeFixedHeightClipGuard:
+    active: true
+    maxRigidHeightDp: 72
+  ComposeSelectorTouchAndOverlapGuard:
+    active: true
+    minTouchTargetDp: 48

@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.data.export.ExportConversionFormat
 import com.nextscan.app.data.storage.RecoverableDraftInfo
@@ -90,10 +91,10 @@ fun RecoverableDraftBanner(
         )
       }
       TextButton(onClick = onDiscardDraft, modifier = Modifier.testTag("btn_descartar_borrador")) {
-        Text(s.tr("Descartar", "Discard"), maxLines = 1)
+        Text(s.tr("Descartar", "Discard"), maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       TextButton(onClick = onResumeDraft, modifier = Modifier.testTag("btn_recuperar_borrador")) {
-        Text(s.tr("Continuar", "Resume"), fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(s.tr("Continuar", "Resume"), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
   }

@@ -28,9 +28,12 @@ fun computeAdaptiveFontBoundsSp(
   minRatio: Float = 0.72f,
   absoluteMinSp: Float = 8.5f,
 ): Pair<Float, Float> {
-  val safeBase = baseFontSizeSp.coerceIn(9f, 40f)
-  val scaledMax = (safeBase * typographyScale.coerceIn(0.80f, 1.05f)).coerceAtLeast(absoluteMinSp)
-  val computedMin = (scaledMax * minRatio.coerceIn(0.55f, 0.95f)).coerceAtLeast(absoluteMinSp)
+  val safeAbsMin = absoluteMinSp.takeIf { it.isFinite() }?.coerceIn(7.5f, 20f) ?: 8.5f
+  val safeBase = (baseFontSizeSp.takeIf { it.isFinite() } ?: 14f).coerceIn(9f, 40f)
+  val safeScale = (typographyScale.takeIf { it.isFinite() } ?: 1f).coerceIn(0.80f, 1.05f)
+  val safeMinRatio = (minRatio.takeIf { it.isFinite() } ?: 0.72f).coerceIn(0.55f, 0.95f)
+  val scaledMax = (safeBase * safeScale).coerceAtLeast(safeAbsMin)
+  val computedMin = (scaledMax * safeMinRatio).coerceAtLeast(safeAbsMin)
   return computedMin.coerceAtMost(scaledMax) to scaledMax
 }
 
@@ -60,25 +63,25 @@ fun AdaptiveSingleLineText(
 
   val rawBaseSp =
     when {
-      fontSize.isSpecified -> fontSize.value
-      style.fontSize.isSpecified -> style.fontSize.value
+      fontSize.isSpecified && fontSize.value.isFinite() -> fontSize.value
+      style.fontSize.isSpecified && style.fontSize.value.isFinite() -> style.fontSize.value
       else -> 14f
     }
   val scale = if (respectDisplayScale) display.typographyScale else 1f
   val (autoMinSp, autoMaxSp) = computeAdaptiveFontBoundsSp(rawBaseSp, scale)
   val finalMaxSp = autoMaxSp
   val finalMinSp =
-    if (minFontSize.isSpecified) minFontSize.value.coerceIn(7.5f, finalMaxSp)
+    if (minFontSize.isSpecified && minFontSize.value.isFinite()) minFontSize.value.coerceIn(7.5f, finalMaxSp)
     else autoMinSp
 
+  // Restablece lineHeight con copy() para que escale proporcionalmente al tamaño elegido por TextAutoSize
   val mergedStyle =
-    style.merge(
-      TextStyle(
-        fontSize = finalMaxSp.sp,
-        fontWeight = fontWeight ?: style.fontWeight,
-        fontStyle = fontStyle ?: style.fontStyle,
-        textAlign = textAlign ?: style.textAlign,
-      ),
+    style.copy(
+      fontSize = finalMaxSp.sp,
+      lineHeight = TextUnit.Unspecified,
+      fontWeight = fontWeight ?: style.fontWeight,
+      fontStyle = fontStyle ?: style.fontStyle,
+      textAlign = textAlign ?: style.textAlign,
     )
 
   BasicText(

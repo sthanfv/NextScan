@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.domain.model.DocumentMarginPreset
 import com.nextscan.app.domain.model.PdfPageFormat
@@ -74,12 +75,24 @@ internal fun RichDocPageSetupSheet(
             PdfPageFormat.CARTA -> tr("Carta", "Letter")
             PdfPageFormat.OFICIO -> tr("Oficio", "Legal")
           }
-          FilterChip(selected = current.pageFormat == fmt, onClick = { current = current.copy(pageFormat = fmt) }, label = { Text(fmtLabel) })
+          FilterChip(
+            selected = current.pageFormat == fmt,
+            onClick = { current = current.copy(pageFormat = fmt) },
+            label = { Text(fmtLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+          )
         }
       }
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = !current.landscape, onClick = { current = current.copy(landscape = false) }, label = { Text(tr("Vertical", "Portrait")) })
-        FilterChip(selected = current.landscape, onClick = { current = current.copy(landscape = true) }, label = { Text(tr("Horizontal", "Landscape")) })
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        FilterChip(
+          selected = !current.landscape,
+          onClick = { current = current.copy(landscape = false) },
+          label = { Text(tr("Vertical", "Portrait"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        )
+        FilterChip(
+          selected = current.landscape,
+          onClick = { current = current.copy(landscape = true) },
+          label = { Text(tr("Horizontal", "Landscape"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        )
       }
       Text(tr("Márgenes profesionales", "Page margins"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
@@ -93,7 +106,7 @@ internal fun RichDocPageSetupSheet(
           FilterChip(
             selected = current.marginPreset == m,
             onClick = { current = current.copy(marginPreset = m) },
-            label = { Text(mLabel) },
+            label = { Text(mLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
           )
         }
       }
@@ -105,7 +118,11 @@ internal fun RichDocPageSetupSheet(
             RichDocFontFamily.SERIF -> tr(ff.labelEs, "Classic Serif (Times)")
             RichDocFontFamily.MONO -> tr(ff.labelEs, "Monospace (Courier)")
           }
-          FilterChip(selected = current.fontFamily == ff, onClick = { current = current.copy(fontFamily = ff) }, label = { Text(ffLabel) })
+          FilterChip(
+            selected = current.fontFamily == ff,
+            onClick = { current = current.copy(fontFamily = ff) },
+            label = { Text(ffLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+          )
         }
       }
       OutlinedTextField(
@@ -137,7 +154,7 @@ internal fun RichDocPageSetupSheet(
             FilterChip(
               selected = current.folder == f,
               onClick = { current = current.copy(folder = f) },
-              label = { Text(f.ifBlank { tr("Sin carpeta", "No folder") }) },
+              label = { Text(f.ifBlank { tr("Sin carpeta", "No folder") }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
           }
         }

@@ -273,7 +273,7 @@ fun TrashBottomSheet(
         ) {
           Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.size(8.dp))
-          Text(s.tr("Vaciar papelera (${trashedDocuments.size})", "Empty trash (${trashedDocuments.size})"), maxLines = 1)
+          Text(s.tr("Vaciar papelera (${trashedDocuments.size})", "Empty trash (${trashedDocuments.size})"), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }
 

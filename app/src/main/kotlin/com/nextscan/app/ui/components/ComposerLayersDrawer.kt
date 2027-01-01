@@ -163,7 +163,7 @@ internal fun ComposerLayersSideDrawer(
           ) {
             Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text(tr("Seleccionar varias", "Select multiple"), maxLines = 1)
+            Text(tr("Seleccionar varias", "Select multiple"), maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
@@ -290,7 +290,7 @@ private fun LayerSideRowCard(
           Icon(icon, contentDescription = typeLabel, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(16.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
-          Text(typeLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+          Text(typeLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
           Text(
             text = preview,
             style = MaterialTheme.typography.labelSmall,
@@ -348,7 +348,7 @@ private fun LayerSideRowCard(
           TextButton(onClick = onDelete, modifier = Modifier.heightIn(min = 48.dp).testTag("btn_capa_eliminar")) {
             Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(15.dp))
             Spacer(modifier = Modifier.width(3.dp))
-            Text(tr("Borrar", "Delete"), color = MaterialTheme.colorScheme.error, maxLines = 1)
+            Text(tr("Borrar", "Delete"), color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         }
       }

@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.ui.theme.tr
 
@@ -81,21 +82,21 @@ fun AppendPagesDialog(
             FilterChip(
               selected = scaleFraction == frac,
               onClick = { scaleFraction = frac },
-              label = { Text(label) },
+              label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
           }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           FilterChip(
             selected = preserveOriginal,
             onClick = { preserveOriginal = true },
-            label = { Text(tr("Original sin pérdida", "Lossless original")) },
+            label = { Text(tr("Original sin pérdida", "Lossless original"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           )
           FilterChip(
             selected = !preserveOriginal,
             onClick = { preserveOriginal = false },
-            label = { Text(tr("Ligera A4", "Lightweight A4")) },
+            label = { Text(tr("Ligera A4", "Lightweight A4"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           )
         }
         Text(
@@ -136,12 +137,12 @@ fun AppendPagesDialog(
           OutlinedButton(onClick = onAppendExternalPdf, modifier = Modifier.weight(1f)) {
             Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(17.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text(tr("Otro PDF", "Another PDF"))
+            Text(tr("Otro PDF", "Another PDF"), maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
           OutlinedButton(onClick = onAppendBlankPage, modifier = Modifier.weight(1f)) {
             Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(17.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text(tr("Hoja blanca", "Blank page"))
+            Text(tr("Hoja blanca", "Blank page"), maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         }
 

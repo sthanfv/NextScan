@@ -283,7 +283,7 @@ internal fun ComposerInlineFormatBar(
             selected = expandedTray == InlineExpandTray.SIZE,
             onClick = { expandedTray = toggleTray(expandedTray, InlineExpandTray.SIZE) },
             leadingIcon = { Icon(Icons.Rounded.FormatSize, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            label = { Text(sizeLabel, maxLines = 1) },
+            label = { Text(sizeLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_tamano"),
           )
           FilterChip(
@@ -299,7 +299,7 @@ internal fun ComposerInlineFormatBar(
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
               )
             },
-            label = { Text(tr("Color", "Color"), maxLines = 1) },
+            label = { Text(tr("Color", "Color"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_color"),
           )
           FilterChip(
@@ -315,21 +315,21 @@ internal fun ComposerInlineFormatBar(
             selected = expandedTray == InlineExpandTray.SPACING,
             onClick = { expandedTray = toggleTray(expandedTray, InlineExpandTray.SPACING) },
             leadingIcon = { Icon(Icons.Rounded.FormatLineSpacing, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            label = { Text(tr("Espaciado", "Spacing"), maxLines = 1) },
+            label = { Text(tr("Espaciado", "Spacing"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_espaciado"),
           )
           FilterChip(
             selected = expandedTray == InlineExpandTray.DATETIME,
             onClick = { expandedTray = toggleTray(expandedTray, InlineExpandTray.DATETIME) },
             leadingIcon = { Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            label = { Text(tr("Fecha/Hora", "Date/Time"), maxLines = 1) },
+            label = { Text(tr("Fecha/Hora", "Date/Time"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_fecha_hora"),
           )
           FilterChip(
             selected = expandedTray == InlineExpandTray.UTILS,
             onClick = { expandedTray = toggleTray(expandedTray, InlineExpandTray.UTILS) },
             leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            label = { Text(tr("Texto+", "Text+"), maxLines = 1) },
+            label = { Text(tr("Texto+", "Text+"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_utilidades"),
           )
           ComposerInlineCapacityChip(
@@ -342,7 +342,7 @@ internal fun ComposerInlineFormatBar(
               selected = true,
               onClick = { onSplitIntoPages(paginationPlan) },
               leadingIcon = { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(16.dp)) },
-              label = { Text(tr("$totalSheets hojas · Dividir", "$totalSheets pages · Split"), maxLines = 1) },
+              label = { Text(tr("$totalSheets hojas · Dividir", "$totalSheets pages · Split"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
               colors =
                 FilterChipDefaults.filterChipColors(
                   selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,

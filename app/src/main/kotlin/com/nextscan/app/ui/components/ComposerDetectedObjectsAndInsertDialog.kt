@@ -129,6 +129,7 @@ internal fun ComposerDetectedImagesOverlay(
               fontSize = 9.sp,
               fontWeight = FontWeight.SemiBold,
               maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
         }
@@ -311,7 +312,13 @@ private fun InsertPositionOption(
       Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
       Column(modifier = Modifier.weight(1f)) {
         Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Text(
+          text = subtitle,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
     }
   }

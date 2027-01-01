@@ -58,10 +58,18 @@ internal fun computeRangeAutoScrollStep(
   maxSpeedXPxPerSec: Float,
   allowHorizontal: Boolean,
 ): RangeAutoScrollStep {
-  if (viewport.width <= 0 || viewport.height <= 0 || dtSeconds <= 0f) return RangeAutoScrollStep.Idle
+  val inputsFinite =
+    fingerScreen.x.isFinite() && fingerScreen.y.isFinite() && dtSeconds.isFinite() &&
+      edgeZoneYPx.isFinite() && edgeZoneXPx.isFinite() &&
+      maxSpeedYPxPerSec.isFinite() && maxSpeedXPxPerSec.isFinite()
+  if (!inputsFinite || viewport.width <= 0 || viewport.height <= 0 || dtSeconds <= 0f) {
+    return RangeAutoScrollStep.Idle
+  }
   val clampedDt = dtSeconds.coerceIn(0.001f, 0.05f)
-  val zoneY = edgeZoneYPx.coerceIn(24f, viewport.height * 0.28f)
-  val zoneX = edgeZoneXPx.coerceIn(20f, viewport.width * 0.22f)
+  val maxZoneY = (viewport.height * 0.28f).coerceAtLeast(1f)
+  val maxZoneX = (viewport.width * 0.22f).coerceAtLeast(1f)
+  val zoneY = edgeZoneYPx.coerceIn(minOf(24f, maxZoneY), maxZoneY)
+  val zoneX = edgeZoneXPx.coerceIn(minOf(20f, maxZoneX), maxZoneX)
 
   val distTop = fingerScreen.y
   val distBottom = viewport.height - fingerScreen.y
@@ -132,7 +140,13 @@ internal fun screenPointToClampedPageNorm(
   panX: Float,
   panY: Float,
 ): Offset {
-  if (viewport.width <= 0 || viewport.height <= 0 || fittedRect.width <= 1f || fittedRect.height <= 1f) {
+  val validInputs =
+    screenPoint.x.isFinite() && screenPoint.y.isFinite() &&
+      zoom.isFinite() && panX.isFinite() && panY.isFinite() &&
+      fittedRect.left.isFinite() && fittedRect.top.isFinite() &&
+      fittedRect.width.isFinite() && fittedRect.height.isFinite()
+  val hasCanvas = viewport.width > 0 && viewport.height > 0 && fittedRect.width > 1f && fittedRect.height > 1f
+  if (!validInputs || !hasCanvas) {
     return Offset(0.5f, 0.5f)
   }
   val safeZoom = zoom.coerceAtLeast(0.5f)

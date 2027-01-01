@@ -12,6 +12,13 @@ class NextScanRuleSetProvider : RuleSetProvider {
   override fun instance(): RuleSet =
     RuleSet(
       id = ruleSetId,
-      rules = listOf(::MaxFileLines, ::NoSemicolons),
+      rules =
+        listOf(
+          ::MaxFileLines,
+          ::NoSemicolons,
+          ::ComposeTextOverflowGuard,
+          ::ComposeFixedHeightClipGuard,
+          ::ComposeSelectorTouchAndOverlapGuard,
+        ),
     )
 }

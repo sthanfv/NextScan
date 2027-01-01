@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -118,15 +119,10 @@ fun CameraViewportCard(
           verticalArrangement = Arrangement.Center,
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          Text(
-            tr("Activa la cámara para escanear documentos", "Enable camera to scan documents"),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-          )
+          val prompt = tr("Activa la cámara para escanear documentos", "Enable camera to scan documents")
+          Text(prompt, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
           Spacer(modifier = Modifier.height(10.dp))
-          Button(onClick = onRequestPermission, modifier = Modifier.testTag("btn_permitir_camara")) {
-            Text(tr("Permitir cámara", "Allow camera"))
-          }
+          Button(onClick = onRequestPermission, modifier = Modifier.testTag("btn_permitir_camara")) { Text(tr("Permitir cámara", "Allow camera")) }
         }
       }
     }
@@ -373,7 +369,8 @@ fun ScannedBatchThumbCard(
         ScanFilterMode.ESCALA_GRISES -> tr(page.filterMode.label, "Grayscale")
         else -> page.filterMode.label
       }
-      Text(tr("Pág. ${index + 1} • $filterLabel", "P. ${index + 1} • $filterLabel"), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+      val pageTitle = tr("Pág. ${index + 1} • $filterLabel", "P. ${index + 1} • $filterLabel")
+      Text(pageTitle, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
         IconButton(onClick = { onMove(-1) }, enabled = index > 0, modifier = Modifier.testTag("btn_lote_izq_${page.id}")) {
           Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Mover atrás", "Move earlier"), modifier = Modifier.size(18.dp))

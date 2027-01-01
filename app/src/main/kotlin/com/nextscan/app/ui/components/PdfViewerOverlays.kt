@@ -239,7 +239,7 @@ fun ViewerBottomGlassCapsule(
               activeTrackColor = viewerAccent,
               inactiveTrackColor = Color.White.copy(alpha = 0.24f),
             ),
-          modifier = Modifier.fillMaxWidth().height(28.dp),
+          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         )
       }
       Row(

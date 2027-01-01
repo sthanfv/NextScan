@@ -287,6 +287,7 @@ fun LibraryHeaderStatusPills(
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onErrorContainer,
               maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
         }

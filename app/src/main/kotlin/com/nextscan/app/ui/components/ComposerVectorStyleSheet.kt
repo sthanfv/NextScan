@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.domain.model.PageComposerLayer
@@ -101,7 +102,7 @@ internal fun ComposerVectorStyleSheet(
             value = layer.strokeWidthPt,
             onValueChange = { v -> onUpdateShape(layer.copy(strokeWidthPt = (v * 2f).roundToInt() / 2f)) },
             valueRange = 1.5f..6.0f,
-            modifier = Modifier.fillMaxWidth().height(26.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
           )
           val opPct = (layer.opacity * 100f).roundToInt()
           Text(
@@ -117,7 +118,7 @@ internal fun ComposerVectorStyleSheet(
               onUpdateShape(layer.copy(opacity = clamped, fillAlpha = 0.24f))
             },
             valueRange = 0.15f..1.0f,
-            modifier = Modifier.fillMaxWidth().height(26.dp).testTag("slider_opacidad_forma"),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("slider_opacidad_forma"),
           )
           if (layer.kind.supportsFill) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -151,21 +152,27 @@ internal fun ComposerVectorStyleSheet(
                 val nextDate = if (layer.dateLabel.isNullOrBlank()) formatTodayStampDate() else null
                 onUpdateStamp(layer.copy(dateLabel = nextDate))
               },
-              label = { Text(tr("Mostrar fecha", "Show date")) },
+              label = { Text(tr("Mostrar fecha", "Show date"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
               modifier = Modifier.heightIn(min = 48.dp),
             )
             if (!layer.dateLabel.isNullOrBlank()) {
               AssistChip(
                 onClick = { showStampDatePicker = true },
                 leadingIcon = { Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text(layer.dateLabel) },
+                label = { Text(layer.dateLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("btn_sello_ajustar_fecha_hora"),
               )
             }
             FilterChip(
               selected = layer.tilted,
               onClick = { onUpdateStamp(layer.copy(tilted = !layer.tilted)) },
-              label = { Text(if (layer.tilted) tr("Inclinado (-12°)", "Tilted (-12°)") else tr("Recto (0°)", "Straight (0°)")) },
+              label = {
+                Text(
+                  if (layer.tilted) tr("Inclinado (-12°)", "Tilted (-12°)") else tr("Recto (0°)", "Straight (0°)"),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              },
               modifier = Modifier.heightIn(min = 48.dp),
             )
           }
@@ -191,8 +198,8 @@ internal fun ComposerVectorStyleSheet(
                 FilterChip(
                   selected = layer.fontId == font.id,
                   onClick = { onUpdateStamp(layer.copy(fontId = font.id)) },
-                  label = { Text(font.displayName) },
-                  modifier = Modifier.testTag("chip_fuente_sello_${font.id}"),
+                  label = { Text(font.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                  modifier = Modifier.heightIn(min = 48.dp).testTag("chip_fuente_sello_${font.id}"),
                 )
               }
             }

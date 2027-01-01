@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nextscan.app.core.MemoryGuard
 import com.nextscan.app.data.ocr.OfficialOcrPackOption
@@ -246,7 +247,11 @@ fun OcrLanguagesManagerSheet(
                   ) {
                     Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isThisDownloading) "$downloadProgressPct%" else strings.tr("Descargar", "Download"), maxLines = 1)
+                    Text(
+                      text = if (isThisDownloading) "$downloadProgressPct%" else strings.tr("Descargar", "Download"),
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
                   }
                 }
                 if (isThisDownloading) {
