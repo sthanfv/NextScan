@@ -4,6 +4,18 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.6.5] - 2027-01-01
+
+### Añadido
+- **Selección libre con las 2 gotas dentro de párrafos y formato por tramos:** ahora puedes marcar cualquier frase o varias líneas dentro de un párrafo y poner **solo ese tramo en negrita, cursiva o en otro color** sin cubrirlo con un resaltador.
+- **Reordenar capas arrastrando con el dedo:** en el panel de capas puedes mantener presionada la pestaña de cualquier elemento y subirlo o bajarlo directamente para elegir qué va delante o detrás.
+- **Explorador de PDFs del teléfono y Visor mejorado:** abre y busca documentos guardados en el equipo, salta directo a resultados dentro del archivo, usa lectura continua o de 2 páginas, recorte inteligente de márgenes, modo lectura limpia y lectura en voz alta sin conexión.
+- **Herramientas avanzadas para tus PDFs:** repara archivos dañados, compara dos versiones página por página, divide documentos por peso o cada cierto número de hojas, aplana firmas y formularios, rellena formularios con tus datos frecuentes y crea o estampa sellos personalizados.
+
+### Mejorado
+- **Ventanas y paneles más transparentes:** ajustado el efecto cristal del panel de capas y barras flotantes para ver mejor el documento detrás manteniendo la lectura nítida.
+- **Mayor seguridad al abrir enlaces y formularios** con confirmación clara antes de abrir direcciones externas.
+
 ## [2.6.4] - 2026-12-31
 
 ### Añadido
@@ -466,6 +478,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sthanfv/NextScan/compare/v1.6.4...v1.7.0
 [1.6.4]: https://github.com/sthanfv/NextScan/compare/v1.6.3...v1.6.4
+[2.6.5]: https://github.com/sthanfv/NextScan/compare/v2.6.4...v2.6.5
 [2.6.4]: https://github.com/sthanfv/NextScan/compare/v2.6.3...v2.6.4
 [2.6.3]: https://github.com/sthanfv/NextScan/compare/v2.6.2...v2.6.3
 [2.6.2]: https://github.com/sthanfv/NextScan/compare/v2.6.1...v2.6.2

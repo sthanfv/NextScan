@@ -38,7 +38,7 @@ struct StyledRun {
 
 struct FontVariantEntry {
     res_name: String,
-    widths: [u16; 256],
+    widths: [u16; 224],
     synthetic_skew: f32,
 }
 

@@ -2154,3 +2154,13 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - Versión subida a **`2.6.4` (`VERSION_CODE = 47`)** en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` y `README.md`.
 - `CHANGELOG.md` y notas del Release redactados en **lenguaje sencillo y cotidiano para usuarios**, sin jerga técnica.
 - Validación completa y compilación de APK Release ejecutadas con `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`.
+
+---
+
+## Cierre Release oficial — NextScan `v2.6.5` (`versionCode = 48`, 2027-01-01)
+
+### Qué se incorporó, corrigió y publicó
+- Incorporado el commit `041d243` de `origin/main` (Explorador local de PDFs, Visor Élite con búsqueda/índice/reflow/TTS, herramientas avanzadas Fase 2 y Fase 3, selección nativa con 2 gotas + formato parcial `RichTextSpan`, arrastre vertical en panel de capas con resorte Material Motion, mayor transparencia «Cristal Vivo» y remediación de 8 hallazgos forenses).
+- **Corrección Rust en `pdf_rich_spans.rs`:** ajustado `FontVariantEntry.widths` de `[u16; 256]` a `[u16; 224]` para coincidir con `embed_font_with_metrics` y `measure_winansi_line_width`.
+- Recompiladas librerías nativas Rust (`arm64-v8a` y `armeabi-v7a`) con el nuevo módulo `pdf_rich_spans` y símbolo JNI `nativeApplyRichTextBoxSpannedOnPdf`.
+- Versión subida a **`2.6.5` (`VERSION_CODE = 48`)** en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` y `README.md` (notas en lenguaje sencillo y claro).
