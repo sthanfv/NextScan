@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
@@ -83,6 +84,7 @@ internal fun DocumentActionsBottomSheet(
   onShare: () -> Unit,
   onRequestDelete: () -> Unit,
   onTogglePin: () -> Unit = {},
+  onOpenAdvancedTools: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -209,6 +211,14 @@ internal fun DocumentActionsBottomSheet(
       SheetActionRow(Icons.Rounded.Transform, strings.actionConvert) {
         onDismiss()
         onOpenConverter()
+      }
+      SheetActionRow(
+        Icons.Rounded.AutoFixHigh,
+        strings.tr("Arsenal PDF Avanzado", "Advanced PDF Arsenal"),
+        modifier = Modifier.testTag("accion_doc_arsenal_fase2"),
+      ) {
+        onDismiss()
+        onOpenAdvancedTools()
       }
       SheetActionRow(
         Icons.Rounded.FindInPage,

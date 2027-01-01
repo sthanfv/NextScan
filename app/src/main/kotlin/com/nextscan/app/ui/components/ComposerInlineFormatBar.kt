@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -110,12 +111,18 @@ internal fun ComposerInlineFormatBar(
   pageHeightPt: Float = 842f,
   onSplitWithReflow: ((List<String>, List<PageComposerLayer.TextBox>) -> Unit)? = null,
   onNotice: (String, Boolean) -> Unit = { _, _ -> },
+  inlineSelection: TextRange = TextRange.Zero,
 ) {
   val context = LocalContext.current
   val s = nextScanStrings()
   var expandedTray by remember(layer.id) { mutableStateOf(InlineExpandTray.NONE) }
   var showOverflowAssistant by remember(layer.id) { mutableStateOf(false) }
   val activeFont = availableFonts.firstOrNull { it.id == layer.fontId } ?: selectedFont
+  val hasPartialRange = ComposerInlineSpanActions.hasActiveRange(layer, inlineSelection)
+  val partialCount = ComposerInlineSpanActions.selectedCharCount(layer, inlineSelection)
+  val effectiveBold = ComposerInlineSpanActions.isEffectiveBold(layer, inlineSelection)
+  val effectiveItalic = ComposerInlineSpanActions.isEffectiveItalic(layer, inlineSelection)
+  val effectiveRgb = ComposerInlineSpanActions.effectiveRgb(layer, inlineSelection)
   val overflowAnalysis =
     remember(layer, detectedLines, allPageLayers, pageHeightPt) {
       PageTextOverflowPlanner.analyze(layer, detectedLines, allPageLayers, pageHeightPt = pageHeightPt)
@@ -161,11 +168,11 @@ internal fun ComposerInlineFormatBar(
                 onClose = { expandedTray = InlineExpandTray.NONE },
               )
             InlineExpandTray.COLOR -> InlineColorTray(
-              textRgb = layer.textRgb,
+              textRgb = effectiveRgb,
               detectedInkRgb = detectedInkRgb,
               coverBackground = layer.coverBackground,
               useSampledPaper = useSampledPaper,
-              onSelectTextRgb = { rgb -> onUpdateTextBox(true) { it.copy(textRgb = rgb) } },
+              onSelectTextRgb = { rgb -> onUpdateTextBox(true) { ComposerInlineSpanActions.applyTextRgb(it, inlineSelection, rgb) } },
               onToggleCoverBackground = { on -> onUpdateTextBox(true) { it.copy(coverBackground = on) } },
               onToggleUseSampledPaper = onToggleUseSampledPaper,
               onClose = { expandedTray = InlineExpandTray.NONE },
@@ -251,33 +258,41 @@ internal fun ComposerInlineFormatBar(
               ComposerTextAlignment.RIGHT to Icons.AutoMirrored.Rounded.FormatAlignRight,
               ComposerTextAlignment.JUSTIFY to Icons.Rounded.FormatAlignJustify,
             )
+          if (hasPartialRange) {
+            Surface(
+              shape = RoundedCornerShape(10.dp),
+              color = MaterialTheme.colorScheme.primaryContainer,
+              modifier = Modifier.testTag("badge_seleccion_parcial_inline"),
+            ) {
+              Text(
+                text = tr("Sel. $partialCount", "Sel. $partialCount"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              )
+            }
+          }
           alignIcons.forEach { (alignOpt, vec) ->
             FilledTonalIconToggleButton(
               checked = layer.alignment == alignOpt,
               onCheckedChange = { onUpdateTextBox(true) { it.copy(alignment = alignOpt) } },
               modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_burbuja_align_${alignOpt.name.lowercase()}"),
             ) {
-              Icon(
-                vec,
-                contentDescription = tr("Alinear ${alignOpt.labelEs}", "Align ${alignOpt.name.lowercase()}"),
-                modifier = Modifier.size(19.dp),
-              )
+              Icon(vec, contentDescription = tr("Alinear ${alignOpt.labelEs}", "Align ${alignOpt.name.lowercase()}"), modifier = Modifier.size(19.dp))
             }
           }
           FilledTonalIconToggleButton(
-            checked = layer.isBold,
-            onCheckedChange = { onUpdateTextBox(true) { autoFitTextBoxToContent(it.copy(isBold = !it.isBold)) } },
+            checked = effectiveBold,
+            onCheckedChange = { onUpdateTextBox(true) { ComposerInlineSpanActions.toggleBold(it, inlineSelection) } },
             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_burbuja_negrita"),
-          ) {
-            Icon(Icons.Rounded.FormatBold, contentDescription = tr("Negrita", "Bold"), modifier = Modifier.size(19.dp))
-          }
+          ) { Icon(Icons.Rounded.FormatBold, contentDescription = tr("Negrita", "Bold"), modifier = Modifier.size(19.dp)) }
           FilledTonalIconToggleButton(
-            checked = layer.isItalic,
-            onCheckedChange = { onUpdateTextBox(true) { it.copy(isItalic = !it.isItalic) } },
+            checked = effectiveItalic,
+            onCheckedChange = { onUpdateTextBox(true) { ComposerInlineSpanActions.toggleItalic(it, inlineSelection) } },
             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_burbuja_cursiva"),
-          ) {
-            Icon(Icons.Rounded.FormatItalic, contentDescription = tr("Cursiva", "Italic"), modifier = Modifier.size(19.dp))
-          }
+          ) { Icon(Icons.Rounded.FormatItalic, contentDescription = tr("Cursiva", "Italic"), modifier = Modifier.size(19.dp)) }
           val sizeLabel = String.format(Locale.US, "%.0f pt", layer.fontSizePt)
           FilterChip(
             selected = expandedTray == InlineExpandTray.SIZE,
@@ -291,12 +306,8 @@ internal fun ComposerInlineFormatBar(
             onClick = { expandedTray = toggleTray(expandedTray, InlineExpandTray.COLOR) },
             leadingIcon = {
               Box(
-                modifier =
-                  Modifier
-                    .size(14.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF000000L or layer.textRgb.toLong()))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                modifier = Modifier.size(14.dp).clip(CircleShape).background(Color(0xFF000000L or effectiveRgb.toLong()))
+                  .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
               )
             },
             label = { Text(tr("Color", "Color"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -306,9 +317,7 @@ internal fun ComposerInlineFormatBar(
             selected = expandedTray == InlineExpandTray.FONT,
             onClick = { expandedTray = toggleTray(expandedTray, InlineExpandTray.FONT) },
             leadingIcon = { Icon(Icons.Rounded.TextFields, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            label = {
-              Text(activeFont.displayName.substringBefore(" "), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            },
+            label = { Text(activeFont.displayName.substringBefore(" "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_fuente"),
           )
           FilterChip(
@@ -332,10 +341,7 @@ internal fun ComposerInlineFormatBar(
             label = { Text(tr("Texto+", "Text+"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_utilidades"),
           )
-          ComposerInlineCapacityChip(
-            analysis = overflowAnalysis,
-            onClick = { showOverflowAssistant = true },
-          )
+          ComposerInlineCapacityChip(analysis = overflowAnalysis, onClick = { showOverflowAssistant = true })
           if (canSplitIntoPages && paginationPlan.requiresExtraPages && paginationPlan.isWithinLimits) {
             val totalSheets = paginationPlan.chunks.size
             FilterChip(
@@ -343,19 +349,17 @@ internal fun ComposerInlineFormatBar(
               onClick = { onSplitIntoPages(paginationPlan) },
               leadingIcon = { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(16.dp)) },
               label = { Text(tr("$totalSheets hojas · Dividir", "$totalSheets pages · Split"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-              colors =
-                FilterChipDefaults.filterChipColors(
-                  selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                  selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                ),
+              colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
+              ),
               modifier = Modifier.heightIn(min = 48.dp).testTag("btn_inline_dividir_hojas"),
             )
           }
         }
         val doneBtnDisplay = LocalNextScanDisplay.current
         Button(
-          onClick = onDoneEditing,
-          shape = RoundedCornerShape(14.dp),
+          onClick = onDoneEditing, shape = RoundedCornerShape(14.dp),
           contentPadding = PaddingValues(horizontal = doneBtnDisplay.buttonHorizontalPadding, vertical = 8.dp),
           modifier = Modifier.heightIn(min = 48.dp).testTag("btn_listo_inline_texto"),
         ) {
@@ -369,9 +373,7 @@ internal fun ComposerInlineFormatBar(
   }
   if (showOverflowAssistant) {
     ComposerOverflowAssistantDialog(
-      analysis = overflowAnalysis,
-      fontSizePt = layer.fontSizePt,
-      canSplitIntoPages = canSplitIntoPages,
+      analysis = overflowAnalysis, fontSizePt = layer.fontSizePt, canSplitIntoPages = canSplitIntoPages,
       onContinueWithReflow = {
         showOverflowAssistant = false
         val plan = overflowAnalysis.reflowPlan ?: return@ComposerOverflowAssistantDialog
@@ -394,4 +396,3 @@ internal fun ComposerInlineFormatBar(
 
 private fun toggleTray(current: InlineExpandTray, target: InlineExpandTray): InlineExpandTray =
   if (current == target) InlineExpandTray.NONE else target
-

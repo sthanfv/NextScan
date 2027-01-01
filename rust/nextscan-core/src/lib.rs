@@ -23,6 +23,7 @@ pub mod pdf_font_meta;
 pub mod pdf_layout;
 pub mod pdf_page_geom;
 pub(crate) mod pdf_redact_ops;
+pub mod pdf_rich_spans;
 pub mod pdf_searchable_redact;
 pub mod pdf_shapes;
 pub mod pdf_stamp;
@@ -53,6 +54,9 @@ pub use pdf_editor::{
 };
 pub use pdf_layout::{
     inspect_pdf_page_layout, inspect_pdf_page_layout_json, PdfDetectedTextLine,
+};
+pub use pdf_rich_spans::{
+    apply_rich_text_box_with_spans_on_pdf, parse_rich_spans_compact_json, RichTextSpan,
 };
 pub use pdf_searchable_redact::{
     embed_invisible_ocr_layer_on_pdf, redact_regions_destructively_on_pdf,

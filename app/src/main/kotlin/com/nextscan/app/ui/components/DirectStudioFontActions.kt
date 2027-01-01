@@ -19,11 +19,16 @@ import kotlinx.coroutines.withContext
  * para mantener `DirectPageStudioDialog.kt` modular y legible (`≤ 320` líneas).
  */
 internal object DirectStudioFontActions {
+  private const val MAX_PICKED_IMAGE_BYTES = 16 * 1024 * 1024
+  private const val MAX_IMPORTED_FONT_BYTES = 12 * 1024 * 1024
+
   suspend fun loadAndValidatePickedImage(context: Context, uri: Uri): Result<ByteArray> =
     runCancelSafeCatching {
       val raw =
         withContext(Dispatchers.IO) {
-          context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+          context.contentResolver.openInputStream(uri)?.use { stream ->
+            DocumentSecurityValidator.readStreamBounded(stream, MAX_PICKED_IMAGE_BYTES)
+          }
         } ?: throw IllegalStateException("No se pudo leer la imagen elegida.")
       DocumentSecurityValidator.validateImageBytes(raw).getOrThrow()
       withContext(Dispatchers.Default) { ExifNormalizer.normalizeIfNeeded(raw) }
@@ -87,7 +92,9 @@ internal object DirectStudioFontActions {
     runCancelSafeCatching {
       val bytes =
         withContext(Dispatchers.IO) {
-          context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+          context.contentResolver.openInputStream(uri)?.use { stream ->
+            DocumentSecurityValidator.readStreamBounded(stream, MAX_IMPORTED_FONT_BYTES)
+          }
         } ?: throw IllegalStateException("No se pudo leer el archivo de fuente.")
       fontCatalog.registerVerifiedFont(bytes).getOrThrow()
     }

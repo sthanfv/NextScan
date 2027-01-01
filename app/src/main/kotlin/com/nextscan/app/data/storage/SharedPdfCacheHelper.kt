@@ -68,9 +68,20 @@ object SharedPdfCacheHelper {
     return deleted
   }
 
+  /** Elimina inmediatamente los paquetes ZIP temporales de imágenes extraídas (ej. al bloquear la bóveda). */
+  fun purgeExtractedImages(cacheDir: File): Int {
+    val dir = File(cacheDir, "extracted_images")
+    if (!dir.isDirectory) return 0
+    var deleted = 0
+    dir.listFiles { f -> f.isFile }?.forEach { file ->
+      if (runCatching { file.delete() }.getOrDefault(false)) deleted++
+    }
+    return deleted
+  }
+
   /**
-   * Depura copias temporales vencidas de compartición y capturas huérfanas (`capture_*.jpg`,
-   * `camera_*.jpg`, `*.tmp`) en `cacheDir`. Pensado para ejecutarse una sola vez al inicio en IO.
+   * Depura copias temporales vencidas de compartición, imágenes extraídas y capturas huérfanas
+   * (`capture_*.jpg`, `camera_*.jpg`, `*.tmp`) en `cacheDir`. Pensado para ejecutarse una sola vez al inicio en IO.
    */
   fun cleanupOrphanedTempFiles(context: Context, maxAgeMs: Long = STALE_AGE_MS): Int {
     var deleted = 0
@@ -78,6 +89,10 @@ object SharedPdfCacheHelper {
     val sharedDir = File(context.cacheDir, SHARED_DIR_NAME)
     if (sharedDir.isDirectory) {
       deleted += pruneStaleFiles(sharedDir, maxAgeMs)
+    }
+    val extractedDir = File(context.cacheDir, "extracted_images")
+    if (extractedDir.isDirectory) {
+      deleted += pruneStaleFiles(extractedDir, maxAgeMs)
     }
     context.cacheDir.listFiles { f -> f.isFile }?.forEach { file ->
       val name = file.name.lowercase()

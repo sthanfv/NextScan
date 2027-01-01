@@ -67,6 +67,7 @@ import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.NextScanTab
 import com.nextscan.app.domain.model.PdfDocumentEntry
 import com.nextscan.app.domain.model.PdfExportProfile
+import com.nextscan.app.domain.model.PdfViewerOrigin
 import com.nextscan.app.ui.components.OcrResultDialog
 import com.nextscan.app.ui.components.UniversalConverterBottomSheet
 import com.nextscan.app.ui.screens.PdfEditorScreen
@@ -85,22 +86,13 @@ import com.nextscan.app.ui.viewmodel.PdfEditorToolAction
 /** Raíz de interfaz adaptable de NextScan: biblioteca, visor HD, editor directo, escáner y seguridad v2.0.0. */
 @Composable
 fun NextScanRootScreen(
-  viewModel: NextScanViewModel,
-  onSharePdf: (PdfDocumentEntry) -> Unit,
-  thumbnailLoader: PdfThumbnailLoader = remember { PdfThumbnailLoader() },
-  processingScheduler: ProcessingScheduler? = null,
-  liveQuadAnalyzer: ((ByteArray, Int, Int) -> DocumentQuadModel?)? = null,
-  glassPreference: GlassPreference = GlassPreference.AUTO,
-  glassDecision: GlassDecision = GlassDecision(GlassTier.FLAT, "Alto contraste sólido activo."),
-  onSelectGlassPreference: (GlassPreference) -> Unit = {},
-  onToggleBiometricLock: () -> Unit = {},
-  onSystemPickerLaunching: () -> Unit = {},
-  fontCatalog: PdfFontCatalogManager? = null,
-  fontGateway: SecureGoogleFontGateway? = null,
-  layoutAnalyzer: PageLayoutAnalyzer? = null,
-  universalConverter: PdfUniversalConverter? = null,
-  ocrLanguageManager: OcrLanguageManager? = null,
-  appLanguage: AppLanguageOption = AppLanguageOption.SPANISH,
+  viewModel: NextScanViewModel, onSharePdf: (PdfDocumentEntry) -> Unit,
+  thumbnailLoader: PdfThumbnailLoader = remember { PdfThumbnailLoader() }, processingScheduler: ProcessingScheduler? = null,
+  liveQuadAnalyzer: ((ByteArray, Int, Int) -> DocumentQuadModel?)? = null, glassPreference: GlassPreference = GlassPreference.AUTO,
+  glassDecision: GlassDecision = GlassDecision(GlassTier.FLAT, "Alto contraste sólido activo."), onSelectGlassPreference: (GlassPreference) -> Unit = {},
+  onToggleBiometricLock: () -> Unit = {}, onSystemPickerLaunching: () -> Unit = {}, fontCatalog: PdfFontCatalogManager? = null,
+  fontGateway: SecureGoogleFontGateway? = null, layoutAnalyzer: PageLayoutAnalyzer? = null, universalConverter: PdfUniversalConverter? = null,
+  ocrLanguageManager: OcrLanguageManager? = null, appLanguage: AppLanguageOption = AppLanguageOption.SPANISH,
   onSelectAppLanguage: (AppLanguageOption) -> Unit = {},
   onShareMultiplePdfs: (List<PdfDocumentEntry>) -> Unit = { list -> list.firstOrNull()?.let(onSharePdf) },
 ) {
@@ -324,6 +316,7 @@ fun NextScanRootScreen(
                       onMakeSearchableOcr = { viewModel.performEditorTool(PdfEditorToolAction.MakeEditorPdfSearchableOcr) },
                       onRequestDestructiveRedaction = v2Host.openDestructiveRedaction,
                       onProtectPdfWithPassword = v2Host.openProtectPdf,
+                      onOpenAdvancedTools = { state.editorDocument?.let { viewModel.phase2Toolkit?.openToolkit(it) } },
                     )
                   }
                 }
@@ -336,11 +329,17 @@ fun NextScanRootScreen(
   }
 
   state.viewerRequest?.let { req ->
+    val isQuickView = req.origin == PdfViewerOrigin.EXTERNAL_QUICK_VIEW
     PdfViewerDialog(
-      request = req, onDismiss = viewModel::closeViewer, onOpenEditor = { viewModel.openInEditor(req.document) },
+      request = req, onDismiss = viewModel::closeViewer,
+      onOpenEditor = {
+        if (isQuickView) viewModel.deviceExplorer?.promoteQuickViewToVault(req.document, openEditorAfter = true, onOpenEditor = viewModel::openInEditor)
+        else viewModel.openInEditor(req.document)
+      },
       onShare = { onSharePdf(req.document) }, onPrint = { exporter.printDocument(req.document) },
       onExportPageJpg = { page0 -> exporter.exportToGallery(req.document, page0) },
       onExtractPageOcr = { page0 -> viewModel.performLibraryAction(LibraryAction.ExtractOcrFromDocument(req.document, page0)) },
+      onSaveExternalToVault = { viewModel.deviceExplorer?.promoteQuickViewToVault(req.document) },
     )
   }
 
@@ -387,5 +386,6 @@ fun NextScanRootScreen(
       onBeforeShare = onSystemPickerLaunching,
     )
   }
+  PdfPhase2DialogsHost(controller = viewModel.phase2Toolkit, allDocuments = state.documents)
   }
 }

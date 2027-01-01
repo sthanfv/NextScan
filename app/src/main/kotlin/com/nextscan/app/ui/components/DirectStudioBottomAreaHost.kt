@@ -13,6 +13,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.TextRange
 import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.ocr.DocumentSmartProfile
 import com.nextscan.app.data.ocr.PageSelectionMode
@@ -291,6 +292,7 @@ internal fun DirectStudioBottomAreaHost(
   onOpenLayersDrawer: (() -> Unit)? = null,
   onRotateSelectedToDeg: ((Float) -> Unit)? = null,
   onToggleSelectedImageKeepRatio: (() -> Unit)? = null,
+  inlineTextSelection: TextRange = TextRange.Zero,
 ) {
   val isVisible = selectionMode != PageSelectionMode.RANGE || showBottomDockInRange || isInlineEditingText
   AnimatedVisibility(
@@ -322,6 +324,7 @@ internal fun DirectStudioBottomAreaHost(
         pageHeightPt = pageHeightPt,
         onSplitWithReflow = onSplitWithReflow,
         onNotice = onNotice,
+        inlineSelection = inlineTextSelection,
       )
     }
     showQuickPositionBar && selectedLayer != null -> {

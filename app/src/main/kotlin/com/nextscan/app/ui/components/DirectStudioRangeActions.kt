@@ -86,6 +86,46 @@ internal fun applyOcrRangeEdit(
   state.startInlineTextEdit(finalBox.id)
 }
 
+/**
+ * Extrae el tramo OCR seleccionado, cubre el original con tono de papel y crea un [PageComposerLayer.TextBox]
+ * con negrita o color aplicado en un solo toque (sin pintar resaltadores encima).
+ */
+internal fun applyOcrRangeQuickStyle(
+  state: DirectStudioStateHolder,
+  fontCatalog: PdfFontCatalogManager,
+  detectedLines: List<DetectedPdfTextLine>,
+  selection: OcrFragmentSelection,
+  forceBold: Boolean? = null,
+  forceTextRgb: Int? = null,
+) {
+  val ordered = resolveSelectableRangeLines(detectedLines, state.layers, includeCoveredLines = true)
+  val slices = OcrRangeSelectionEngine.computeSelectedSlices(ordered, selection)
+  val dom = slices.maxByOrNull { it.sliceText.length }?.line ?: return
+  state.userManuallyPickedStyle = true
+  val (matched, missing) = fontCatalog.matchDetectedPdfFont(dom.fontFamily, dom.familyClass)
+  state.selectedFont = matched
+  state.missingExternalFont = missing
+  state.detectedInkRgb = forceTextRgb ?: dom.colorRgb
+  val plan =
+    OcrRangeSelectionEngine.buildRangeEditPlan(
+      orderedLines = ordered,
+      selection = selection,
+      matchedFont = matched,
+      coverRgb = state.effectiveCoverRgb,
+    ) ?: return
+  val styledBox =
+    autoFitTextBoxToContent(
+      plan.textBox.copy(
+        isBold = forceBold ?: !plan.textBox.isBold,
+        textRgb = forceTextRgb?.and(0xFFFFFF) ?: plan.textBox.textRgb,
+      ),
+    )
+  state.activeRangeSelection = null
+  state.showBottomDockInRange = false
+  state.selectionMode = PageSelectionMode.PARAGRAPHS
+  state.commitLayers(state.layers + plan.erasePatches + styledBox, selectId = styledBox.id, recordHistory = true)
+}
+
 /** Reemplaza el rango OCR seleccionado directamente con el texto saneado del portapapeles. */
 internal fun applyOcrRangeReplaceFromClipboard(
   context: Context,

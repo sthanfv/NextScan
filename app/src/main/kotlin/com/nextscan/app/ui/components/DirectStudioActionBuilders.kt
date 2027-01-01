@@ -5,6 +5,7 @@ import com.nextscan.app.data.ocr.DocumentSmartProfile
 import com.nextscan.app.domain.model.ComposerFloatingActions
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.domain.model.TextSpanStyleEngine
 import kotlinx.coroutines.launch
 
 /**
@@ -116,21 +117,38 @@ internal fun updateInlineLayerText(
 ) {
   val current = state.layers.firstOrNull { it.id == layerId } as? PageComposerLayer.TextBox ?: return
   if (current.text == nextText) return
-  val updated = state.layers.map { if (it.id == layerId && it is PageComposerLayer.TextBox) it.copy(text = nextText) else it }
+  val adjustedSpans =
+    TextSpanStyleEngine.adjustSpansForTextEdit(
+      oldText = current.text,
+      newText = nextText,
+      spans = current.richSpans,
+      baseBold = current.isBold,
+      baseItalic = current.isItalic,
+      baseRgb = current.textRgb,
+    )
+  val updated =
+    state.layers.map {
+      if (it.id == layerId && it is PageComposerLayer.TextBox) {
+        it.copy(text = nextText, richSpans = adjustedSpans)
+      } else {
+        it
+      }
+    }
   val recordMilestone = current.text.isEmpty() || nextText.isEmpty() || kotlin.math.abs(nextText.length - current.text.length) >= 12
   state.commitLayers(updated, layerId, recordMilestone)
 }
 
 /**
  * Finaliza la edición en línea autoajustando el alto del cuadro al contenido final
- * y registrando un único paso de Deshacer si el texto realmente cambió.
+ * y registrando un único paso de Deshacer si el texto o sus estilos parciales cambiaron.
  */
 internal fun finishInlineEditWithAutoFit(state: DirectStudioStateHolder) {
   val editId = state.editingTextLayerId
   val originalText = state.inlineEditOriginalText
+  val originalSpans = state.inlineEditOriginalSpans
   if (editId != null) {
     val current = state.layers.firstOrNull { it.id == editId } as? PageComposerLayer.TextBox
-    if (current != null && originalText != null && current.text != originalText) {
+    if (current != null && originalText != null && (current.text != originalText || current.richSpans != originalSpans)) {
       val fitted = if (current.text.isNotBlank()) autoFitTextBoxToContent(current) else current
       val updated = state.layers.map { if (it.id == editId) fitted else it }
       state.commitLayers(updated, editId, recordHistory = true)

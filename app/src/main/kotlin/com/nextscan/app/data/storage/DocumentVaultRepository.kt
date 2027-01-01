@@ -305,7 +305,12 @@ class DocumentVaultRepository(
   /** Construye un Intent seguro con `FileProvider` y `FLAG_GRANT_READ_URI_PERMISSION` validando integridad. */
   fun createSharePdfIntent(entry: PdfDocumentEntry): Result<Intent> =
     runCatching {
-      val file = VaultPdfFileIo.requireConfinedDocumentFile(docsDir, entry.filePath)
+      val file =
+        if (DevicePdfDiscoveryRepository.isPathConfinedToQuickViewer(context, entry.filePath)) {
+          File(entry.filePath)
+        } else {
+          VaultPdfFileIo.requireConfinedDocumentFile(docsDir, entry.filePath)
+        }
       DocumentSecurityValidator.validatePdfFile(file).getOrThrow()
       val contentUri = shareUriResolver(SharedPdfCacheHelper.stagePdfForSharing(context, file, entry.displayName))
       val send = Intent(Intent.ACTION_SEND).apply {
@@ -370,5 +375,10 @@ class DocumentVaultRepository(
         val docsRoot = File(context.filesDir, "documents").canonicalPath + File.separator
         File(filePath).canonicalPath.startsWith(docsRoot)
       }.getOrDefault(false)
+
+    /** Verifica canónicamente si `filePath` pertenece a la bóveda o al área efímera `quick_viewer/` del visor. */
+    fun isPathAllowedForViewer(context: Context, filePath: String): Boolean =
+      isPathConfinedToVault(context, filePath) ||
+        DevicePdfDiscoveryRepository.isPathConfinedToQuickViewer(context, filePath)
   }
 }

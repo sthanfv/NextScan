@@ -217,6 +217,7 @@ fun LibraryBatchSelectionBar(
   onSaveSelectedToDownloads: () -> Unit,
   onMergeSelected: () -> Unit,
   onDeleteSelected: () -> Unit,
+  onMergeWithOutlines: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val s = nextScanStrings()
@@ -293,6 +294,14 @@ fun LibraryBatchSelectionBar(
             tag = "btn_unir_seleccionados",
             onClick = onMergeSelected,
           )
+          if (onMergeWithOutlines != null) {
+            BatchActionChip(
+              icon = Icons.AutoMirrored.Rounded.CallMerge,
+              label = s.tr("Unir + Índice", "Merge + TOC"),
+              tag = "btn_unir_con_indice",
+              onClick = onMergeWithOutlines,
+            )
+          }
         }
         BatchActionChip(
           icon = Icons.Rounded.DeleteOutline,

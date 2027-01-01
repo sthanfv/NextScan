@@ -1032,3 +1032,65 @@ fn comprimir_pdf_conserva_smask_firma_y_no_envuelve_dctdecode_en_flatedecode() {
     assert!(found_dct_photo, "Debe existir la imagen JPEG re-comprimida con /DCTDecode limpio");
     assert!(found_smask_signature, "Debe preservarse intacta la firma transparente con /SMask");
 }
+
+#[test]
+fn pdf_rich_spans_exporta_negrita_y_color_parcial_en_mismo_parrafo() {
+    let base = build_blank_a4_pdf().expect("PDF A4 base");
+    let spans = nextscan_core::parse_rich_spans_compact_json(
+        r#"[{"s":6,"e":17,"b":true,"c":14423100},{"s":18,"e":25,"i":true}]"#,
+    );
+    assert_eq!(2, spans.len(), "Debe decodificar exactamente 2 tramos parciales");
+    assert_eq!(Some(true), spans[0].is_bold);
+    assert_eq!(Some([220, 20, 60]), spans[0].text_rgb);
+    assert_eq!(Some(true), spans[1].is_italic);
+
+    let out = nextscan_core::apply_rich_text_box_with_spans_on_pdf(
+        &base,
+        nextscan_core::RichTextBoxRequest {
+            page_1based: 1,
+            x_norm: 0.10,
+            y_norm: 0.22,
+            width_norm: 0.75,
+            height_norm: 0.14,
+            font_size_pt: 12.0,
+            line_spacing_mult: 1.25,
+            char_spacing_pt: 0.0,
+            word_spacing_pt: 0.0,
+            text_rgb: [17, 24, 39],
+            cover_background: false,
+            cover_rgb: [255, 255, 255],
+            family_class: "sans".to_string(),
+            is_bold: false,
+            is_italic: false,
+            alignment_code: 0,
+            custom_ttf_bytes: None,
+            text: "Texto IMPORTANTE cursivo normal".to_string(),
+        },
+        &spans,
+    )
+    .expect("Exportación vectorial multi-estilo debe funcionar");
+
+    let doc = Document::load_mem(&out).expect("PDF multi-estilo debe abrir con lopdf");
+    let p1_id = *doc.get_pages().get(&1).expect("Página 1");
+    let res_ref = doc
+        .get_dictionary(p1_id)
+        .expect("Dict página")
+        .get(b"Resources")
+        .expect("Resources")
+        .as_reference()
+        .expect("Ref resources");
+    let fonts = doc
+        .get_dictionary(res_ref)
+        .expect("Dict resources")
+        .get(b"Font")
+        .expect("Font")
+        .as_dict()
+        .expect("Dict Font");
+    let span_fonts = fonts.iter().filter(|(k, _)| k.starts_with(b"FNextScanSpan")).count();
+    assert!(
+        span_fonts >= 3,
+        "Debe registrar >= 3 variantes tipográficas (Regular, Bold, Italic), obtuvo {span_fonts}"
+    );
+    let extracted = extract_pdf_page_text(&out, 1).expect("Extraer texto multi-estilo");
+    assert!(extracted.contains("IMPORTANTE") && extracted.contains("cursivo"));
+}

@@ -281,6 +281,10 @@ internal object LocalPdfVectorWriter {
     }
     val clean = tb.text.replace("\r\n", "\n").filter { it == '\n' || !it.isISOControl() }.take(60_000)
     if (clean.isBlank()) return
+    if (tb.richSpans.isNotEmpty()) {
+      LocalPdfStyledTextOps.appendSpannedTextBoxOps(ops, tb, clean, boxX, boxW, topY, pageW, pageH, ::resolveFontResource)
+      return
+    }
 
     val fontPt = tb.fontSizePt.coerceIn(6f, 200f)
     val leading = (fontPt * tb.lineSpacingMult.coerceIn(0.9f, 2.5f)).coerceAtLeast(6f)
@@ -368,24 +372,9 @@ internal object LocalPdfVectorWriter {
 
   private fun resolveFontResource(familyClass: String, bold: Boolean, italic: Boolean): String =
     when (familyClass.lowercase(Locale.ROOT)) {
-      "serif" -> when {
-        bold && italic -> "FSerifBI"
-        bold -> "FSerifB"
-        italic -> "FSerifI"
-        else -> "FSerif"
-      }
-      "mono" -> when {
-        bold && italic -> "FMonoBI"
-        bold -> "FMonoB"
-        italic -> "FMonoI"
-        else -> "FMono"
-      }
-      else -> when {
-        bold && italic -> "FBI"
-        bold -> "FBold"
-        italic -> "FItal"
-        else -> "FReg"
-      }
+      "serif" -> if (bold && italic) "FSerifBI" else if (bold) "FSerifB" else if (italic) "FSerifI" else "FSerif"
+      "mono" -> if (bold && italic) "FMonoBI" else if (bold) "FMonoB" else if (italic) "FMonoI" else "FMono"
+      else -> if (bold && italic) "FBI" else if (bold) "FBold" else if (italic) "FItal" else "FReg"
     }
 
   private fun rgbFloat(rgb: Int): Triple<Float, Float, Float> =

@@ -78,6 +78,7 @@ internal class LocalPdfFallbackOperations(private val cacheDir: File) {
               isItalic = spec.isItalic,
               alignment = spec.alignment,
               customTtfBytes = spec.customTtfBytes,
+              richSpans = spec.richSpans,
             ),
           ),
       ),

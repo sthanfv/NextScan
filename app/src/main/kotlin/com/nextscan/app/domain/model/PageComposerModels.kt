@@ -117,6 +117,7 @@ sealed interface PageComposerLayer {
     val customTtfBytes: ByteArray? = null,
     val originBounds: PdfOriginRect? = null,
     val isErasePatch: Boolean = false,
+    val richSpans: List<TextSpanStyle> = emptyList(),
   ) : PageComposerLayer {
     override fun withBounds(xNorm: Float, yNorm: Float, widthNorm: Float, heightNorm: Float): TextBox =
       copy(xNorm = xNorm, yNorm = yNorm, widthNorm = widthNorm, heightNorm = heightNorm)
@@ -141,6 +142,7 @@ sealed interface PageComposerLayer {
         alignment = alignment,
         customTtfBytes = customTtfBytes,
         text = text,
+        richSpans = richSpans,
       )
 
     override fun equals(other: Any?): Boolean {
@@ -166,6 +168,7 @@ sealed interface PageComposerLayer {
         alignment == other.alignment &&
         originBounds == other.originBounds &&
         isErasePatch == other.isErasePatch &&
+        richSpans == other.richSpans &&
         ((customTtfBytes == null && other.customTtfBytes == null) ||
           (customTtfBytes != null && other.customTtfBytes != null && customTtfBytes.contentEquals(other.customTtfBytes)))
     }
@@ -178,6 +181,7 @@ sealed interface PageComposerLayer {
       res = 31 * res + fontSizePt.hashCode()
       res = 31 * res + charSpacingPt.hashCode()
       res = 31 * res + wordSpacingPt.hashCode()
+      res = 31 * res + richSpans.hashCode()
       res = 31 * res + (customTtfBytes?.contentHashCode() ?: 0)
       return res
     }

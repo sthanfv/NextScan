@@ -59,6 +59,7 @@ import com.nextscan.app.data.pdf.LocalMultiPagePdfCompiler
 import com.nextscan.app.domain.model.AutoPaginationLimits
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.domain.model.TextSpanStyleEngine
 import com.nextscan.app.ui.theme.tr
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +82,7 @@ internal fun ComposerLayerNode(
   isMultiSelected: Boolean = false,
   isEditingInline: Boolean = false,
   onInlineTextChange: (String) -> Unit = {},
+  onInlineSelectionChange: (TextRange) -> Unit = {},
   onInlineCursorRectChange: (Rect) -> Unit = {},
   onTap: () -> Unit,
   onDragStart: () -> Unit,
@@ -190,6 +192,10 @@ internal fun ComposerLayerNode(
       val fontFamily = resolveTextFont(layer)
       val fontWeight = if (layer.isBold) FontWeight.Bold else FontWeight.Normal
       val fontStyle = if (layer.isItalic) FontStyle.Italic else FontStyle.Normal
+      val annotatedText =
+        remember(layer.text, layer.richSpans, layer.isBold, layer.isItalic, layer.textRgb) {
+          TextSpanStyleEngine.toAnnotatedString(layer.text, layer.richSpans, layer.isBold, layer.isItalic, layer.textRgb)
+        }
       Box(
         modifier =
           baseModifier
@@ -202,24 +208,30 @@ internal fun ComposerLayerNode(
         if (isEditingInline) {
           val focusRequester = remember(layer.id) { FocusRequester() }
           val keyboardController = LocalSoftwareKeyboardController.current
+          val currentOnSelectionChange by rememberUpdatedState(onInlineSelectionChange)
           var fieldValue by remember(layer.id) {
-            mutableStateOf(TextFieldValue(text = layer.text, selection = TextRange(layer.text.length)))
+            mutableStateOf(TextFieldValue(annotatedString = annotatedText, selection = TextRange(layer.text.length)))
           }
           var lastTextLayout by remember(layer.id) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
           var lastReportedCursorY by remember(layer.id) { mutableFloatStateOf(-1f) }
           var lastReportedCanvasH by remember(layer.id) { mutableFloatStateOf(-1f) }
-          LaunchedEffect(layer.text) {
-            if (layer.text != fieldValue.text) {
-              val clampedSel = fieldValue.selection.end.coerceIn(0, layer.text.length)
-              fieldValue = TextFieldValue(text = layer.text, selection = TextRange(clampedSel))
+          LaunchedEffect(annotatedText) {
+            if (fieldValue.annotatedString != annotatedText) {
+              val maxLen = annotatedText.length
+              val sel = TextRange(fieldValue.selection.start.coerceIn(0, maxLen), fieldValue.selection.end.coerceIn(0, maxLen))
+              fieldValue = fieldValue.copy(annotatedString = annotatedText, selection = sel)
             }
           }
           LaunchedEffect(layer.id) {
             focusRequester.requestFocus()
             keyboardController?.show()
           }
+          LaunchedEffect(fieldValue.selection) {
+            currentOnSelectionChange(fieldValue.selection)
+          }
           LaunchedEffect(fieldValue.selection, lastTextLayout, fittedRect.height) {
             val layout = lastTextLayout ?: return@LaunchedEffect
+            if (!fieldValue.selection.collapsed) return@LaunchedEffect
             val cursorOffset = fieldValue.selection.end.coerceIn(0, layout.layoutInput.text.length)
             val rect = layout.getCursorRect(cursorOffset)
             val cursorMoved = kotlin.math.abs(rect.center.y - lastReportedCursorY) > 1f
@@ -241,7 +253,16 @@ internal fun ComposerLayerNode(
                   TextFieldValue(clipped, TextRange(next.selection.end.coerceAtMost(clipped.length)))
                 }
               val textChanged = bounded.text != fieldValue.text
-              fieldValue = bounded
+              val styledAnnotated =
+                if (textChanged) {
+                  val adj = TextSpanStyleEngine.adjustSpansForTextEdit(
+                    fieldValue.text, bounded.text, layer.richSpans, layer.isBold, layer.isItalic, layer.textRgb,
+                  )
+                  TextSpanStyleEngine.toAnnotatedString(bounded.text, adj, layer.isBold, layer.isItalic, layer.textRgb)
+                } else {
+                  annotatedText
+                }
+              fieldValue = bounded.copy(annotatedString = styledAnnotated)
               if (textChanged) onInlineTextChange(bounded.text)
             },
             textStyle =
@@ -280,7 +301,7 @@ internal fun ComposerLayerNode(
           )
         } else if (layer.text.isNotBlank()) {
           Text(
-            text = layer.text,
+            text = annotatedText,
             color = textColor,
             fontFamily = fontFamily,
             fontSize = safeFontSp,

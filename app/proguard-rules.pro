@@ -6,7 +6,7 @@
     native <methods>;
 }
 
-# 2. Motor nativo Rust (libnextscan_core.so): conserva siempre la clase puente y los 31 métodos external JNI
+# 2. Motor nativo Rust (libnextscan_core.so): conserva siempre la clase puente y los 32 métodos external JNI
 -keep,includedescriptorclasses class com.nextscan.app.data.nativebridge.NextScanNativeBridge {
     native <methods>;
 }

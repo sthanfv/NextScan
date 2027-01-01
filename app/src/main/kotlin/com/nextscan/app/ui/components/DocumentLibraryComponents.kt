@@ -176,6 +176,7 @@ fun DocumentRowCard(
   onMakeSearchableOcr: () -> Unit = {},
   onProtectWithPassword: () -> Unit = {},
   onTogglePin: () -> Unit = {},
+  onOpenAdvancedTools: () -> Unit = {},
   isOcrIndexed: Boolean = false,
   ocrMatch: OcrSearchMatch? = null,
   modifier: Modifier = Modifier,
@@ -301,6 +302,7 @@ fun DocumentRowCard(
       onShare = onShare,
       onRequestDelete = onRequestDelete,
       onTogglePin = onTogglePin,
+      onOpenAdvancedTools = onOpenAdvancedTools,
     )
   }
 }

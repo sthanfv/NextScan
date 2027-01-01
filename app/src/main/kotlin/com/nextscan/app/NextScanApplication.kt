@@ -17,8 +17,10 @@ import com.nextscan.app.data.ocr.OfflineOcrEngine
 import com.nextscan.app.data.ocr.PageLayoutAnalyzer
 import com.nextscan.app.data.pdf.PdfThumbnailLoader
 import com.nextscan.app.data.pdf.SearchablePdfComposer
+import com.nextscan.app.data.storage.DevicePdfDiscoveryRepository
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.data.storage.EditorWorkingDraftManager
+import com.nextscan.app.data.storage.PdfReadingStateStore
 import com.nextscan.app.data.storage.SharedPdfCacheHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +39,9 @@ class NextScanAppContainer(application: Application) {
     )
   val documentRepository: DocumentVaultRepository =
     DocumentVaultRepository(application, nativeEngine, processingScheduler)
+  val readingStateStore: PdfReadingStateStore = PdfReadingStateStore(application)
+  val devicePdfRepository: DevicePdfDiscoveryRepository =
+    DevicePdfDiscoveryRepository(application, nativeEngine, readingStateStore, processingScheduler)
   val thumbnailLoader: PdfThumbnailLoader = PdfThumbnailLoader(processingScheduler)
   val ocrLanguageManager: OcrLanguageManager = OcrLanguageManager(application)
   val offlineOcrEngine: OfflineOcrEngine =
@@ -71,6 +76,7 @@ class NextScanApplication : Application() {
     // Limpieza única en segundo plano al arranque (sin servicios persistentes ni drenaje de batería)
     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
       runCatching { SharedPdfCacheHelper.cleanupOrphanedTempFiles(applicationContext) }
+      runCatching { container.devicePdfRepository.purgeQuickViewerCache() }
     }
   }
 

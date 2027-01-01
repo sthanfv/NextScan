@@ -131,9 +131,8 @@ fun PdfEditorScreen(
   onRemovePagesBatch: (Set<String>) -> Unit = {},
   onExtractSelectedPages: (Set<String>) -> Unit = {},
   onMakeSearchableOcr: () -> Unit = {},
-  onRequestDestructiveRedaction: (Int) -> Unit = {},
-  onProtectPdfWithPassword: (PdfDocumentEntry) -> Unit = {},
-  modifier: Modifier = Modifier,
+  onRequestDestructiveRedaction: (Int) -> Unit = {}, onProtectPdfWithPassword: (PdfDocumentEntry) -> Unit = {},
+  onOpenAdvancedTools: () -> Unit = {}, modifier: Modifier = Modifier,
 ) {
   val s = nextScanStrings()
   val context = LocalContext.current
@@ -333,6 +332,7 @@ fun PdfEditorScreen(
           isMultiSelectMode = true
           selectedMultiOrder = listOfNotNull(selectedPage?.uid)
         },
+        onOpenAdvancedTools = onOpenAdvancedTools,
         hazeState = activeEditorHaze,
         modifier = Modifier.align(Alignment.TopCenter).onSizeChanged { headerHeightPx = it.height },
       )

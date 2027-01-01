@@ -8,6 +8,8 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -121,26 +123,14 @@ object NextScanMotion {
 
   private val FULL_PARAMS =
     AxisMotionParams(
-      durationMs = SHARED_AXIS_DURATION_MS,
-      fadeOutMs = SHARED_AXIS_FADE_OUT_MS,
-      fadeInMs = SHARED_AXIS_FADE_IN_MS,
-      fadeInDelayMs = SHARED_AXIS_FADE_IN_DELAY_MS,
-      slideXFraction = SHARED_AXIS_SLIDE_FRACTION,
-      slideYFraction = SHARED_AXIS_Y_SLIDE_FRACTION,
-      zScaleSmall = SHARED_AXIS_Z_SCALE_SMALL,
-      zScaleLarge = SHARED_AXIS_Z_SCALE_LARGE,
+      SHARED_AXIS_DURATION_MS, SHARED_AXIS_FADE_OUT_MS, SHARED_AXIS_FADE_IN_MS, SHARED_AXIS_FADE_IN_DELAY_MS,
+      SHARED_AXIS_SLIDE_FRACTION, SHARED_AXIS_Y_SLIDE_FRACTION, SHARED_AXIS_Z_SCALE_SMALL, SHARED_AXIS_Z_SCALE_LARGE,
     )
 
   private val LOW_END_PARAMS =
     AxisMotionParams(
-      durationMs = LOW_END_SHARED_AXIS_DURATION_MS,
-      fadeOutMs = LOW_END_SHARED_AXIS_FADE_OUT_MS,
-      fadeInMs = LOW_END_SHARED_AXIS_FADE_IN_MS,
-      fadeInDelayMs = LOW_END_SHARED_AXIS_FADE_IN_DELAY_MS,
-      slideXFraction = LOW_END_SHARED_AXIS_SLIDE_FRACTION,
-      slideYFraction = LOW_END_SHARED_AXIS_Y_SLIDE_FRACTION,
-      zScaleSmall = LOW_END_SHARED_AXIS_Z_SCALE_SMALL,
-      zScaleLarge = LOW_END_SHARED_AXIS_Z_SCALE_LARGE,
+      LOW_END_SHARED_AXIS_DURATION_MS, LOW_END_SHARED_AXIS_FADE_OUT_MS, LOW_END_SHARED_AXIS_FADE_IN_MS, LOW_END_SHARED_AXIS_FADE_IN_DELAY_MS,
+      LOW_END_SHARED_AXIS_SLIDE_FRACTION, LOW_END_SHARED_AXIS_Y_SLIDE_FRACTION, LOW_END_SHARED_AXIS_Z_SCALE_SMALL, LOW_END_SHARED_AXIS_Z_SCALE_LARGE,
     )
 
   /** Resuelve de forma determinista el nivel de movimiento según accesibilidad y hardware. */
@@ -301,6 +291,47 @@ object NextScanMotion {
     return scaleOut(tween(p.fadeOutMs, easing = EmphasizedAccelerate), targetScale = p.zScaleSmall, transformOrigin = TransformOrigin.Center) +
       fadeOut(tween(p.fadeOutMs, easing = EmphasizedAccelerate))
   }
+
+  /** Amortiguación de resorte espacial M3 para entrada suave del panel lateral de capas. */
+  const val SIDE_DRAWER_ENTER_DAMPING = 0.82f
+
+  /** Rigidez de resorte espacial M3 para entrada orgánica del panel lateral de capas. */
+  const val SIDE_DRAWER_ENTER_STIFFNESS = Spring.StiffnessMediumLow
+
+  /** Rigidez de resorte críticamente amortiguado para cierre ágil del panel lateral de capas. */
+  const val SIDE_DRAWER_EXIT_STIFFNESS = Spring.StiffnessMedium
+
+  /** Entrada con resorte suave Material Motion para paneles laterales flotantes. */
+  fun sideDrawerSpringEnter(
+    reducedMotion: Boolean = false,
+    performanceTier: MotionPerformanceTier = defaultTier(reducedMotion),
+  ): EnterTransition =
+    when (effectiveTier(reducedMotion, performanceTier)) {
+      MotionPerformanceTier.INSTANT -> fadeIn(tween(0))
+      MotionPerformanceTier.LOW_END ->
+        slideInHorizontally(spring(Spring.DampingRatioNoBouncy, SIDE_DRAWER_EXIT_STIFFNESS)) { it / 2 } +
+          fadeIn(tween(110, easing = EmphasizedDecelerate))
+      MotionPerformanceTier.FULL ->
+        slideInHorizontally(spring(SIDE_DRAWER_ENTER_DAMPING, SIDE_DRAWER_ENTER_STIFFNESS)) { it } +
+          scaleIn(spring(0.86f, SIDE_DRAWER_ENTER_STIFFNESS), initialScale = 0.96f, transformOrigin = TransformOrigin(1f, 0.5f)) +
+          fadeIn(tween(160, easing = EmphasizedDecelerate))
+    }
+
+  /** Salida con resorte suave Material Motion para paneles laterales flotantes. */
+  fun sideDrawerSpringExit(
+    reducedMotion: Boolean = false,
+    performanceTier: MotionPerformanceTier = defaultTier(reducedMotion),
+  ): ExitTransition =
+    when (effectiveTier(reducedMotion, performanceTier)) {
+      MotionPerformanceTier.INSTANT -> fadeOut(tween(0))
+      MotionPerformanceTier.LOW_END ->
+        slideOutHorizontally(tween(130, easing = EmphasizedAccelerate)) { it / 2 } +
+          fadeOut(tween(90, easing = EmphasizedAccelerate))
+      MotionPerformanceTier.FULL ->
+        slideOutHorizontally(spring(Spring.DampingRatioNoBouncy, SIDE_DRAWER_EXIT_STIFFNESS)) { it } +
+          scaleOut(tween(150, easing = EmphasizedAccelerate), targetScale = 0.97f, transformOrigin = TransformOrigin(1f, 0.5f)) +
+          fadeOut(tween(130, easing = EmphasizedAccelerate))
+    }
 
   private fun paramsFor(tier: MotionPerformanceTier): AxisMotionParams =
     if (tier == MotionPerformanceTier.LOW_END) LOW_END_PARAMS else FULL_PARAMS

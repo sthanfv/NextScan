@@ -74,24 +74,16 @@ class MainActivity : FragmentActivity() {
     BiometricLockHelper.applyWindowSecurityFlag(this, lockEnabled)
     autoPromptDispatchedForLock = false
 
-    viewModel =
-      ViewModelProvider(
-        this,
-        object : ViewModelProvider.Factory {
-          @Suppress("UNCHECKED_CAST")
-          override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            NextScanViewModel(
-              engine = container.nativeEngine,
-              repository = container.documentRepository,
-              perfProfile = container.performanceProfile,
-              scheduler = container.processingScheduler,
-              ocrEngine = container.offlineOcrEngine,
-              initialBiometricLock = lockEnabled,
-              draftManager = container.draftManager,
-              searchableComposer = container.searchablePdfComposer,
-            ) as T
-        },
-      )[NextScanViewModel::class.java]
+    viewModel = ViewModelProvider(this, object : ViewModelProvider.Factory {
+      @Suppress("UNCHECKED_CAST")
+      override fun <T : ViewModel> create(modelClass: Class<T>): T =
+        NextScanViewModel(
+          engine = container.nativeEngine, repository = container.documentRepository, perfProfile = container.performanceProfile,
+          scheduler = container.processingScheduler, ocrEngine = container.offlineOcrEngine, initialBiometricLock = lockEnabled,
+          draftManager = container.draftManager, searchableComposer = container.searchablePdfComposer,
+          devicePdfRepository = container.devicePdfRepository, phase2CacheDir = applicationContext.cacheDir,
+        ) as T
+    })[NextScanViewModel::class.java]
 
     // Sobrevive rotaciones solo en memoria del proceso vivo (ViewModel); jamás se restaura desde Bundle tras muerte de proceso
     isVaultUnlocked = if (!lockEnabled) true else viewModel.isSessionUnlockedInProcess
@@ -242,7 +234,11 @@ class MainActivity : FragmentActivity() {
 
   private fun lockVaultImmediately() {
     isVaultUnlocked = false
-    (application as? NextScanApplication)?.container?.thumbnailLoader?.clearCache()
+    (application as? NextScanApplication)?.container?.let { c ->
+      c.thumbnailLoader.clearCache()
+      c.devicePdfRepository.purgeQuickViewerCache()
+    }
+    com.nextscan.app.data.storage.SharedPdfCacheHelper.purgeExtractedImages(cacheDir)
     if (::viewModel.isInitialized) {
       viewModel.isSessionUnlockedInProcess = false
       viewModel.safStaging.clearAll()
@@ -256,9 +252,7 @@ class MainActivity : FragmentActivity() {
 
   internal fun isVaultUnlockedForTest(): Boolean = isVaultUnlocked
 
-  private fun grantSystemPickerRelockGrace() {
-    suppressRelockUntilElapsedMs = SystemClock.elapsedRealtime() + SYSTEM_PICKER_GRACE_MS
-  }
+  private fun grantSystemPickerRelockGrace() { suppressRelockUntilElapsedMs = SystemClock.elapsedRealtime() + SYSTEM_PICKER_GRACE_MS }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
@@ -267,8 +261,7 @@ class MainActivity : FragmentActivity() {
 
   private fun refreshGlassDecision() {
     val container = (application as NextScanApplication).container
-    val snap = GlassCapabilityDetector.captureSnapshot(this, container.performanceProfile, glassPreference)
-    glassDecision = GlassCapabilityDetector.decide(snap)
+    glassDecision = GlassCapabilityDetector.decide(GlassCapabilityDetector.captureSnapshot(this, container.performanceProfile, glassPreference))
   }
 
   private fun handleSelectGlassPreference(pref: GlassPreference) {
@@ -376,7 +369,14 @@ class MainActivity : FragmentActivity() {
 
   private fun dispatchIncomingPayload(payload: IncomingSharePayload) {
     when (payload) {
-      is IncomingSharePayload.PdfUris -> viewModel.importExternalPdfUris(payload.uris, openInViewer = true)
+      is IncomingSharePayload.PdfUris -> {
+        val explorer = viewModel.deviceExplorer
+        if (payload.isQuickView && payload.uris.size == 1 && explorer != null) {
+          explorer.openExternalPdfQuickView(payload.uris.first())
+        } else {
+          viewModel.importExternalPdfUris(payload.uris, openInViewer = true)
+        }
+      }
       is IncomingSharePayload.ImageUris -> {
         viewModel.selectTab(NextScanTab.ESCANEAR)
         viewModel.importImageUris(payload.uris)

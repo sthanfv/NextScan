@@ -229,24 +229,11 @@ object NextScanNativeBridge : NativeScanEngine {
   private external fun nativeValidateSfntFontBytes(fontBytes: ByteArray): String
   private external fun nativeInspectPdfPageLayoutJson(pdfBytes: ByteArray, page1Based: Int): String
   private external fun nativeApplyRichTextBoxOnPdf(
-    pdfBytes: ByteArray,
-    page1Based: Int,
-    metrics8: FloatArray,
-    textRgb: Int,
-    coverBackground: Boolean,
-    coverRgb: Int,
-    familyClass: String,
-    isBold: Boolean,
-    isItalic: Boolean,
-    customTtfBytes: ByteArray,
-    text: String,
+    pdfBytes: ByteArray, page1Based: Int, metrics8: FloatArray, textRgb: Int, coverBackground: Boolean,
+    coverRgb: Int, familyClass: String, isBold: Boolean, isItalic: Boolean, customTtfBytes: ByteArray, text: String,
   ): ByteArray
   private external fun nativeStampImageOnPdf(
-    pdfBytes: ByteArray,
-    imageBytes: ByteArray,
-    page1Based: Int,
-    rect4: FloatArray,
-    keepAspectRatio: Boolean,
+    pdfBytes: ByteArray, imageBytes: ByteArray, page1Based: Int, rect4: FloatArray, keepAspectRatio: Boolean,
   ): ByteArray
   private external fun nativeStampShapeOnPdf(
     pdfBytes: ByteArray, page1Based: Int, kindCode: Int, rect4: FloatArray,
@@ -267,6 +254,11 @@ object NextScanNativeBridge : NativeScanEngine {
     pdfBytes: ByteArray, page1Based: Int, metrics8: FloatArray, textRgb: Int, coverBackground: Boolean,
     coverRgb: Int, familyClass: String, isBold: Boolean, isItalic: Boolean, alignmentCode: Int,
     customTtfBytes: ByteArray, text: String,
+  ): ByteArray
+  private external fun nativeApplyRichTextBoxSpannedOnPdf(
+    pdfBytes: ByteArray, page1Based: Int, metrics8: FloatArray, textRgb: Int, coverBackground: Boolean,
+    coverRgb: Int, familyClass: String, isBold: Boolean, isItalic: Boolean, alignmentCode: Int,
+    customTtfBytes: ByteArray, text: String, spansJson: String,
   ): ByteArray
   private external fun nativeEmbedInvisibleOcrLayerOnPdf(
     pdfBytes: ByteArray, page1Based: Int, coordsXywh: FloatArray, words: Array<String>,
@@ -293,22 +285,29 @@ object NextScanNativeBridge : NativeScanEngine {
 
   override fun applyRichTextBoxOnPdf(pdfBytes: ByteArray, spec: PdfRichTextBoxSpec): Result<ByteArray> =
     ensureLoaded().mapCatching {
-      val metrics =
-        floatArrayOf(
-          spec.xNorm, spec.yNorm, spec.widthNorm, spec.heightNorm,
-          spec.fontSizePt, spec.lineSpacingMult, spec.charSpacingPt, spec.wordSpacingPt,
-        )
+      val metrics = floatArrayOf(
+        spec.xNorm, spec.yNorm, spec.widthNorm, spec.heightNorm,
+        spec.fontSizePt, spec.lineSpacingMult, spec.charSpacingPt, spec.wordSpacingPt,
+      )
       val ttf = spec.customTtfBytes ?: ByteArray(0)
-      if (spec.alignment == com.nextscan.app.domain.model.ComposerTextAlignment.LEFT) {
-        nativeApplyRichTextBoxOnPdf(
-          pdfBytes, spec.page1Based, metrics, spec.textRgb, spec.coverBackground,
-          spec.coverRgb, spec.familyClass, spec.isBold, spec.isItalic, ttf, spec.text,
-        )
-      } else {
-        nativeApplyRichTextBoxAlignedOnPdf(
-          pdfBytes, spec.page1Based, metrics, spec.textRgb, spec.coverBackground,
-          spec.coverRgb, spec.familyClass, spec.isBold, spec.isItalic, spec.alignment.ordinal, ttf, spec.text,
-        )
+      when {
+        spec.richSpans.isNotEmpty() -> {
+          val spansJson = com.nextscan.app.domain.model.TextSpanStyleEngine.encodeSpansCompactJson(spec.richSpans)
+          nativeApplyRichTextBoxSpannedOnPdf(
+            pdfBytes, spec.page1Based, metrics, spec.textRgb, spec.coverBackground, spec.coverRgb,
+            spec.familyClass, spec.isBold, spec.isItalic, spec.alignment.ordinal, ttf, spec.text, spansJson,
+          )
+        }
+        spec.alignment == com.nextscan.app.domain.model.ComposerTextAlignment.LEFT ->
+          nativeApplyRichTextBoxOnPdf(
+            pdfBytes, spec.page1Based, metrics, spec.textRgb, spec.coverBackground,
+            spec.coverRgb, spec.familyClass, spec.isBold, spec.isItalic, ttf, spec.text,
+          )
+        else ->
+          nativeApplyRichTextBoxAlignedOnPdf(
+            pdfBytes, spec.page1Based, metrics, spec.textRgb, spec.coverBackground,
+            spec.coverRgb, spec.familyClass, spec.isBold, spec.isItalic, spec.alignment.ordinal, ttf, spec.text,
+          )
       }
     }
 

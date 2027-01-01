@@ -157,7 +157,7 @@ object PdfExportAndPrintHelper {
     }
 
   private fun requireConfinedVaultFile(context: Context, filePath: String): File {
-    if (!DocumentVaultRepository.isPathConfinedToVault(context, filePath)) {
+    if (!DocumentVaultRepository.isPathAllowedForViewer(context, filePath)) {
       throw SecurityException("Ruta fuera de la biblioteca privada de NextScan.")
     }
     return File(filePath)

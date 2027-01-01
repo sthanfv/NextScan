@@ -40,27 +40,27 @@ data class NextScanGlassTokens(
  */
 object NextScanGlassPalette {
 
-  // Tintes translúcidos refinados (72–76 %) con contraste WCAG AA (>= 4.7:1) en primario y secundario
-  val DARK_TINT_REAL = Color(0xFF0C1326).copy(alpha = 0.72f)
-  val DARK_FALLBACK_LITE = Color(0xFF161F38).copy(alpha = 0.90f)
+  // Tintes «Cristal Vivo» más translúcidos (56–60 % en REAL, 78–80 % en LITE) con WCAG AA >= 4.5:1
+  val DARK_TINT_REAL = Color(0xFF080D1A).copy(alpha = 0.60f)
+  val DARK_FALLBACK_LITE = Color(0xFF0C1428).copy(alpha = 0.78f)
   val DARK_BASE = Color(0xFF0B1122)
-  val DARK_TEXT_PRIMARY = Color(0xFFF5F5F7)
-  val DARK_TEXT_SECONDARY = Color(0xFFC8CEDC)
+  val DARK_TEXT_PRIMARY = Color(0xFFFFFFFF)
+  val DARK_TEXT_SECONDARY = Color(0xFFECF3FC)
 
-  val LIGHT_TINT_REAL = Color(0xFFF7FAFF).copy(alpha = 0.76f)
-  val LIGHT_FALLBACK_LITE = Color(0xFFF2F6FE).copy(alpha = 0.92f)
+  val LIGHT_TINT_REAL = Color(0xFFFAFCFF).copy(alpha = 0.58f)
+  val LIGHT_FALLBACK_LITE = Color(0xFFF6FAFF).copy(alpha = 0.80f)
   val LIGHT_BASE = Color(0xFFEAF0FA)
-  val LIGHT_TEXT_PRIMARY = Color(0xFF0F172A)
-  val LIGHT_TEXT_SECONDARY = Color(0xFF3E4454)
+  val LIGHT_TEXT_PRIMARY = Color(0xFF090E1A)
+  val LIGHT_TEXT_SECONDARY = Color(0xFF182234)
 
   val BLUR_RADIUS_REAL: Dp = 28.dp
   val BLUR_RADIUS_WINDOWS_LIQUID: Dp = 32.dp
   const val NOISE_FACTOR_REAL: Float = 0.040f
 
-  private val DARK_LITE_START = Color(0xE81C2645)
-  private val DARK_LITE_END = Color(0xEE12182D)
-  private val LIGHT_LITE_START = Color(0xF0FFFFFF)
-  private val LIGHT_LITE_END = Color(0xEBEBF2FC)
+  private val DARK_LITE_START = Color(0xC8141E38)
+  private val DARK_LITE_END = Color(0xCC0C1224)
+  private val LIGHT_LITE_START = Color(0xD0FFFFFF)
+  private val LIGHT_LITE_END = Color(0xC8EBF3FE)
 
   private val DARK_SHEEN_REAL =
     Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.02f), Color.Transparent))
@@ -100,9 +100,9 @@ object NextScanGlassPalette {
       listOf(Color.White.copy(alpha = 0.72f), Color(0xFFEFF6FF).copy(alpha = 0.18f), Color.Transparent),
     )
   private val DARK_WINDOWS_LITE_BRUSH =
-    Brush.linearGradient(listOf(Color(0xEC1B2848), Color(0xF0111B33), Color(0xEA162340)))
+    Brush.linearGradient(listOf(Color(0xC6121C36), Color(0xCC0A1226), Color(0xC4101A32)))
   private val LIGHT_WINDOWS_LITE_BRUSH =
-    Brush.linearGradient(listOf(Color(0xF4FFFFFF), Color(0xEEF2F7FF), Color(0xF0E6EFFC)))
+    Brush.linearGradient(listOf(Color(0xD0FFFFFF), Color(0xCAF2F8FF), Color(0xCCE8F1FD)))
 
   private val DARK_SPECULAR_EDGE_CLASSIC =
     Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.30f), Color.Transparent))
@@ -113,9 +113,9 @@ object NextScanGlassPalette {
   private val LIGHT_SPECULAR_EDGE_WINDOWS =
     Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.96f), Color(0xFFDBEAFE).copy(alpha = 0.65f), Color.Transparent))
 
-  // Tintes acrílicos Windows Liquid Glass para paneles flotantes (WCAG AA >= 5.2:1)
-  private val DARK_WINDOWS_TINT = Color(0xFF0D162D).copy(alpha = 0.76f)
-  private val LIGHT_WINDOWS_TINT = Color(0xFFF8FBFF).copy(alpha = 0.78f)
+  // Tintes acrílicos Windows Liquid Glass para paneles flotantes (56–60 % alpha, WCAG AA >= 4.79:1)
+  private val DARK_WINDOWS_TINT = Color(0xFF040812).copy(alpha = 0.60f)
+  private val LIGHT_WINDOWS_TINT = Color(0xFFFFFFFF).copy(alpha = 0.56f)
   private val DARK_WINDOWS_HAZE_STYLE =
     HazeStyle(
       backgroundColor = DARK_BASE,

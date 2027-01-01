@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -26,8 +27,8 @@ import com.nextscan.app.ui.theme.nextScanStrings
 
 /**
  * Cabecera superior limpia de la pantalla de Documentos siguiendo el estándar Material 3:
- * título «Documentos», iconos de utilidad (Candado, Bóveda, Ajustes) sin duplicar el menú
- * principal «Crear», y debajo únicamente las píldoras de conteo y papelera.
+ * título «Documentos», iconos de utilidad (PDFs del teléfono, Tema, Candado, Bóveda, Ajustes)
+ * y debajo únicamente las píldoras de conteo y papelera.
  */
 @Composable
 internal fun DocumentsLibraryTopHeader(
@@ -38,6 +39,7 @@ internal fun DocumentsLibraryTopHeader(
   onOpenVaultTools: () -> Unit,
   onOpenSettings: () -> Unit,
   onOpenTrash: () -> Unit,
+  onOpenDevicePdfs: () -> Unit = {},
 ) {
   val strings = nextScanStrings()
   val display = LocalNextScanDisplay.current
@@ -58,6 +60,16 @@ internal fun DocumentsLibraryTopHeader(
         horizontalArrangement = Arrangement.spacedBy(if (display.useUltraCompactChrome) 0.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        IconButton(
+          onClick = onOpenDevicePdfs,
+          modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_pdfs_dispositivo"),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.FolderOpen,
+            contentDescription = strings.tr("PDFs en tu teléfono", "PDFs on your phone"),
+            tint = MaterialTheme.colorScheme.primary,
+          )
+        }
         ThemeModeQuickToggleButton(testTag = "btn_tema_biblioteca")
         IconButton(onClick = onToggleBiometricLock, modifier = Modifier.testTag("btn_candado_biometrico")) {
           Icon(

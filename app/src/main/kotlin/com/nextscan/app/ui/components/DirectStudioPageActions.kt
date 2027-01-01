@@ -54,7 +54,7 @@ internal fun filterUnliftedDetectedImages(
   }
 }
 
-/** Mueve una capa específica hacia adelante (`+1`) o atrás (`-1`) respetando bloqueo de capa. */
+/** Mueve una capa visible hacia adelante (`+1`) o atrás (`-1`) manteniendo los parches correctores debajo. */
 internal fun reorderLayerById(
   state: DirectStudioStateHolder,
   id: String,
@@ -65,13 +65,43 @@ internal fun reorderLayerById(
     onLocked?.invoke()
     return
   }
-  val idx = state.layers.indexOfFirst { it.id == id }
+  val (patches, visible) =
+    state.layers.partition { it is PageComposerLayer.TextBox && it.isErasePatch }
+  val idx = visible.indexOfFirst { it.id == id }
   val target = idx + delta
-  if (idx < 0 || target !in state.layers.indices) return
-  val mutable = state.layers.toMutableList()
+  if (idx < 0 || target !in visible.indices) return
+  val mutable = visible.toMutableList()
   val item = mutable.removeAt(idx)
   mutable.add(target, item)
-  state.commitLayers(mutable, selectId = id, recordHistory = true)
+  state.commitLayers(patches + mutable, selectId = id, recordHistory = true)
+}
+
+/**
+ * Reordena en vivo una capa visible desde índices top-down del panel Capas (`0` = frente)
+ * sin emitir pasos intermedios de historial (se agrupa con `beginHistoryGesture`/`commitHistoryGesture`).
+ */
+internal fun moveVisibleLayerTopDown(
+  state: DirectStudioStateHolder,
+  fromTopDownIndex: Int,
+  toTopDownIndex: Int,
+  onLocked: (() -> Unit)? = null,
+): Boolean {
+  val (patches, visible) =
+    state.layers.partition { it is PageComposerLayer.TextBox && it.isErasePatch }
+  if (visible.size < 2) return false
+  val fromVis = visible.lastIndex - fromTopDownIndex
+  val toVis = visible.lastIndex - toTopDownIndex
+  if (fromVis !in visible.indices || toVis !in visible.indices || fromVis == toVis) return false
+  val moved = visible[fromVis]
+  if (moved.id in state.lockedLayerIds) {
+    onLocked?.invoke()
+    return false
+  }
+  val mutable = visible.toMutableList()
+  val item = mutable.removeAt(fromVis)
+  mutable.add(toVis, item)
+  state.commitLayers(patches + mutable, selectId = item.id, recordHistory = false)
+  return true
 }
 
 /** Duplica una capa concreta desde el panel lateral de Capas con ligero desplazamiento visible. */
@@ -277,6 +307,9 @@ internal fun DirectStudioSideOverlaysHost(
     onToggleLock = state::toggleLayerLock,
     onBringForward = { id -> reorderLayerById(state, id, +1) { onNotice(lockedMsg, false) } },
     onSendBackward = { id -> reorderLayerById(state, id, -1) { onNotice(lockedMsg, false) } },
+    onBeginDragReorder = state::beginHistoryGesture,
+    onDragReorderStep = { from, to -> moveVisibleLayerTopDown(state, from, to) { onNotice(lockedMsg, false) } },
+    onEndDragReorder = state::commitHistoryGesture,
     onDuplicate = { id -> duplicateSingleLayerById(state, id) },
     onReplace = { layer ->
       if (layer.id in state.lockedLayerIds) {

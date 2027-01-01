@@ -350,7 +350,7 @@ fn embed_overlay_image_xobject(
     }
 }
 
-fn resolve_target_page(doc: &Document, page_1based: u32) -> ScanResult<ObjectId> {
+pub(crate) fn resolve_target_page(doc: &Document, page_1based: u32) -> ScanResult<ObjectId> {
     let map = doc.get_pages();
     let total = map.len() as u32;
     if page_1based == 0 || page_1based > total {
@@ -363,7 +363,7 @@ fn resolve_target_page(doc: &Document, page_1based: u32) -> ScanResult<ObjectId>
         .ok_or_else(|| ScanError::PaginaFueraDeRango(format!("No se encontró la página {page_1based}.")))
 }
 
-fn attach_resource_entry(
+pub(crate) fn attach_resource_entry(
     doc: &mut Document,
     page_id: ObjectId,
     category: &str,

@@ -205,9 +205,11 @@ fun micaBackdropBrush(isDark: Boolean): Brush =
   if (isDark) DARK_MICA_BRUSH else LIGHT_MICA_BRUSH
 
 /**
- * Color de contenedor 100 % opaco para `ModalBottomSheet`: garantiza contraste y legibilidad
- * evitando que el texto del PDF o la interfaz trasera se transparente detrás de controles densos.
+ * Color de contenedor translúcido («Cristal Vivo», 80 % alpha) para `ModalBottomSheet` en modos
+ * `REAL` y `LITE`, conservando superficie sólida 100 % opaca cuando el usuario elige `FLAT`.
  */
 @Composable
-fun nextScanSheetContainerColor(): Color =
-  androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow
+fun nextScanSheetContainerColor(): Color {
+  val base = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow
+  return if (LocalGlassTier.current == GlassTier.FLAT) base else base.copy(alpha = 0.80f)
+}

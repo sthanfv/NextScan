@@ -63,6 +63,7 @@ internal fun DocumentsLibraryViewport(
   onMakeDocumentSearchableOcr: (PdfDocumentEntry) -> Unit,
   onProtectDocumentWithPassword: (PdfDocumentEntry) -> Unit,
   onTogglePinDocument: (PdfDocumentEntry) -> Unit,
+  onOpenAdvancedToolsForDoc: (PdfDocumentEntry) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val motionTier = rememberMotionPerformanceTier()
@@ -134,6 +135,7 @@ internal fun DocumentsLibraryViewport(
               onMakeSearchableOcr = { onMakeDocumentSearchableOcr(entry) },
               onProtectWithPassword = { onProtectDocumentWithPassword(entry) },
               onTogglePin = { onTogglePinDocument(entry) },
+              onOpenAdvancedTools = { onOpenAdvancedToolsForDoc(entry) },
               isOcrIndexed = entry.id in indexedDocIds,
               ocrMatch = match,
               modifier = Modifier.animateItem(),
@@ -167,6 +169,7 @@ internal fun DocumentsLibraryViewport(
               onMakeSearchableOcr = { onMakeDocumentSearchableOcr(entry) },
               onProtectWithPassword = { onProtectDocumentWithPassword(entry) },
               onTogglePin = { onTogglePinDocument(entry) },
+              onOpenAdvancedTools = { onOpenAdvancedToolsForDoc(entry) },
               isOcrIndexed = entry.id in indexedDocIds,
               ocrMatch = match,
               modifier = Modifier.animateItem(),

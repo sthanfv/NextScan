@@ -96,6 +96,7 @@ fun EditorMinimalHeader(
   onOpenDestructiveRedaction: () -> Unit = {},
   onOpenProtectPdfPassword: () -> Unit = {},
   onToggleMultiSelect: () -> Unit = {},
+  onOpenAdvancedTools: () -> Unit = {},
   hazeState: HazeState? = null,
   modifier: Modifier = Modifier,
 ) {
@@ -184,6 +185,7 @@ fun EditorMinimalHeader(
               onMakeSearchableOcr = onMakeSearchableOcr,
               onOpenDestructiveRedaction = onOpenDestructiveRedaction,
               onOpenProtectPdfPassword = onOpenProtectPdfPassword,
+              onOpenAdvancedTools = onOpenAdvancedTools,
             )
           }
         }

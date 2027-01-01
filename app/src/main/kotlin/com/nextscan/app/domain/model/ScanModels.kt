@@ -130,6 +130,9 @@ data class PdfViewerRequest(
   val document: PdfDocumentEntry,
   val initialPageIndex: Int = 0,
   val previewExtraRotationDeg: Int = 0,
+  val origin: PdfViewerOrigin = PdfViewerOrigin.VAULT,
+  val sourceUriString: String? = null,
+  val explicitPageRequested: Boolean = false,
 )
 
 /** Parámetros normalizados para estampar una firma manuscrita y sello opcional sobre una página PDF. */

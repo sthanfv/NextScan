@@ -9,6 +9,7 @@ import com.nextscan.app.core.ProcessingScheduler
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.data.ocr.OfflineOcrEngine
 import com.nextscan.app.data.pdf.SearchablePdfComposer
+import com.nextscan.app.data.storage.DevicePdfDiscoveryRepository
 import com.nextscan.app.data.storage.DocumentVaultRepository
 import com.nextscan.app.data.storage.EditorWorkingDraftManager
 import com.nextscan.app.domain.model.DocumentQuadModel
@@ -36,6 +37,8 @@ class NextScanViewModel(
   ocrPageExtractor: (suspend (String, Int) -> Result<String>)? = null,
   private val draftManager: EditorWorkingDraftManager? = null,
   searchableComposer: SearchablePdfComposer? = null,
+  devicePdfRepository: DevicePdfDiscoveryRepository? = null,
+  phase2CacheDir: File? = null,
 ) : ViewModel() {
 
   private val pdfOps = PdfDocumentOperations(engine, repository, scheduler, perfProfile.isLowRamTier, draftManager)
@@ -48,10 +51,18 @@ class NextScanViewModel(
   private val draftCoordinator = DraftSessionCoordinator(viewModelScope, draftManager, _uiState)
   private val batchQueue = ScanBatchQueueCoordinator(viewModelScope, scanOps, repository, _uiState, ::reportFailure)
   val safStaging: SafExportStagingHolder = SafExportStagingHolder()
+  val deviceExplorer: DevicePdfExplorerController? = devicePdfRepository?.let { repo ->
+    DevicePdfExplorerController(viewModelScope, repo, repository, _uiState, repository::listSavedDocuments, ::reportNotice)
+  }
+  val phase2Toolkit: PdfPhase2ToolkitController? = phase2CacheDir?.let { dir ->
+    PdfPhase2ToolkitController(
+      viewModelScope, engine, repository, dir, scheduler, perfProfile.isLowRamTier,
+      ::reloadVaultSnapshotIntoState, ::reportNotice, ::setPhase2Busy,
+    )
+  }
 
   /** Estado efímero de sesión biométrica solo en RAM (muere al terminar el proceso). */
-  @Volatile
-  var isSessionUnlockedInProcess: Boolean = false
+  @Volatile var isSessionUnlockedInProcess: Boolean = false
 
   init {
     viewModelScope.launch {
@@ -87,14 +98,12 @@ class NextScanViewModel(
   }
 
   fun clearNotifications() = _uiState.update { it.copy(statusMessage = null, errorMessage = null) }
-
   /** Reporta un aviso de estado o un error visible al usuario (cero fallas silenciosas). */
   fun reportNotice(message: String, isError: Boolean = false) {
     val clean = message.trim().ifBlank { "Ocurrió un problema inesperado. Intenta de nuevo." }
     if (isError) _uiState.update { it.copy(isBusy = false, busyMessage = "", errorMessage = clean) }
     else _uiState.update { it.copy(statusMessage = clean, errorMessage = null) }
   }
-
   private fun rejectIf(condition: Boolean, message: String): Boolean {
     if (condition) reportNotice(message, isError = true)
     return condition
@@ -130,9 +139,7 @@ class NextScanViewModel(
     val spec = batchQueue.resolveBatchTask(action) ?: return
     launchBusyTask(spec.busyLabel, spec.fallbackError, { spec.execute(::updateBusyProgress) }) { reducer -> _uiState.update(reducer) }
   }
-
   fun removeScannedPage(pageId: String) = batchQueue.removePage(pageId)
-
   fun moveScannedPage(index: Int, delta: Int) = batchQueue.movePage(index, delta)
 
   /** Compila las páginas capturadas en un PDF multipágina A4 (o Modo Cédula) con capa OCR opcional. */
@@ -180,17 +187,11 @@ class NextScanViewModel(
     val safePage = initialPageIndex.coerceIn(0, (entry.pageCount - 1).coerceAtLeast(0))
     val now = System.currentTimeMillis()
     val touched = entry.copy(updatedAtMs = now)
-    _uiState.update { s ->
-      s.copy(
-        documents = s.documents.map { if (it.id == entry.id) touched else it },
-        viewerRequest = PdfViewerRequest(touched, safePage, previewExtraRotationDeg), errorMessage = null,
-      )
-    }
+    val req = PdfViewerRequest(touched, safePage, previewExtraRotationDeg, explicitPageRequested = initialPageIndex > 0)
+    _uiState.update { s -> s.copy(documents = s.documents.map { if (it.id == entry.id) touched else it }, viewerRequest = req, errorMessage = null) }
     viewModelScope.launch { runCatching { File(entry.filePath).setLastModified(now) } }
   }
-
   fun closeViewer() = _uiState.update { it.copy(viewerRequest = null) }
-
   fun openInEditor(entry: PdfDocumentEntry) = draftCoordinator.openInEditor(entry)
 
   fun moveEditorPage(index: Int, delta: Int) {
@@ -200,16 +201,13 @@ class NextScanViewModel(
     list.add(dst, list.removeAt(index))
     _uiState.update { it.withEditorPagesChange(list) }
   }
-
   fun rotateEditorPage(uid: String) = _uiState.update { s ->
     s.withEditorPagesChange(s.editorPages.map { p -> if (p.uid == uid) p.copy(extraRotationDeg = (p.extraRotationDeg + 90) % 360) else p })
   }
-
   fun removeEditorPage(uid: String) {
     if (rejectIf(_uiState.value.editorPages.size <= 1, "El documento debe conservar al menos una página.")) return
     _uiState.update { s -> s.withEditorPagesChange(s.editorPages.filterNot { p -> p.uid == uid }) }
   }
-
   /** Guarda los cambios estructurales (orden/rotación/duplicado/eliminación) sin rasterizar el PDF. */
   fun saveEditedPdf() {
     val doc = _uiState.value.editorDocument ?: return
@@ -389,8 +387,11 @@ class NextScanViewModel(
     onResult?.invoke(Result.success(entry))
   }
   private fun setBusy(msg: String) = _uiState.update { it.copy(isBusy = true, busyMessage = draftCoordinator.formatBusyWithQueue(msg), errorMessage = null) }
-  private fun updateBusyProgress(msg: String) = _uiState.update { if (it.isBusy) it.copy(busyMessage = draftCoordinator.formatBusyWithQueue(msg)) else it }
-  private fun reportFailure(err: Throwable, fallback: String) = _uiState.update {
-    it.copy(isBusy = false, busyMessage = "", errorMessage = DocumentSecurityValidator.toFriendlyMessage(err, fallback))
+  private fun setPhase2Busy(busy: Boolean, msg: String) = if (busy) setBusy(msg) else _uiState.update { it.copy(isBusy = false, busyMessage = "") }
+  private suspend fun reloadVaultSnapshotIntoState() = vaultOps.loadSnapshot().let { s ->
+    _uiState.update { it.copy(documents = s.documents, trashedDocuments = s.trashedDocuments, ocrIndex = s.ocrIndex) }
   }
+  private fun updateBusyProgress(msg: String) = _uiState.update { if (it.isBusy) it.copy(busyMessage = draftCoordinator.formatBusyWithQueue(msg)) else it }
+  private fun reportFailure(err: Throwable, fallback: String) =
+    _uiState.update { it.copy(isBusy = false, busyMessage = "", errorMessage = DocumentSecurityValidator.toFriendlyMessage(err, fallback)) }
 }

@@ -1,0 +1,121 @@
+package com.nextscan.app.ui.components
+
+import androidx.compose.ui.text.TextRange
+import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.domain.model.TextSpanStyleEngine
+
+/**
+ * Utilidades puras para aplicar negrita, cursiva y color en la barra de formato inline:
+ * - Si [selection] tiene un tramo activo (`!collapsed`), modifica únicamente ese rango en `richSpans`.
+ * - Si el cursor está colapsado, actualiza el estilo base completo de la caja.
+ */
+internal object ComposerInlineSpanActions {
+  /** Indica si la selección actual cubre al menos un carácter dentro del texto de [layer]. */
+  fun hasActiveRange(layer: PageComposerLayer.TextBox, selection: TextRange): Boolean {
+    if (selection.collapsed || layer.text.isEmpty()) return false
+    val s = selection.min.coerceIn(0, layer.text.length)
+    val e = selection.max.coerceIn(0, layer.text.length)
+    return e > s
+  }
+
+  /** Cantidad de caracteres seleccionados en [selection] acotados al texto actual. */
+  fun selectedCharCount(layer: PageComposerLayer.TextBox, selection: TextRange): Int {
+    if (!hasActiveRange(layer, selection)) return 0
+    return selection.max.coerceIn(0, layer.text.length) - selection.min.coerceIn(0, layer.text.length)
+  }
+
+  /** Estado visual efectivo de negrita para el rango activo o la caja completa. */
+  fun isEffectiveBold(layer: PageComposerLayer.TextBox, selection: TextRange): Boolean =
+    if (hasActiveRange(layer, selection)) {
+      TextSpanStyleEngine.isRangeBold(
+        layer.text, layer.richSpans, selection.min, selection.max, layer.isBold, layer.isItalic, layer.textRgb,
+      )
+    } else {
+      layer.isBold
+    }
+
+  /** Estado visual efectivo de cursiva para el rango activo o la caja completa. */
+  fun isEffectiveItalic(layer: PageComposerLayer.TextBox, selection: TextRange): Boolean =
+    if (hasActiveRange(layer, selection)) {
+      TextSpanStyleEngine.isRangeItalic(
+        layer.text, layer.richSpans, selection.min, selection.max, layer.isBold, layer.isItalic, layer.textRgb,
+      )
+    } else {
+      layer.isItalic
+    }
+
+  /** Color RGB efectivo al inicio del rango activo o del cuadro completo. */
+  fun effectiveRgb(layer: PageComposerLayer.TextBox, selection: TextRange): Int =
+    if (hasActiveRange(layer, selection)) {
+      TextSpanStyleEngine.effectiveRangeRgb(
+        layer.text, layer.richSpans, selection.min, selection.max, layer.isBold, layer.isItalic, layer.textRgb,
+      )
+    } else {
+      layer.textRgb
+    }
+
+  /** Alterna negrita solo en el rango seleccionado o en toda la caja si el cursor está colapsado. */
+  fun toggleBold(layer: PageComposerLayer.TextBox, selection: TextRange): PageComposerLayer.TextBox {
+    if (!hasActiveRange(layer, selection)) {
+      val nextBold = !layer.isBold
+      val norm = TextSpanStyleEngine.normalizeSpans(layer.text.length, layer.richSpans, nextBold, layer.isItalic, layer.textRgb)
+      return autoFitTextBoxToContent(layer.copy(isBold = nextBold, richSpans = norm))
+    }
+    val nextBold = !isEffectiveBold(layer, selection)
+    val nextSpans =
+      TextSpanStyleEngine.applyStyleToRange(
+        textLength = layer.text.length,
+        currentSpans = layer.richSpans,
+        rangeStart = selection.min,
+        rangeEnd = selection.max,
+        baseBold = layer.isBold,
+        baseItalic = layer.isItalic,
+        baseRgb = layer.textRgb,
+        setBold = nextBold,
+      )
+    return autoFitTextBoxToContent(layer.copy(richSpans = nextSpans))
+  }
+
+  /** Alterna cursiva solo en el rango seleccionado o en toda la caja si el cursor está colapsado. */
+  fun toggleItalic(layer: PageComposerLayer.TextBox, selection: TextRange): PageComposerLayer.TextBox {
+    if (!hasActiveRange(layer, selection)) {
+      val nextItalic = !layer.isItalic
+      val norm = TextSpanStyleEngine.normalizeSpans(layer.text.length, layer.richSpans, layer.isBold, nextItalic, layer.textRgb)
+      return layer.copy(isItalic = nextItalic, richSpans = norm)
+    }
+    val nextItalic = !isEffectiveItalic(layer, selection)
+    val nextSpans =
+      TextSpanStyleEngine.applyStyleToRange(
+        textLength = layer.text.length,
+        currentSpans = layer.richSpans,
+        rangeStart = selection.min,
+        rangeEnd = selection.max,
+        baseBold = layer.isBold,
+        baseItalic = layer.isItalic,
+        baseRgb = layer.textRgb,
+        setItalic = nextItalic,
+      )
+    return layer.copy(richSpans = nextSpans)
+  }
+
+  /** Aplica color RGB solo al rango seleccionado o a toda la caja si el cursor está colapsado. */
+  fun applyTextRgb(layer: PageComposerLayer.TextBox, selection: TextRange, rgb: Int): PageComposerLayer.TextBox {
+    val safeRgb = rgb and 0xFFFFFF
+    if (!hasActiveRange(layer, selection)) {
+      val norm = TextSpanStyleEngine.normalizeSpans(layer.text.length, layer.richSpans, layer.isBold, layer.isItalic, safeRgb)
+      return layer.copy(textRgb = safeRgb, richSpans = norm)
+    }
+    val nextSpans =
+      TextSpanStyleEngine.applyStyleToRange(
+        textLength = layer.text.length,
+        currentSpans = layer.richSpans,
+        rangeStart = selection.min,
+        rangeEnd = selection.max,
+        baseBold = layer.isBold,
+        baseItalic = layer.isItalic,
+        baseRgb = layer.textRgb,
+        setRgb = safeRgb,
+      )
+    return layer.copy(richSpans = nextSpans)
+  }
+}

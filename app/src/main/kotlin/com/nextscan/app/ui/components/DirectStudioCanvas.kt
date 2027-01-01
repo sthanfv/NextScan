@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -75,6 +76,7 @@ internal fun DirectPageInteractiveCanvas(
   multiSelectedIds: Set<String> = emptySet(),
   editingLayerId: String? = null,
   onInlineTextChange: (String, String) -> Unit = { _, _ -> },
+  onInlineSelectionChange: (TextRange) -> Unit = {},
   onTransformSelectedLayer: ((scaleFactor: Float, deltaAngleDeg: Float) -> Unit)? = null,
   onLongPressPageNorm: ((Float, Float) -> Unit)? = null,
   autoFocusZoomEnabled: Boolean = true,
@@ -84,6 +86,8 @@ internal fun DirectPageInteractiveCanvas(
   onReplaceRangeSelection: ((OcrFragmentSelection) -> Unit)? = null,
   onEraseRangeSelection: (OcrFragmentSelection) -> Unit = {},
   onCopyRangeSelection: (OcrFragmentSelection) -> Unit = {},
+  onQuickBoldRangeSelection: ((OcrFragmentSelection) -> Unit)? = null,
+  onQuickColorRangeSelection: ((OcrFragmentSelection, Int) -> Unit)? = null,
   onExpandRangeToParagraph: ((OcrFragmentSelection) -> Unit)? = null,
   onSelectAllRange: (() -> Unit)? = null,
   onExitRangeMode: (() -> Unit)? = null,
@@ -242,7 +246,15 @@ internal fun DirectPageInteractiveCanvas(
         pageNumber = pageNumber, fittedRect = fittedRect, previewBoxSize = previewBoxSize,
         canvasZoom = { canvasZoom }, panX = { panX }, panY = { panY },
         selectedLayer = { latestSelectedLayer }, isLayerLocked = { floatingActions.isLocked },
-        isInlineEditing = { isEditingInline }, isImeVisible = { latestImeVisible }, isRangeMode = { latestRangeMode },
+        isInlineEditing = { isEditingInline },
+        activeInlineScreenRect = {
+          if (isEditingInline) {
+            computeActiveLayerScreenRect(latestSelectedLayer, fittedRect, previewBoxSize, canvasZoom, panX, panY)
+          } else {
+            null
+          }
+        },
+        isImeVisible = { latestImeVisible }, isRangeMode = { latestRangeMode },
         onManualPanStart = { userManuallyPanned = true }, onRevealBottomDockRequest = { onRevealBottomDock?.invoke() },
         onTransformSelected = { latestOnTransform },
         onUpdateTransform = { z, px, py ->
@@ -310,6 +322,7 @@ internal fun DirectPageInteractiveCanvas(
             pageHeightPt = pageHeightPt, isMultiSelected = layer.id in multiSelectedIds,
             isEditingInline = isEditingInline && isSelected,
             onInlineTextChange = { next -> onInlineTextChange(layer.id, next) },
+            onInlineSelectionChange = { sel -> if (isEditingInline && isSelected) onInlineSelectionChange(sel) },
             onInlineCursorRectChange = { rect -> cursorLocalCenterY = rect.center.y },
             onTap = { if (isSelected) onTapSelectedLayer(layer) else onSelectLayer(layer.id) },
             onDragStart = {
@@ -355,6 +368,7 @@ internal fun DirectPageInteractiveCanvas(
         selection = activeRangeSelection, onSelectionChange = onRangeSelectionChange,
         onEditSelection = onEditRangeSelection, onReplaceSelection = onReplaceRangeSelection,
         onEraseSelection = onEraseRangeSelection, onCopySelection = onCopyRangeSelection,
+        onQuickBoldSelection = onQuickBoldRangeSelection, onQuickColorSelection = onQuickColorRangeSelection,
         onExpandToParagraph = onExpandRangeToParagraph, onSelectAllLines = onSelectAllRange,
         onExitRangeMode = onExitRangeMode, onRevealBottomDock = onRevealBottomDock,
         onDragFocusNormChange = { rangeDragFocus = it },

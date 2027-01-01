@@ -42,6 +42,37 @@ internal fun pageLocalToScreen(
 }
 
 /**
+ * Calcula el rectángulo proyectado en pantalla de [layer] expandido con margen generoso para
+ * proteger las dos gotas nativas de selección de Android y evitar interceptar gestos del editor.
+ */
+internal fun computeActiveLayerScreenRect(
+  layer: PageComposerLayer?,
+  fittedRect: Rect,
+  viewport: IntSize,
+  zoom: Float,
+  panX: Float,
+  panY: Float,
+  sideMarginPx: Float = 40f,
+  bottomMarginPx: Float = 72f,
+): Rect? {
+  val invalidViewport = viewport.width <= 0 || viewport.height <= 0
+  val invalidFitted = fittedRect.width <= 1f || fittedRect.height <= 1f
+  if (layer == null || invalidViewport || invalidFitted) return null
+  val localLeft = fittedRect.left + layer.xNorm * fittedRect.width
+  val localTop = fittedRect.top + layer.yNorm * fittedRect.height
+  val localRight = localLeft + (fittedRect.width * layer.widthNorm).coerceAtLeast(24f)
+  val localBottom = localTop + (fittedRect.height * layer.heightNorm).coerceAtLeast(18f)
+  val topLeft = pageLocalToScreen(localLeft, localTop, viewport, zoom, panX, panY)
+  val bottomRight = pageLocalToScreen(localRight, localBottom, viewport, zoom, panX, panY)
+  return Rect(
+    left = topLeft.x - sideMarginPx,
+    top = topLeft.y - sideMarginPx,
+    right = bottomRight.x + sideMarginPx,
+    bottom = bottomRight.y + bottomMarginPx,
+  )
+}
+
+/**
  * Calcula cuánto puede desplazarse el lienzo en X e Y garantizando acceso completo desde el borde
  * superior (encabezado/título) hasta el borde inferior de la hoja incluso cuando el teclado reduce
  * la altura visible y el zoom es cercano a `1×`.
@@ -170,6 +201,7 @@ internal fun Modifier.composerCanvasGestures(
   selectedLayer: () -> PageComposerLayer?,
   isLayerLocked: () -> Boolean,
   isInlineEditing: () -> Boolean = { false },
+  activeInlineScreenRect: () -> Rect? = { null },
   isImeVisible: () -> Boolean = { false },
   isRangeMode: () -> Boolean = { false },
   onManualPanStart: () -> Unit = {},
@@ -182,7 +214,12 @@ internal fun Modifier.composerCanvasGestures(
   this
     .pointerInput(pageNumber, fittedRect, previewBoxSize) {
       detectTapGestures(
-        onTap = { onClearSelection() },
+        onTap = { tapOffset ->
+          val protectedRect = if (isInlineEditing()) activeInlineScreenRect() else null
+          if (protectedRect == null || !protectedRect.contains(tapOffset)) {
+            onClearSelection()
+          }
+        },
         onLongPress = { offset ->
           if (!isInlineEditing() && onLongPressPageNorm != null) {
             val pt = screenOffsetToNormalizedPagePoint(offset, fittedRect, previewBoxSize, canvasZoom(), panX(), panY())
@@ -202,6 +239,8 @@ internal fun Modifier.composerCanvasGestures(
       val touchSlop = viewConfiguration.touchSlop
       awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
+        val blockSingleFingerPanForInline =
+          isInlineEditing() && (activeInlineScreenRect()?.contains(down.position) != false)
         var panActivated = false
         var totalDx = 0f
         var totalDy = 0f
@@ -216,7 +255,10 @@ internal fun Modifier.composerCanvasGestures(
             )
           } else if (pressedCount == 1) {
             val change = event.changes.firstOrNull { it.pressed } ?: continue
-            val canPan = !change.isConsumed && (canvasZoom() > 1.02f || isImeVisible() || isRangeMode())
+            val canPan =
+              !blockSingleFingerPanForInline &&
+                !change.isConsumed &&
+                (canvasZoom() > 1.02f || isImeVisible() || isRangeMode())
             if (!canPan) continue
             val delta = change.position - change.previousPosition
             if (!panActivated) {
@@ -228,32 +270,61 @@ internal fun Modifier.composerCanvasGestures(
               }
             }
             if (panActivated) {
-              val curZoom = canvasZoom()
-              val inRange = isRangeMode()
-              val bounds = computeCanvasPanBounds(fittedRect, previewBoxSize, curZoom, isImeVisible(), rangeDragActive = inRange)
-              val activePan = curZoom > 1.02f || isImeVisible() || (inRange && (panY() != 0f || bounds.maxPanY > 0f))
-              var overscrollHit = false
-              if (activePan) {
-                val nextX = (panX() + delta.x).coerceIn(-bounds.maxPanX, bounds.maxPanX)
-                val nextY = (panY() + delta.y).coerceIn(-bounds.maxPanY, bounds.maxPanY)
-                onUpdateTransform(curZoom, nextX, nextY)
-                overscrollHit = inRange && delta.y < 0f && nextY <= -bounds.maxPanY + 2f
-              } else {
-                overscrollHit = inRange && delta.y < 0f && down.position.y > previewBoxSize.height * 0.45f
-              }
-              if (overscrollHit) {
-                bottomOverscrollPx += -delta.y
-                if (bottomOverscrollPx > 72f) {
-                  bottomOverscrollPx = 0f
-                  onRevealBottomDockRequest()
-                }
-              }
+              bottomOverscrollPx = applySingleFingerPanStep(
+                delta = delta,
+                downY = down.position.y,
+                fittedRect = fittedRect,
+                previewBoxSize = previewBoxSize,
+                curZoom = canvasZoom(),
+                curPanX = panX(),
+                curPanY = panY(),
+                imeOpen = isImeVisible(),
+                inRange = isRangeMode(),
+                bottomOverscrollPx = bottomOverscrollPx,
+                onUpdateTransform = onUpdateTransform,
+                onRevealBottomDockRequest = onRevealBottomDockRequest,
+              )
               change.consume()
             }
           }
         } while (event.changes.any { it.pressed })
       }
     }
+
+private fun applySingleFingerPanStep(
+  delta: Offset,
+  downY: Float,
+  fittedRect: Rect,
+  previewBoxSize: IntSize,
+  curZoom: Float,
+  curPanX: Float,
+  curPanY: Float,
+  imeOpen: Boolean,
+  inRange: Boolean,
+  bottomOverscrollPx: Float,
+  onUpdateTransform: (zoom: Float, panX: Float, panY: Float) -> Unit,
+  onRevealBottomDockRequest: () -> Unit,
+): Float {
+  val bounds = computeCanvasPanBounds(fittedRect, previewBoxSize, curZoom, imeOpen, rangeDragActive = inRange)
+  val activePan = curZoom > 1.02f || imeOpen || (inRange && (curPanY != 0f || bounds.maxPanY > 0f))
+  val overscrollHit =
+    if (activePan) {
+      val nextX = (curPanX + delta.x).coerceIn(-bounds.maxPanX, bounds.maxPanX)
+      val nextY = (curPanY + delta.y).coerceIn(-bounds.maxPanY, bounds.maxPanY)
+      onUpdateTransform(curZoom, nextX, nextY)
+      inRange && delta.y < 0f && nextY <= -bounds.maxPanY + 2f
+    } else {
+      inRange && delta.y < 0f && downY > previewBoxSize.height * 0.45f
+    }
+  if (!overscrollHit) return bottomOverscrollPx
+  val nextOverscroll = bottomOverscrollPx - delta.y
+  return if (nextOverscroll > 72f) {
+    onRevealBottomDockRequest()
+    0f
+  } else {
+    nextOverscroll
+  }
+}
 
 /** Transformación de cámara calculada para enfocar la línea activa sobre el teclado virtual. */
 internal data class InlineFocusCamera(

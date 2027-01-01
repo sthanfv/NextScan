@@ -1951,6 +1951,197 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - `compile_applet`: ✅ verificado en el cierre del turno.
 - Sin repositorio `.git` en el espacio de trabajo actual (no se crearon commits).
 
+---
+
+## Fase 1 — Presencia de PDFs del Teléfono y Visor PDF Élite (`v2.6.3`, 2026-12-31)
+
+### Qué cambió y por qué
+1. **Hoja de ruta pura PDF documentada:**
+   - Creado `docs/HOJA_DE_RUTA_PDF_PROFESIONAL.md` con las 3 fases orientadas exclusivamente a PDF (sin anuncios, sin nube, sin `MANAGE_EXTERNAL_STORAGE`).
+2. **Explorador «PDFs en tu teléfono» y Modo Lectura Rápida:**
+   - Creados `DevicePdfAndReaderModels.kt`, `DevicePdfDiscoveryRepository.kt`, `DevicePdfExplorerController.kt` y `DevicePdfExplorerSheet.kt`, integrados en `LibraryTopHeader.kt`, `DocumentsLibraryScreen.kt`, `NextScanLibraryRoute.kt`, `NextScanRootScreen.kt`, `NextScanRootHelpers.kt`, `IncomingIntentParser.kt`, `NextScanViewModel.kt`, `NextScanApplication.kt` y `MainActivity.kt`.
+   - Descubre PDFs públicos vía `MediaStore` (consultas parametrizadas) y carpetas conectadas por el usuario una sola vez vía SAF (`ACTION_OPEN_DOCUMENT_TREE` con permiso persistente de solo lectura).
+   - Abre archivos externos al instante en `cacheDir/quick_viewer/` sin duplicarlos en la bóveda (purga automática al bloquear la bóveda) con opción explícita para guardar copia permanente en la bóveda.
+3. **Visor PDF Élite (nativo, offline y seguro):**
+   - Creados `PdfReadingStateStore.kt`, `PdfSmartMarginCropper.kt`, `PdfReadAloudController.kt`, `PdfTextSearchExtractor.kt`, `PdfDocumentIntelligenceEngine.kt`, `PdfViewerBottomControls.kt`, `PdfViewerReadingSurface.kt`, `PdfViewerSearchAndIndexSheets.kt`, `PdfViewerReflowAndTtsSheet.kt` y `PdfViewerGesturesAndDialogs.kt`, y actualizados `PdfViewerSession.kt`, `PdfViewerOverlays.kt`, `PdfViewerDialog.kt`, `PdfExportAndPrintHelper.kt`, `DocumentVaultRepository.kt` y `ScanModels.kt`.
+   - Incorpora vistas *Página / Continuo / 2 páginas*, recorte inteligente de márgenes, búsqueda de texto con salto y resaltado, índice `/Outlines` + marcadores personales, enlaces `/URI` filtrados estrictamente a `https://` con diálogo de confirmación explícito, Modo Reflow, Lectura en Voz Alta (`TextToSpeech` local) y persistencia atómica de estado de lectura.
+4. **Correcciones reales descubiertas y resueltas por las pruebas automatizadas:**
+   - `PdfDocumentIntelligenceEngine.resolveActionDict`: corregido `indexOf("/A")` que coincidía erróneamente con `/Annot`; ahora usa `Regex("""/A(?![A-Za-z0-9_])\s*<<""")`.
+   - `LibraryTopHeader.kt`, `PdfViewerOverlays.kt` y `PdfViewerReflowAndTtsSheet.kt`: añadido `.sizeIn(minWidth = 48.dp, minHeight = 48.dp)` para garantizar áreas táctiles `≥ 48 dp` reales en todas las densidades.
+   - `DevicePdfDiscoveryRepository.kt` y `DevicePdfExplorerController.kt`: reemplazado `runCatching` en `suspend fun` por `runCancelSafeCatching` para preservar la cancelación cooperativa.
+   - `NextScanPhase1EliteViewerUiE2ETest.kt`: en Robolectric bajo `ModalBottomSheet` (ventana emergente separada), los controles dentro de la hoja se prueban con `assertHasClickAction()` + `performSemanticsAction(SemanticsActions.OnClick)` (siguiendo el estándar de `NextScanV200UiAndE2ETest.kt`), y la prueba reabre explícitamente la hoja tras guardar copia en la bóveda antes de abrir lectura rápida.
+
+### Archivos afectados
+- **Hoja de ruta y docs:** `docs/HOJA_DE_RUTA_PDF_PROFESIONAL.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+- **Producción Kotlin (Fase 1):** `DevicePdfAndReaderModels.kt`, `ScanModels.kt`, `PdfReadingStateStore.kt`, `DevicePdfDiscoveryRepository.kt`, `DocumentVaultRepository.kt`, `PdfSmartMarginCropper.kt`, `PdfReadAloudController.kt`, `PdfTextSearchExtractor.kt`, `PdfDocumentIntelligenceEngine.kt`, `PdfViewerSession.kt`, `PdfExportAndPrintHelper.kt`, `PdfViewerBottomControls.kt`, `PdfViewerOverlays.kt`, `PdfViewerReadingSurface.kt`, `PdfViewerSearchAndIndexSheets.kt`, `PdfViewerReflowAndTtsSheet.kt`, `PdfViewerGesturesAndDialogs.kt`, `DevicePdfExplorerSheet.kt`, `LibraryTopHeader.kt`, `PdfViewerDialog.kt`, `DocumentsLibraryScreen.kt`, `DevicePdfExplorerController.kt`, `NextScanViewModel.kt`, `NextScanApplication.kt`, `IncomingIntentParser.kt`, `NextScanRootHelpers.kt`, `NextScanLibraryRoute.kt`, `NextScanRootScreen.kt`, `MainActivity.kt`.
+- **Pruebas:** `NextScanPhase1EliteViewerEngineTest.kt` (7/7), `NextScanPhase1EliteViewerUiE2ETest.kt` (3/3).
+
+### Decisiones técnicas tomadas
+- **Modularización estricta `≤ 400` líneas:** `PdfViewerDialog.kt` y `PdfViewerOverlays.kt` se dividieron en componentes cohesivos (`PdfViewerGesturesAndDialogs.kt`, `PdfViewerBottomControls.kt`, `PdfViewerReadingSurface.kt`, `PdfViewerSearchAndIndexSheets.kt`, `PdfViewerReflowAndTtsSheet.kt`) manteniendo `0` hallazgos en las 5 reglas personalizadas de `:detekt-rules`.
+- **Seguridad defensiva y compatibilidad:** sin `MANAGE_EXTERNAL_STORAGE`, consultas `MediaStore` parametrizadas, temporales de lectura rápida confinados en `cacheDir/quick_viewer/` con purga al bloquear la bóveda y enlaces PDF externos restringidos a `https://` con confirmación del usuario.
+- **Inmutabilidad preservada:** `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md` y `app/src/main/assets/CHANGELOG.md` intactos en `v2.6.3` (`versionCode = 46`).
+
+### Estado actual del sistema
+- `./gradlew verifyAll --console=plain`: ✅ **`BUILD SUCCESSFUL in 5m 2s`** (`:detekt-rules:test`, `:app:detekt` `0` incidencias, `:baselineprofile`, `:app:testDebugUnitTest` **`283/283`** aprobadas, `0` fallidas, `0` omitidas, y `:app:lintDebug` en verde).
+- `compile_applet`: ✅ **`Build succeeded - the applet is compiled`**.
+- Sin repositorio `.git` en el espacio de trabajo actual (no se crearon commits).
+
+---
+
+## Fase 2 — Arsenal Avanzado de Manipulación PDF 100 % Offline (`v2.6.3`, 2027-01-01)
+
+### Qué cambió y por qué
+1. **Modelos y motores puros de manipulación PDF (`≤ 400` líneas, 100 % offline y seguros):**
+   - `PdfPhase2Models.kt`: modelos inmutables `PdfStandardPageSize`, `PdfPageDiffStatus`, `PdfPageComparisonResult`, `PdfComparisonReport`, `PdfSplitPart`, `PdfRepairReport`, `PdfSmartSplitMode` y `PdfImpositionMode`.
+   - `PdfRepairEngine.kt`: reparador forense de PDFs dañados (elimina basura inicial previa a `%PDF-`, recupera objetos `N G obj ... endobj`, reconstruye `/Pages`, `/Catalog`, referencias `/Pages`, `xref` exacta y cierre `%%EOF`), además de `rebuildCleanXref` reutilizado por los demás motores.
+   - `PdfCompareEngine.kt`: comparador página por página entre 2 PDFs con diferencias textuales exactas (`+` añadidas / `−` eliminadas) y superposición visual de píxeles acotada en coral translúcido mediante `PdfRenderer` en dispositivo (degradación limpia en JVM puro).
+   - `PdfSmartSplitAndMergeEngine.kt`: división por peso máximo (`< 1/2/5/10 MB` con búsqueda binaria y bandera `exceedsTargetSize`), división cada `N` páginas, separación de impares/pares y unión de `2+` PDFs inyectando `/Outlines` ISO 32000-1 compatible de forma nativa con `PdfDocumentIntelligenceEngine` de la Fase 1.
+   - `PdfLayoutAndPrintEngine.kt`: aplanado permanente (`flattenPdf`, elimina `/AcroForm`, `/Annots`, `/JS`, `/JavaScript`, `/AA`, `/OpenAction`, `/XFA`), conversión real a escala de grises (`convertToGrayscale`), normalización de `/MediaBox` a A4/Carta (`normalizePageSizes`), imposición **N-Up (2 y 4 por hoja)** y orden exacto de pliegos para **Folleto (`computeBookletSpreadOrder`)**.
+2. **Controlador desacoplado e interfaz Material 3 (`≥ 48 dp`, ES/EN):**
+   - `PdfPhase2ToolkitController.kt` + `PdfPhase2DialogsHost.kt`: mantiene `NextScanViewModel.kt` en `≤ 400` líneas (`395` líneas) y coordina todas las operaciones con `runCancelSafeCatching`, guardado atómico en bóveda y recarga reactiva del snapshot.
+   - `PdfAdvancedToolsSheet.kt` + `PdfCompareDialog.kt`: hoja Material 3 agrupada en 3 tarjetas (*Revisión e integridad*, *División inteligente*, *Normalización e impresión pro*) y diálogo comparador a pantalla completa con selector, insignias de resumen, filtros `Solo cambios` / `Todas` y vista visual/`+`/`−`.
+   - Cableado en `NextScanViewModel.kt`, `MainActivity.kt`, `NextScanRootScreen.kt`, `EditorToolsBottomSheet.kt`, `PdfEditorComponents.kt`, `PdfEditorScreen.kt`, `DocumentActionsBottomSheet.kt`, `DocumentLibraryComponents.kt`, `DocumentsLibraryViewport.kt`, `LibrarySelectionAndFilters.kt` (`btn_unir_con_indice`), `DocumentsLibraryScreen.kt` y `NextScanLibraryRoute.kt`.
+3. **Remediaciones aplicadas durante verificación autónoma:**
+   - `PdfEditorScreen.kt`: eliminado punto y coma en `onToggleMultiSelect` para cumplir `NoSemicolons` (`398` líneas).
+   - `NextScanViewModel.kt`: compactadas funciones auxiliares para quedar bajo `MaxFileLines` (`≤ 400` líneas).
+   - `PdfRepairEngine.kt`: extraídos `extractRecoverableObjects`, `ensureCatalogAndPages` y `serializeRepairedPdf` para reducir la complejidad ciclomática de `repairPdfBytes` de `34` a por debajo de `32` (`CyclomaticComplexMethod`).
+   - `PdfAdvancedToolsSheet.kt` y `PdfCompareDialog.kt`: migrados iconos direccionales a `Icons.AutoMirrored.Rounded.CompareArrows` y `Icons.AutoMirrored.Rounded.CallSplit`.
+   - `NextScanPhase2ToolkitEngineTest.kt`: corregido campo `page0Based` de `PdfOutlineItem` y firma `suspend` en `waitUntil`.
+
+### Archivos afectados
+- **Nuevos (producción):** `PdfPhase2Models.kt`, `PdfRepairEngine.kt`, `PdfCompareEngine.kt`, `PdfSmartSplitAndMergeEngine.kt`, `PdfLayoutAndPrintEngine.kt`, `PdfPhase2ToolkitController.kt`, `PdfAdvancedToolsSheet.kt`, `PdfCompareDialog.kt`, `PdfPhase2DialogsHost.kt`.
+- **Modificados (producción):** `NextScanViewModel.kt`, `MainActivity.kt`, `NextScanRootScreen.kt`, `EditorToolsBottomSheet.kt`, `PdfEditorComponents.kt`, `PdfEditorScreen.kt`, `DocumentActionsBottomSheet.kt`, `DocumentLibraryComponents.kt`, `DocumentsLibraryViewport.kt`, `LibrarySelectionAndFilters.kt`, `DocumentsLibraryScreen.kt`, `NextScanLibraryRoute.kt`.
+- **Nuevos (pruebas):** `NextScanPhase2ToolkitEngineTest.kt` (8 pruebas unitarias/seguridad/integración), `NextScanPhase2ToolkitUiE2ETest.kt` (4 pruebas E2E Compose `360×780 dp`).
+- **Documentación:** `docs/HOJA_DE_RUTA_PDF_PROFESIONAL.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Degradación limpia sin Skia nativo:** en Robolectric JVM `PdfRenderer` no está disponible; `PdfCompareEngine` y `PdfLayoutAndPrintEngine` preservan procesamiento estructural/textual 100 % real en Kotlin puro y activan fidelidad visual completa con `PdfRenderer` en dispositivos Android reales.
+- **Compatibilidad directa Fase 2 → Fase 1:** `PdfSmartSplitAndMergeEngine.injectOutlinesIntoPdf` genera árboles `/Outlines` ISO 32000-1 exactos que `PdfDocumentIntelligenceEngine` de la Fase 1 ya lee y navega sin cambios adicionales.
+- **Inmutabilidad preservada:** `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md` y `app/src/main/assets/CHANGELOG.md` se mantienen intactos en `v2.6.3` (`versionCode = 46`).
+
+### Estado actual del sistema
+- `./gradlew verifyAll --console=plain`: ✅ **`BUILD SUCCESSFUL in 1m 32s`** (`:detekt-rules:test`, `:app:detekt` **`0` incidencias**, `:baselineprofile`, `:app:testDebugUnitTest` **`55` suites / `295/295` pruebas aprobadas**, `0` fallidas, `0` omitidas, y `:app:lintDebug` en verde).
+- `compile_applet`: ✅ **`Build succeeded - the applet is compiled`**.
+- Sin repositorio `.git` en el espacio de trabajo actual (no se crearon commits).
+
+---
+
+## Fase 3 — Revisión, Formularios Interactivos `AcroForm` y Estudio de Sellos (`v2.6.3`, 2027-01-01)
+
+### Qué cambió y por qué
+1. **Modelos, almacenes seguros y motores puros (`≤ 400` líneas, 100 % offline):**
+   - `PdfPhase3Models.kt`: modelos inmutables `PdfReviewMarkupType`, `PdfInkPoint`, `PdfReviewAnnotationSpec`, `PdfExtractedImageItem`, `PdfAcroFieldType`, `PdfAcroFormField`, `PdfAcroFieldUpdate`, `FrequentUserProfile` y `SavedStampAsset`.
+   - `FrequentProfileStore.kt`: almacenamiento atómico `.tmp -> rename` para **«Mis datos frecuentes»**, saneamiento estricto contra caracteres de control/BiDi y bandera `requireBiometricForAutofill`.
+   - `StampLibraryStore.kt`: biblioteca local confinada en `filesDir/stamps/` con `extractTransparentStampPng(rawBytes, threshold, tintArgb)` para eliminar el fondo blanco de sellos/firmas fotografiados y aplicar tintas opcionales (*Original / Azul / Negro / Rojo*).
+   - `PdfReviewAndAnnotationsEngine.kt`: anotaciones estándar PDF `/Underline`, `/StrikeOut`, notas adhesivas `/Text` `/Comment`, dibujo vectorial a mano alzada `/Ink` y extracción masiva de imágenes incrustadas (`/Subtype /Image`, JPEG y FlateDecode RGB/Gray) empaquetadas mediante `buildImagesZipBytes`.
+   - `PdfAcroFormEngine.kt`: inspección y rellenado de formularios `AcroForm` (`/FT /Tx`, `/FT /Btn`, `/FT /Ch`), activación de `/NeedAppearances true`, decodificación octal `\ddd` y `suggestProfileValue` (coincidencia inteligente ES/EN con datos frecuentes).
+2. **Controlador desacoplado e interfaz Material 3 (`≥ 48 dp`, ES/EN):**
+   - `PdfPhase3Controller.kt` + `PdfPhase3DialogsHost.kt`: expuestos a través de `PdfPhase2ToolkitController.phase3` y `PdfPhase2DialogsHost` sin modificar ni inflar `NextScanViewModel.kt` (`395` líneas) ni `NextScanRootScreen.kt` (`392` líneas).
+   - `PdfReviewToolsDialog.kt`: diálogo a pantalla completa para elegir tipo de anotación, página, color, nota adhesiva y trazo `/Ink` en `Canvas` con Deshacer/Limpiar.
+   - `PdfAcroFormDialog.kt`: diálogo a pantalla completa para editar campos `/Tx`/`/Btn`/`/Ch`, gestionar «Mis datos frecuentes» y autorrellenar con puerta biométrica opcional (`BiometricLockHelper`).
+   - `StampStudioDialog.kt`: estudio a pantalla completa con **Android Photo Picker** (cero permisos de almacenamiento), deslizador de umbral (`60..245`) con vista previa transparente en vivo, tintas, guardado, estampado (`NativeScanEngine.stampSignatureOnPdf` con `PdfSignaturePlacement`) y borrado de **«Mis sellos»**.
+   - `PdfAdvancedToolsSheet.kt`: añade el Grupo 4 *Revisión, formularios y sellos* (`btn_fase3_anotar`, `btn_fase3_acroform`, `btn_fase3_sellos`, `btn_fase3_extraer_imagenes`).
+3. **Remediaciones aplicadas durante verificación autónoma:**
+   - `PdfReviewAndAnnotationsEngine.kt` y `PdfAcroFormEngine.kt`: reemplazado `Regex.replaceFirst` con cadenas de reemplazo literales por `find` + `replaceRange` para impedir que escapes octales PDF (ej. `\351` para `é`) o `$` fueran interpretados y dañados.
+   - `PdfAcroFormEngine.kt`: añadida decodificación octal `\([0-7]{1,3})` en `unescapePdfString` (caso `Básico` / `\341`).
+   - `StampStudioDialog.kt`: envuelto `Slider` del umbral en `Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("slider_umbral_sello"))` porque `Slider` en Material 3 BOM `2026.12.00` reporta internamente `44.0.dp` de altura y limitaba el `heightIn` interno.
+   - `NextScanPhase3UiE2ETest.kt`: actualizado desplazamiento en `LazyColumn` a `performScrollToNode(hasTestTag("btn_estampar_sello_Pagado"))`.
+
+### Archivos afectados
+- **Nuevos (producción):** `PdfPhase3Models.kt`, `FrequentProfileStore.kt`, `StampLibraryStore.kt`, `PdfReviewAndAnnotationsEngine.kt`, `PdfAcroFormEngine.kt`, `PdfPhase3Controller.kt`, `PdfReviewToolsDialog.kt`, `PdfAcroFormDialog.kt`, `StampStudioDialog.kt`, `PdfPhase3DialogsHost.kt`.
+- **Modificados (producción):** `PdfPhase2ToolkitController.kt`, `PdfPhase2DialogsHost.kt`, `PdfAdvancedToolsSheet.kt`.
+- **Nuevos (pruebas):** `NextScanPhase3EngineTest.kt` (5 pruebas unitarias/seguridad/bóveda), `NextScanPhase3UiE2ETest.kt` (4 pruebas E2E Compose `360×780 dp`).
+- **Documentación:** `docs/HOJA_DE_RUTA_PDF_PROFESIONAL.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Integración modular sin inflar clases raíz:** acoplar `phase3` en `PdfPhase2ToolkitController` y `PdfPhase3DialogsHost` en `PdfPhase2DialogsHost` preservó intactos `NextScanViewModel.kt` y `NextScanRootScreen.kt` bajo el límite estricto `≤ 400` líneas.
+- **Cero permisos de almacenamiento:** el Estudio de Sellos usa exclusivamente Android Photo Picker (`PickVisualMediaRequest(ImageOnly)`) y confina los PNG resultantes a `filesDir/stamps/`.
+- **Inmutabilidad preservada:** `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md` y `app/src/main/assets/CHANGELOG.md` intactos en `v2.6.3` (`versionCode = 46`).
+
+### Estado actual del sistema
+- `./gradlew verifyAll --console=plain`: ✅ **`BUILD SUCCESSFUL in 3m 38s`** (`:detekt-rules:test`, `:app:detekt` **`0` incidencias**, `:baselineprofile`, `:app:testDebugUnitTest` **`57` suites / `304/304` pruebas aprobadas**, `0` fallidas, `0` omitidas, y `:app:lintDebug` en verde).
+- `compile_applet`: ✅ **`Build succeeded - the applet is compiled`**.
+- Sin repositorio `.git` en el espacio de trabajo actual (no se crearon commits).
+
+---
+
+## Mejoras Técnicas del Editor Directo — Selección Nativa, Formato Parcial por Tramos, Arrastre de Capas y «Cristal Vivo» (`v2.6.3`, 2027-01-01)
+
+### Qué cambió y por qué
+1. **Selección libre de texto con las 2 gotas nativas de Android y `TextToolbar` dentro de párrafos editados:**
+   - `DirectStudioCanvasGestures.kt`: añadido `computeActiveLayerScreenRect` (con márgenes generosos `40 px` laterales y `72 px` inferior para proteger las dos gotas nativas) y bloqueo selectivo del paneo con 1 dedo y `onTap` de deselección dentro del cuadro activo cuando `isInlineEditing()` está activo; el gesto de 2 dedos sigue permitiendo mover/hacer zoom sobre la hoja en cualquier punto.
+   - `ComposerLayerNode.kt`, `DirectStudioStateHolder.kt` y `DirectStudioCanvas.kt`: expuesto `onInlineSelectionChange: (TextRange) -> Unit` hacia el estado del editor (`inlineTextSelection`), preservando el `TextRange` seleccionado al pulsar controles de estilo y evitando saltos automáticos de cámara mientras el usuario arrastra las gotas de selección (`!fieldValue.selection.collapsed`).
+2. **Formato parcial por tramo seleccionado (Negrita, Cursiva y Color RGB) sin usar resaltadores de fondo:**
+   - `RichTextSpanModels.kt` + `RichTextSpanLayoutEngine.kt`: definidos `TextSpanStyle`, `StyledTextRun` y `TextSpanStyleEngine` (`normalizeSpans`, `applyStyleToRange`, `isRangeBold`, `isRangeItalic`, `effectiveRangeRgb`, `adjustSpansForTextEdit`, `toAnnotatedString`, `resolveStyledRuns`, `wrapStyledLines` y `encodeSpansCompactJson`).
+   - `PageComposerModels.kt`, `DirectEditModels.kt`, `DirectStudioDraftCodec.kt`, `DirectStudioAutoSaveController.kt` y `DirectStudioActionBuilders.kt`: integrado `richSpans` en `PageComposerLayer.TextBox` y `PdfRichTextBoxSpec` con persistencia JSON acotada (`≤ 512` tramos), sensibilidad SHA-256 en autoguardado, reajuste automático de índices al escribir/borrar caracteres y registro único de Undo/Redo al finalizar edición inline si cambiaron texto o tramos.
+   - `ComposerInlineSpanActions.kt`, `ComposerInlineFormatBar.kt` y `DirectStudioBottomAreaHost.kt`: indicador vivo `badge_seleccion_parcial_inline` y aplicación de Negrita, Cursiva y Color únicamente al rango `[min, max)` cuando hay selección activa en `BasicTextField`.
+   - `DirectStudioRangeActions.kt`, `ComposerRangeActionBar.kt`, `ComposerRangeScreenOverlay.kt` y `DirectPageStudioDialog.kt`: añadidas acciones rápidas `btn_rango_negrita` y `btn_rango_color` (`≥ 48 dp`) en modo `RANGE` que extraen el tramo OCR seleccionado, cubren el original con tono de papel y aplican el nuevo estilo en un solo toque (`applyOcrRangeQuickStyle`).
+   - **Exportación PDF vectorial multi-estilo en Kotlin y Rust:** `LocalPdfStyledTextOps.kt` + `LocalPdfVectorWriter.kt` + `LocalPdfFallbackOperations.kt` (fuentes `/FReg`, `/FBold`, `/FItal`, `/FBI`, Serif/Mono, color `rg` y justificado `Tw` con medición real por segmento), más el módulo nativo Rust `rust/nextscan-core/src/pdf_rich_spans.rs` + `jni_v2.rs` (`nativeApplyRichTextBoxSpannedOnPdf`) + `NextScanNativeBridge.kt` + `ResilientScanEngine.kt` y prueba real añadida en `rust/nextscan-core/tests/engine_real_tests.rs`.
+3. **Reordenamiento de capas por arrastre directo con el dedo en el panel de Capas:**
+   - `ComposerLayersDrawer.kt` + `ComposerLayerRowCard.kt` (modularizado para mantener ambos archivos `< 280` líneas): visible tirador táctil `Icons.Rounded.DragHandle` (`tirador_arrastre_capa_*`, `≥ 48 dp`) aislado fuera de `.clickable { onSelect() }` para evitar competencia táctil y fusión en TalkBack, con `detectVerticalDragGestures` en vivo (elevación `zIndex(10f)` y desplazamiento fluido `graphicsLayer`) y botones accesibles `btn_capa_subir` / `btn_capa_bajar` (`≥ 48 dp`).
+   - `DirectStudioPageActions.kt`: corregido `reorderLayerById` y añadido `moveVisibleLayerTopDown` para mantener siempre los parches correctores `isErasePatch` anclados en la base debajo de las capas visibles y agrupar todo el arrastre en **1 solo paso Undo/Redo** mediante `beginHistoryGesture()` / `commitHistoryGesture()`.
+4. **Mayor translucidez en ventanas emergentes y paneles flotantes («Cristal Vivo») con contraste WCAG 2.1 AA (`≥ 4.5:1`):**
+   - `NextScanGlassTokens.kt`: ajustados `DARK_WINDOWS_TINT` (`0.60f`), `LIGHT_WINDOWS_TINT` (`0.56f`), `DARK_TINT_REAL` (`0.60f`), `LIGHT_TINT_REAL` (`0.58f`), `DARK_FALLBACK_LITE` (`0.78f`), `LIGHT_FALLBACK_LITE` (`0.80f`) y pinceles LITE/Windows Liquid, calibrando `DARK_TEXT_PRIMARY/SECONDARY` y `LIGHT_TEXT_PRIMARY/SECONDARY` para garantizar contraste `≥ 4.58:1` incluso sobre blanco o negro puros.
+   - `NextScanGlass.kt` y `ComposerLayersDrawer.kt`/`ComposerLayerRowCard.kt`: `nextScanSheetContainerColor()` ahora es translúcido (`alpha = 0.80f`) en niveles `REAL`/`LITE` y 100 % opaco en `FLAT`, y se aligeró la doble opacidad interna de tarjetas en el panel Capas (`0.42f`–`0.46f`).
+
+### Archivos afectados
+- **Nuevos (producción Kotlin):** `RichTextSpanModels.kt`, `RichTextSpanLayoutEngine.kt`, `ComposerInlineSpanActions.kt`, `LocalPdfStyledTextOps.kt`, `ComposerLayerRowCard.kt`.
+- **Nuevos (producción Rust):** `rust/nextscan-core/src/pdf_rich_spans.rs`.
+- **Modificados (producción):** `PageComposerModels.kt`, `DirectEditModels.kt`, `DirectStudioDraftCodec.kt`, `DirectStudioAutoSaveController.kt`, `DirectStudioStateHolder.kt`, `DirectStudioActionBuilders.kt`, `DirectStudioCanvasGestures.kt`, `ComposerLayerNode.kt`, `ComposerInlineFormatBar.kt`, `DirectStudioBottomAreaHost.kt`, `DirectStudioCanvas.kt`, `DirectPageStudioDialog.kt`, `DirectStudioRangeActions.kt`, `ComposerRangeActionBar.kt`, `ComposerRangeScreenOverlay.kt`, `DirectStudioPageActions.kt`, `ComposerLayersDrawer.kt`, `LocalPdfVectorWriter.kt`, `LocalPdfFallbackOperations.kt`, `NextScanNativeBridge.kt`, `ResilientScanEngine.kt`, `NextScanGlassTokens.kt`, `NextScanGlass.kt`, `rust/nextscan-core/src/pdf_direct_edit.rs`, `rust/nextscan-core/src/lib.rs`, `rust/nextscan-core/src/jni_v2.rs`.
+- **Pruebas:** `app/src/test/kotlin/com/nextscan/app/NextScanDirectEditorRichAndGlassTest.kt` (nuevo, 6 pruebas integrales unitarias/PDF/Compose UI), `rust/nextscan-core/tests/engine_real_tests.rs` (nueva prueba real `pdf_rich_spans_exporta_negrita_y_color_parcial_en_mismo_parrafo`).
+- **Documentación:** `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Modularidad `≤ 400` líneas y complejidad Detekt `0` incidencias:** se extrajeron `RichTextSpanLayoutEngine.kt`, `ComposerLayerRowCard.kt` y `applySingleFingerPanStep`, dejando todos los archivos `.kt` y `.rs` por debajo de `400` líneas y sin semicolons ni advertencias de compilación.
+- **Aislamiento semántico y táctil del tirador `DragHandle`:** mover `.clickable { onSelect() }` al bloque central de información de cada fila impide que el clic compita con `detectVerticalDragGestures` y permite a TalkBack y a Compose UI Test localizar cada tirador (`≥ 48 dp`) de forma independiente.
+- **Compatibilidad retroactiva Rust y compilación local pendiente de `.so`:** se mantuvo `RichTextBoxRequest` intacto y se incorporó `apply_rich_text_box_with_spans_on_pdf` + JNI `nativeApplyRichTextBoxSpannedOnPdf`. En este entorno contenedor no está instalado `cargo`, por lo que al compilar en local debe ejecutarse `cargo test && cargo clippy -- -D warnings` y `./scripts/build_rust_android.sh` (o `.ps1`) para empaquetar el nuevo símbolo JNI en `libnextscan_core.so` (mientras tanto `ResilientScanEngine` usa el escritor vectorial multi-estilo en Kotlin de forma transparente).
+- **Inmutabilidad preservada:** `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md` y `app/src/main/assets/CHANGELOG.md` intactos en `v2.6.3` (`versionCode = 46`).
+
+### Estado actual del sistema
+- `./gradlew verifyAll --console=plain`: ✅ **`BUILD SUCCESSFUL in 4m 11s`** (`:detekt-rules:test`, `:app:detekt` **`0` incidencias**, `:baselineprofile`, `:app:testDebugUnitTest` **`58` suites / `310/310` pruebas aprobadas**, `0` fallidas, `0` omitidas, y `:app:lintDebug` en verde).
+- `compile_applet`: ✅ **`Build succeeded - the applet is compiled`**.
+- Sin repositorio `.git` en el espacio de trabajo actual (no se crearon commits).
+
+---
+
+## Registro de Cierre — Transición de Resorte Material Motion en Capas y Auditoría Forense Integral (`v2.6.3`, 2027-01-01)
+
+### Qué cambió y por qué
+1. **Transición de apertura y cierre con resorte suave Material Motion en el panel lateral de Capas (`NextScanMotion.kt`, `ComposerLayersDrawer.kt`):**
+   - Añadidas las constantes `SIDE_DRAWER_ENTER_DAMPING = 0.82f`, `SIDE_DRAWER_ENTER_STIFFNESS = Spring.StiffnessMediumLow`, `SIDE_DRAWER_EXIT_STIFFNESS = Spring.StiffnessMedium` y las transiciones `sideDrawerSpringEnter(performanceTier)` / `sideDrawerSpringExit(performanceTier)` en `NextScanMotion.kt`:
+     - **`FULL`:** entrada espacial con resorte suave desde el borde derecho, ligera escala con pivote derecho (`0.96f -> 1f`) y fundido enfatizado; salida limpia amortiguada.
+     - **`LOW_END`:** deslizamiento amortiguado ligero sin escalado para preservar fluidez en gama baja/batería baja.
+     - **`INSTANT`:** aparición/desaparición instantánea respetando la preferencia del sistema de reducir animaciones.
+   - Integrado `BackHandler(enabled = visible, onBack = onDismiss)` y `motionTier: MotionPerformanceTier = rememberMotionPerformanceTier()` en `ComposerLayersSideDrawer`.
+2. **Auditoría forense integral del proyecto completo y remediación de los 8 hallazgos verificados:**
+   - **H-01 (Alto — Escape de rutas y temporales persistentes en ZIP de imágenes):** `PdfPhase3Controller.extractAllImages` ahora sanea `doc.displayName` con `VaultPdfFileIo.sanitizeFileName`, añade sufijo único, verifica confinamiento canónico bajo `cacheDir/extracted_images/` y escribe de forma atómica (`.tmp` → destino). `SharedPdfCacheHelper.purgeExtractedImages` limpia esa carpeta al arrancar y en `MainActivity.lockVaultImmediately()`.
+   - **H-02 (Alto — Confinamiento de bóveda y límites de memoria en Fase 2/3 y Comparador):** `PdfPhase2ToolkitController.readBytesSafe` y `PdfPhase3Controller.readBytesSafe` delegan primero en `repository.readDocumentBytes(doc, isLowRamTier)` con respaldo únicamente para rutas canónicas dentro de `cacheDir/quick_viewer/` acotadas por `MAX_SAFE_LOW_RAM_PDF_BYTES` / `MAX_URI_BYTES`. `PdfCompareEngine.compareFiles` valida tamaño `1L..32 MB` por archivo y recicla `scaledA`/`scaledB` en `finally`.
+   - **H-03 (Alto — Validación estricta de enlaces HTTPS embebidos):** `PdfDocumentIntelligenceEngine.sanitizeSafeHttpsUrl` usa `java.net.URI` estricto rechazando `@` (userinfo), IPv6 en corchetes, rangos locales/privados/CGNAT (`0.*`, `10.*`, `127.*`, `169.254.*`, `172.16..31.*`, `192.168.*`, `100.64..127.*`), dominios `.localhost`/`.local`/`.internal` y `\`; `PdfExternalLinkConfirmDialog` revalida la URL antes de lanzar `ACTION_VIEW`.
+   - **H-04 (Alto — Lectura SAF sin límite de memoria):** `DirectStudioFontActions.kt` reemplaza `readBytes()` sin límite por `DocumentSecurityValidator.readStreamBounded` (`16 MB` imágenes / `12 MB` fuentes).
+   - **H-05 (Alto — Fuga nativa de `Inflater` y expansión de píxeles):** `PdfReviewAndAnnotationsEngine.kt` libera `Inflater` en `try/finally`, controla `needsInput() || needsDictionary()`, topa el búfer inflado a `24 MB`, la entrada PDF a `64 MB` y `MAX_RAW_PIXELS` a `6_000_000L`.
+   - **H-06 (Alto — Fallo abierto en biometría de autorrelleno AcroForm):** `PdfAcroFormDialog.kt` desenrolla `ContextWrapper` para hallar `FragmentActivity` y aplica política estrictamente cerrada (*fail-closed*) cuando `requireBiometricForAutofill == true`, bloqueando el autorrelleno con aviso claro si no hay biometría/PIN disponible.
+   - **H-07 (Medio — Integridad AcroForm, guardia `NaN` en Rust y conteo ProGuard):** `PdfAcroFormEngine.kt` soporta paréntesis escapados `((?:\\.|[^\\)])*)`, topa PDFs a `64 MB` y valida `/FT` + ausencia de bandera `ReadOnly` (`(ff and 1) != 0`) antes de mutar. `rust/nextscan-core/src/pdf_rich_spans.rs` añade tope `MAX_SPANS_JSON_BYTES = 65_536` y `finite_clamp` contra `f32::NAN`. `app/proguard-rules.pro` actualiza comentario a `32` métodos JNI.
+   - **H-08 (Medio — Decodificación de sellos y selector en hilo principal):** `StampStudioDialog.kt` mueve la lectura del Photo Picker a `Dispatchers.IO` y decodifica miniaturas de sellos en `produceState` sobre `Dispatchers.IO` con `inSampleSize` acotado a `192 px`.
+
+### Archivos afectados
+- **Modificados (producción Kotlin):** `ui/theme/NextScanMotion.kt`, `ui/components/ComposerLayersDrawer.kt`, `ui/viewmodel/PdfPhase2ToolkitController.kt`, `ui/viewmodel/PdfPhase3Controller.kt`, `data/storage/SharedPdfCacheHelper.kt`, `MainActivity.kt`, `data/pdf/PdfCompareEngine.kt`, `data/pdf/PdfDocumentIntelligenceEngine.kt`, `ui/components/PdfViewerGesturesAndDialogs.kt`, `ui/components/DirectStudioFontActions.kt`, `data/pdf/PdfReviewAndAnnotationsEngine.kt`, `ui/components/PdfAcroFormDialog.kt`, `data/pdf/PdfAcroFormEngine.kt`, `ui/components/StampStudioDialog.kt`.
+- **Modificados (Rust y R8):** `rust/nextscan-core/src/pdf_rich_spans.rs`, `app/proguard-rules.pro`.
+- **Nuevo (pruebas y PoCs):** `app/src/test/kotlin/com/nextscan/app/NextScanForensicAuditAndSpringDrawerTest.kt` (6 pruebas unitarias, PoC de seguridad y Compose UI).
+- **Documentación y artefacto:** `README.md`, `ARCHITECTURE.md`, `MEMORY.md` y reporte `walkthrough.md`.
+
+### Decisiones técnicas tomadas
+- **Resorte espacial amortiguado (`0.82f`) sin rebote excesivo en documentos:** ofrece sensación táctil fluida estilo Material 3 Expressive en equipos estándar mientras degrada limpiamente a `LOW_END` (sin escalado) e `INSTANT` (accesibilidad).
+- **Cierre estricto (*fail-closed*) y purga en bloqueo de bóveda:** garantiza que ni datos personales de autorrelleno ni archivos ZIP temporales extraídos sobrevivan a un entorno sin biometría o a una sesión bloqueada.
+- **Límite `≤ 400` líneas preservado en todo el proyecto:** todos los archivos modificados (`.kt` y `.rs`) permanecen estrictamente bajo `400` líneas y `0` incidencias Detekt.
+- **Inmutabilidad preservada:** `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md` y `app/src/main/assets/CHANGELOG.md` sin modificar (`v2.6.3` / `versionCode = 46`).
+
+### Estado actual del sistema
+- `./gradlew verifyAll --console=plain`: ✅ **`BUILD SUCCESSFUL in 4m 10s`** (`:detekt-rules:test`, `:app:detekt` **`0` incidencias**, `:baselineprofile`, `:app:testDebugUnitTest` **`59` suites / `316/316` pruebas aprobadas**, `0` fallidas, `0` omitidas, y `:app:lintDebug` en verde).
+- `compile_applet`: ✅ **`Build succeeded - the applet is compiled`**.
+- Sin repositorio `.git` en el espacio de trabajo actual (no se crearon commits); al compilar en local con Rust/NDK, ejecutar `cargo test && cargo clippy -- -D warnings` y `./scripts/build_rust_android.sh` (o `.ps1`) para incluir el blindaje `finite_clamp` / `64 KB` de `pdf_rich_spans.rs` en los binarios `.so`.
+
+
+
 
 
 ---

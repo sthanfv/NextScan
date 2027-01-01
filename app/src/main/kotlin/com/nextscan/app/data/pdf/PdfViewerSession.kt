@@ -35,8 +35,12 @@ class PdfViewerSession private constructor(
   val pageCount: Int
     get() = if (closed) 0 else runCatching { renderer.pageCount }.getOrDefault(0)
 
-  /** Renderiza la página `0-indexada` al ancho objetivo respetando límite anti-OOM. */
-  suspend fun renderPage(pageIndex: Int, targetWidthPx: Int): Result<Bitmap> =
+  /** Renderiza la página `0-indexada` al ancho objetivo con recorte inteligente de márgenes opcional. */
+  suspend fun renderPage(
+    pageIndex: Int,
+    targetWidthPx: Int,
+    autoCropMargins: Boolean = false,
+  ): Result<Bitmap> =
     withContext(Dispatchers.IO) {
       renderMutex.withLock {
         if (closed) {
@@ -45,7 +49,8 @@ class PdfViewerSession private constructor(
         if (pageIndex !in 0 until renderer.pageCount) {
           return@withLock Result.failure(IndexOutOfBoundsException("Página fuera de rango."))
         }
-        pageCache.get(pageIndex)?.let { cached ->
+        val cacheKey = pageIndex * 2 + if (autoCropMargins) 1 else 0
+        pageCache.get(cacheKey)?.let { cached ->
           if (!cached.isRecycled) return@withLock Result.success(cached)
         }
         runCancelSafeCatching {
@@ -59,8 +64,16 @@ class PdfViewerSession private constructor(
             val bitmap = Bitmap.createBitmap(renderW, renderH, Bitmap.Config.ARGB_8888)
             Canvas(bitmap).drawColor(Color.WHITE)
             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            pageCache.put(pageIndex, bitmap)
-            bitmap
+            val finalBitmap =
+              if (autoCropMargins) {
+                val cropped = PdfSmartMarginCropper.cropWhiteMargins(bitmap)
+                if (cropped !== bitmap) bitmap.recycle()
+                cropped
+              } else {
+                bitmap
+              }
+            pageCache.put(cacheKey, finalBitmap)
+            finalBitmap
           }
         }
       }
@@ -80,7 +93,7 @@ class PdfViewerSession private constructor(
   }
 
   companion object {
-    private const val MAX_CACHED_PAGES = 3
+    private const val MAX_CACHED_PAGES = 6
     private const val MAX_RENDER_WIDTH_PX = 1800
     private const val MAX_RENDER_HEIGHT_PX = 2600
 

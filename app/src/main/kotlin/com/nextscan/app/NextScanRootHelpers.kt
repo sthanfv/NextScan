@@ -204,6 +204,7 @@ internal class RootSystemLaunchers(
   val launchRestoreZipSaf: () -> Unit,
   val launchFontFilePicker: () -> Unit,
   val launchUniversalConversionSaf: (PdfDocumentEntry, ExportConversionFormat) -> Unit,
+  val launchLinkPdfFolder: () -> Unit = {},
 )
 
 @Composable
@@ -298,6 +299,9 @@ internal fun rememberRootSystemLaunchers(
       )
     }
   }
+  val linkPdfFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+    if (treeUri != null) viewModel.deviceExplorer?.connectSafFolder(treeUri)
+  }
 
   return RootSystemLaunchers(
     launchPdfImport = {
@@ -361,6 +365,11 @@ internal fun rememberRootSystemLaunchers(
           viewModel.safStaging.clearConversion()
           viewModel.reportNotice("Sin selector de archivos para guardar la conversión.", true)
         }
+    },
+    launchLinkPdfFolder = {
+      onSystemPickerLaunching()
+      runCatching { linkPdfFolder.launch(null) }
+        .onFailure { viewModel.reportNotice("No se pudo abrir el selector de carpetas del sistema.", true) }
     },
   )
 }

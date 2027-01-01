@@ -52,6 +52,7 @@ data class PdfRichTextBoxSpec(
   val alignment: ComposerTextAlignment = ComposerTextAlignment.LEFT,
   val customTtfBytes: ByteArray? = null,
   val text: String = "",
+  val richSpans: List<TextSpanStyle> = emptyList(),
 ) {
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
@@ -73,6 +74,7 @@ data class PdfRichTextBoxSpec(
       isItalic == other.isItalic &&
       alignment == other.alignment &&
       text == other.text &&
+      richSpans == other.richSpans &&
       ((customTtfBytes == null && other.customTtfBytes == null) ||
         (customTtfBytes != null && other.customTtfBytes != null && customTtfBytes.contentEquals(other.customTtfBytes)))
   }
@@ -86,6 +88,7 @@ data class PdfRichTextBoxSpec(
     result = 31 * result + fontSizePt.hashCode()
     result = 31 * result + alignment.hashCode()
     result = 31 * result + text.hashCode()
+    result = 31 * result + richSpans.hashCode()
     result = 31 * result + (customTtfBytes?.contentHashCode() ?: 0)
     return result
   }

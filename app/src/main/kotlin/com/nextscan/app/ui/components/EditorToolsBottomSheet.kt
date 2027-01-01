@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.TextSnippet
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ContentCut
@@ -82,6 +83,7 @@ fun EditorToolsBottomSheet(
   onMakeSearchableOcr: () -> Unit = {},
   onOpenDestructiveRedaction: () -> Unit = {},
   onOpenProtectPdfPassword: () -> Unit = {},
+  onOpenAdvancedTools: () -> Unit = {},
 ) {
   val strings = nextScanStrings()
   @Suppress("DEPRECATION")
@@ -215,6 +217,16 @@ fun EditorToolsBottomSheet(
           ) {
             onDismiss()
             onCompressPdf()
+          }
+          SheetRowDivider()
+          SheetActionRow(
+            Icons.Rounded.AutoFixHigh,
+            strings.tr("Arsenal PDF Avanzado (Fase 2)", "Advanced PDF Arsenal"),
+            strings.tr("Comparar, aplanar, dividir, N-Up, folleto, grises y reparar", "Compare, flatten, split, N-Up, booklet, grayscale & repair"),
+            modifier = Modifier.testTag("accion_arsenal_pdf_avanzado"),
+          ) {
+            onDismiss()
+            onOpenAdvancedTools()
           }
           SheetRowDivider()
           SheetActionRow(

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
 import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.ocr.DetectedPdfImageObject
 import com.nextscan.app.data.ocr.DocumentSmartProfile
@@ -16,6 +17,7 @@ import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.domain.model.TextSpanStyle
 
 /** Instantánea tipográfica copiada desde una capa de texto para pegarla en otro bloque en 1 toque. */
 internal data class CopiedTextStyle(
@@ -93,6 +95,8 @@ internal class DirectStudioStateHolder(
   var showTextBubble by mutableStateOf(false)
   var editingTextLayerId by mutableStateOf<String?>(null)
   var inlineEditOriginalText by mutableStateOf<String?>(null)
+  var inlineEditOriginalSpans by mutableStateOf<List<TextSpanStyle>>(emptyList())
+  var inlineTextSelection by mutableStateOf(TextRange.Zero)
   var copiedTextStyle by mutableStateOf<CopiedTextStyle?>(null)
   var showStyleSheet by mutableStateOf(false)
   var showAddFontDialog by mutableStateOf(false)
@@ -189,6 +193,8 @@ internal class DirectStudioStateHolder(
     selectedLayerId = layerId
     editingTextLayerId = layerId
     inlineEditOriginalText = target.text
+    inlineEditOriginalSpans = target.richSpans
+    inlineTextSelection = TextRange(target.text.length)
     showTextBubble = false
     showStyleSheet = false
     showVectorStyleSheet = false
@@ -202,6 +208,8 @@ internal class DirectStudioStateHolder(
   fun finishInlineTextEdit() {
     editingTextLayerId = null
     inlineEditOriginalText = null
+    inlineEditOriginalSpans = emptyList()
+    inlineTextSelection = TextRange.Zero
   }
 
   fun copyActiveTextStyle(): Boolean {
@@ -376,18 +384,13 @@ internal class DirectStudioStateHolder(
 
 @Composable
 internal fun rememberDirectStudioStateHolder(
-  context: Context,
-  initialPage1Based: Int,
-  totalPages: Int,
-  fontCatalog: PdfFontCatalogManager,
-  isNewBlankDocument: Boolean,
+  context: Context, initialPage1Based: Int, totalPages: Int,
+  fontCatalog: PdfFontCatalogManager, isNewBlankDocument: Boolean,
 ): DirectStudioStateHolder =
   remember {
-    val clampedPage = initialPage1Based.coerceIn(1, totalPages.coerceAtLeast(1))
-    val fonts = fontCatalog.listAvailableFonts()
     DirectStudioStateHolder(
-      initialPage = clampedPage,
-      initialFonts = fonts,
+      initialPage = initialPage1Based.coerceIn(1, totalPages.coerceAtLeast(1)),
+      initialFonts = fontCatalog.listAvailableFonts(),
       isNewBlankDocument = isNewBlankDocument,
       initialGuideDismissed = ComposerGuidePreferences.isDismissed(context),
     )

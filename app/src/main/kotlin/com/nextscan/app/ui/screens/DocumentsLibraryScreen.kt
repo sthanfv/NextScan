@@ -124,6 +124,9 @@ fun DocumentsLibraryScreen(
   onExportSelectedToDownloads: (List<PdfDocumentEntry>) -> Unit = {},
   onDeleteSelected: (Set<String>) -> Unit = {},
   pauseBlurDuringTransition: Boolean = false,
+  onOpenDevicePdfs: () -> Unit = {},
+  onOpenAdvancedToolsForDoc: (PdfDocumentEntry) -> Unit = {},
+  onMergeWithOutlines: ((List<PdfDocumentEntry>) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val strings = nextScanStrings()
@@ -196,6 +199,7 @@ fun DocumentsLibraryScreen(
       onMakeDocumentSearchableOcr = onMakeDocumentSearchableOcr,
       onProtectDocumentWithPassword = onProtectDocumentWithPassword,
       onTogglePinDocument = onTogglePinDocument,
+      onOpenAdvancedToolsForDoc = onOpenAdvancedToolsForDoc,
       modifier = contentHazeModifier,
     )
 
@@ -224,8 +228,7 @@ fun DocumentsLibraryScreen(
         DocumentsLibraryTopHeader(
           documentCount = documents.size, trashedCount = trashedDocuments.size, biometricLockEnabled = biometricLockEnabled,
           onToggleBiometricLock = onToggleBiometricLock, onOpenVaultTools = { showVaultToolsSheet = true },
-          onOpenSettings = { showAppearanceSheet = true },
-          onOpenTrash = { showTrashSheet = true },
+          onOpenSettings = { showAppearanceSheet = true }, onOpenTrash = { showTrashSheet = true }, onOpenDevicePdfs = onOpenDevicePdfs,
         )
         var lastDraft by remember { mutableStateOf(recoverableDraft) }
         if (recoverableDraft != null) lastDraft = recoverableDraft
@@ -264,6 +267,7 @@ fun DocumentsLibraryScreen(
             onClearSelection = onClearBatchSelection, onShareSelected = { onShareSelected(selectedDocs) },
             onMoveSelected = { showBatchMoveDialog = true }, onSaveSelectedToDownloads = { onExportSelectedToDownloads(selectedDocs) },
             onMergeSelected = onMergeSelected, onDeleteSelected = { showBatchDeleteDialog = true },
+            onMergeWithOutlines = onMergeWithOutlines?.let { fn -> { fn(selectedDocs) } },
           )
         }
       }

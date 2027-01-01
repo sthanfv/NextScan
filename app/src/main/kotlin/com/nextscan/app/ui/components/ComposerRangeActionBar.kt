@@ -15,16 +15,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FormatBold
+import androidx.compose.material.icons.rounded.FormatColorText
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.ViewHeadline
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -114,6 +120,8 @@ internal fun RangeSelectionActionBar(
   onReplace: (() -> Unit)? = null,
   onErase: () -> Unit,
   onCopy: () -> Unit,
+  onQuickBold: (() -> Unit)? = null,
+  onQuickColor: ((Int) -> Unit)? = null,
   onExpandParagraph: (() -> Unit)? = null,
   onSelectAll: (() -> Unit)? = null,
   onCancel: () -> Unit,
@@ -121,6 +129,7 @@ internal fun RangeSelectionActionBar(
   val tier = LocalGlassTier.current
   val haze = LocalBackdropHazeState.current
   var overflowExpanded by remember { mutableStateOf(false) }
+  var colorMenuExpanded by remember { mutableStateOf(false) }
   val hasOverflow = onExpandParagraph != null || onSelectAll != null
   NextScanGlassSurface(
     shape = RoundedCornerShape(16.dp),
@@ -145,6 +154,54 @@ internal fun RangeSelectionActionBar(
         Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(display.compactIconSize))
         Spacer(modifier = Modifier.width(4.dp))
         AdaptiveSingleLineText(text = editLabel, fontWeight = FontWeight.SemiBold)
+      }
+      if (onQuickBold != null) {
+        IconButton(onClick = onQuickBold, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_rango_negrita")) {
+          Icon(Icons.Rounded.FormatBold, contentDescription = tr("Aplicar negrita", "Apply bold"), modifier = Modifier.size(18.dp))
+        }
+      }
+      if (onQuickColor != null) {
+        Box {
+          IconButton(
+            onClick = { colorMenuExpanded = true },
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_rango_color"),
+          ) {
+            Icon(Icons.Rounded.FormatColorText, contentDescription = tr("Cambiar color de texto", "Change text color"), modifier = Modifier.size(18.dp))
+          }
+          DropdownMenu(
+            expanded = colorMenuExpanded,
+            onDismissRequest = { colorMenuExpanded = false },
+            modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
+          ) {
+            val swatches =
+              listOf(
+                Triple("rojo", tr("Rojo", "Red"), 0xDC2626),
+                Triple("azul", tr("Azul", "Blue"), 0x1D4ED8),
+                Triple("verde", tr("Verde", "Green"), 0x15803D),
+                Triple("negro", tr("Negro", "Black"), 0x111114),
+              )
+            swatches.forEach { (key, label, rgb) ->
+              DropdownMenuItem(
+                text = { Text(label) },
+                leadingIcon = {
+                  Box(
+                    modifier =
+                      Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF000000L or rgb.toLong()))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                  )
+                },
+                onClick = {
+                  colorMenuExpanded = false
+                  onQuickColor(rgb)
+                },
+                modifier = Modifier.testTag("menu_rango_color_$key"),
+              )
+            }
+          }
+        }
       }
       if (onReplace != null) {
         IconButton(onClick = onReplace, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_rango_reemplazar")) {

@@ -7,6 +7,7 @@
 use crate::error::ScanError;
 use crate::jni_bridge::handle_result;
 use crate::pdf_direct_edit::{apply_rich_text_box_on_pdf, RichTextBoxRequest};
+use crate::pdf_rich_spans::{apply_rich_text_box_with_spans_on_pdf, parse_rich_spans_compact_json};
 use crate::pdf_searchable_redact::{
     embed_invisible_ocr_layer_on_pdf, redact_regions_destructively_on_pdf,
     sanitize_active_pdf_content, OcrWordBox, RedactionRectSpec,
@@ -87,6 +88,77 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
                 custom_ttf_bytes: ttf_opt,
                 text: text_str,
             },
+        )?;
+        let arr = env
+            .byte_array_from_slice(&out)
+            .map_err(|_| ScanError::ErrorCodificacion("No se pudo devolver el PDF editado.".to_string()))?;
+        Ok(arr.into_raw())
+    })
+}
+
+/// Aplica un cuadro de texto tipográfico con tramos de estilo parcial (`richSpans` en JSON compacto).
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBridge_nativeApplyRichTextBoxSpannedOnPdf<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pdf_bytes: JByteArray<'local>,
+    page_1based: jint,
+    metrics_8: JFloatArray<'local>,
+    text_rgb: jint,
+    cover_background: jboolean,
+    cover_rgb: jint,
+    family_class: JString<'local>,
+    is_bold: jboolean,
+    is_italic: jboolean,
+    alignment_code: jint,
+    custom_ttf_bytes: JByteArray<'local>,
+    text: JString<'local>,
+    spans_json: JString<'local>,
+) -> jbyteArray {
+    handle_result(&mut env, std::ptr::null_mut(), |env| {
+        let raw_pdf = env
+            .convert_byte_array(&pdf_bytes)
+            .map_err(|_| ScanError::PdfCorrupto("No se pudo leer el archivo PDF.".to_string()))?;
+        let mut m = [0.0_f32; 8];
+        env.get_float_array_region(&metrics_8, 0, &mut m)
+            .map_err(|_| ScanError::EsquinasInvalidas("Se esperaban 8 métricas para la caja de texto.".to_string()))?;
+        let fam_cls = env
+            .get_string(&family_class)
+            .map_err(|_| ScanError::EsquinasInvalidas("Familia tipográfica inválida.".to_string()))?
+            .to_string_lossy()
+            .into_owned();
+        let text_str = env
+            .get_string(&text)
+            .map_err(|_| ScanError::EsquinasInvalidas("Texto inválido.".to_string()))?
+            .to_string_lossy()
+            .into_owned();
+        let spans_str = env
+            .get_string(&spans_json)
+            .map_err(|_| ScanError::EsquinasInvalidas("Tramos de estilo inválidos.".to_string()))?
+            .to_string_lossy()
+            .into_owned();
+        let ttf_opt = if custom_ttf_bytes.is_null() {
+            None
+        } else {
+            let b = env
+                .convert_byte_array(&custom_ttf_bytes)
+                .map_err(|_| ScanError::ErrorCodificacion("No se pudo leer la fuente personalizada.".to_string()))?;
+            if b.is_empty() { None } else { Some(b) }
+        };
+        let spans = parse_rich_spans_compact_json(&spans_str);
+        let out = apply_rich_text_box_with_spans_on_pdf(
+            &raw_pdf,
+            RichTextBoxRequest {
+                page_1based: page_1based.max(0) as u32,
+                x_norm: m[0], y_norm: m[1], width_norm: m[2], height_norm: m[3],
+                font_size_pt: m[4], line_spacing_mult: m[5], char_spacing_pt: m[6], word_spacing_pt: m[7],
+                text_rgb: unpack_rgb24(text_rgb), cover_background: cover_background != 0,
+                cover_rgb: unpack_rgb24(cover_rgb), family_class: fam_cls,
+                is_bold: is_bold != 0, is_italic: is_italic != 0, alignment_code,
+                custom_ttf_bytes: ttf_opt, text: text_str,
+            },
+            &spans,
         )?;
         let arr = env
             .byte_array_from_slice(&out)

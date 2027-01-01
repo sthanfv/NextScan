@@ -8,7 +8,7 @@ import com.nextscan.app.core.DocumentSecurityValidator
 
 /** Resultado tipado de un `Intent` entrante hacia NextScan (PDFs o imágenes compartidas). */
 sealed interface IncomingSharePayload {
-  data class PdfUris(val uris: List<Uri>) : IncomingSharePayload
+  data class PdfUris(val uris: List<Uri>, val isQuickView: Boolean = false) : IncomingSharePayload
   data class ImageUris(val uris: List<Uri>) : IncomingSharePayload
 }
 
@@ -36,7 +36,8 @@ object IncomingIntentParser {
         uris.all { it.scheme.equals("content", ignoreCase = true) || it.toString().lowercase().endsWith(".pdf") }
     val payload =
       when {
-        mime.contains("pdf", ignoreCase = true) || isGenericViewPdf -> IncomingSharePayload.PdfUris(uris)
+        mime.contains("pdf", ignoreCase = true) || isGenericViewPdf ->
+          IncomingSharePayload.PdfUris(uris, isQuickView = action == Intent.ACTION_VIEW && uris.size == 1)
         mime.startsWith("image/", ignoreCase = true) -> IncomingSharePayload.ImageUris(uris)
         else -> null
       }
@@ -58,7 +59,7 @@ object IncomingIntentParser {
           context = context,
           uris = parsed.uris,
           maxCount = DocumentSecurityValidator.MAX_IMPORT_PDF_BATCH,
-        ).map { IncomingSharePayload.PdfUris(it) }
+        ).map { IncomingSharePayload.PdfUris(it, isQuickView = parsed.isQuickView) }
       is IncomingSharePayload.ImageUris ->
         DocumentSecurityValidator.validateIncomingUris(
           context = context,
