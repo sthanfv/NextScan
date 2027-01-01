@@ -18,16 +18,23 @@ data class PdfReadAloudState(
   val isSpeaking: Boolean = false,
   val isPaused: Boolean = false,
   val speechRate: Float = 1.0f,
+  val speechPitch: Float = 1.0f,
+  val availableVoices: List<PdfTtsVoiceOption> = emptyList(),
+  val selectedVoiceName: String? = null,
   val currentSentenceIndex: Int = 0,
   val totalSentences: Int = 0,
   val activeSentencePreview: String = "",
+  val activeWordStart: Int = -1,
+  val activeWordEnd: Int = -1,
+  val pausedByAudioInterruption: Boolean = false,
   val errorMessage: String? = null,
 )
 
 /**
- * Controlador nativo de Lectura en Voz Alta basado en `android.speech.tts.TextToSpeech`.
- * Divide el texto de la página en frases naturales, soporta pausa/reanudación, cambio de velocidad
- * (`0.75×..2.0×`), avance automático al terminar la página y liberación determinista en [close].
+ * Controlador nativo de Lectura en Voz Alta modo audiolibro basado en `TextToSpeech` 100 % offline:
+ * auto-selecciona la mejor voz local, ofrece selector de voces y tono, navegación frase anterior /
+ * siguiente, seguimiento de palabra activa (`onRangeStart`), foco de audio real ante llamadas y
+ * pausa automática al desconectar audífonos o Bluetooth.
  */
 class PdfReadAloudController(
   private val context: Context,
@@ -38,6 +45,7 @@ class PdfReadAloudController(
   private val _state = MutableStateFlow(PdfReadAloudState())
   val state: StateFlow<PdfReadAloudState> = _state.asStateFlow()
 
+  private val audioGuard = PdfReadAloudAudioGuard(context) { handleAudioInterruption() }
   private var tts: TextToSpeech? = null
   private var sentences: List<String> = emptyList()
   private var cursorIndex: Int = 0
@@ -90,18 +98,32 @@ class PdfReadAloudController(
           isPaused = false,
           totalSentences = 0,
           activeSentencePreview = "",
+          activeWordStart = -1,
+          activeWordEnd = -1,
+          pausedByAudioInterruption = false,
           errorMessage = "Esta página no contiene texto legible para leer en voz alta. Usa OCR primero.",
         )
       }
       return
+    }
+    sentences = chunks
+    cursorIndex = 0
+    _state.update {
+      it.copy(
+        currentSentenceIndex = 0,
+        totalSentences = chunks.size,
+        activeSentencePreview = chunks.first(),
+        activeWordStart = -1,
+        activeWordEnd = -1,
+        pausedByAudioInterruption = false,
+        errorMessage = null,
+      )
     }
     if (!_state.value.isReady || tts == null) {
       pendingTextToSpeak = rawText
       ensureInitialized()
       return
     }
-    sentences = chunks
-    cursorIndex = 0
     speakFromCursor()
   }
 
@@ -109,7 +131,28 @@ class PdfReadAloudController(
   fun pause() {
     if (closed || !_state.value.isSpeaking) return
     runCatching { tts?.stop() }
-    _state.update { it.copy(isSpeaking = false, isPaused = true) }
+    audioGuard.release()
+    _state.update {
+      it.copy(isSpeaking = false, isPaused = true, activeWordStart = -1, activeWordEnd = -1)
+    }
+  }
+
+  /** Pausa limpia provocada por una llamada entrante, nota de voz o desconexión de audífonos. */
+  fun handleAudioInterruption() {
+    if (closed) return
+    if (_state.value.isSpeaking) {
+      runCatching { tts?.stop() }
+      audioGuard.release()
+      _state.update {
+        it.copy(
+          isSpeaking = false,
+          isPaused = true,
+          activeWordStart = -1,
+          activeWordEnd = -1,
+          pausedByAudioInterruption = true,
+        )
+      }
+    }
   }
 
   /** Reanuda la lectura desde la última oración pausada. */
@@ -119,9 +162,24 @@ class PdfReadAloudController(
     speakFromCursor()
   }
 
-  /** Detiene por completo la lectura y reinicia el cursor. */
+  /** Retrocede una oración dentro de la página actual sin perder la configuración de voz. */
+  fun previousSentence() {
+    if (closed || sentences.isEmpty()) return
+    val nextIdx = (cursorIndex - 1).coerceAtLeast(0)
+    jumpToSentence(nextIdx)
+  }
+
+  /** Avanza a la siguiente oración dentro de la página actual. */
+  fun nextSentence() {
+    if (closed || sentences.isEmpty()) return
+    val nextIdx = (cursorIndex + 1).coerceAtMost(sentences.lastIndex)
+    jumpToSentence(nextIdx)
+  }
+
+  /** Detiene por completo la lectura, libera foco de audio y reinicia el cursor. */
   fun stop() {
     runCatching { tts?.stop() }
+    audioGuard.release()
     sentences = emptyList()
     cursorIndex = 0
     pendingTextToSpeak = null
@@ -132,6 +190,9 @@ class PdfReadAloudController(
         currentSentenceIndex = 0,
         totalSentences = 0,
         activeSentencePreview = "",
+        activeWordStart = -1,
+        activeWordEnd = -1,
+        pausedByAudioInterruption = false,
         errorMessage = null,
       )
     }
@@ -142,19 +203,53 @@ class PdfReadAloudController(
     val safeRate = if (rate.isFinite()) rate.coerceIn(MIN_RATE, MAX_RATE) else 1.0f
     _state.update { it.copy(speechRate = safeRate) }
     runCatching { tts?.setSpeechRate(safeRate) }
-    if (_state.value.isSpeaking && cursorIndex in sentences.indices) {
-      speakFromCursor()
-    }
+    if (_state.value.isSpeaking && cursorIndex in sentences.indices) speakFromCursor()
   }
 
-  /** Libera de forma determinista el motor nativo TTS al cerrar el visor PDF. */
+  /** Ajusta el tono de la voz entre `0.80` (grave) y `1.30` (clara) aplicándolo al instante. */
+  fun setSpeechPitch(pitch: Float) {
+    val safePitch = if (pitch.isFinite()) pitch.coerceIn(MIN_PITCH, MAX_PITCH) else 1.0f
+    _state.update { it.copy(speechPitch = safePitch) }
+    runCatching { tts?.setPitch(safePitch) }
+    if (_state.value.isSpeaking && cursorIndex in sentences.indices) speakFromCursor()
+  }
+
+  /** Selecciona una voz offline instalada en el dispositivo y continúa la lectura al instante. */
+  fun selectVoice(voiceName: String) {
+    if (closed || voiceName.isBlank()) return
+    val engine = tts
+    val matched = runCatching { engine?.voices?.firstOrNull { it.name == voiceName } }.getOrNull()
+    if (matched != null) runCatching { engine?.voice = matched }
+    _state.update { it.copy(selectedVoiceName = voiceName) }
+    if (_state.value.isSpeaking && cursorIndex in sentences.indices) speakFromCursor()
+  }
+
+  /** Libera de forma determinista el motor nativo TTS y el foco de audio al cerrar el visor PDF. */
   fun close() {
     if (closed) return
     closed = true
     pendingTextToSpeak = null
+    audioGuard.release()
     runCatching { tts?.stop() }
     runCatching { tts?.shutdown() }
     tts = null
+  }
+
+  private fun jumpToSentence(targetIdx: Int) {
+    cursorIndex = targetIdx.coerceIn(0, sentences.lastIndex)
+    val preview = sentences[cursorIndex]
+    if (_state.value.isSpeaking && _state.value.isReady && tts != null) {
+      speakFromCursor()
+    } else {
+      _state.update {
+        it.copy(
+          currentSentenceIndex = cursorIndex,
+          activeSentencePreview = preview,
+          activeWordStart = -1,
+          activeWordEnd = -1,
+        )
+      }
+    }
   }
 
   private fun configureEngine() {
@@ -164,6 +259,13 @@ class PdfReadAloudController(
     if (langRes == TextToSpeech.LANG_MISSING_DATA || langRes == TextToSpeech.LANG_NOT_SUPPORTED) {
       runCatching { engine.setLanguage(Locale.getDefault()) }
     }
+    val rawVoices = runCatching { extractRawVoiceDescriptors(engine.voices.orEmpty()) }.getOrDefault(emptyList())
+    val ranked = rankOfflineTtsVoices(rawVoices, preferEnglish)
+    val chosenName = _state.value.selectedVoiceName?.takeIf { sel -> ranked.any { it.name == sel } } ?: ranked.firstOrNull()?.name
+    if (chosenName != null) {
+      runCatching { engine.voices?.firstOrNull { it.name == chosenName }?.let { engine.voice = it } }
+    }
+    _state.update { it.copy(availableVoices = ranked, selectedVoiceName = chosenName) }
     runCatching {
       engine.setAudioAttributes(
         AudioAttributes.Builder()
@@ -172,47 +274,65 @@ class PdfReadAloudController(
           .build(),
       )
       engine.setSpeechRate(_state.value.speechRate)
+      engine.setPitch(_state.value.speechPitch)
     }
-    engine.setOnUtteranceProgressListener(
-      object : UtteranceProgressListener() {
-        override fun onStart(utteranceId: String?) {
-          val idx = utteranceId?.removePrefix(UTTERANCE_PREFIX)?.toIntOrNull() ?: return
-          cursorIndex = idx
-          val preview = sentences.getOrNull(idx).orEmpty()
-          _state.update {
-            it.copy(
-              isSpeaking = true,
-              isPaused = false,
-              currentSentenceIndex = idx,
-              totalSentences = sentences.size,
-              activeSentencePreview = preview,
-              errorMessage = null,
-            )
-          }
-        }
-
-        override fun onDone(utteranceId: String?) {
-          val idx = utteranceId?.removePrefix(UTTERANCE_PREFIX)?.toIntOrNull() ?: return
-          if (!closed && idx == sentences.lastIndex) {
-            _state.update { it.copy(isSpeaking = false, isPaused = false) }
-            onPageCompleted()
-          }
-        }
-
-        @Deprecated("Obligatorio por compatibilidad con API 26")
-        override fun onError(utteranceId: String?) {
-          _state.update { it.copy(isSpeaking = false, isPaused = false) }
-        }
-      },
-    )
+    engine.setOnUtteranceProgressListener(buildProgressListener())
   }
+
+  private fun buildProgressListener(): UtteranceProgressListener =
+    object : UtteranceProgressListener() {
+      override fun onStart(utteranceId: String?) {
+        val idx = utteranceId?.removePrefix(UTTERANCE_PREFIX)?.toIntOrNull() ?: return
+        cursorIndex = idx
+        val preview = sentences.getOrNull(idx).orEmpty()
+        _state.update {
+          it.copy(
+            isSpeaking = true,
+            isPaused = false,
+            currentSentenceIndex = idx,
+            totalSentences = sentences.size,
+            activeSentencePreview = preview,
+            activeWordStart = -1,
+            activeWordEnd = -1,
+            pausedByAudioInterruption = false,
+            errorMessage = null,
+          )
+        }
+      }
+
+      override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+        val idx = utteranceId?.removePrefix(UTTERANCE_PREFIX)?.toIntOrNull() ?: return
+        if (idx == cursorIndex && end > start) {
+          _state.update { it.copy(activeWordStart = start, activeWordEnd = end) }
+        }
+      }
+
+      override fun onDone(utteranceId: String?) {
+        val idx = utteranceId?.removePrefix(UTTERANCE_PREFIX)?.toIntOrNull() ?: return
+        if (!closed && idx == sentences.lastIndex) {
+          audioGuard.release()
+          _state.update {
+            it.copy(isSpeaking = false, isPaused = false, activeWordStart = -1, activeWordEnd = -1)
+          }
+          onPageCompleted()
+        }
+      }
+
+      @Deprecated("Obligatorio por compatibilidad con API 26")
+      override fun onError(utteranceId: String?) {
+        audioGuard.release()
+        _state.update { it.copy(isSpeaking = false, isPaused = false, activeWordStart = -1, activeWordEnd = -1) }
+      }
+    }
 
   private fun speakFromCursor() {
     val engine = tts ?: return
     if (sentences.isEmpty() || cursorIndex !in sentences.indices) return
+    audioGuard.acquireForSpeech()
     runCatching {
       engine.stop()
       engine.setSpeechRate(_state.value.speechRate)
+      engine.setPitch(_state.value.speechPitch)
       for (idx in cursorIndex until sentences.size) {
         val queueMode = if (idx == cursorIndex) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
         engine.speak(sentences[idx], queueMode, null, "$UTTERANCE_PREFIX$idx")
@@ -224,10 +344,14 @@ class PdfReadAloudController(
           currentSentenceIndex = cursorIndex,
           totalSentences = sentences.size,
           activeSentencePreview = sentences[cursorIndex],
+          activeWordStart = -1,
+          activeWordEnd = -1,
+          pausedByAudioInterruption = false,
           errorMessage = null,
         )
       }
     }.onFailure {
+      audioGuard.release()
       _state.update {
         it.copy(isSpeaking = false, errorMessage = "No se pudo reproducir el texto en voz alta.")
       }
@@ -237,6 +361,8 @@ class PdfReadAloudController(
   companion object {
     const val MIN_RATE = 0.75f
     const val MAX_RATE = 2.0f
+    const val MIN_PITCH = 0.80f
+    const val MAX_PITCH = 1.30f
     private const val MAX_SENTENCE_CHARS = 360
     private const val UTTERANCE_PREFIX = "nextscan_tts_"
 

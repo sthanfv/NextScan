@@ -164,6 +164,10 @@ internal fun DirectPageInteractiveCanvas(
   val latestOnTransform by rememberUpdatedState(onTransformSelectedLayer)
   val latestImeVisible by rememberUpdatedState(isImeVisible)
   val latestRangeMode by rememberUpdatedState(isRangeMode)
+  val latestEditingInline by rememberUpdatedState(isEditingInline)
+  val latestLayerLocked by rememberUpdatedState(floatingActions.isLocked)
+  val latestOnSelectLayer by rememberUpdatedState(onSelectLayer)
+  val latestOnLongPressNorm by rememberUpdatedState(onLongPressPageNorm)
 
   val beginMoveGesture: (PageComposerLayer?) -> Unit = { target ->
     (target ?: latestSelectedLayer)?.let { active ->
@@ -245,14 +249,12 @@ internal fun DirectPageInteractiveCanvas(
       .composerCanvasGestures(
         pageNumber = pageNumber, fittedRect = fittedRect, previewBoxSize = previewBoxSize,
         canvasZoom = { canvasZoom }, panX = { panX }, panY = { panY },
-        selectedLayer = { latestSelectedLayer }, isLayerLocked = { floatingActions.isLocked },
-        isInlineEditing = { isEditingInline },
+        selectedLayer = { latestSelectedLayer }, isLayerLocked = { latestLayerLocked },
+        isInlineEditingKey = isEditingInline, isInlineEditing = { latestEditingInline },
         activeInlineScreenRect = {
-          if (isEditingInline) {
-            computeActiveLayerScreenRect(latestSelectedLayer, fittedRect, previewBoxSize, canvasZoom, panX, panY)
-          } else {
-            null
-          }
+          if (latestEditingInline) {
+            computeActiveLayerScreenRect(latestSelectedLayer, fittedRect, previewBoxSize, canvasZoom, panX, panY, 56f, 96f)
+          } else null
         },
         isImeVisible = { latestImeVisible }, isRangeMode = { latestRangeMode },
         onManualPanStart = { userManuallyPanned = true }, onRevealBottomDockRequest = { onRevealBottomDock?.invoke() },
@@ -262,7 +264,8 @@ internal fun DirectPageInteractiveCanvas(
           panX = px
           panY = py
         },
-        onClearSelection = { onSelectLayer(null) }, onLongPressPageNorm = onLongPressPageNorm,
+        onClearSelection = { latestOnSelectLayer(null) },
+        onLongPressPageNorm = { nx, ny -> latestOnLongPressNorm?.invoke(nx, ny) },
       ),
   ) {
     Box(

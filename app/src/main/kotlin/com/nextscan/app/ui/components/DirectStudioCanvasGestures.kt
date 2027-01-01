@@ -200,7 +200,8 @@ internal fun Modifier.composerCanvasGestures(
   panY: () -> Float,
   selectedLayer: () -> PageComposerLayer?,
   isLayerLocked: () -> Boolean,
-  isInlineEditing: () -> Boolean = { false },
+  isInlineEditingKey: Boolean = false,
+  isInlineEditing: () -> Boolean = { isInlineEditingKey },
   activeInlineScreenRect: () -> Rect? = { null },
   isImeVisible: () -> Boolean = { false },
   isRangeMode: () -> Boolean = { false },
@@ -212,35 +213,38 @@ internal fun Modifier.composerCanvasGestures(
   onLongPressPageNorm: ((Float, Float) -> Unit)? = null,
 ): Modifier =
   this
-    .pointerInput(pageNumber, fittedRect, previewBoxSize) {
-      detectTapGestures(
-        onTap = { tapOffset ->
-          val protectedRect = if (isInlineEditing()) activeInlineScreenRect() else null
-          if (protectedRect == null || !protectedRect.contains(tapOffset)) {
-            onClearSelection()
-          }
-        },
-        onLongPress = { offset ->
-          if (!isInlineEditing() && onLongPressPageNorm != null) {
-            val pt = screenOffsetToNormalizedPagePoint(offset, fittedRect, previewBoxSize, canvasZoom(), panX(), panY())
-            if (pt != null) onLongPressPageNorm(pt.x, pt.y)
-          }
-        },
-        onDoubleTap = { tapOffset ->
-          if (!isInlineEditing()) {
-            applyDoubleTapZoomAtPoint(
-              tapOffset, fittedRect, previewBoxSize, canvasZoom(), isImeVisible(), onManualPanStart, onUpdateTransform,
-            )
-          }
-        },
-      )
+    .pointerInput(pageNumber, fittedRect, previewBoxSize, isInlineEditingKey) {
+      if (isInlineEditingKey) {
+        // En edición en línea, BasicTextField conserva 100 % el doble toque y la pulsación larga para las 2 gotas
+        detectTapGestures(
+          onTap = { tapOffset ->
+            val protectedRect = activeInlineScreenRect()
+            if (protectedRect != null && !protectedRect.contains(tapOffset)) onClearSelection()
+          },
+        )
+      } else {
+        detectTapGestures(
+          onTap = { onClearSelection() },
+          onLongPress = { offset ->
+            if (!isInlineEditing() && onLongPressPageNorm != null) {
+              val pt = screenOffsetToNormalizedPagePoint(offset, fittedRect, previewBoxSize, canvasZoom(), panX(), panY())
+              if (pt != null) onLongPressPageNorm(pt.x, pt.y)
+            }
+          },
+          onDoubleTap = { tapOffset ->
+            if (!isInlineEditing()) {
+              applyDoubleTapZoomAtPoint(
+                tapOffset, fittedRect, previewBoxSize, canvasZoom(), isImeVisible(), onManualPanStart, onUpdateTransform,
+              )
+            }
+          },
+        )
+      }
     }
-    .pointerInput(pageNumber, fittedRect, previewBoxSize) {
+    .pointerInput(pageNumber, fittedRect, previewBoxSize, isInlineEditingKey) {
       val touchSlop = viewConfiguration.touchSlop
       awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        val blockSingleFingerPanForInline =
-          isInlineEditing() && (activeInlineScreenRect()?.contains(down.position) != false)
         var panActivated = false
         var totalDx = 0f
         var totalDy = 0f
@@ -253,12 +257,9 @@ internal fun Modifier.composerCanvasGestures(
               event, fittedRect, previewBoxSize, canvasZoom, panX, panY, selectedLayer, isLayerLocked,
               isInlineEditing, isImeVisible, isRangeMode, onManualPanStart, onTransformSelected, onUpdateTransform,
             )
-          } else if (pressedCount == 1) {
+          } else if (pressedCount == 1 && !isInlineEditingKey && !isInlineEditing()) {
             val change = event.changes.firstOrNull { it.pressed } ?: continue
-            val canPan =
-              !blockSingleFingerPanForInline &&
-                !change.isConsumed &&
-                (canvasZoom() > 1.02f || isImeVisible() || isRangeMode())
+            val canPan = !change.isConsumed && (canvasZoom() > 1.02f || isImeVisible() || isRangeMode())
             if (!canPan) continue
             val delta = change.position - change.previousPosition
             if (!panActivated) {
@@ -271,17 +272,9 @@ internal fun Modifier.composerCanvasGestures(
             }
             if (panActivated) {
               bottomOverscrollPx = applySingleFingerPanStep(
-                delta = delta,
-                downY = down.position.y,
-                fittedRect = fittedRect,
-                previewBoxSize = previewBoxSize,
-                curZoom = canvasZoom(),
-                curPanX = panX(),
-                curPanY = panY(),
-                imeOpen = isImeVisible(),
-                inRange = isRangeMode(),
-                bottomOverscrollPx = bottomOverscrollPx,
-                onUpdateTransform = onUpdateTransform,
+                delta = delta, downY = down.position.y, fittedRect = fittedRect, previewBoxSize = previewBoxSize,
+                curZoom = canvasZoom(), curPanX = panX(), curPanY = panY(), imeOpen = isImeVisible(), inRange = isRangeMode(),
+                bottomOverscrollPx = bottomOverscrollPx, onUpdateTransform = onUpdateTransform,
                 onRevealBottomDockRequest = onRevealBottomDockRequest,
               )
               change.consume()

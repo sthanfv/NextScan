@@ -46,6 +46,7 @@ import com.nextscan.app.ui.components.PdfViewerReadingSurface
 import com.nextscan.app.ui.components.PdfViewerSecondaryOverlays
 import com.nextscan.app.ui.components.ViewerBottomGlassCapsule
 import com.nextscan.app.ui.components.ViewerTopOverlaysStack
+import com.nextscan.app.ui.components.ViewerTtsProActions
 import com.nextscan.app.ui.components.buildReaderColorFilter
 import com.nextscan.app.ui.components.pdfViewerTouchGestures
 import com.nextscan.app.ui.components.rememberPdfViewerRenderController
@@ -306,6 +307,13 @@ fun PdfViewerDialog(
             showReadAloudBar = false
           },
           onTtsSelectRate = { ttsController.setSpeechRate(it) },
+          ttsProActions =
+            ViewerTtsProActions(
+              onPrevSentence = { ttsController.previousSentence() },
+              onNextSentence = { ttsController.nextSentence() },
+              onSelectPitch = { ttsController.setSpeechPitch(it) },
+              onSelectVoice = { ttsController.selectVoice(it) },
+            ),
           modifier = Modifier.align(Alignment.TopCenter),
         )
 

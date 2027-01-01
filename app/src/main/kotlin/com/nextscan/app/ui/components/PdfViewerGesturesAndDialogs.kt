@@ -159,6 +159,7 @@ fun ViewerTopOverlaysStack(
   onTtsPause: () -> Unit,
   onTtsStop: () -> Unit,
   onTtsSelectRate: (Float) -> Unit,
+  ttsProActions: ViewerTtsProActions = ViewerTtsProActions(),
   modifier: Modifier = Modifier,
 ) {
   Column(modifier = modifier.fillMaxWidth()) {
@@ -205,6 +206,7 @@ fun ViewerTopOverlaysStack(
         onSelectRate = onTtsSelectRate,
         isAnalyzingText = isAnalyzingText,
         onRunOcr = onTtsRunOcr,
+        proActions = ttsProActions,
         hazeState = hazeState,
       )
     }

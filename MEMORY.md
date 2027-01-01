@@ -2231,3 +2231,34 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - Incorporado el commit `9ef8703` de `origin/main` (correcciones completas del Visor PDF Élite en `PdfViewerRenderController`, `PdfViewerReadingSurface`, `PdfViewerDialog` y `PdfViewerReflowAndTtsSheet`, mejoras de fluidez y cancelación en controladores, elevación del `SnackbarHost` en el escáner, `NextScanDebugStrictMode` en debug, suites E2E/regresión `NextScanPdfViewerPatchRegressionTest`, `NextScanGoogleStandardE2EContractTest`, `NextScanDocumentScanningE2EUiTest` y flujos locales Maestro).
 - Versión subida a **`2.6.6` (`VERSION_CODE = 49`)** en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` y `README.md` (notas en lenguaje sencillo y claro).
 - Validación y compilación ejecutadas con `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`.
+
+---
+
+## Registro de Cierre — Corrección de las 2 Gotas Azules de Selección en Editor + Voz Modo Audiolibro Offline (`v2.6.6`)
+
+### Qué cambió y por qué
+1. **Corrección raíz de las 2 gotas azules nativas de Android en el Editor de Página (`DirectStudioCanvasGestures.kt` + `DirectStudioCanvas.kt`):**
+   - **Causa raíz detectada:** `isEditingInline` no formaba parte de las claves de `.pointerInput(...)` ni estaba envuelto en `rememberUpdatedState`. Al abrir la página, ambos bloques de gestos quedaban congelados con `isEditingInline = false` para siempre; por eso, al mantener presionada una palabra o hacer doble toque dentro del cuadro de texto editado, el lienzo robaba la pulsación larga (`onLongPressPageNorm`), aplicaba zoom por doble toque, cerraba la edición o movía toda la hoja con 1 dedo al arrastrar una gota.
+   - **Solución aplicada:** se añadió `isInlineEditingKey` como clave real en ambos `.pointerInput(...)` junto con `rememberUpdatedState` para todos los estados/callbacks dinámicos. Mientras el usuario edita un texto (`isInlineEditingKey == true`), el lienzo desactiva `onDoubleTap`, `onLongPress` y todo paneo de 1 dedo (conservando el pellizco/paneo con 2 dedos y el cierre limpio solo al tocar fuera del margen protector ampliado `56 px / 96 px`), cediendo 100 % el control táctil a `BasicTextField` para desplegar las 2 gotas azules y el menú flotante nativo de Android (*Copiar / Cortar / Pegar / Seleccionar todo*).
+2. **Mejora de Lectura en Voz Alta a Modo Audiolibro 100 % Offline (`PdfReadAloudAudioFocus.kt` + `PdfReadAloudController.kt` + `PdfViewerTtsVoiceControls.kt` + `PdfViewerReflowAndTtsSheet.kt` + `PdfViewerGesturesAndDialogs.kt` + `PdfViewerDialog.kt`):**
+   - **Auto-selección y selector de voces locales HD:** `rankOfflineTtsVoices` filtra voces que requieren internet, prioriza español/inglés según la app y las ordena por calidad (`QUALITY_VERY_HIGH` / `QUALITY_HIGH`), eligiendo automáticamente la mejor voz offline instalada y permitiendo cambiarla desde el panel desplegable.
+   - **Control de tono, navegación por frase y seguimiento en vivo:** añadidos ajuste de tono (*Grave `0.85`* / *Natural `1.0`* / *Clara `1.15`*), botones de **frase anterior / frase siguiente**, y resaltado palabra por palabra en tiempo real mediante `UtteranceProgressListener.onRangeStart` (`buildHighlightedTtsSentence`).
+   - **Foco de audio real y pausa al desconectar audífonos (`PdfReadAloudAudioGuard`):** integra `AudioManager` (`AudioFocusRequest` API 26+) y un `BroadcastReceiver` para `ACTION_AUDIO_BECOMING_NOISY` registrado con `RECEIVER_NOT_EXPORTED` y liberado determinísticamente al pausar, detener o cerrar el visor; pausa la voz automáticamente si entra una llamada, suena un audio de WhatsApp o se desconectan los audífonos/Bluetooth (sin pedir permisos nuevos en `AndroidManifest.xml`).
+   - **Accesibilidad verificada:** reorganizada la barra en 2 filas equilibradas (`ViewerReadAloudBar` + `ViewerTtsSpeedAndTuneRow` + `ViewerTtsVoiceAndPitchPanel`) dando amplio espacio a la frase activa en pantallas de `360 dp` y garantizando objetivos táctiles reales `≥ 48 dp` en todos los botones y chips.
+3. **Suite automática de regresión (`NextScanInlineSelectionAndVoiceProTest.kt`):**
+   - 3 pruebas nuevas (Compose UI Test v2 + Robolectric) validando la transición real `editingLayerId: null -> textLayer.id` con pulsación larga, doble toque y arrastre sobre el texto sin robo de gestos, el ranking de voces offline + tono + navegación de frases + resaltado seguro, y los controles + objetivos táctiles `≥ 48 dp` de `ViewerReadAloudBar`.
+
+### Archivos afectados
+- **Nuevos:** `app/src/main/kotlin/com/nextscan/app/data/pdf/PdfReadAloudAudioFocus.kt`, `app/src/main/kotlin/com/nextscan/app/ui/components/PdfViewerTtsVoiceControls.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanInlineSelectionAndVoiceProTest.kt`.
+- **Modificados:** `app/src/main/kotlin/com/nextscan/app/ui/components/DirectStudioCanvasGestures.kt`, `app/src/main/kotlin/com/nextscan/app/ui/components/DirectStudioCanvas.kt`, `app/src/main/kotlin/com/nextscan/app/data/pdf/PdfReadAloudController.kt`, `app/src/main/kotlin/com/nextscan/app/ui/components/PdfViewerReflowAndTtsSheet.kt`, `app/src/main/kotlin/com/nextscan/app/ui/components/PdfViewerGesturesAndDialogs.kt`, `app/src/main/kotlin/com/nextscan/app/ui/screens/PdfViewerDialog.kt`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Cero permisos nuevos:** `AudioFocusRequest`, `ACTION_AUDIO_BECOMING_NOISY` y `TextToSpeech.voices` funcionan 100 % offline con las APIs estándar de Android (API 26–37) sin tocar `AndroidManifest.xml`.
+- **Retrocompatibilidad total y límite `≤ 400` líneas:** todos los nuevos parámetros (`isInlineEditingKey`, `proActions`, `ttsProActions`) tienen valores por defecto y los controles de voz/velocidad se modularizaron en `PdfViewerTtsVoiceControls.kt` y `PdfReadAloudAudioFocus.kt` para mantener cada archivo cómodamente por debajo de `400` líneas.
+
+### Estado actual del sistema
+- **Versión:** `2.6.6` (`versionCode = 49`).
+- `./gradlew verifyAll --console=plain`: ✅ **`BUILD SUCCESSFUL`** (`:detekt-rules:test`, `:app:detekt` **`0` incidencias**, `:app:testDebugUnitTest` **`334/334` pruebas aprobadas**, `:app:lintDebug` **`0` errores**).
+- `compile_applet`: ✅ **`Build succeeded - the applet is compiled`**.
+- Sin repositorio `.git` en el espacio de trabajo actual (no se ejecutaron commits).
+
