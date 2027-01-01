@@ -50,6 +50,7 @@ class PdfPhase2ToolkitController(
 ) {
   private val _state = MutableStateFlow(PdfPhase2UiState())
   val state: StateFlow<PdfPhase2UiState> = _state.asStateFlow()
+  private var compareJob: kotlinx.coroutines.Job? = null
 
   /** Controlador de Fase 3 (anotaciones, formularios AcroForm, extracción de imágenes y Mis sellos). */
   val phase3: PdfPhase3Controller =
@@ -64,12 +65,14 @@ class PdfPhase2ToolkitController(
   }
 
   fun openCompare(document: PdfDocumentEntry) {
+    compareJob?.cancel()
     _state.update {
       it.copy(
         activeDocument = document,
         showToolkitSheet = false,
         showCompareDialog = true,
         compareTargetDocument = null,
+        isComparing = false,
         comparisonReport = null,
         comparisonError = null,
       )
@@ -77,32 +80,37 @@ class PdfPhase2ToolkitController(
   }
 
   fun dismissCompare() {
+    compareJob?.cancel()
+    compareJob = null
     _state.update { it.copy(showCompareDialog = false, comparisonReport = null, comparisonError = null, isComparing = false) }
   }
 
   fun runComparison(first: PdfDocumentEntry, second: PdfDocumentEntry) {
+    compareJob?.cancel()
     _state.update { it.copy(compareTargetDocument = second, isComparing = true, comparisonReport = null, comparisonError = null) }
-    scope.launch {
-      val res =
-        runCpu {
-          PdfCompareEngine.compareFiles(
-            firstFile = File(first.filePath),
-            firstName = first.displayName,
-            secondFile = File(second.filePath),
-            secondName = second.displayName,
-            includeVisualPreviews = !isLowRamTier,
-          )
-        }
-      res.fold(
-        onSuccess = { report ->
-          _state.update { it.copy(isComparing = false, comparisonReport = report, comparisonError = null) }
-        },
-        onFailure = { err ->
-          val msg = err.message ?: "No se pudieron comparar los documentos."
-          _state.update { it.copy(isComparing = false, comparisonError = msg) }
-        },
-      )
-    }
+    compareJob =
+      scope.launch {
+        val res =
+          runCpu {
+            PdfCompareEngine.compareFiles(
+              firstFile = File(first.filePath),
+              firstName = first.displayName,
+              secondFile = File(second.filePath),
+              secondName = second.displayName,
+              includeVisualPreviews = !isLowRamTier,
+            )
+          }
+        if (!_state.value.showCompareDialog) return@launch
+        res.fold(
+          onSuccess = { report ->
+            _state.update { it.copy(isComparing = false, comparisonReport = report, comparisonError = null) }
+          },
+          onFailure = { err ->
+            val msg = err.message ?: "No se pudieron comparar los documentos."
+            _state.update { it.copy(isComparing = false, comparisonError = msg) }
+          },
+        )
+      }
   }
 
   fun flattenDocument(doc: PdfDocumentEntry) =

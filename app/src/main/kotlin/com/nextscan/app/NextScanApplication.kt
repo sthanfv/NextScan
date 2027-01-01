@@ -72,6 +72,7 @@ class NextScanApplication : Application() {
 
   override fun onCreate() {
     super.onCreate()
+    com.nextscan.app.core.NextScanDebugStrictMode.installIfDebug(BuildConfig.DEBUG)
     container = NextScanAppContainer(this)
     // Limpieza única en segundo plano al arranque (sin servicios persistentes ni drenaje de batería)
     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {

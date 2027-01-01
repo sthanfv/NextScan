@@ -2164,3 +2164,61 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - **Corrección Rust en `pdf_rich_spans.rs`:** ajustado `FontVariantEntry.widths` de `[u16; 256]` a `[u16; 224]` para coincidir con `embed_font_with_metrics` y `measure_winansi_line_width`.
 - Recompiladas librerías nativas Rust (`arm64-v8a` y `armeabi-v7a`) con el nuevo módulo `pdf_rich_spans` y símbolo JNI `nativeApplyRichTextBoxSpannedOnPdf`.
 - Versión subida a **`2.6.5` (`VERSION_CODE = 48`)** en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` y `README.md` (notas en lenguaje sencillo y claro).
+
+---
+
+## Registro de Cierre — Estándares de Calidad Android (Google), Pruebas E2E Locales Gratuitas y Auditoría de Comportamiento (`v2.6.5`)
+
+### Qué cambió y por qué
+1. **Auditoría profunda de comportamiento real (6 fallos latentes corregidos en el resto de la app):**
+   - **`StampStudioDialog.kt` (congelamiento al mover el deslizador de umbral):** el cálculo de eliminación de fondo blanco y decodificación PNG corría síncronamente en el hilo visual dentro de `remember(...)`. Se movió a `LaunchedEffect` sobre `Dispatchers.Default` con debounce de `60 ms` e indicador visual `sello_procesando_preview`.
+   - **`PdfCompareEngine.kt` (fuga nativa y desbordamiento de memoria en PDFs largos):** al fallar la apertura del segundo archivo quedaban abiertos `PdfRenderer`/`ParcelFileDescriptor`, y se retenían en RAM todos los bitmaps de diferencia sin tope. Se aseguró cierre completo ante fallos parciales, cancelación cooperativa (`currentCoroutineContext().ensureActive()`) y límite `MAX_VISUAL_PREVIEW_PAGES = 16` reciclando el resto al instante.
+   - **`PdfPhase2ToolkitController.kt` (resultados tardíos al cerrar o cambiar documento):** `runComparison` no cancelaba comparaciones anteriores ni verificaba si el diálogo seguía abierto. Se rastreó `compareJob` con cancelación en `openCompare`/`dismissCompare`/`runComparison`.
+   - **`PdfPhase3Controller.kt` (lectura/escritura de disco en el hilo visual y carrera en AcroForm):** `attachContext`, `openStampStudio`, `saveFrequentProfile`, `saveStampAsset` y `deleteStampAsset` hacían E/S en el hilo principal, y `openAcroForm` no se cancelaba al cerrar. Se movió toda la E/S a `Dispatchers.IO` y se rastrearon/cancelaron `acroFormJob` y `storeRefreshJob`.
+   - **`DevicePdfExplorerController.kt` (toques rápidos superpuestos y E/S en el hilo visual):** se cancelan trabajos previos en `refreshDevicePdfs` y `openExternalPdfQuickView` y toda la interacción con `DevicePdfDiscoveryRepository` corre en `Dispatchers.IO`.
+   - **`DirectPageStudioDialog.kt` (imagen residual al cambiar de hoja):** `pageBmp` ahora limpia su valor (`value = null`) al cambiar de página antes de cargar la nueva miniatura.
+2. **Guardia automática oficial de Google en modo prueba (`NextScanDebugStrictMode.kt` + `NextScanApplication.kt`):**
+   - Activa `StrictMode` (`ThreadPolicy` + `VmPolicy`, modo registro `penaltyLog`) **solo en compilaciones `debug`** (cero impacto en el APK Release) para avisar en Logcat si alguna pantalla bloquea el hilo visual o deja un recurso nativo sin cerrar.
+3. **Suite E2E local 100 % gratuita (sin usar minutos de pago en GitHub Actions):**
+   - Flujos Maestro listos para ejecutar en teléfono real por USB: `.maestro/config.yaml`, `01_smoke_crear_y_editor.yaml`, `02_smoke_visor_elite.yaml` y `03_smoke_ajustes_y_salud.yaml`, con lanzadores en 1 comando `scripts/run_smoke_local.ps1` (Windows) y `scripts/run_smoke_local.sh` (Linux/macOS) que además revisan `StrictMode` al terminar.
+   - Suite de contratos comportamentales JVM `NextScanGoogleStandardE2EContractTest.kt` (6 nuevas pruebas verificando `StrictMode`, límites/cierre de `PdfCompareEngine`, cancelación de tareas en los 3 controladores y comportamiento fluido de `StampStudioDialog`).
+
+### Archivos afectados
+- **Modificados (producción Kotlin):** `NextScanApplication.kt`, `ui/components/StampStudioDialog.kt`, `data/pdf/PdfCompareEngine.kt`, `ui/viewmodel/PdfPhase2ToolkitController.kt`, `ui/viewmodel/PdfPhase3Controller.kt`, `ui/viewmodel/DevicePdfExplorerController.kt`, `ui/components/DirectPageStudioDialog.kt`.
+- **Nuevos (producción, pruebas y automatización local gratis):** `core/NextScanDebugStrictMode.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanGoogleStandardE2EContractTest.kt`, `.maestro/config.yaml`, `.maestro/01_smoke_crear_y_editor.yaml`, `.maestro/02_smoke_visor_elite.yaml`, `.maestro/03_smoke_ajustes_y_salud.yaml`, `scripts/run_smoke_local.ps1`, `scripts/run_smoke_local.sh`.
+- **Documentación sincronizada:** `README.md`, `ARCHITECTURE.md`, `MEMORY.md` (sin alterar `version.properties`, `Cargo.toml`, `CHANGELOG.md` ni `.github/workflows/ci.yml`).
+
+### Decisiones técnicas tomadas
+- **Cero costo en GitHub Actions:** no se agregaron emuladores en la nube al workflow; las pruebas visuales reales corren 100 % gratis en el equipo del usuario con Maestro + su teléfono por USB.
+- **StrictMode solo en `debug` con `penaltyLog()`:** alerta de inmediato sobre cualquier lectura de disco en pantalla o fuga de `PdfRenderer`/`Activity` sin provocar cierres artificiales por componentes internos de fabricantes Android.
+- **Límites inmutables preservados:** todos los archivos `.kt` permanecen `≤ 400` líneas, `0` punto y coma, `≤ 160` caracteres por línea y `0` incidencias Detekt.
+
+### Estado actual del sistema
+- **Versión:** `2.6.5` (`versionCode = 48`).
+- `./gradlew verifyAll --console=plain`: ✅ **`BUILD SUCCESSFUL`** (`:detekt-rules:test`, `:app:detekt` **`0` incidencias**, `:baselineprofile`, `:app:testDebugUnitTest` **`328/328` pruebas aprobadas**, y `:app:lintDebug` en verde).
+- `compile_applet`: ✅ **`Build succeeded - the applet is compiled`**.
+- Sin repositorio `.git` en el espacio de trabajo actual (no se ejecutaron commits).
+
+---
+
+## Registro de Cierre — Prueba UI E2E del Flujo Principal de Escaneo (`v2.6.5`)
+
+### Qué cambió y por qué
+1. **Nueva suite E2E de interfaz con Compose UI Test (`NextScanDocumentScanningE2EUiTest.kt`):**
+   - Valida de extremo a extremo sobre `NextScanRootScreen`, `NextScanViewModel`, `AndroidLocalFallbackEngine` y `DocumentVaultRepository` en disco real:
+     - **Flujo principal de escaneo multipágina:** Biblioteca → menú Crear → Escáner → cambio de filtro óptico → captura de 2 páginas reales en Modo Lote con tira viva (`tira_lote_vivo`, `filmstrip_page_1`, `filmstrip_page_2`) → apertura de revisión de lote (`btn_lote_listo_pdf`) → filtro masivo en todas las hojas → nombrado y compilación real del PDF en bóveda validado por `DocumentSecurityValidator` → apertura desde tarjeta en Biblioteca y navegación en el Visor PDF (`1/2 → 2/2`).
+     - **Retoma en su lugar + Modo Cédula A4:** captura frente/reverso, pulsación de `btn_revisar_lote` y `btn_lote_retomar_<id>`, verificación de `banner_retomar_pagina`, reemplazo in-place preservando 2 páginas y exportación a **Cédula A4** (PDF de 1 hoja verificado en disco y en biblioteca).
+     - **Guardia de salida segura:** al pulsar `btn_volver_documentos` con páginas pendientes muestra el diálogo de confirmación y permite descartar el lote sin errores.
+2. **Corrección real de UX detectada por la prueba E2E (`NextScanRootScreen.kt`):**
+   - Al capturar una página, el `SnackbarHost` en `NextScanTab.ESCANEAR` tenía `padding(bottom = 0.dp)` y quedaba encima del obturador, la galería y el botón `btn_revisar_lote`, bloqueando el toque táctil justo tras escanear. Se elevó a `104.dp` en la pestaña del Escáner (respetando `≤ 400` líneas).
+
+### Archivos afectados
+- **Nuevo:** `app/src/test/kotlin/com/nextscan/app/NextScanDocumentScanningE2EUiTest.kt`.
+- **Modificados:** `app/src/main/kotlin/com/nextscan/app/NextScanRootScreen.kt`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Estado actual del sistema
+- `./gradlew verifyAll --console=plain`: ✅ **`BUILD SUCCESSFUL`** (`:detekt-rules:test`, `:app:detekt` **`0` incidencias**, `:baselineprofile`, `:app:testDebugUnitTest` **`331/331` pruebas aprobadas**, `:app:lintDebug` en verde).
+- `compile_applet`: ✅ Validado al cierre.
+- Sin repositorio `.git` en el espacio de trabajo actual (no se ejecutaron commits).
+
+

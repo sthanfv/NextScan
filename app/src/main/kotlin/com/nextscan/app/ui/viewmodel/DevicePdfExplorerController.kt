@@ -38,35 +38,55 @@ class DevicePdfExplorerController(
   private val onNotice: (String, Boolean) -> Unit,
 ) {
 
-  private val _explorerState =
-    MutableStateFlow(DevicePdfExplorerUiState(linkedFolders = discoveryRepo.listLinkedFolders()))
+  private val _explorerState = MutableStateFlow(DevicePdfExplorerUiState())
   val explorerState: StateFlow<DevicePdfExplorerUiState> = _explorerState.asStateFlow()
+  private var refreshJob: kotlinx.coroutines.Job? = null
+  private var quickViewJob: kotlinx.coroutines.Job? = null
+
+  init {
+    scope.launch {
+      val folders = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { discoveryRepo.listLinkedFolders() }
+      _explorerState.update { it.copy(linkedFolders = folders) }
+    }
+  }
 
   /** Actualiza la lista de PDFs del teléfono desde carpetas SAF enlazadas y `MediaStore`. */
   fun refreshDevicePdfs() {
-    _explorerState.update { it.copy(isLoading = true, linkedFolders = discoveryRepo.listLinkedFolders()) }
-    scope.launch {
-      val items = runCancelSafeCatching { discoveryRepo.discoverDevicePdfs() }.getOrDefault(emptyList())
-      _explorerState.update { it.copy(devicePdfs = items, linkedFolders = discoveryRepo.listLinkedFolders(), isLoading = false) }
-    }
+    refreshJob?.cancel()
+    _explorerState.update { it.copy(isLoading = true) }
+    refreshJob =
+      scope.launch {
+        val (folders, items) =
+          kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val linked = discoveryRepo.listLinkedFolders()
+            val found = runCancelSafeCatching { discoveryRepo.discoverDevicePdfs() }.getOrDefault(emptyList())
+            linked to found
+          }
+        _explorerState.update { it.copy(devicePdfs = items, linkedFolders = folders, isLoading = false) }
+      }
   }
 
   /** Registra una carpeta SAF elegida por el usuario y recarga de inmediato sus PDFs. */
   fun connectSafFolder(treeUri: Uri) {
-    discoveryRepo.registerLinkedFolder(treeUri).fold(
-      onSuccess = { folder ->
-        onNotice("Carpeta «${folder.displayLabel}» conectada.", false)
-        refreshDevicePdfs()
-      },
-      onFailure = { err -> onNotice(err.message ?: "No se pudo conectar la carpeta elegida.", true) },
-    )
+    scope.launch {
+      val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { discoveryRepo.registerLinkedFolder(treeUri) }
+      res.fold(
+        onSuccess = { folder ->
+          onNotice("Carpeta «${folder.displayLabel}» conectada.", false)
+          refreshDevicePdfs()
+        },
+        onFailure = { err -> onNotice(err.message ?: "No se pudo conectar la carpeta elegida.", true) },
+      )
+    }
   }
 
   /** Desvincula una carpeta SAF y libera el permiso persistente de lectura. */
   fun unlinkSafFolder(treeUriString: String) {
-    val updated = discoveryRepo.unlinkFolder(treeUriString)
-    _explorerState.update { it.copy(linkedFolders = updated) }
-    refreshDevicePdfs()
+    scope.launch {
+      val updated = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { discoveryRepo.unlinkFolder(treeUriString) }
+      _explorerState.update { it.copy(linkedFolders = updated) }
+      refreshDevicePdfs()
+    }
   }
 
   /**
@@ -74,51 +94,53 @@ class DevicePdfExplorerController(
    * Rápida sin duplicarlo en la bóveda, manteniendo la clasificación de contraseña y Modo Seguro.
    */
   fun openExternalPdfQuickView(uri: Uri) {
+    quickViewJob?.cancel()
     uiStateFlow.update { it.copy(isBusy = true, busyMessage = "Abriendo PDF de forma segura…", errorMessage = null) }
-    scope.launch {
-      discoveryRepo.stageExternalPdfForQuickView(uri).fold(
-        onSuccess = { outcome ->
-          when (outcome) {
-            is QuickViewStageOutcome.Ready ->
-              uiStateFlow.update {
-                it.copy(
-                  isBusy = false,
-                  busyMessage = "",
-                  errorMessage = null,
-                  viewerRequest =
-                    PdfViewerRequest(
-                      document = outcome.tempDocument,
-                      initialPageIndex = 0,
-                      origin = PdfViewerOrigin.EXTERNAL_QUICK_VIEW,
-                      sourceUriString = outcome.sourceUriString,
-                    ),
-                )
-              }
-            is QuickViewStageOutcome.RequiresPassword ->
-              uiStateFlow.update {
-                it.copy(
-                  isBusy = false,
-                  busyMessage = "",
-                  pendingPasswordImport = PendingPasswordPdfImport(outcome.displayName, outcome.rawBytes, openInViewer = true),
-                )
-              }
-            is QuickViewStageOutcome.RequiresSafeRead ->
-              uiStateFlow.update {
-                it.copy(
-                  isBusy = false,
-                  busyMessage = "",
-                  pendingSafeReadImport =
-                    PendingSafeReadPdfImport(outcome.displayName, outcome.rawBytes, outcome.detectedFeatures, openInViewer = true),
-                )
-              }
-          }
-        },
-        onFailure = { err ->
-          uiStateFlow.update { it.copy(isBusy = false, busyMessage = "") }
-          onNotice(err.message ?: "No se pudo abrir el PDF seleccionado.", true)
-        },
-      )
-    }
+    quickViewJob =
+      scope.launch {
+        discoveryRepo.stageExternalPdfForQuickView(uri).fold(
+          onSuccess = { outcome ->
+            when (outcome) {
+              is QuickViewStageOutcome.Ready ->
+                uiStateFlow.update {
+                  it.copy(
+                    isBusy = false,
+                    busyMessage = "",
+                    errorMessage = null,
+                    viewerRequest =
+                      PdfViewerRequest(
+                        document = outcome.tempDocument,
+                        initialPageIndex = 0,
+                        origin = PdfViewerOrigin.EXTERNAL_QUICK_VIEW,
+                        sourceUriString = outcome.sourceUriString,
+                      ),
+                  )
+                }
+              is QuickViewStageOutcome.RequiresPassword ->
+                uiStateFlow.update {
+                  it.copy(
+                    isBusy = false,
+                    busyMessage = "",
+                    pendingPasswordImport = PendingPasswordPdfImport(outcome.displayName, outcome.rawBytes, openInViewer = true),
+                  )
+                }
+              is QuickViewStageOutcome.RequiresSafeRead ->
+                uiStateFlow.update {
+                  it.copy(
+                    isBusy = false,
+                    busyMessage = "",
+                    pendingSafeReadImport =
+                      PendingSafeReadPdfImport(outcome.displayName, outcome.rawBytes, outcome.detectedFeatures, openInViewer = true),
+                  )
+                }
+            }
+          },
+          onFailure = { err ->
+            uiStateFlow.update { it.copy(isBusy = false, busyMessage = "") }
+            onNotice(err.message ?: "No se pudo abrir el PDF seleccionado.", true)
+          },
+        )
+      }
   }
 
   /** Promueve el PDF abierto en Lectura Rápida hacia la bóveda privada (y opcionalmente abre el editor). */
@@ -156,6 +178,8 @@ class DevicePdfExplorerController(
 
   /** Limpia el caché efímero del visor rápido al bloquear la bóveda por seguridad. */
   fun purgeQuickViewerCache() {
-    discoveryRepo.purgeQuickViewerCache()
+    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+      discoveryRepo.purgeQuickViewerCache()
+    }
   }
 }

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Approval
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +43,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +74,7 @@ import com.nextscan.app.ui.theme.ProvideNextScanDisplayProfile
 import com.nextscan.app.ui.theme.nextScanStrings
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -97,6 +101,10 @@ fun StampStudioDialog(
   var page1 by remember { mutableIntStateOf(1) }
   var errorMsg by remember { mutableStateOf<String?>(null) }
 
+  var cleanedPng by remember { mutableStateOf<ByteArray?>(null) }
+  var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+  var isProcessingPreview by remember { mutableStateOf(false) }
+
   val tintArgb =
     when (tintMode) {
       1 -> 0xFF0A3D91.toInt()
@@ -104,38 +112,44 @@ fun StampStudioDialog(
       3 -> 0xFFB91C1C.toInt()
       else -> null
     }
-  val cleanedPng =
-    remember(rawPhotoBytes, threshold, tintArgb) {
-      rawPhotoBytes?.let { bytes ->
-        StampLibraryStore.extractTransparentStampPng(bytes, threshold, tintArgb).getOrElse { err ->
-          errorMsg = err.message
-          null
-        }
+  LaunchedEffect(rawPhotoBytes, threshold, tintArgb) {
+    val bytes = rawPhotoBytes
+    if (bytes == null) {
+      cleanedPng = null
+      previewBitmap = null
+      isProcessingPreview = false
+      return@LaunchedEffect
+    }
+    isProcessingPreview = true
+    errorMsg = null
+    delay(60L)
+    val computed = withContext(Dispatchers.Default) {
+      StampLibraryStore.extractTransparentStampPng(bytes, threshold, tintArgb).map { png ->
+        png to BitmapFactory.decodeByteArray(png, 0, png.size)?.asImageBitmap()
       }
     }
-  val previewBitmap =
-    remember(cleanedPng) {
-      cleanedPng?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-    }
+    cleanedPng = computed.getOrNull()?.first
+    previewBitmap = computed.getOrNull()?.second
+    errorMsg = computed.exceptionOrNull()?.message
+    isProcessingPreview = false
+  }
 
   val scope = rememberCoroutineScope()
-  val photoPicker =
-    rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-      if (uri == null) return@rememberLauncherForActivityResult
-      errorMsg = null
-      scope.launch {
-        val loaded =
-          withContext(Dispatchers.IO) {
-            runCatching {
-              context.contentResolver.openInputStream(uri)?.use { stream ->
-                DocumentSecurityValidator.readStreamBounded(stream, 12 * 1024 * 1024)
-              } ?: throw IllegalArgumentException("No se pudo abrir la imagen seleccionada.")
-            }
-          }
-        loaded.onSuccess { bytes -> rawPhotoBytes = bytes }
-          .onFailure { err -> errorMsg = err.message ?: "No se pudo leer la imagen." }
+  val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    if (uri == null) return@rememberLauncherForActivityResult
+    errorMsg = null
+    scope.launch {
+      val loaded = withContext(Dispatchers.IO) {
+        runCatching {
+          context.contentResolver.openInputStream(uri)?.use { stream ->
+            DocumentSecurityValidator.readStreamBounded(stream, 12 * 1024 * 1024)
+          } ?: throw IllegalArgumentException("No se pudo abrir la imagen seleccionada.")
+        }
       }
+      loaded.onSuccess { bytes -> rawPhotoBytes = bytes }
+        .onFailure { err -> errorMsg = err.message ?: "No se pudo leer la imagen." }
     }
+  }
 
   Dialog(
     onDismissRequest = onDismiss,
@@ -207,37 +221,30 @@ fun StampStudioDialog(
                     Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                   }
 
-                  if (previewBitmap != null) {
+                  if (isProcessingPreview || previewBitmap != null) {
                     Box(
-                      modifier =
-                        Modifier
-                          .fillMaxWidth()
-                          .height(140.dp)
-                          .clip(RoundedCornerShape(12.dp))
-                          .background(Color(0xFFE2E8F0)),
+                      modifier = Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFE2E8F0)),
                       contentAlignment = Alignment.Center,
                     ) {
-                      Image(
-                        bitmap = previewBitmap,
-                        contentDescription = s.tr("Vista previa del sello sin fondo", "Transparent stamp preview"),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().padding(8.dp),
-                      )
+                      previewBitmap?.let { bmp ->
+                        Image(
+                          bitmap = bmp,
+                          contentDescription = s.tr("Vista previa del sello sin fondo", "Transparent stamp preview"),
+                          contentScale = ContentScale.Fit,
+                          modifier = Modifier.fillMaxSize().padding(8.dp),
+                        )
+                      }
+                      if (isProcessingPreview) {
+                        CircularProgressIndicator(
+                          modifier = Modifier.size(28.dp).testTag("sello_procesando_preview"),
+                          strokeWidth = 2.5.dp,
+                        )
+                      }
                     }
                   }
 
-                  Text(
-                    text = s.tr("Umbral de limpieza de fondo: $threshold", "Background cleanup threshold: $threshold"),
-                    style = MaterialTheme.typography.labelLarge,
-                  )
-                  Box(
-                    modifier =
-                      Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("slider_umbral_sello"),
-                    contentAlignment = Alignment.Center,
-                  ) {
+                  Text(s.tr("Umbral de limpieza de fondo: $threshold", "Background cleanup threshold: $threshold"), style = MaterialTheme.typography.labelLarge)
+                  Box(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("slider_umbral_sello"), contentAlignment = Alignment.Center) {
                     Slider(
                       value = threshold.toFloat(),
                       onValueChange = { threshold = it.toInt().coerceIn(60, 245) },
@@ -245,13 +252,8 @@ fun StampStudioDialog(
                       modifier = Modifier.fillMaxWidth(),
                     )
                   }
-
-                  Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  ) {
-                    val tints = listOf(s.tr("Original", "Original"), s.tr("Azul", "Blue"), s.tr("Negro", "Black"), s.tr("Rojo", "Red"))
-                    tints.forEachIndexed { idx, lbl ->
+                  Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(s.tr("Original", "Original"), s.tr("Azul", "Blue"), s.tr("Negro", "Black"), s.tr("Rojo", "Red")).forEachIndexed { idx, lbl ->
                       FilterChip(
                         selected = tintMode == idx,
                         onClick = { tintMode = idx },
@@ -260,7 +262,6 @@ fun StampStudioDialog(
                       )
                     }
                   }
-
                   OutlinedTextField(
                     value = stampLabel,
                     onValueChange = { stampLabel = it.take(40) },
@@ -275,7 +276,7 @@ fun StampStudioDialog(
                         stampLabel = ""
                       }
                     },
-                    enabled = cleanedPng != null,
+                    enabled = cleanedPng != null && !isProcessingPreview,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_guardar_sello_biblioteca"),
                   ) {
                     Text(s.tr("Guardar en «Mis sellos»", "Save to My stamps"), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -340,7 +341,7 @@ private fun SavedStampRow(
 ) {
   val s = nextScanStrings()
   val thumb by
-    produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = stamp.filePath) {
+    produceState<ImageBitmap?>(initialValue = null, key1 = stamp.filePath) {
       value =
         withContext(Dispatchers.IO) {
           runCatching {

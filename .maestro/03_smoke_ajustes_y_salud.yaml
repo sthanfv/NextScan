@@ -1,0 +1,34 @@
+# Flujo Smoke 3: Verificar cambios de tema visual y estabilidad general de la pantalla de ajustes.
+appId: com.nextscan.app
+---
+- launchApp
+
+- extendedWaitUntil:
+    visible:
+      id: "cabecera_cristal_biblioteca"
+    timeout: 10000
+
+- tapOn:
+    id: "btn_ajustes_app"
+
+- extendedWaitUntil:
+    visible:
+      id: "sheet_efectos_visuales"
+    timeout: 6000
+
+- tapOn:
+    id: "chip_tema_dark"
+
+- tapOn:
+    id: "chip_tema_light"
+
+- tapOn:
+    id: "chip_tema_system"
+
+- tapOn:
+    id: "btn_cerrar_skin"
+
+- extendedWaitUntil:
+    visible:
+      id: "cabecera_cristal_biblioteca"
+    timeout: 8000

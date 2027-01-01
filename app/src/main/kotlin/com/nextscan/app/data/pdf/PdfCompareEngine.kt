@@ -13,6 +13,8 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -27,6 +29,7 @@ object PdfCompareEngine {
   private const val PIXEL_DIFF_THRESHOLD = 28
   private const val VISUAL_CHANGED_PERCENT_THRESHOLD = 0.08f
   private const val MAX_DIFF_LINES_PER_PAGE = 40
+  internal const val MAX_VISUAL_PREVIEW_PAGES = 16
   internal const val MAX_COMPARE_FILE_BYTES = 32L * 1024 * 1024
 
   /** Compara dos archivos PDF locales de forma asíncrona sin saturar memoria ni bloquear UI. */
@@ -43,12 +46,14 @@ object PdfCompareEngine {
         require(firstFile.length() in 1L..MAX_COMPARE_FILE_BYTES && secondFile.length() in 1L..MAX_COMPARE_FILE_BYTES) {
           "Para proteger la memoria del teléfono, cada documento a comparar debe pesar menos de 32 MB."
         }
+        val ctx = currentCoroutineContext()
         compareBytes(
           firstBytes = firstFile.readBytes(),
           firstName = firstName,
           secondBytes = secondFile.readBytes(),
           secondName = secondName,
           visualFiles = if (includeVisualPreviews) firstFile to secondFile else null,
+          ensureActiveCheck = { ctx.ensureActive() },
         )
       }
     }
@@ -60,7 +65,9 @@ object PdfCompareEngine {
     secondBytes: ByteArray,
     secondName: String,
     visualFiles: Pair<File, File>? = null,
+    ensureActiveCheck: () -> Unit = {},
   ): PdfComparisonReport {
+    ensureActiveCheck()
     val snapA = PdfDocumentIntelligenceEngine.analyzeBytes(firstBytes)
     val snapB = PdfDocumentIntelligenceEngine.analyzeBytes(secondBytes)
     val countA = snapA.pageCount
@@ -69,9 +76,11 @@ object PdfCompareEngine {
 
     val visualPair = visualFiles?.let { openVisualRenderers(it.first, it.second) }
     var visualUsed = false
+    var retainedPreviews = 0
     val results = ArrayList<PdfPageComparisonResult>(totalPages)
     try {
       for (i in 0 until totalPages) {
+        ensureActiveCheck()
         val inA = i < countA
         val inB = i < countB
         val linesA = if (inA) normalizeLines(snapA.textForPage(i)) else emptyList()
@@ -95,13 +104,21 @@ object PdfCompareEngine {
             else -> PdfPageDiffStatus.IDENTICAL
           }
 
+        val previewBmp =
+          if (status != PdfPageDiffStatus.IDENTICAL && retainedPreviews < MAX_VISUAL_PREVIEW_PAGES) {
+            visualOutcome?.overlayBitmap?.also { retainedPreviews++ }
+          } else {
+            visualOutcome?.overlayBitmap?.let { if (!it.isRecycled) it.recycle() }
+            null
+          }
+
         results += PdfPageComparisonResult(
           page1Based = i + 1,
           status = status,
           visualDiffPercent = visualOutcome?.diffPercent,
           addedLines = added.take(MAX_DIFF_LINES_PER_PAGE),
           removedLines = removed.take(MAX_DIFF_LINES_PER_PAGE),
-          diffPreviewBitmap = visualOutcome?.overlayBitmap,
+          diffPreviewBitmap = previewBmp,
         )
       }
     } finally {
@@ -163,12 +180,20 @@ object PdfCompareEngine {
   private fun openVisualRenderers(fileA: File, fileB: File): VisualRendererPair? =
     runCatching {
       val pfdA = ParcelFileDescriptor.open(fileA, ParcelFileDescriptor.MODE_READ_ONLY)
-      val pfdB = ParcelFileDescriptor.open(fileB, ParcelFileDescriptor.MODE_READ_ONLY)
+      val pfdB =
+        try {
+          ParcelFileDescriptor.open(fileB, ParcelFileDescriptor.MODE_READ_ONLY)
+        } catch (t: Throwable) {
+          runCatching { pfdA.close() }
+          throw t
+        }
+      var rA: PdfRenderer? = null
       try {
-        val rA = PdfRenderer(pfdA)
+        rA = PdfRenderer(pfdA)
         val rB = PdfRenderer(pfdB)
         VisualRendererPair(pfdA, rA, pfdB, rB)
       } catch (t: Throwable) {
+        runCatching { rA?.close() }
         runCatching { pfdA.close() }
         runCatching { pfdB.close() }
         throw t

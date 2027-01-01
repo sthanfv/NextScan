@@ -2,29 +2,70 @@ package com.nextscan.app.ui.components
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.nextscan.app.data.pdf.PdfDocumentIntelligenceEngine
 import com.nextscan.app.data.pdf.PdfReadAloudState
+import com.nextscan.app.domain.model.PdfInternalLinkHotspot
+import com.nextscan.app.domain.model.PdfOutlineItem
+import com.nextscan.app.domain.model.PdfReaderTheme
 import com.nextscan.app.domain.model.PdfReadingLayoutMode
 import com.nextscan.app.domain.model.PdfSearchHit
+import com.nextscan.app.domain.model.PdfUserBookmark
 import com.nextscan.app.ui.theme.nextScanStrings
 import dev.chrisbanes.haze.HazeState
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Elimina del mapa en memoria los bitmaps cuya distancia respecto a [currentPage0] excede
+ * [keepRadius], previniendo fugas progresivas de RAM (`OutOfMemoryError`) en lectura continua.
+ */
+internal fun pruneDistantPageBitmaps(
+  pageBitmaps: MutableMap<Int, Bitmap>,
+  currentPage0: Int,
+  keepRadius: Int = 3,
+): Int {
+  val toRemove = pageBitmaps.keys.filter { abs(it - currentPage0) > keepRadius }
+  toRemove.forEach { pageBitmaps.remove(it) }
+  return toRemove.size
+}
 
 /**
  * Aplica gestos multitáctiles al lienzo del Visor PDF Élite: toque simple para ocultar/mostrar
@@ -96,6 +137,8 @@ fun ViewerTopOverlaysStack(
   searchHits: List<PdfSearchHit>,
   activeSearchHitIdx: Int,
   ttsState: PdfReadAloudState,
+  isAnalyzingText: Boolean = false,
+  onTtsRunOcr: (() -> Unit)? = null,
   hazeState: HazeState?,
   onResetZoom: () -> Unit,
   onOpenEditor: () -> Unit,
@@ -160,7 +203,62 @@ fun ViewerTopOverlaysStack(
         onPause = onTtsPause,
         onStop = onTtsStop,
         onSelectRate = onTtsSelectRate,
+        isAnalyzingText = isAnalyzingText,
+        onRunOcr = onTtsRunOcr,
         hazeState = hazeState,
+      )
+    }
+  }
+}
+
+/** Capa interactiva de enlaces internos/externos `/Annot /Link` proyectados sobre el rectángulo real de la hoja. */
+@Composable
+internal fun PdfLinkHotspotsLayer(
+  bitmap: Bitmap,
+  containerWidthPx: Float,
+  containerHeightPx: Float,
+  links: List<PdfInternalLinkHotspot>,
+  onJumpToInternalPage: (Int) -> Unit,
+  onRequestOpenExternalUrl: (String) -> Unit,
+) {
+  val strings = nextScanStrings()
+  val density = LocalDensity.current
+  val fitted =
+    computeFittedContentRect(
+      containerSize = Size(containerWidthPx, containerHeightPx),
+      contentWidth = bitmap.width,
+      contentHeight = bitmap.height,
+    )
+  val linkAccent = MaterialTheme.colorScheme.primary
+  Box(modifier = Modifier.fillMaxSize()) {
+    links.forEachIndexed { idx, link ->
+      val leftPx = fitted.left + link.xNorm * fitted.width
+      val topPx = fitted.top + link.yNorm * fitted.height
+      val widthDp = with(density) { (link.widthNorm * fitted.width).toDp() }.coerceAtLeast(48.dp)
+      val heightDp = with(density) { (link.heightNorm * fitted.height).toDp() }.coerceAtLeast(48.dp)
+      val desc =
+        if (link.targetPage0Based != null) {
+          strings.tr("Ir a página ${link.targetPage0Based + 1}", "Jump to page ${link.targetPage0Based + 1}")
+        } else {
+          strings.tr("Abrir enlace seguro", "Open safe link")
+        }
+      Box(
+        modifier =
+          Modifier
+            .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
+            .size(width = widthDp, height = heightDp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(linkAccent.copy(alpha = 0.14f))
+            .border(1.dp, linkAccent.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+            .clickable {
+              link.targetPage0Based?.let(onJumpToInternalPage)
+                ?: link.externalHttpsUrl?.let(onRequestOpenExternalUrl)
+            }
+            .semantics {
+              contentDescription = desc
+              role = Role.Button
+            }
+            .testTag("visor_enlace_${link.page0Based}_$idx"),
       )
     }
   }
@@ -192,7 +290,7 @@ fun PdfExternalLinkConfirmDialog(
       TextButton(
         onClick = {
           onDismiss()
-          val verified = com.nextscan.app.data.pdf.PdfDocumentIntelligenceEngine.sanitizeSafeHttpsUrl(safeUrl)
+          val verified = PdfDocumentIntelligenceEngine.sanitizeSafeHttpsUrl(safeUrl)
           if (verified != null) {
             runCatching {
               context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(verified)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -205,4 +303,61 @@ fun PdfExternalLinkConfirmDialog(
       TextButton(onClick = onDismiss) { Text(strings.cancelButton) }
     },
   )
+}
+
+/** Aloja los paneles secundarios del visor (Reflow, Índice/Marcadores y confirmación de enlaces). */
+@Composable
+fun PdfViewerSecondaryOverlays(
+  context: Context,
+  documentTitle: String,
+  currentPage0: Int,
+  totalPages: Int,
+  pageText: String,
+  readerTheme: PdfReaderTheme,
+  ttsSpeaking: Boolean,
+  isAnalyzingText: Boolean,
+  showReflowOverlay: Boolean,
+  showOutlineSheet: Boolean,
+  pendingExternalUrl: String?,
+  outlines: List<PdfOutlineItem>,
+  bookmarks: List<PdfUserBookmark>,
+  onJumpToPage: (Int) -> Unit,
+  onReadAloudFromReflow: () -> Unit,
+  onRunOcr: () -> Unit,
+  onCloseReflow: () -> Unit,
+  onSaveBookmark: (String) -> Unit,
+  onRemoveBookmark: (Int) -> Unit,
+  onCloseOutline: () -> Unit,
+  onDismissExternalUrl: () -> Unit,
+) {
+  if (showReflowOverlay) {
+    ViewerReflowReadingOverlay(
+      title = documentTitle,
+      page1Based = currentPage0 + 1,
+      totalPages = totalPages,
+      pageText = pageText,
+      readerTheme = readerTheme,
+      ttsSpeaking = ttsSpeaking,
+      isAnalyzingText = isAnalyzingText,
+      onPrevPage = { if (currentPage0 > 0) onJumpToPage(currentPage0 - 1) },
+      onNextPage = { if (currentPage0 < totalPages - 1) onJumpToPage(currentPage0 + 1) },
+      onReadAloud = onReadAloudFromReflow,
+      onRunOcr = onRunOcr,
+      onClose = onCloseReflow,
+    )
+  }
+  if (showOutlineSheet) {
+    ViewerOutlineAndBookmarksSheet(
+      currentPage0Based = currentPage0,
+      outlines = outlines,
+      bookmarks = bookmarks,
+      onJumpToPage = onJumpToPage,
+      onSaveBookmarkAtCurrentPage = onSaveBookmark,
+      onRemoveBookmarkAtPage = onRemoveBookmark,
+      onDismiss = onCloseOutline,
+    )
+  }
+  pendingExternalUrl?.let { safeUrl ->
+    PdfExternalLinkConfirmDialog(context = context, safeUrl = safeUrl, onDismiss = onDismissExternalUrl)
+  }
 }

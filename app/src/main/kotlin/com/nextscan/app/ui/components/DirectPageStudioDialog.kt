@@ -97,6 +97,7 @@ fun DirectPageStudioDialog(
   val selectedLayer = state.selectedLayer
   val editableLayerIds = state.editableLayerIds
   val pageBmp by produceState<Bitmap?>(null, document.filePath, page, document.updatedAtMs) {
+    value = null
     value = thumbnailLoader.loadPdfPageThumbnail(document.filePath, page - 1, document.updatedAtMs, targetWidthPx = 1360)
   }
   val detectedLines by produceState<List<DetectedPdfTextLine>>(emptyList(), document.filePath, page, pageBmp) {

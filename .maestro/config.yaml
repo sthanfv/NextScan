@@ -1,0 +1,6 @@
+# Configuración de la suite local E2E Smoke (Maestro) para NextScan.
+# Se ejecuta 100 % gratis en tu propio equipo con un teléfono conectado por USB o emulador local.
+flows:
+  - "01_smoke_crear_y_editor.yaml"
+  - "02_smoke_visor_elite.yaml"
+  - "03_smoke_ajustes_y_salud.yaml"

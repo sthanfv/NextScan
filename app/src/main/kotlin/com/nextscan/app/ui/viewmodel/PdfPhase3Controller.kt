@@ -61,21 +61,25 @@ class PdfPhase3Controller(
 
   private var profileStore: FrequentProfileStore? = null
   private var stampStore: StampLibraryStore? = null
+  private var acroFormJob: kotlinx.coroutines.Job? = null
+  private var storeRefreshJob: kotlinx.coroutines.Job? = null
 
-  /** Enlaza almacenes locales al recibir un `Context` de aplicación sin retener `Activity`. */
+  /** Enlaza almacenes locales al recibir un `Context` de aplicación sin retener `Activity` ni bloquear el hilo UI. */
   fun attachContext(context: Context) {
     if (profileStore != null && stampStore != null) return
     val appCtx = context.applicationContext
     profileStore = FrequentProfileStore(appCtx)
     stampStore = StampLibraryStore(appCtx)
-    refreshStores()
+    refreshStoresAsync()
   }
 
   /** Permite inyectar almacenes específicos desde pruebas unitarias e integración. */
   internal fun attachStoresForTest(profile: FrequentProfileStore, stamps: StampLibraryStore) {
     profileStore = profile
     stampStore = stamps
-    refreshStores()
+    val prof = profile.load()
+    val saved = stamps.listStamps()
+    _state.update { it.copy(frequentProfile = prof, savedStamps = saved) }
   }
 
   fun openReview(doc: PdfDocumentEntry) {
@@ -87,32 +91,43 @@ class PdfPhase3Controller(
   }
 
   fun openAcroForm(doc: PdfDocumentEntry) {
+    acroFormJob?.cancel()
     _state.update {
       it.copy(
         activeDocument = doc,
         showAcroFormDialog = true,
         isLoadingForm = true,
         formFields = emptyList(),
-        frequentProfile = profileStore?.load() ?: it.frequentProfile,
       )
     }
-    scope.launch {
-      val fields =
-        runCpu {
-          val bytes = readBytesSafe(doc).getOrNull() ?: return@runCpu emptyList()
-          PdfAcroFormEngine.inspectFormFields(bytes)
+    acroFormJob =
+      scope.launch {
+        val loadedProfile = withContext(Dispatchers.IO) { profileStore?.load() }
+        val fields =
+          runCpu {
+            val bytes = readBytesSafe(doc).getOrNull() ?: return@runCpu emptyList()
+            PdfAcroFormEngine.inspectFormFields(bytes)
+          }
+        if (!_state.value.showAcroFormDialog) return@launch
+        _state.update {
+          it.copy(
+            isLoadingForm = false,
+            formFields = fields,
+            frequentProfile = loadedProfile ?: it.frequentProfile,
+          )
         }
-      _state.update { it.copy(isLoadingForm = false, formFields = fields) }
-    }
+      }
   }
 
   fun dismissAcroForm() {
+    acroFormJob?.cancel()
+    acroFormJob = null
     _state.update { it.copy(showAcroFormDialog = false, isLoadingForm = false) }
   }
 
   fun openStampStudio(doc: PdfDocumentEntry) {
-    refreshStores()
     _state.update { it.copy(activeDocument = doc, showStampStudioDialog = true) }
+    refreshStoresAsync()
   }
 
   fun dismissStampStudio() {
@@ -120,34 +135,43 @@ class PdfPhase3Controller(
   }
 
   fun saveFrequentProfile(profile: FrequentUserProfile) {
-    val saved = profileStore?.save(profile)
-    if (saved == null) {
+    val store = profileStore
+    if (store == null) {
       onNotice("Almacén de datos frecuentes no inicializado.", true)
       return
     }
-    saved.fold(
-      onSuccess = { clean ->
-        _state.update { it.copy(frequentProfile = clean) }
-        onNotice("Datos frecuentes guardados de forma local.", false)
-      },
-      onFailure = { err -> onNotice(err.message ?: "No se pudieron guardar los datos frecuentes.", true) },
-    )
+    scope.launch {
+      val saved = withContext(Dispatchers.IO) { store.save(profile) }
+      saved.fold(
+        onSuccess = { clean ->
+          _state.update { it.copy(frequentProfile = clean) }
+          onNotice("Datos frecuentes guardados de forma local.", false)
+        },
+        onFailure = { err -> onNotice(err.message ?: "No se pudieron guardar los datos frecuentes.", true) },
+      )
+    }
   }
 
   fun saveStampAsset(label: String, pngBytes: ByteArray) {
     val store = stampStore ?: return onNotice("Biblioteca de sellos no inicializada.", true)
-    store.saveStamp(label, pngBytes).fold(
-      onSuccess = { entry ->
-        _state.update { it.copy(savedStamps = store.listStamps()) }
-        onNotice("Sello «${entry.label}» guardado en Mis sellos.", false)
-      },
-      onFailure = { err -> onNotice(err.message ?: "No se pudo guardar el sello.", true) },
-    )
+    scope.launch {
+      val res = withContext(Dispatchers.IO) { store.saveStamp(label, pngBytes).map { it to store.listStamps() } }
+      res.fold(
+        onSuccess = { (entry, updatedList) ->
+          _state.update { it.copy(savedStamps = updatedList) }
+          onNotice("Sello «${entry.label}» guardado en Mis sellos.", false)
+        },
+        onFailure = { err -> onNotice(err.message ?: "No se pudo guardar el sello.", true) },
+      )
+    }
   }
 
   fun deleteStampAsset(id: String) {
     val store = stampStore ?: return
-    _state.update { it.copy(savedStamps = store.deleteStamp(id)) }
+    scope.launch {
+      val updated = withContext(Dispatchers.IO) { store.deleteStamp(id) }
+      _state.update { it.copy(savedStamps = updated) }
+    }
   }
 
   fun stampAssetOntoDocument(doc: PdfDocumentEntry, stamp: SavedStampAsset, page1Based: Int) {
@@ -285,10 +309,19 @@ class PdfPhase3Controller(
     }
   }
 
-  private fun refreshStores() {
-    val prof = profileStore?.load() ?: FrequentUserProfile()
-    val stamps = stampStore?.listStamps().orEmpty()
-    _state.update { it.copy(frequentProfile = prof, savedStamps = stamps) }
+  private fun refreshStoresAsync() {
+    val pStore = profileStore
+    val sStore = stampStore
+    if (pStore == null && sStore == null) return
+    storeRefreshJob?.cancel()
+    storeRefreshJob =
+      scope.launch {
+        val (prof, stamps) =
+          withContext(Dispatchers.IO) {
+            (pStore?.load() ?: FrequentUserProfile()) to sStore?.listStamps().orEmpty()
+          }
+        _state.update { it.copy(frequentProfile = prof, savedStamps = stamps) }
+      }
   }
 
   private suspend fun readBytesSafe(doc: PdfDocumentEntry): Result<ByteArray> =

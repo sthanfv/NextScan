@@ -3,8 +3,6 @@ package com.nextscan.app.ui.components
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,13 +13,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +30,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
@@ -41,34 +37,47 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextscan.app.domain.model.PdfInternalLinkHotspot
 import com.nextscan.app.domain.model.PdfReadingLayoutMode
 import com.nextscan.app.ui.theme.nextScanStrings
-import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Superficie de lectura del Visor PDF Élite con 3 modos nativos fluidos:
  * 1. [PdfReadingLayoutMode.SINGLE_PAGE]: página a página (`HorizontalPager`).
  * 2. [PdfReadingLayoutMode.CONTINUOUS_VERTICAL]: desplazamiento vertical continuo (`LazyColumn`).
- * 3. [PdfReadingLayoutMode.TWO_PAGE_SPREAD]: vista libro de 2 páginas lado a lado.
- * Incluye zonas interactivas para enlaces internos/externos `/Annot /Link` sanitizados.
+ * 3. [PdfReadingLayoutMode.TWO_PAGE_SPREAD]: vista libro de 2 páginas lado a lado en `HorizontalPager`.
+ * Garantiza disparo determinista de renderizado al quedar lista la sesión ([isSessionReady]) y tras
+ * invalidaciones de [renderGeneration].
  */
 @Composable
 fun PdfViewerReadingSurface(
-  layoutMode: PdfReadingLayoutMode, totalPages: Int, pagerState: PagerState, continuousListState: LazyListState,
-  pageBitmaps: Map<Int, Bitmap>, pageErrors: Map<Int, String>, sessionError: String?, zoom: Float,
-  offsetX: Float, offsetY: Float, safeInitialPage: Int, previewExtraRotationDeg: Int, colorFilter: ColorFilter?,
-  linksByPage: Map<Int, List<PdfInternalLinkHotspot>>, autoCropMargins: Boolean, onRequestRenderPage: (Int) -> Unit,
-  onContinuousPageChanged: (Int) -> Unit, onJumpToInternalPage: (Int) -> Unit, onRequestOpenExternalUrl: (String) -> Unit,
+  layoutMode: PdfReadingLayoutMode,
+  totalPages: Int,
+  currentPage0: Int,
+  isSessionReady: Boolean,
+  renderGeneration: Int,
+  pagerState: PagerState,
+  continuousListState: LazyListState,
+  pageBitmaps: Map<Int, Bitmap>,
+  pageErrors: Map<Int, String>,
+  sessionError: String?,
+  zoom: Float,
+  offsetX: Float,
+  offsetY: Float,
+  safeInitialPage: Int,
+  previewExtraRotationDeg: Int,
+  colorFilter: ColorFilter?,
+  linksByPage: Map<Int, List<PdfInternalLinkHotspot>>,
+  autoCropMargins: Boolean,
+  onRequestRenderPage: (Int) -> Unit,
+  onContinuousPageChanged: (Int) -> Unit,
+  onSpreadPageChanged: (Int) -> Unit,
+  onJumpToInternalPage: (Int) -> Unit,
+  onRequestOpenExternalUrl: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   when (layoutMode) {
@@ -79,7 +88,9 @@ fun PdfViewerReadingSurface(
         beyondViewportPageCount = 1,
         modifier = modifier.fillMaxSize().testTag("visor_pdf_pager"),
       ) { pageIdx ->
-        LaunchedEffect(pageIdx, autoCropMargins) { onRequestRenderPage(pageIdx) }
+        LaunchedEffect(pageIdx, autoCropMargins, isSessionReady, renderGeneration) {
+          if (isSessionReady) onRequestRenderPage(pageIdx)
+        }
         val isCurrent = pageIdx == pagerState.currentPage
         val appliedRotation = if (pageIdx == safeInitialPage) previewExtraRotationDeg.toFloat() else 0f
         PdfSinglePageCanvas(
@@ -121,7 +132,9 @@ fun PdfViewerReadingSurface(
             .testTag("visor_pdf_continuo"),
       ) {
         items(count = totalPages.coerceAtLeast(1), key = { it }) { pageIdx ->
-          LaunchedEffect(pageIdx, autoCropMargins) { onRequestRenderPage(pageIdx) }
+          LaunchedEffect(pageIdx, autoCropMargins, isSessionReady, renderGeneration) {
+            if (isSessionReady) onRequestRenderPage(pageIdx)
+          }
           val bmp = pageBitmaps[pageIdx]
           val err = sessionError ?: pageErrors[pageIdx]
           Column(
@@ -159,57 +172,86 @@ fun PdfViewerReadingSurface(
 
     PdfReadingLayoutMode.TWO_PAGE_SPREAD -> {
       val spreadCount = ((totalPages.coerceAtLeast(1) + 1) / 2).coerceAtLeast(1)
-      val currentPairIndex = (pagerState.currentPage / 2).coerceIn(0, spreadCount - 1)
-      val leftPage = currentPairIndex * 2
-      val rightPage = (leftPage + 1).takeIf { it < totalPages }
-      LaunchedEffect(leftPage, rightPage, autoCropMargins) {
-        onRequestRenderPage(leftPage)
-        if (rightPage != null) onRequestRenderPage(rightPage)
-      }
-      Row(
-        modifier =
-          modifier
-            .fillMaxSize()
-            .padding(horizontal = 8.dp, vertical = 68.dp)
-            .graphicsLayer {
-              scaleX = zoom
-              scaleY = zoom
-              translationX = offsetX
-              translationY = offsetY
-            }
-            .testTag("visor_pdf_doble_pagina"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        PdfSinglePageCanvas(
-          pageIdx = leftPage,
-          bitmap = pageBitmaps[leftPage],
-          errorMessage = sessionError ?: pageErrors[leftPage],
-          zoom = 1f,
-          offsetX = 0f,
-          offsetY = 0f,
-          rotationDeg = 0f,
-          colorFilter = colorFilter,
-          links = if (autoCropMargins) emptyList() else linksByPage[leftPage].orEmpty(),
-          onJumpToInternalPage = onJumpToInternalPage,
-          onRequestOpenExternalUrl = onRequestOpenExternalUrl,
-          modifier = Modifier.weight(1f).fillMaxHeight(),
+      val spreadPagerState =
+        rememberPagerState(
+          initialPage = (currentPage0 / 2).coerceIn(0, spreadCount - 1),
+          pageCount = { spreadCount },
         )
-        if (rightPage != null) {
+      // Sincronización bidireccional entre el gesto horizontal de pliegos y saltos externos
+      LaunchedEffect(spreadPagerState, totalPages) {
+        snapshotFlow { spreadPagerState.currentPage }
+          .distinctUntilChanged()
+          .collect { spreadIdx ->
+            val leftPage = (spreadIdx * 2).coerceIn(0, (totalPages - 1).coerceAtLeast(0))
+            onSpreadPageChanged(leftPage)
+          }
+      }
+      LaunchedEffect(currentPage0, spreadCount) {
+        val targetSpread = (currentPage0 / 2).coerceIn(0, spreadCount - 1)
+        if (spreadPagerState.currentPage != targetSpread) {
+          spreadPagerState.scrollToPage(targetSpread)
+        }
+      }
+      HorizontalPager(
+        state = spreadPagerState,
+        userScrollEnabled = zoom <= 1.02f,
+        beyondViewportPageCount = 1,
+        modifier = modifier.fillMaxSize().testTag("visor_pdf_doble_pagina"),
+      ) { spreadIdx ->
+        val leftPage = spreadIdx * 2
+        val rightPage = (leftPage + 1).takeIf { it < totalPages }
+        val isCurrentSpread = spreadIdx == spreadPagerState.currentPage
+        LaunchedEffect(leftPage, rightPage, autoCropMargins, isSessionReady, renderGeneration) {
+          if (isSessionReady) {
+            onRequestRenderPage(leftPage)
+            if (rightPage != null) onRequestRenderPage(rightPage)
+          }
+        }
+        Row(
+          modifier =
+            Modifier
+              .fillMaxSize()
+              .padding(horizontal = 8.dp, vertical = 68.dp)
+              .graphicsLayer {
+                scaleX = if (isCurrentSpread) zoom else 1f
+                scaleY = if (isCurrentSpread) zoom else 1f
+                translationX = if (isCurrentSpread) offsetX else 0f
+                translationY = if (isCurrentSpread) offsetY else 0f
+              }
+              .testTag("visor_pdf_pliego_$spreadIdx"),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
           PdfSinglePageCanvas(
-            pageIdx = rightPage,
-            bitmap = pageBitmaps[rightPage],
-            errorMessage = sessionError ?: pageErrors[rightPage],
+            pageIdx = leftPage,
+            bitmap = pageBitmaps[leftPage],
+            errorMessage = sessionError ?: pageErrors[leftPage],
             zoom = 1f,
             offsetX = 0f,
             offsetY = 0f,
             rotationDeg = 0f,
             colorFilter = colorFilter,
-            links = if (autoCropMargins) emptyList() else linksByPage[rightPage].orEmpty(),
+            links = if (autoCropMargins) emptyList() else linksByPage[leftPage].orEmpty(),
             onJumpToInternalPage = onJumpToInternalPage,
             onRequestOpenExternalUrl = onRequestOpenExternalUrl,
             modifier = Modifier.weight(1f).fillMaxHeight(),
           )
+          if (rightPage != null) {
+            PdfSinglePageCanvas(
+              pageIdx = rightPage,
+              bitmap = pageBitmaps[rightPage],
+              errorMessage = sessionError ?: pageErrors[rightPage],
+              zoom = 1f,
+              offsetX = 0f,
+              offsetY = 0f,
+              rotationDeg = 0f,
+              colorFilter = colorFilter,
+              links = if (autoCropMargins) emptyList() else linksByPage[rightPage].orEmpty(),
+              onJumpToInternalPage = onJumpToInternalPage,
+              onRequestOpenExternalUrl = onRequestOpenExternalUrl,
+              modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+          }
         }
       }
     }
@@ -253,7 +295,7 @@ private fun PdfSinglePageCanvas(
             contentDescription = strings.tr("Página ${pageIdx + 1}", "Page ${pageIdx + 1}"),
             contentScale = ContentScale.Fit,
             colorFilter = colorFilter,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag("visor_pagina_imagen_$pageIdx"),
           )
           if (links.isNotEmpty() && rotationDeg == 0f) {
             PdfLinkHotspotsLayer(
@@ -273,6 +315,7 @@ private fun PdfSinglePageCanvas(
         Column(
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.testTag("visor_pagina_cargando_$pageIdx"),
         ) {
           CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
           Text(
@@ -313,7 +356,7 @@ private fun PdfContinuousPageTile(
             contentDescription = strings.tr("Página ${pageIdx + 1}", "Page ${pageIdx + 1}"),
             contentScale = ContentScale.FillWidth,
             colorFilter = colorFilter,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("visor_pagina_imagen_$pageIdx"),
           )
           if (links.isNotEmpty()) {
             PdfLinkHotspotsLayer(
@@ -331,58 +374,9 @@ private fun PdfContinuousPageTile(
     errorMessage != null ->
       Text(text = errorMessage, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
     else ->
-      CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(24.dp))
-  }
-}
-
-@Composable
-private fun PdfLinkHotspotsLayer(
-  bitmap: Bitmap,
-  containerWidthPx: Float,
-  containerHeightPx: Float,
-  links: List<PdfInternalLinkHotspot>,
-  onJumpToInternalPage: (Int) -> Unit,
-  onRequestOpenExternalUrl: (String) -> Unit,
-) {
-  val strings = nextScanStrings()
-  val density = LocalDensity.current
-  val fitted =
-    computeFittedContentRect(
-      containerSize = Size(containerWidthPx, containerHeightPx),
-      contentWidth = bitmap.width,
-      contentHeight = bitmap.height,
-    )
-  val linkAccent = MaterialTheme.colorScheme.primary
-  Box(modifier = Modifier.fillMaxSize()) {
-    links.forEachIndexed { idx, link ->
-      val leftPx = fitted.left + link.xNorm * fitted.width
-      val topPx = fitted.top + link.yNorm * fitted.height
-      val widthDp = with(density) { (link.widthNorm * fitted.width).toDp() }.coerceAtLeast(48.dp)
-      val heightDp = with(density) { (link.heightNorm * fitted.height).toDp() }.coerceAtLeast(48.dp)
-      val desc =
-        if (link.targetPage0Based != null) {
-          strings.tr("Ir a página ${link.targetPage0Based + 1}", "Jump to page ${link.targetPage0Based + 1}")
-        } else {
-          strings.tr("Abrir enlace seguro", "Open safe link")
-        }
-      Box(
-        modifier =
-          Modifier
-            .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
-            .size(width = widthDp, height = heightDp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(linkAccent.copy(alpha = 0.14f))
-            .border(1.dp, linkAccent.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
-            .clickable {
-              link.targetPage0Based?.let(onJumpToInternalPage)
-                ?: link.externalHttpsUrl?.let(onRequestOpenExternalUrl)
-            }
-            .semantics {
-              contentDescription = desc
-              role = Role.Button
-            }
-            .testTag("visor_enlace_${link.page0Based}_$idx"),
+      CircularProgressIndicator(
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(24.dp).testTag("visor_pagina_cargando_$pageIdx"),
       )
-    }
   }
 }

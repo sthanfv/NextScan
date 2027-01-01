@@ -1,0 +1,72 @@
+# Flujo Smoke 2: Abrir el PDF creado en el Visor Élite y comprobar que la página 1 sí se dibuja.
+# Atrapa regresiones críticas como pantalla congelada en "Renderizando página 1..." o carreras al recortar.
+appId: com.nextscan.app
+---
+- launchApp
+
+- extendedWaitUntil:
+    visible:
+      id: "cabecera_cristal_biblioteca"
+    timeout: 10000
+
+# Abrir el documento creado en el Flujo 1
+- tapOn: "Prueba Smoke NextScan"
+
+- extendedWaitUntil:
+    visible:
+      id: "visor_pdf_dialog"
+    timeout: 8000
+
+# Verificación crítica de comportamiento real: la imagen de página 1 debe aparecer y NO quedarse cargando
+- extendedWaitUntil:
+    visible:
+      id: "visor_pagina_imagen_0"
+    timeout: 10000
+
+- assertNotVisible:
+    id: "visor_pagina_cargando_0"
+
+# Activar y desactivar recorte automático de márgenes verificando que nunca se congele el visor
+- tapOn:
+    id: "visor_btn_recorte"
+
+- extendedWaitUntil:
+    visible:
+      id: "visor_pagina_imagen_0"
+    timeout: 10000
+
+- tapOn:
+    id: "visor_btn_recorte"
+
+- extendedWaitUntil:
+    visible:
+      id: "visor_pagina_imagen_0"
+    timeout: 10000
+
+# Cambiar modo de lectura (una página -> lectura continua -> doble página) sin cierres inesperados
+- tapOn:
+    id: "visor_btn_disposicion"
+
+- assertVisible:
+    id: "visor_pdf_dialog"
+
+# Activar modo lectura de texto (Reflow) y volver al modo visual
+- tapOn:
+    id: "visor_btn_reflow"
+
+- extendedWaitUntil:
+    visible:
+      id: "visor_reflow_overlay"
+    timeout: 6000
+
+- tapOn:
+    id: "visor_btn_reflow"
+
+# Cerrar el visor y confirmar regreso limpio a la biblioteca
+- tapOn:
+    id: "btn_cerrar_visor"
+
+- extendedWaitUntil:
+    visible:
+      id: "cabecera_cristal_biblioteca"
+    timeout: 8000

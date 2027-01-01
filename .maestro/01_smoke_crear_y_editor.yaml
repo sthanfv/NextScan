@@ -1,0 +1,108 @@
+# Flujo Smoke 1: Crear un PDF en blanco, editar texto, abrir/cerrar capas y guardar en biblioteca.
+# Valida en un dispositivo real que el flujo principal de creación y edición no se congele ni falle.
+appId: com.nextscan.app
+---
+- launchApp:
+    clearState: true
+
+- extendedWaitUntil:
+    visible:
+      id: "cabecera_cristal_biblioteca"
+    timeout: 10000
+
+- tapOn:
+    id: "btn_crear_menu"
+
+- extendedWaitUntil:
+    visible:
+      id: "sheet_menu_crear"
+    timeout: 5000
+
+- tapOn:
+    id: "btn_crear_pdf_blanco"
+
+- extendedWaitUntil:
+    visible:
+      id: "input_titulo_nuevo_pdf"
+    timeout: 5000
+
+- tapOn:
+    id: "input_titulo_nuevo_pdf"
+- eraseText: 40
+- inputText: "Prueba Smoke NextScan"
+- hideKeyboard
+
+# Añadir una segunda hoja para probar navegación multipágina luego en el visor
+- tapOn:
+    id: "btn_mas_hojas_nuevo_pdf"
+
+- tapOn:
+    id: "btn_confirmar_crear_pdf"
+
+# El estudio directo de página debe abrirse automáticamente sin trabarse
+- extendedWaitUntil:
+    visible:
+      id: "cabecera_cristal_compositor"
+    timeout: 10000
+
+- tapOn:
+    id: "btn_composer_add_text"
+
+# Cerrar modo edición inline si se activó automáticamente
+- tapOn:
+    id: "btn_listo_inline_header"
+    optional: true
+
+# Verificar apertura y cierre suave del panel lateral de capas
+- tapOn:
+    id: "btn_header_capas"
+
+- extendedWaitUntil:
+    visible:
+      id: "panel_lateral_capas"
+    timeout: 5000
+
+- tapOn:
+    id: "btn_cerrar_panel_capas"
+
+- assertNotVisible:
+    id: "panel_lateral_capas"
+
+# Aplicar composición al PDF y volver al editor multipágina
+- tapOn:
+    id: "btn_aplicar_texto_pdf"
+
+- extendedWaitUntil:
+    visible:
+      id: "editor_pages_grid"
+    timeout: 10000
+
+# Guardar el documento en la biblioteca local
+- tapOn:
+    id: "btn_guardar_edicion"
+
+- tapOn:
+    id: "btn_guardar_reemplazar_original"
+    optional: true
+
+- tapOn:
+    id: "btn_guardar_como_copia"
+    optional: true
+
+- tapOn:
+    id: "btn_confirmar_nombre_copia"
+    optional: true
+
+- tapOn:
+    id: "btn_volver_editor"
+
+- tapOn:
+    id: "btn_guardar_al_salir"
+    optional: true
+
+- extendedWaitUntil:
+    visible:
+      id: "cabecera_cristal_biblioteca"
+    timeout: 10000
+
+- assertVisible: "Prueba Smoke NextScan"

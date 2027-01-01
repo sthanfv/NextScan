@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TextDecrease
 import androidx.compose.material.icons.rounded.TextIncrease
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,6 +74,8 @@ fun ViewerReadAloudBar(
   onPause: () -> Unit,
   onStop: () -> Unit,
   onSelectRate: (Float) -> Unit,
+  isAnalyzingText: Boolean = false,
+  onRunOcr: (() -> Unit)? = null,
   hazeState: HazeState? = null,
   modifier: Modifier = Modifier,
 ) {
@@ -100,12 +103,21 @@ fun ViewerReadAloudBar(
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        if (isAnalyzingText) {
+          CircularProgressIndicator(
+            color = MaterialTheme.colorScheme.primary,
+            strokeWidth = 2.dp,
+            modifier = Modifier.size(18.dp).testTag("visor_tts_analizando"),
+          )
+        } else {
+          Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        }
         Column(modifier = Modifier.weight(1f)) {
           val statusTitle =
             when {
+              isAnalyzingText -> s.tr("Analizando texto del documento…", "Analyzing document text…")
               !ttsState.errorMessage.isNullOrBlank() -> ttsState.errorMessage
               ttsState.isSpeaking -> {
                 val progress = "${ttsState.currentSentenceIndex + 1}/${ttsState.totalSentences.coerceAtLeast(1)}"
@@ -114,8 +126,16 @@ fun ViewerReadAloudBar(
               ttsState.isPaused -> s.tr("En pausa", "Paused")
               else -> s.tr("Lectura en voz alta lista", "Read aloud ready")
             }
-          AdaptiveSingleLineText(text = statusTitle, color = Color.White, fontSize = 12.sp, minFontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
-          if (ttsState.activeSentencePreview.isNotBlank()) {
+          Text(
+            text = statusTitle,
+            color = if (!isAnalyzingText && !ttsState.errorMessage.isNullOrBlank()) Color(0xFFFDE68A) else Color.White,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("visor_tts_estado"),
+          )
+          if (!isAnalyzingText && ttsState.activeSentencePreview.isNotBlank()) {
             Text(
               text = ttsState.activeSentencePreview,
               color = Color.White.copy(alpha = 0.72f),
@@ -123,6 +143,14 @@ fun ViewerReadAloudBar(
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
+          }
+        }
+        if (!isAnalyzingText && !ttsState.errorMessage.isNullOrBlank() && onRunOcr != null) {
+          FilledTonalButton(
+            onClick = onRunOcr,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("visor_tts_btn_ocr"),
+          ) {
+            AdaptiveSingleLineText(text = "OCR", style = MaterialTheme.typography.labelMedium)
           }
         }
         IconButton(
@@ -189,6 +217,7 @@ fun ViewerReflowReadingOverlay(
   pageText: String,
   readerTheme: PdfReaderTheme,
   ttsSpeaking: Boolean,
+  isAnalyzingText: Boolean = false,
   onPrevPage: () -> Unit,
   onNextPage: () -> Unit,
   onReadAloud: () -> Unit,
@@ -258,7 +287,20 @@ fun ViewerReflowReadingOverlay(
           .verticalScroll(rememberScrollState())
           .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-      if (pageText.isBlank()) {
+      if (isAnalyzingText && pageText.isBlank()) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp).testTag("visor_reflow_cargando"),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+          Text(
+            text = s.tr("Analizando texto del documento…", "Analyzing document text…"),
+            color = fgColor.copy(alpha = 0.85f),
+            style = MaterialTheme.typography.bodyMedium,
+          )
+        }
+      } else if (pageText.isBlank()) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
@@ -266,10 +308,10 @@ fun ViewerReflowReadingOverlay(
         ) {
           Text(
             text = s.tr(
-              "Esta página parece una imagen escaneada sin capa de texto digital.",
-              "This page appears to be a scanned image without embedded digital text.",
+              "Esta página parece una imagen escaneada sin capa de texto digital. Ejecuta OCR primero.",
+              "This page appears to be a scanned image without digital text. Run OCR first.",
             ),
-            color = fgColor.copy(alpha = 0.8f),
+            color = fgColor.copy(alpha = 0.85f),
             style = MaterialTheme.typography.bodyMedium,
           )
           FilledTonalButton(onClick = onRunOcr, modifier = Modifier.heightIn(min = 48.dp).testTag("visor_reflow_btn_ocr")) {

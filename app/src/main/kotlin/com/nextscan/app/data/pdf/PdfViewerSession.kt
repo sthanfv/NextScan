@@ -15,13 +15,23 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
+ * Contrato mínimo de una sesión de renderizado PDF por página para permitir tanto
+ * [PdfViewerSession] real (`PdfRenderer`) como fuentes deterministas en pruebas de ciclo de vida.
+ */
+interface PdfViewerPageSource {
+  val pageCount: Int
+  suspend fun renderPage(pageIndex: Int, targetWidthPx: Int, autoCropMargins: Boolean = false): Result<Bitmap>
+  suspend fun close()
+}
+
+/**
  * Sesión segura y determinista del visor PDF basada en `PdfRenderer` nativo de Android.
- * Mantiene una caché acotada de 3 páginas y garantiza cierre total al abandonar la vista (`close()`).
+ * Mantiene una caché acotada de páginas y garantiza cierre total al abandonar la vista (`close()`).
  */
 class PdfViewerSession private constructor(
   private val pfd: ParcelFileDescriptor,
   private val renderer: PdfRenderer,
-) {
+) : PdfViewerPageSource {
   private val renderMutex = Mutex()
   private val pageCache =
     object : LruCache<Int, Bitmap>(MAX_CACHED_PAGES) {
@@ -32,14 +42,14 @@ class PdfViewerSession private constructor(
 
   @Volatile private var closed = false
 
-  val pageCount: Int
+  override val pageCount: Int
     get() = if (closed) 0 else runCatching { renderer.pageCount }.getOrDefault(0)
 
   /** Renderiza la página `0-indexada` al ancho objetivo con recorte inteligente de márgenes opcional. */
-  suspend fun renderPage(
+  override suspend fun renderPage(
     pageIndex: Int,
     targetWidthPx: Int,
-    autoCropMargins: Boolean = false,
+    autoCropMargins: Boolean,
   ): Result<Bitmap> =
     withContext(Dispatchers.IO) {
       renderMutex.withLock {
@@ -80,7 +90,7 @@ class PdfViewerSession private constructor(
     }
 
   /** Libera inmediatamente el descriptor de archivo y la caché de páginas de forma segura. */
-  suspend fun close() {
+  override suspend fun close() {
     withContext(Dispatchers.IO) {
       renderMutex.withLock {
         if (closed) return@withLock

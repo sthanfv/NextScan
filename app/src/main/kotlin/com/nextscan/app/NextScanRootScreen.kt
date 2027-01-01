@@ -173,9 +173,15 @@ fun NextScanRootScreen(
           }
         },
         snackbarHost = {
+          val snackbarBottom =
+            when (state.selectedTab) {
+              NextScanTab.EDITOR_PDF -> 78.dp
+              NextScanTab.ESCANEAR -> 104.dp
+              else -> 0.dp
+            }
           SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.navigationBarsPadding().imePadding().padding(bottom = if (state.selectedTab == NextScanTab.EDITOR_PDF) 78.dp else 0.dp),
+            modifier = Modifier.navigationBarsPadding().imePadding().padding(bottom = snackbarBottom),
           )
         },
       ) { innerPadding ->
