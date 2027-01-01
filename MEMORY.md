@@ -2262,3 +2262,13 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - `compile_applet`: ✅ **`Build succeeded - the applet is compiled`**.
 - Sin repositorio `.git` en el espacio de trabajo actual (no se ejecutaron commits).
 
+
+---
+
+## Cierre Release oficial — NextScan `v2.6.7` (`versionCode = 50`, 2027-01-01)
+
+### Qué se incorporó, limpió y publicó
+- Incorporado el commit `595187d` de `origin/main` (corrección de las 2 gotas azules nativas en `DirectStudioCanvasGestures`/`DirectStudioCanvas`, lectura en voz alta modo audiolibro offline con `PdfReadAloudAudioFocus` y `PdfViewerTtsVoiceControls`, y suite `NextScanInlineSelectionAndVoiceProTest`).
+- Eliminada captura sin uso `public/assets/aistudio/Screenshot_20270101-121525_Brave_93c9ec0d.png` (~182 KB) y directorios vacíos.
+- Versión subida a **`2.6.7` (`VERSION_CODE = 50`)** en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` y `README.md` (notas en lenguaje sencillo y claro).
+- Validación y compilación ejecutadas con `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`.

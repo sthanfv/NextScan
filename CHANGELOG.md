@@ -4,6 +4,14 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.6.7] - 2027-01-01
+
+### Corregido
+- **Selección libre con las 2 gotas azules al editar párrafos:** corregido el conflicto táctil que movía la hoja o bloqueaba el menú de Android al mantener presionada o seleccionar varias líneas dentro de un cuadro de texto en edición.
+
+### Mejorado
+- **Lectura en voz alta estilo audiolibro sin conexión:** elige automáticamente la mejor voz disponible en tu teléfono, permite ajustar el tono (grave, natural o claro), avanzar o retroceder frase por frase, resalta las palabras mientras las lee y se pausa sola si entra una llamada o desconectas los audífonos.
+
 ## [2.6.6] - 2027-01-01
 
 ### Corregido
@@ -490,6 +498,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sthanfv/NextScan/compare/v1.6.4...v1.7.0
 [1.6.4]: https://github.com/sthanfv/NextScan/compare/v1.6.3...v1.6.4
+[2.6.7]: https://github.com/sthanfv/NextScan/compare/v2.6.6...v2.6.7
 [2.6.6]: https://github.com/sthanfv/NextScan/compare/v2.6.5...v2.6.6
 [2.6.5]: https://github.com/sthanfv/NextScan/compare/v2.6.4...v2.6.5
 [2.6.4]: https://github.com/sthanfv/NextScan/compare/v2.6.3...v2.6.4
