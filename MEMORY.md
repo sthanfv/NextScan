@@ -1952,3 +1952,14 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - Sin repositorio `.git` en el espacio de trabajo actual (no se crearon commits).
 
 
+
+---
+
+## Cierre Release oficial — NextScan `v2.6.4` (`versionCode = 47`, 2026-12-31)
+
+### Qué se incorporó, limpió y publicó
+- Incorporados los commits `3aa68c5` y `2803847` de `origin/main` (`ComposerRangeAutoScroll`, `NextScanAdaptiveDisplay`, `NextScanAdaptiveText`, 3 nuevas reglas Detekt Compose en `:detekt-rules`, remediación de 135 hallazgos UI/táctiles `≥ 48 dp` y endurecimiento TLS de `SecureGoogleFontGateway`).
+- Eliminada captura sin referencias `public/assets/aistudio/Screenshot_20261231-104159_NextScan_429a56a6.png` (~857 KB) y directorios vacíos.
+- Versión subida a **`2.6.4` (`VERSION_CODE = 47`)** en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` y `README.md`.
+- `CHANGELOG.md` y notas del Release redactados en **lenguaje sencillo y cotidiano para usuarios**, sin jerga técnica.
+- Validación completa y compilación de APK Release ejecutadas con `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`.

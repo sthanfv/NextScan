@@ -4,6 +4,16 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.6.4] - 2026-12-31
+
+### Añadido
+- **Desplazamiento automático continuo al seleccionar texto:** al arrastrar las gotas de selección hacia el borde superior o inferior de la hoja, el documento avanza suavemente solo para que elijas párrafos largos sin soltar el dedo.
+- **Adaptación automática a cualquier pantalla y tamaño de letra:** la aplicación ajusta mejor botones, barras y textos tanto en teléfonos pequeños o con letra grande como en tablets y pantalla dividida.
+
+### Mejorado
+- **Botones y controles más cómodos al tacto:** revisados los paneles del editor, el visor y el escáner para evitar textos cortados y dar mayor espacio al tocar cada control.
+- **Mayor estabilidad y seguridad** al conectar fuentes externas y al trabajar con ventanas pequeñas.
+
 ## [2.6.3] - 2026-12-31
 
 ### Añadido
@@ -456,6 +466,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sthanfv/NextScan/compare/v1.6.4...v1.7.0
 [1.6.4]: https://github.com/sthanfv/NextScan/compare/v1.6.3...v1.6.4
+[2.6.4]: https://github.com/sthanfv/NextScan/compare/v2.6.3...v2.6.4
 [2.6.3]: https://github.com/sthanfv/NextScan/compare/v2.6.2...v2.6.3
 [2.6.2]: https://github.com/sthanfv/NextScan/compare/v2.6.1...v2.6.2
 [2.6.1]: https://github.com/sthanfv/NextScan/compare/v2.6.0...v2.6.1
