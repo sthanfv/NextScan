@@ -14,7 +14,6 @@ import com.nextscan.app.domain.model.PdfSplitPart
 object PdfSmartSplitAndMergeEngine {
 
   private val OUTLINES_EXISTING_REGEX = Regex("""/Outlines\s+\d+\s+\d+\s+R""")
-  private val CATALOG_TYPE_REGEX = Regex("""/Type\s*/Catalog\b""")
 
   /** Divide un PDF en partes intentando mantener cada una por debajo de [maxBytesPerPart]. */
   fun splitByMaxSizeBytes(
@@ -151,39 +150,29 @@ object PdfSmartSplitAndMergeEngine {
   /** Inyecta un árbol `/Outlines` válido apuntando a los índices 0-based dados. */
   internal fun injectOutlinesIntoPdf(pdfBytes: ByteArray, chapters: List<Pair<String, Int>>): ByteArray {
     if (chapters.isEmpty()) return pdfBytes
-    val trailer = PdfRawObjectCodec.parseIndirectObjectsWithTrailer(pdfBytes)
-    val unpacked = PdfRawObjectCodec.unpackObjectStreams(trailer.objects)
-    val byNum = unpacked.associateBy { it.objNum }
-    val orderedPages = PdfPageTreeNavigator.collectOrderedPageObjects(byNum, trailer.rootRef)
-    val rootId = trailer.rootRef?.trim()?.split(Regex("""\s+"""))?.firstOrNull()?.toIntOrNull()
-      ?: unpacked.firstOrNull { CATALOG_TYPE_REGEX.containsMatchIn(it.headerPart) }?.objNum
-      ?: return pdfBytes
+    val doc = PdfDocumentCoreEngine.openDocumentStructure(pdfBytes)
+    val rootId = doc.rootId ?: return pdfBytes
     val validChapters = chapters.mapNotNull { (title, page0) ->
-      orderedPages.getOrNull(page0)?.objNum?.let { pageObjNum -> title to pageObjNum }
+      doc.orderedPages.getOrNull(page0)?.objNum?.let { pageObjNum -> title to pageObjNum }
     }
     if (validChapters.isEmpty()) return pdfBytes
 
-    val raw = String(pdfBytes, Charsets.ISO_8859_1)
-    val xrefIdx = Regex("""(?m)^xref\r?\n""").findAll(raw).lastOrNull()?.range?.first ?: raw.length
-    var body = raw.substring(0, xrefIdx)
-    val maxExistingId = unpacked.maxOfOrNull { it.objNum } ?: 1
-    val outlinesRootId = maxExistingId + 1
+    val rawBody = PdfDocumentCoreEngine.sliceBodyBeforeXref(pdfBytes)
+    val outlinesRootId = doc.maxObjNum + 1
     val firstItemId = outlinesRootId + 1
     val lastItemId = firstItemId + validChapters.size - 1
 
     // Actualiza el diccionario /Catalog para apuntar al nuevo /Outlines
-    val catalogRegex = Regex("""(?m)^$rootId\s+\d+\s+obj\b(.*?)endobj""", RegexOption.DOT_MATCHES_ALL)
-    val catalogMatch = catalogRegex.find(body) ?: return pdfBytes
-    val oldCatalog = catalogMatch.groupValues[1]
-    val newCatalog =
-      when {
-        OUTLINES_EXISTING_REGEX.containsMatchIn(oldCatalog) ->
-          OUTLINES_EXISTING_REGEX.replaceFirst(oldCatalog, "/Outlines $outlinesRootId 0 R")
-        oldCatalog.contains(">>") ->
-          oldCatalog.replaceFirst(">>", " /Outlines $outlinesRootId 0 R >>")
-        else -> oldCatalog
-      }
-    body = body.replaceRange(catalogMatch.range, "$rootId 0 obj${newCatalog}endobj")
+    val body =
+      PdfDocumentCoreEngine.patchIndirectObject(rawBody, rootId) { oldCatalog ->
+        when {
+          OUTLINES_EXISTING_REGEX.containsMatchIn(oldCatalog) ->
+            OUTLINES_EXISTING_REGEX.replaceFirst(oldCatalog, "/Outlines $outlinesRootId 0 R")
+          oldCatalog.contains(">>") ->
+            oldCatalog.replaceFirst(">>", " /Outlines $outlinesRootId 0 R >>")
+          else -> oldCatalog
+        }
+      } ?: return pdfBytes
 
     val extra = StringBuilder()
     extra.append(
@@ -199,6 +188,6 @@ object PdfSmartSplitAndMergeEngine {
       )
     }
     val combined = (body + extra.toString()).toByteArray(Charsets.ISO_8859_1)
-    return PdfRepairEngine.rebuildCleanXref(combined, overrideRootId = rootId)
+    return PdfDocumentCoreEngine.rebuildCleanXref(combined, overrideRootId = rootId)
   }
 }

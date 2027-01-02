@@ -168,28 +168,22 @@ fun DirectPageStudioDialog(
     }
   }
 
-  val estPageHeightPt = remember(pageBmp) {
-    pageBmp?.let { if (it.width > 0) (595f * it.height / it.width).coerceIn(280f, 1684f) else 842f } ?: 842f
-  }
+  val estPageHeightPt = remember(pageBmp) { pageBmp?.let { if (it.width > 0) (595f * it.height / it.width).coerceIn(280f, 1684f) else 842f } ?: 842f }
   val applicableLayers = remember(layers, state.hiddenLayerIds) {
     layers.filter { l -> l.id !in state.hiddenLayerIds && (l !is PageComposerLayer.TextBox || l.text.isNotBlank() || l.coverBackground) }
   }
   val ensureActiveTextBox: () -> PageComposerLayer.TextBox = {
-    activeTextLayer ?: DirectStudioFontActions.createAdaptedTextBox(
-      layers.size, state.selectedFont, null, smartProfile, isNewBlankDocument,
-    ).also { state.commitLayers(layers + it, selectId = it.id, recordHistory = true) }
+    activeTextLayer ?: DirectStudioFontActions.createAdaptedTextBox(layers.size, state.selectedFont, null, smartProfile, isNewBlankDocument)
+      .also { state.commitLayers(layers + it, selectId = it.id, recordHistory = true) }
   }
   val floatingActions = buildDirectStudioFloatingActions(state, detectedLines, smartProfile, ensureActiveTextBox)
-
   val applyCurrentLayers: (Boolean, (() -> Unit)?) -> Unit = { keepOpen, afterApply ->
     executeComposerLayersCommit(
       context, scope, document.id, document.updatedAtMs, page, applicableLayers, state, fontCatalog, autoSave,
       keepOpen, onApplyComposedLayers, onApplyComposedLayersKeepOpen, onConfirm, afterApply,
     )
   }
-  val dismissStudio = {
-    handleDismissStudioSafely(scope, state, autoSave, ::reportStudioNotice, onDismiss, s)
-  }
+  val dismissStudio = { handleDismissStudioSafely(scope, state, autoSave, ::reportStudioNotice, onDismiss, s) }
   Dialog(onDismissRequest = dismissStudio, properties = DialogProperties(usePlatformDefaultWidth = false)) {
     Surface(modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = MaterialTheme.colorScheme.background) {
       ProvideNextScanDisplayProfile(modifier = Modifier.fillMaxSize()) {
@@ -230,84 +224,98 @@ fun DirectPageStudioDialog(
             onToggleDiagnosisBanner = { state.showDiagnosisBanner = !state.showDiagnosisBanner },
             onOpenLayersDrawer = { state.showLayersDrawer = !state.showLayersDrawer },
           )
-          DirectPageInteractiveCanvas(
-            pageNumber = page, pageBmp = pageBmp, detectedLines = detectedLines,
-            showLineGuides = state.selectionMode != PageSelectionMode.HIDDEN,
-            layers = layers, selectedLayerId = state.selectedLayerId, pageHeightPt = estPageHeightPt,
-            resolveTextFont = { tb ->
-              fontCatalog.loadComposeFontFamily(state.availableFonts.firstOrNull { it.id == tb.fontId } ?: state.selectedFont, tb.isBold)
-            },
-            resolveStampFont = { sb ->
-              fontCatalog.loadComposeFontFamily(state.availableFonts.firstOrNull { it.id == sb.fontId } ?: state.selectedFont, true)
-            },
-            selectionMode = state.selectionMode, detectedParagraphs = detectedParagraphs,
-            onSelectDetectedParagraph = { p ->
-              insertDetectedPdfTextLayer(state, fontCatalog, p.fontFamily, p.familyClass, p.colorRgb) {
-                DirectStudioFontActions.buildParagraphTextLayer(p, it, state.effectiveCoverRgb)
-              }
-            },
-            onSelectDetectedLine = { ln ->
-              insertDetectedPdfTextLayer(state, fontCatalog, ln.fontFamily, ln.familyClass, ln.colorRgb) {
-                buildDetectedLineTextBox(null, ln, it, state.effectiveCoverRgb)
-              }
-            },
-            onSelectLayer = { id ->
-              if (id != state.editingTextLayerId) finishInlineEditWithAutoFit(state)
-              if (id == null) state.showQuickPositionBar = false
-              if (state.multiSelectActive && id != null) {
-                state.multiSelectedIds = if (id in state.multiSelectedIds) state.multiSelectedIds - id else state.multiSelectedIds + id
-                state.selectedLayerId = id
-              } else {
-                state.selectedLayerId = id
-                (layers.firstOrNull { it.id == id } as? PageComposerLayer.TextBox)?.let { t ->
-                  state.availableFonts.firstOrNull { it.id == t.fontId }?.let { state.selectedFont = it }
+          val resolveTextFontFamily: (PageComposerLayer.TextBox) -> androidx.compose.ui.text.font.FontFamily = { tb ->
+            fontCatalog.loadComposeFontFamily(state.availableFonts.firstOrNull { it.id == tb.fontId } ?: state.selectedFont, tb.isBold)
+          }
+          Box(modifier = Modifier.weight(1f)) {
+            DirectPageInteractiveCanvas(
+              pageNumber = page, pageBmp = pageBmp, detectedLines = detectedLines,
+              showLineGuides = state.selectionMode != PageSelectionMode.HIDDEN,
+              layers = layers, selectedLayerId = state.selectedLayerId, pageHeightPt = estPageHeightPt,
+              resolveTextFont = resolveTextFontFamily,
+              resolveStampFont = { sb ->
+                fontCatalog.loadComposeFontFamily(state.availableFonts.firstOrNull { it.id == sb.fontId } ?: state.selectedFont, true)
+              },
+              selectionMode = state.selectionMode, detectedParagraphs = detectedParagraphs,
+              onSelectDetectedParagraph = { p ->
+                insertDetectedPdfTextLayer(state, fontCatalog, p.fontFamily, p.familyClass, p.colorRgb) {
+                  DirectStudioFontActions.buildParagraphTextLayer(p, it, state.effectiveCoverRgb)
                 }
-              }
-            },
-            onTapSelectedLayer = { l ->
-              when {
-                state.multiSelectActive ->
-                  state.multiSelectedIds = if (l.id in state.multiSelectedIds) state.multiSelectedIds - l.id else state.multiSelectedIds + l.id
-                l is PageComposerLayer.TextBox -> state.startInlineTextEdit(l.id)
-                l is PageComposerLayer.HighlightBox -> state.showQuickPositionBar = true
-                l is PageComposerLayer.ShapeBox || l is PageComposerLayer.StampBox -> state.showVectorStyleSheet = true
-              }
-            },
-            floatingActions = floatingActions, multiSelectedIds = state.multiSelectedIds, editingLayerId = state.editingTextLayerId,
-            onInlineTextChange = { id, nextText -> updateInlineLayerText(state, id, nextText) },
-            onInlineSelectionChange = { sel -> state.inlineTextSelection = sel },
-            onTransformSelectedLayer = { z, rot -> state.updateSelectedLayer(false) { applyTwoFingerTransformToLayer(it, z, rot) } },
-            onMoveSelectedNorm = { dxN, dyN ->
-              if (state.multiSelectActive && state.multiSelectedIds.size >= 2) {
-                state.commitLayers(moveLayersGroupNorm(layers, state.multiSelectedIds, dxN, dyN), state.selectedLayerId, false)
-              } else {
-                state.updateSelectedLayer(false) { moveComposerLayerNorm(it, dxN, dyN) }
-              }
-            },
-            onResizeSelectedNorm = { dwN, dhN -> state.updateSelectedLayer(false) { resizeComposerLayerNorm(it, dwN, dhN) } },
-            onSetSelectedBoundsNorm = { nx, ny, nw, nh -> state.updateSelectedLayer(false) { it.withBounds(nx, ny, nw, nh) } },
-            onLongPressPageNorm = { nx, ny ->
-              if (!tryStartRangeSelectionAtNormPoint(state, detectedLines, nx, ny)) {
-                createTextBoxAtNormPoint(state, nx, ny, smartProfile, isNewBlankDocument)
-              }
-            },
-            autoFocusZoomEnabled = state.autoFocusZoomEnabled, activeRangeSelection = state.activeRangeSelection,
-            onRangeSelectionChange = { state.activeRangeSelection = it },
-            onEditRangeSelection = { sel -> applyOcrRangeEdit(state, fontCatalog, detectedLines, sel) },
-            onReplaceRangeSelection = { sel -> applyOcrRangeReplaceFromClipboard(context, state, fontCatalog, detectedLines, sel, ::reportStudioNotice, s) },
-            onEraseRangeSelection = { sel -> applyOcrRangeErase(state, detectedLines, sel) },
-            onCopyRangeSelection = { sel -> copyOcrRangeText(context, detectedLines, layers, sel, ::reportStudioNotice, s) },
-            onQuickBoldRangeSelection = { sel -> applyOcrRangeQuickStyle(state, fontCatalog, detectedLines, sel, forceBold = true) },
-            onQuickColorRangeSelection = { sel, rgb -> applyOcrRangeQuickStyle(state, fontCatalog, detectedLines, sel, forceTextRgb = rgb) },
-            onExpandRangeToParagraph = { sel -> expandRangeSelectionToParagraph(state, detectedLines, detectedParagraphs, sel) },
-            onSelectAllRange = { selectAllLinesInRangeMode(state, detectedLines) },
-            onExitRangeMode = { selectStudioPageMode(state, PageSelectionMode.PARAGRAPHS) },
-            onRevealBottomDock = { state.showBottomDockInRange = true },
-            detectedImages = detectedImages, hiddenLayerIds = state.hiddenLayerIds, onSelectDetectedImage = { state.pendingDetectedImage = it },
-            onRotateLayerToDeg = { deg -> state.updateSelectedLayer(false) { rotateLayerToDegrees(it, deg) } },
-            onBeginRotate = state::beginHistoryGesture, onEndRotate = state::commitHistoryGesture,
-            modifier = Modifier.weight(1f).hazeSource(studioHazeState),
-          )
+              },
+              onSelectDetectedLine = { ln ->
+                insertDetectedPdfTextLayer(state, fontCatalog, ln.fontFamily, ln.familyClass, ln.colorRgb) {
+                  buildDetectedLineTextBox(null, ln, it, state.effectiveCoverRgb)
+                }
+              },
+              onSelectLayer = { id ->
+                if (id != state.editingTextLayerId) finishInlineEditWithAutoFit(state)
+                if (id == null) state.showQuickPositionBar = false
+                if (state.multiSelectActive && id != null) {
+                  state.multiSelectedIds = if (id in state.multiSelectedIds) state.multiSelectedIds - id else state.multiSelectedIds + id
+                  state.selectedLayerId = id
+                } else {
+                  state.selectedLayerId = id
+                  (layers.firstOrNull { it.id == id } as? PageComposerLayer.TextBox)?.let { t ->
+                    state.availableFonts.firstOrNull { it.id == t.fontId }?.let { state.selectedFont = it }
+                  }
+                }
+              },
+              onTapSelectedLayer = { l ->
+                when {
+                  state.multiSelectActive ->
+                    state.multiSelectedIds = if (l.id in state.multiSelectedIds) state.multiSelectedIds - l.id else state.multiSelectedIds + l.id
+                  l is PageComposerLayer.TextBox -> state.startInlineTextEdit(l.id)
+                  l is PageComposerLayer.HighlightBox -> state.showQuickPositionBar = true
+                  l is PageComposerLayer.ShapeBox || l is PageComposerLayer.StampBox -> state.showVectorStyleSheet = true
+                }
+              },
+              floatingActions = floatingActions, multiSelectedIds = state.multiSelectedIds,
+              onTransformSelectedLayer = { z, rot -> state.updateSelectedLayer(false) { applyTwoFingerTransformToLayer(it, z, rot) } },
+              onMoveSelectedNorm = { dxN, dyN ->
+                if (state.multiSelectActive && state.multiSelectedIds.size >= 2) {
+                  state.commitLayers(moveLayersGroupNorm(layers, state.multiSelectedIds, dxN, dyN), state.selectedLayerId, false)
+                } else {
+                  state.updateSelectedLayer(false) { moveComposerLayerNorm(it, dxN, dyN) }
+                }
+              },
+              onResizeSelectedNorm = { dwN, dhN -> state.updateSelectedLayer(false) { resizeComposerLayerNorm(it, dwN, dhN) } },
+              onSetSelectedBoundsNorm = { nx, ny, nw, nh -> state.updateSelectedLayer(false) { it.withBounds(nx, ny, nw, nh) } },
+              onLongPressPageNorm = { nx, ny ->
+                if (!tryStartRangeSelectionAtNormPoint(state, detectedLines, nx, ny)) {
+                  createTextBoxAtNormPoint(state, nx, ny, smartProfile, isNewBlankDocument)
+                }
+              },
+              activeRangeSelection = state.activeRangeSelection, onRangeSelectionChange = { state.activeRangeSelection = it },
+              onEditRangeSelection = { sel -> applyOcrRangeEdit(state, fontCatalog, detectedLines, sel) },
+              onReplaceRangeSelection = { sel -> applyOcrRangeReplaceFromClipboard(context, state, fontCatalog, detectedLines, sel, ::reportStudioNotice, s) },
+              onEraseRangeSelection = { sel -> applyOcrRangeErase(state, detectedLines, sel) },
+              onCopyRangeSelection = { sel -> copyOcrRangeText(context, detectedLines, layers, sel, ::reportStudioNotice, s) },
+              onQuickBoldRangeSelection = { sel -> applyOcrRangeQuickStyle(state, fontCatalog, detectedLines, sel, forceBold = true) },
+              onQuickColorRangeSelection = { sel, rgb -> applyOcrRangeQuickStyle(state, fontCatalog, detectedLines, sel, forceTextRgb = rgb) },
+              onExpandRangeToParagraph = { sel -> expandRangeSelectionToParagraph(state, detectedLines, detectedParagraphs, sel) },
+              onSelectAllRange = { selectAllLinesInRangeMode(state, detectedLines) },
+              onExitRangeMode = { selectStudioPageMode(state, PageSelectionMode.PARAGRAPHS) },
+              onRevealBottomDock = { state.showBottomDockInRange = true },
+              detectedImages = detectedImages, hiddenLayerIds = state.hiddenLayerIds, onSelectDetectedImage = { state.pendingDetectedImage = it },
+              onRotateLayerToDeg = { deg -> state.updateSelectedLayer(false) { rotateLayerToDegrees(it, deg) } },
+              onBeginRotate = state::beginHistoryGesture, onEndRotate = state::commitHistoryGesture,
+              modifier = Modifier.fillMaxSize().hazeSource(studioHazeState),
+            )
+            if (state.isInlineEditingText && selectedLayer is PageComposerLayer.TextBox) {
+              ComposerCanvaTextEditorOverlay(
+                layer = selectedLayer, resolveTextFont = resolveTextFontFamily, inlineSelection = state.inlineTextSelection,
+                onTextChange = { next -> updateInlineLayerText(state, selectedLayer.id, next) },
+                onSelectionChange = { sel -> state.inlineTextSelection = sel },
+                onExtractSelectionToBox = {
+                  if (extractInlineSelectionToNewTextBox(state)) {
+                    reportStudioNotice(s.tr("Texto separado en una caja independiente.", "Text split into an independent box."), false)
+                  }
+                },
+                onDoneEditing = { finishInlineEditWithAutoFit(state) },
+                onUpdateLayerStyle = { fn -> state.updateSelectedLayer(true) { l -> if (l is PageComposerLayer.TextBox) fn(l) else l } },
+              )
+            }
+          }
           DirectStudioBottomAreaHost(
             showVectorStyleSheet = state.showVectorStyleSheet, showStyleSheet = state.showStyleSheet,
             selectedLayer = selectedLayer, activeTextLayer = activeTextLayer,
@@ -339,22 +347,16 @@ fun DirectPageStudioDialog(
             onDismissStyleSheet = { state.showStyleSheet = false },
             onAddText = { addAdaptedTextLayerToStudio(state, smartProfile, isNewBlankDocument) },
             onAddImage = { launchComposerGalleryPicker(imagePickerLauncher, onSystemPickerLaunching, onNotice, s) },
-            onAddSignature = { state.showSignaturePad = true },
-            onAddShapeOrStamp = { state.showShapesSheet = true },
-            onAddHighlight = { addHighlightLayerToStudio(state) },
-            onAddBlankPage = { state.showInsertPageDialog = true },
-            onOpenTextBubble = floatingActions.onEditText,
-            onOpenStylePanel = floatingActions.onOpenStyle,
-            onToggleMultiSelect = { state.toggleMultiSelect() },
-            isInlineEditingText = state.isInlineEditingText,
+            onAddSignature = { state.showSignaturePad = true }, onAddShapeOrStamp = { state.showShapesSheet = true },
+            onAddHighlight = { addHighlightLayerToStudio(state) }, onAddBlankPage = { state.showInsertPageDialog = true },
+            onOpenTextBubble = floatingActions.onEditText, onOpenStylePanel = floatingActions.onOpenStyle,
+            onToggleMultiSelect = { state.toggleMultiSelect() }, isInlineEditingText = state.isInlineEditingText,
             canSplitIntoPages = onApplyAutoPaginatedText != null,
             onSplitIntoPages = { plan -> dispatchInlineAutoSplit(scope, state, page, fontCatalog, plan.chunks, onApplyAutoPaginatedText) },
-            onDoneInlineEdit = { finishInlineEditWithAutoFit(state) },
-            showQuickPositionBar = state.showQuickPositionBar,
+            onDoneInlineEdit = { finishInlineEditWithAutoFit(state) }, showQuickPositionBar = state.showQuickPositionBar,
             hasCopiedStyle = state.copiedTextStyle != null,
             onNudgeSelected = { dx, dy, rec -> nudgeSelectedLayer(state, dx, dy, rec) },
-            onBeginNudgeGesture = state::beginHistoryGesture,
-            onEndNudgeGesture = state::commitHistoryGesture,
+            onBeginNudgeGesture = state::beginHistoryGesture, onEndNudgeGesture = state::commitHistoryGesture,
             onAlignSelectedOnPage = { mode -> alignSelectedLayerOnPage(state, mode) },
             onUpdateHighlight = { hi -> state.commitLayers(layers.map { if (it.id == hi.id) hi else it }, hi.id, true) },
             onCopyStyle = { if (state.copyActiveTextStyle()) reportStudioNotice(s.tr("Estilo copiado.", "Style copied."), false) },

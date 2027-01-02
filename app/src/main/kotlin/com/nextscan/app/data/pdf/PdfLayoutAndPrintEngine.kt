@@ -8,7 +8,6 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.pdf.PdfRenderer
-import android.os.ParcelFileDescriptor
 import com.nextscan.app.domain.model.PdfImpositionMode
 import com.nextscan.app.domain.model.PdfStandardPageSize
 import java.io.ByteArrayOutputStream
@@ -66,7 +65,7 @@ object PdfLayoutAndPrintEngine {
       // Respaldo estructural puro: elimina AcroForm, Annots editables y código activo y sanea xref
       val sanitized = LocalPdfSanitizer.sanitizeActivePdfContent(pdfBytes).getOrDefault(pdfBytes)
       val stripped = stripInteractiveDictionaries(sanitized)
-      PdfRepairEngine.rebuildCleanXref(stripped)
+      PdfDocumentCoreEngine.rebuildCleanXref(stripped)
     }
 
   /** Convierte un PDF a escala de grises real para impresión con ahorro de tinta. */
@@ -118,7 +117,7 @@ object PdfLayoutAndPrintEngine {
     grayscale: Boolean,
     targetSize: PdfStandardPageSize?,
   ): ByteArray? =
-    withPdfRenderer(cacheDir, pdfBytes) { renderer ->
+    PdfDocumentCoreEngine.withTempPdfRenderer(cacheDir, pdfBytes, tempPrefix = "phase2_render") { renderer ->
       val specs =
         (0 until renderer.pageCount).map { idx ->
           renderer.openPage(idx).use { page ->
@@ -144,7 +143,7 @@ object PdfLayoutAndPrintEngine {
           }
         }
       LocalPdfVectorWriter.assemblePages(specs)
-    }
+    }.getOrNull()
 
   private fun renderImposedPdf(
     cacheDir: File,
@@ -152,9 +151,9 @@ object PdfLayoutAndPrintEngine {
     mode: PdfImpositionMode,
     sheetSize: PdfStandardPageSize,
   ): ByteArray? =
-    withPdfRenderer(cacheDir, pdfBytes) { renderer ->
+    PdfDocumentCoreEngine.withTempPdfRenderer(cacheDir, pdfBytes, tempPrefix = "phase2_impose") { renderer ->
       val count = renderer.pageCount
-      if (count <= 0) return@withPdfRenderer null
+      if (count <= 0) return@withTempPdfRenderer null
       val isFourUp = mode == PdfImpositionMode.N_UP_4
       val sheetW = if (isFourUp) sheetSize.widthPt else sheetSize.heightPt
       val sheetH = if (isFourUp) sheetSize.heightPt else sheetSize.widthPt
@@ -215,7 +214,7 @@ object PdfLayoutAndPrintEngine {
           }
         }
       LocalPdfVectorWriter.assemblePages(specs)
-    }
+    }.getOrNull()
 
   private fun renderSinglePageFitted(
     page: PdfRenderer.Page,
@@ -250,21 +249,6 @@ object PdfLayoutAndPrintEngine {
     return bmp
   }
 
-  private fun withPdfRenderer(cacheDir: File, pdfBytes: ByteArray, block: (PdfRenderer) -> ByteArray?): ByteArray? =
-    runCatching {
-      val tmp = File(cacheDir, "phase2_render_${System.nanoTime()}.pdf")
-      try {
-        tmp.writeBytes(pdfBytes)
-        ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-          PdfRenderer(pfd).use { renderer ->
-            if (renderer.pageCount <= 0) null else block(renderer)
-          }
-        }
-      } finally {
-        runCatching { tmp.delete() }
-      }
-    }.getOrNull()
-
   private fun stripInteractiveDictionaries(pdfBytes: ByteArray): ByteArray {
     var raw = String(pdfBytes, Charsets.ISO_8859_1)
     raw = ACROFORM_REF.replace(raw, "")
@@ -287,13 +271,13 @@ object PdfLayoutAndPrintEngine {
       val b = m.groupValues[3].toFloatOrNull() ?: 0f
       String.format(Locale.US, "%.3f G", (0.299f * r + 0.587f * g + 0.114f * b).coerceIn(0f, 1f))
     }
-    return PdfRepairEngine.rebuildCleanXref(raw.toByteArray(Charsets.ISO_8859_1))
+    return PdfDocumentCoreEngine.rebuildCleanXref(raw.toByteArray(Charsets.ISO_8859_1))
   }
 
   private fun normalizeMediaBoxesStructural(pdfBytes: ByteArray, size: PdfStandardPageSize): ByteArray {
     val raw = String(pdfBytes, Charsets.ISO_8859_1)
     val mediaBox = String.format(Locale.US, "/MediaBox [0 0 %.0f %.0f]", size.widthPt, size.heightPt)
     val updated = Regex("""/MediaBox\s*\[[^\]]+]""").replace(raw, mediaBox)
-    return PdfRepairEngine.rebuildCleanXref(updated.toByteArray(Charsets.ISO_8859_1))
+    return PdfDocumentCoreEngine.rebuildCleanXref(updated.toByteArray(Charsets.ISO_8859_1))
   }
 }

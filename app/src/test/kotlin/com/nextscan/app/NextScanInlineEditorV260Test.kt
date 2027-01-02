@@ -24,8 +24,8 @@ import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.components.ComposerCanvaTextEditorOverlay
 import com.nextscan.app.ui.components.ComposerInlineFormatBar
-import com.nextscan.app.ui.components.ComposerLayerNode
 import com.nextscan.app.ui.components.PageComposerHeaderBar
 import com.nextscan.app.ui.components.computeInlineFocusCamera
 import com.nextscan.app.ui.theme.NextScanTheme
@@ -188,7 +188,7 @@ class NextScanInlineEditorV260Test {
   @Test
   fun nodoTextoEntraEnModoCursorEnVivoYEmiteCambiosSinDialogo() {
     var updatedText = ""
-    val box =
+    var box by mutableStateOf(
       PageComposerLayer.TextBox(
         text = "",
         fontSizePt = 12f,
@@ -196,23 +196,23 @@ class NextScanInlineEditorV260Test {
         yNorm = 0.2f,
         widthNorm = 0.75f,
         heightNorm = 0.15f,
-      )
+      ),
+    )
 
     composeRule.setContent {
       NextScanTheme {
         Box(modifier = Modifier.fillMaxSize()) {
-          ComposerLayerNode(
+          ComposerCanvaTextEditorOverlay(
             layer = box,
-            isSelected = true,
-            fittedRect = Rect(0f, 0f, 600f, 848f),
-            primary = Color(0xFF0E7490),
             resolveTextFont = { FontFamily.SansSerif },
-            isEditingInline = true,
-            onInlineTextChange = { updatedText = it },
-            onTap = {},
-            onDragStart = {},
-            onDragEnd = {},
-            onDragDelta = { _, _ -> },
+            inlineSelection = androidx.compose.ui.text.TextRange.Zero,
+            onTextChange = {
+              updatedText = it
+              box = box.copy(text = it)
+            },
+            onSelectionChange = {},
+            onExtractSelectionToBox = {},
+            onDoneEditing = {},
           )
         }
       }

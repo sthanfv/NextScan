@@ -1,5 +1,6 @@
 package com.nextscan.app.domain.model
 
+import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -13,7 +14,7 @@ internal object RichTextSpanLayoutEngine {
   fun wrapStyledRuns(
     runs: List<StyledTextRun>,
     maxWidthPt: Float,
-    measureToken: (text: String, isBold: Boolean, isItalic: Boolean) -> Float,
+    measureToken: (text: String, isBold: Boolean, isItalic: Boolean, fontScale: Float) -> Float,
   ): List<List<StyledTextRun>> {
     if (runs.isEmpty()) return listOf(emptyList())
     val paragraphs = splitRunsByNewline(runs)
@@ -28,7 +29,7 @@ internal object RichTextSpanLayoutEngine {
       var currentLine = mutableListOf<StyledTextRun>()
       var currentW = 0f
       for (word in words) {
-        val wordW = word.sumOf { measureToken(it.text, it.isBold, it.isItalic).toDouble() }.toFloat()
+        val wordW = word.sumOf { measureToken(it.text, it.isBold, it.isItalic, it.fontScale).toDouble() }.toFloat()
         val isSpaceOnly = word.all { it.text.isBlank() }
         if (currentLine.isEmpty()) {
           if (!isSpaceOnly) {
@@ -64,6 +65,7 @@ internal object RichTextSpanLayoutEngine {
       span.isBold?.let { obj.put("b", it) }
       span.isItalic?.let { obj.put("i", it) }
       span.textRgb?.let { obj.put("c", it and 0xFFFFFF) }
+      span.fontScale?.let { obj.put("sc", it.toDouble()) }
       arr.put(obj)
     }
     return arr.toString()
@@ -118,7 +120,13 @@ internal object RichTextSpanLayoutEngine {
     for (run in runs) {
       if (run.text.isEmpty()) continue
       val prev = out.lastOrNull()
-      if (prev != null && prev.isBold == run.isBold && prev.isItalic == run.isItalic && prev.textRgb == run.textRgb) {
+      val sameStyle =
+        prev != null &&
+          prev.isBold == run.isBold &&
+          prev.isItalic == run.isItalic &&
+          prev.textRgb == run.textRgb &&
+          abs(prev.fontScale - run.fontScale) < 0.01f
+      if (sameStyle) {
         out[out.lastIndex] = prev.copy(text = prev.text + run.text)
       } else {
         out += run

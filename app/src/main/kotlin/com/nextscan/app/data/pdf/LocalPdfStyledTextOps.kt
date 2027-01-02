@@ -26,34 +26,44 @@ internal object LocalPdfStyledTextOps {
     resolveFontResource: (familyClass: String, bold: Boolean, italic: Boolean) -> String,
   ) {
     val fontPt = tb.fontSizePt.coerceIn(6f, 200f)
-    val leading = (fontPt * tb.lineSpacingMult.coerceIn(0.9f, 2.5f)).coerceAtLeast(6f)
+    val lineMult = tb.lineSpacingMult.coerceIn(0.9f, 2.5f)
+    val baseLeading = (fontPt * lineMult).coerceAtLeast(6f)
     val usableW = (boxW - 4f).coerceAtLeast(fontPt * 1.5f)
     val trimmed = cleanText.trimEnd()
     val lines =
-      TextSpanStyleEngine.wrapStyledLines(
+      TextSpanStyleEngine.wrapStyledLinesScaled(
         text = trimmed,
         spans = tb.richSpans,
         baseBold = tb.isBold,
         baseItalic = tb.isItalic,
         baseRgb = tb.textRgb,
         maxWidthPt = usableW,
-      ) { segment, bold, _ ->
-        measureStyledSegmentWidthPt(segment, fontPt, bold)
+      ) { segment, bold, _, scale ->
+        measureStyledSegmentWidthPt(segment, (fontPt * scale).coerceIn(5f, 220f), bold)
       }
 
     ops.append("q\n")
+    var currentTopY = topY
     for (idx in lines.indices) {
       val runs = lines[idx]
-      if (runs.isEmpty()) continue
-      val rawBaseY = topY - fontPt * 0.86f - idx * leading
+      if (runs.isEmpty()) {
+        currentTopY -= baseLeading
+        continue
+      }
+      val lineMaxScale = runs.maxOfOrNull { it.fontScale }?.coerceIn(0.65f, 2.20f) ?: 1.0f
+      val lineFontPt = (fontPt * lineMaxScale).coerceIn(5f, 220f)
+      val rawBaseY = currentTopY - lineFontPt * 0.86f
       if (rawBaseY < 4f) break
       val baseY = rawBaseY.coerceAtMost(pageH - 4f)
-      val lineWidth = runs.sumOf { measureStyledSegmentWidthPt(it.text, fontPt, it.isBold).toDouble() }.toFloat()
+      val lineWidth =
+        runs.sumOf { run ->
+          measureStyledSegmentWidthPt(run.text, (fontPt * run.fontScale).coerceIn(5f, 220f), run.isBold).toDouble()
+        }.toFloat()
       val isLastOfPara = idx == lines.lastIndex || lines.getOrNull(idx + 1).isNullOrEmpty()
       val spaces = runs.sumOf { run -> run.text.count { it == ' ' } }
       val wordSpaceTw =
         if (tb.alignment == ComposerTextAlignment.JUSTIFY && !isLastOfPara && spaces > 0 && lineWidth < usableW) {
-          ((usableW - lineWidth) / spaces).coerceIn(0f, fontPt * 0.9f)
+          ((usableW - lineWidth) / spaces).coerceIn(0f, lineFontPt * 0.9f)
         } else {
           0f
         }
@@ -70,14 +80,16 @@ internal object LocalPdfStyledTextOps {
       }
       for (run in runs) {
         if (run.text.isEmpty()) continue
-        appendSingleStyledRun(ops, run, tb.familyClass, fontPt, cursorX, baseY, resolveFontResource)
+        val runPt = (fontPt * run.fontScale).coerceIn(5f, 220f)
+        appendSingleStyledRun(ops, run, tb.familyClass, runPt, cursorX, baseY, resolveFontResource)
         val runSpaces = run.text.count { it == ' ' }
-        cursorX += measureStyledSegmentWidthPt(run.text, fontPt, run.isBold) + runSpaces * wordSpaceTw
+        cursorX += measureStyledSegmentWidthPt(run.text, runPt, run.isBold) + runSpaces * wordSpaceTw
       }
       if (wordSpaceTw > 0.001f) {
         ops.append("0 Tw\n")
       }
       ops.append("ET\n")
+      currentTopY -= (lineFontPt * lineMult).coerceAtLeast(baseLeading)
     }
     ops.append("Q\n")
   }

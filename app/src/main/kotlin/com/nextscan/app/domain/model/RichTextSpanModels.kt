@@ -7,12 +7,16 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Tramo de estilo parcial aplicado a un intervalo [start, end) dentro de un [PageComposerLayer.TextBox].
  *
- * Permite aplicar negrita, cursiva o color distinto a un subconjunto de caracteres sin crear
- * resaltadores de fondo ni dividir el párrafo en múltiples cajas.
+ * Permite aplicar negrita, cursiva, color o escala relativa (`fontScale`) a un subconjunto de
+ * caracteres sin crear resaltadores de fondo ni dividir el párrafo en múltiples cajas.
  */
 @Immutable
 data class TextSpanStyle(
@@ -20,7 +24,8 @@ data class TextSpanStyle(
     val end: Int,
     val isBold: Boolean? = null,
     val isItalic: Boolean? = null,
-    val textRgb: Int? = null
+    val textRgb: Int? = null,
+    val fontScale: Float? = null,
 )
 
 /**
@@ -31,7 +36,8 @@ data class StyledTextRun(
     val text: String,
     val isBold: Boolean,
     val isItalic: Boolean,
-    val textRgb: Int
+    val textRgb: Int,
+    val fontScale: Float = 1.0f,
 )
 
 /**
@@ -42,22 +48,30 @@ data class StyledTextRun(
  */
 object TextSpanStyleEngine {
     const val MAX_SPANS_PER_BOX = 512
+    const val MIN_FONT_SCALE = 0.65f
+    const val MAX_FONT_SCALE = 2.20f
 
     private data class ResolvedStyle(
         val isBold: Boolean,
         val isItalic: Boolean,
-        val textRgb: Int
+        val textRgb: Int,
+        val fontScale: Float,
     )
 
-    /**
-     * Normaliza, recorta, divide y fusiona tramos de estilo para que sean disjuntos y mínimos.
-     */
+    /** Normaliza una escala parcial (`null` si es inválida o prácticamente `1.0×`). */
+    fun sanitizeFontScale(scale: Float?): Float? {
+        if (scale == null || !scale.isFinite()) return null
+        val clamped = scale.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
+        return if (abs(clamped - 1.0f) < 0.02f) null else (clamped * 100f).roundToInt() / 100f
+    }
+
+    /** Normaliza, recorta, divide y fusiona tramos de estilo para que sean disjuntos y mínimos. */
     fun normalizeSpans(
         textLength: Int,
         spans: List<TextSpanStyle>,
         baseBold: Boolean,
         baseItalic: Boolean,
-        baseRgb: Int
+        baseRgb: Int,
     ): List<TextSpanStyle> {
         if (textLength <= 0 || spans.isEmpty()) return emptyList()
         val safeBaseRgb = baseRgb and 0xFFFFFF
@@ -73,7 +87,8 @@ object TextSpanStyleEngine {
                 span.copy(
                     start = s,
                     end = e,
-                    textRgb = span.textRgb?.and(0xFFFFFF)
+                    textRgb = span.textRgb?.and(0xFFFFFF),
+                    fontScale = span.fontScale?.let { if (it.isFinite()) it.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE) else null },
                 )
             }
         }
@@ -87,38 +102,34 @@ object TextSpanStyleEngine {
             var bold = baseBold
             var italic = baseItalic
             var rgb = safeBaseRgb
+            var scale = 1.0f
             for (span in valid) {
                 if (span.start <= segStart && span.end >= segEnd) {
                     span.isBold?.let { bold = it }
                     span.isItalic?.let { italic = it }
                     span.textRgb?.let { rgb = it }
+                    span.fontScale?.let { scale = it }
                 }
             }
             val diffBold = bold.takeIf { it != baseBold }
             val diffItalic = italic.takeIf { it != baseItalic }
             val diffRgb = rgb.takeIf { it != safeBaseRgb }
-            if (diffBold == null && diffItalic == null && diffRgb == null) continue
+            val diffScale = sanitizeFontScale(scale)
+            if (diffBold == null && diffItalic == null && diffRgb == null && diffScale == null) continue
             val prev = merged.lastOrNull()
-            val sameStyle =
-                prev != null && prev.isBold == diffBold && prev.isItalic == diffItalic && prev.textRgb == diffRgb
+            val sameScale = (prev?.fontScale == null && diffScale == null) ||
+                (prev?.fontScale != null && diffScale != null && abs(prev.fontScale - diffScale) < 0.01f)
+            val sameStyle = prev != null && prev.isBold == diffBold && prev.isItalic == diffItalic && prev.textRgb == diffRgb && sameScale
             if (sameStyle && prev.end == segStart) {
                 merged[merged.lastIndex] = merged.last().copy(end = segEnd)
             } else if (merged.size < MAX_SPANS_PER_BOX) {
-                merged += TextSpanStyle(
-                    start = segStart,
-                    end = segEnd,
-                    isBold = diffBold,
-                    isItalic = diffItalic,
-                    textRgb = diffRgb
-                )
+                merged += TextSpanStyle(segStart, segEnd, diffBold, diffItalic, diffRgb, diffScale)
             }
         }
         return merged
     }
 
-    /**
-     * Aplica un cambio parcial de estilo sobre [rangeStart, rangeEnd) preservando el resto del texto.
-     */
+    /** Aplica un cambio parcial de estilo sobre [rangeStart, rangeEnd) preservando el resto del texto. */
     fun applyStyleToRange(
         textLength: Int,
         currentSpans: List<TextSpanStyle>,
@@ -129,25 +140,26 @@ object TextSpanStyleEngine {
         baseRgb: Int,
         setBold: Boolean? = null,
         setItalic: Boolean? = null,
-        setRgb: Int? = null
+        setRgb: Int? = null,
+        setFontScale: Float? = null,
     ): List<TextSpanStyle> {
         if (textLength <= 0) return emptyList()
         val s = minOf(rangeStart, rangeEnd).coerceIn(0, textLength)
         val e = maxOf(rangeStart, rangeEnd).coerceIn(0, textLength)
         if (e <= s) return normalizeSpans(textLength, currentSpans, baseBold, baseItalic, baseRgb)
+        val safeScale = setFontScale?.let { if (it.isFinite()) it.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE) else null }
         val combined = currentSpans + TextSpanStyle(
             start = s,
             end = e,
             isBold = setBold,
             isItalic = setItalic,
-            textRgb = setRgb?.and(0xFFFFFF)
+            textRgb = setRgb?.and(0xFFFFFF),
+            fontScale = safeScale,
         )
         return normalizeSpans(textLength, combined, baseBold, baseItalic, baseRgb)
     }
 
-    /**
-     * Indica si todos los caracteres no vacíos del rango [rangeStart, rangeEnd) están en negrita.
-     */
+    /** Indica si todos los caracteres no vacíos del rango [rangeStart, rangeEnd) están en negrita. */
     fun isRangeBold(
         text: String,
         spans: List<TextSpanStyle>,
@@ -155,15 +167,13 @@ object TextSpanStyleEngine {
         rangeEnd: Int,
         baseBold: Boolean,
         baseItalic: Boolean,
-        baseRgb: Int
+        baseRgb: Int,
     ): Boolean {
         val slice = resolveRangeStyles(text, spans, rangeStart, rangeEnd, baseBold, baseItalic, baseRgb)
         return slice.isNotEmpty() && slice.all { it.isBold }
     }
 
-    /**
-     * Indica si todos los caracteres del rango [rangeStart, rangeEnd) están en cursiva.
-     */
+    /** Indica si todos los caracteres del rango [rangeStart, rangeEnd) están en cursiva. */
     fun isRangeItalic(
         text: String,
         spans: List<TextSpanStyle>,
@@ -171,15 +181,13 @@ object TextSpanStyleEngine {
         rangeEnd: Int,
         baseBold: Boolean,
         baseItalic: Boolean,
-        baseRgb: Int
+        baseRgb: Int,
     ): Boolean {
         val slice = resolveRangeStyles(text, spans, rangeStart, rangeEnd, baseBold, baseItalic, baseRgb)
         return slice.isNotEmpty() && slice.all { it.isItalic }
     }
 
-    /**
-     * Devuelve el color RGB predominante al inicio del rango [rangeStart, rangeEnd).
-     */
+    /** Devuelve el color RGB predominante al inicio del rango [rangeStart, rangeEnd). */
     fun effectiveRangeRgb(
         text: String,
         spans: List<TextSpanStyle>,
@@ -187,32 +195,40 @@ object TextSpanStyleEngine {
         rangeEnd: Int,
         baseBold: Boolean,
         baseItalic: Boolean,
-        baseRgb: Int
+        baseRgb: Int,
     ): Int {
         val slice = resolveRangeStyles(text, spans, rangeStart, rangeEnd, baseBold, baseItalic, baseRgb)
         return slice.firstOrNull()?.textRgb ?: (baseRgb and 0xFFFFFF)
     }
 
-    /**
-     * Ajusta los índices de los tramos tras una inserción, eliminación o reemplazo en el texto.
-     */
+    /** Devuelve la escala tipográfica efectiva al inicio del rango [rangeStart, rangeEnd). */
+    fun effectiveRangeFontScale(
+        text: String,
+        spans: List<TextSpanStyle>,
+        rangeStart: Int,
+        rangeEnd: Int,
+        baseBold: Boolean,
+        baseItalic: Boolean,
+        baseRgb: Int,
+    ): Float {
+        val slice = resolveRangeStyles(text, spans, rangeStart, rangeEnd, baseBold, baseItalic, baseRgb)
+        return slice.firstOrNull()?.fontScale ?: 1.0f
+    }
+
+    /** Ajusta los índices de los tramos tras una inserción, eliminación o reemplazo en el texto. */
     fun adjustSpansForTextEdit(
         oldText: String,
         newText: String,
         spans: List<TextSpanStyle>,
         baseBold: Boolean,
         baseItalic: Boolean,
-        baseRgb: Int
+        baseRgb: Int,
     ): List<TextSpanStyle> {
         if (spans.isEmpty() || newText.isEmpty()) return emptyList()
-        if (oldText == newText) {
-            return normalizeSpans(newText.length, spans, baseBold, baseItalic, baseRgb)
-        }
+        if (oldText == newText) return normalizeSpans(newText.length, spans, baseBold, baseItalic, baseRgb)
         var prefix = 0
         val minLen = minOf(oldText.length, newText.length)
-        while (prefix < minLen && oldText[prefix] == newText[prefix]) {
-            prefix++
-        }
+        while (prefix < minLen && oldText[prefix] == newText[prefix]) prefix++
         var oldSuffix = oldText.length
         var newSuffix = newText.length
         while (oldSuffix > prefix && newSuffix > prefix && oldText[oldSuffix - 1] == newText[newSuffix - 1]) {
@@ -234,24 +250,22 @@ object TextSpanStyleEngine {
             }
             val clampedStart = newStart.coerceIn(0, newText.length)
             val clampedEnd = newEnd.coerceIn(0, newText.length)
-            if (clampedEnd > clampedStart) {
-                span.copy(start = clampedStart, end = clampedEnd)
-            } else {
-                null
-            }
+            if (clampedEnd > clampedStart) span.copy(start = clampedStart, end = clampedEnd) else null
         }
         return normalizeSpans(newText.length, adjusted, baseBold, baseItalic, baseRgb)
     }
 
     /**
      * Construye el [AnnotatedString] de Compose con estilos por rango para vista previa y edición.
+     * Cuando se provee [baseFontSp], aplica proporcionalmente `fontScale` sobre cada tramo.
      */
     fun toAnnotatedString(
         text: String,
         spans: List<TextSpanStyle>,
         baseBold: Boolean,
         baseItalic: Boolean,
-        baseRgb: Int
+        baseRgb: Int,
+        baseFontSp: Float? = null,
     ): AnnotatedString {
         if (text.isEmpty()) return AnnotatedString("")
         val normalized = normalizeSpans(text.length, spans, baseBold, baseItalic, baseRgb)
@@ -259,61 +273,57 @@ object TextSpanStyleEngine {
         return buildAnnotatedString {
             append(text)
             normalized.forEach { span ->
+                val scaledSize =
+                    if (span.fontScale != null && baseFontSp != null && baseFontSp > 0f) {
+                        (baseFontSp * span.fontScale).coerceIn(5f, 180f).sp
+                    } else {
+                        TextUnit.Unspecified
+                    }
                 addStyle(
                     style = SpanStyle(
                         fontWeight = span.isBold?.let { if (it) FontWeight.Bold else FontWeight.Normal },
                         fontStyle = span.isItalic?.let { if (it) FontStyle.Italic else FontStyle.Normal },
-                        color = span.textRgb?.let { Color(0xFF000000.toInt() or (it and 0xFFFFFF)) } ?: Color.Unspecified
+                        color = span.textRgb?.let { Color(0xFF000000.toInt() or (it and 0xFFFFFF)) } ?: Color.Unspecified,
+                        fontSize = scaledSize,
                     ),
                     start = span.start,
-                    end = span.end
+                    end = span.end,
                 )
             }
         }
     }
 
-    /**
-     * Divide el texto completo en segmentos contiguos con su estilo final completamente resuelto.
-     */
+    /** Divide el texto completo en segmentos contiguos con su estilo final completamente resuelto. */
     fun resolveStyledRuns(
         text: String,
         spans: List<TextSpanStyle>,
         baseBold: Boolean,
         baseItalic: Boolean,
-        baseRgb: Int
+        baseRgb: Int,
     ): List<StyledTextRun> {
         if (text.isEmpty()) return emptyList()
         val safeBaseRgb = baseRgb and 0xFFFFFF
         val normalized = normalizeSpans(text.length, spans, baseBold, baseItalic, safeBaseRgb)
         if (normalized.isEmpty()) {
-            return listOf(StyledTextRun(text, baseBold, baseItalic, safeBaseRgb))
+            return listOf(StyledTextRun(text, baseBold, baseItalic, safeBaseRgb, 1.0f))
         }
         val runs = mutableListOf<StyledTextRun>()
         var cursor = 0
         for (span in normalized) {
             if (span.start > cursor) {
-                runs += StyledTextRun(
-                    text = text.substring(cursor, span.start),
-                    isBold = baseBold,
-                    isItalic = baseItalic,
-                    textRgb = safeBaseRgb
-                )
+                runs += StyledTextRun(text.substring(cursor, span.start), baseBold, baseItalic, safeBaseRgb, 1.0f)
             }
             runs += StyledTextRun(
                 text = text.substring(span.start, span.end),
                 isBold = span.isBold ?: baseBold,
                 isItalic = span.isItalic ?: baseItalic,
-                textRgb = span.textRgb ?: safeBaseRgb
+                textRgb = span.textRgb ?: safeBaseRgb,
+                fontScale = span.fontScale ?: 1.0f,
             )
             cursor = span.end
         }
         if (cursor < text.length) {
-            runs += StyledTextRun(
-                text = text.substring(cursor),
-                isBold = baseBold,
-                isItalic = baseItalic,
-                textRgb = safeBaseRgb
-            )
+            runs += StyledTextRun(text.substring(cursor), baseBold, baseItalic, safeBaseRgb, 1.0f)
         }
         return runs
     }
@@ -327,6 +337,22 @@ object TextSpanStyleEngine {
         baseRgb: Int,
         maxWidthPt: Float,
         measureToken: (text: String, isBold: Boolean, isItalic: Boolean) -> Float,
+    ): List<List<StyledTextRun>> =
+        RichTextSpanLayoutEngine.wrapStyledRuns(
+            runs = resolveStyledRuns(text, spans, baseBold, baseItalic, baseRgb),
+            maxWidthPt = maxWidthPt,
+            measureToken = { seg, bold, italic, _ -> measureToken(seg, bold, italic) },
+        )
+
+    /** Envuelve el texto estilizado midiendo cada segmento con su escala relativa (`fontScale`). */
+    fun wrapStyledLinesScaled(
+        text: String,
+        spans: List<TextSpanStyle>,
+        baseBold: Boolean,
+        baseItalic: Boolean,
+        baseRgb: Int,
+        maxWidthPt: Float,
+        measureToken: (text: String, isBold: Boolean, isItalic: Boolean, fontScale: Float) -> Float,
     ): List<List<StyledTextRun>> =
         RichTextSpanLayoutEngine.wrapStyledRuns(
             runs = resolveStyledRuns(text, spans, baseBold, baseItalic, baseRgb),
@@ -356,7 +382,7 @@ object TextSpanStyleEngine {
         var pos = 0
         for (run in runs) {
             val runEnd = pos + run.text.length
-            if (runEnd > s && pos < e) styles += ResolvedStyle(run.isBold, run.isItalic, run.textRgb)
+            if (runEnd > s && pos < e) styles += ResolvedStyle(run.isBold, run.isItalic, run.textRgb, run.fontScale)
             pos = runEnd
         }
         return styles

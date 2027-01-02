@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
-import android.os.ParcelFileDescriptor
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.domain.model.PageCompositionBatch
@@ -254,45 +253,34 @@ internal class LocalPdfFallbackOperations(private val cacheDir: File) {
     }
 
   private fun renderOrInspectSourcePages(pdfBytes: ByteArray, maxSidePx: Int, jpegQuality: Int): List<RenderedSourcePage> {
-    require(pdfBytes.size >= 5 && String(pdfBytes.copyOfRange(0, minOf(1024, pdfBytes.size))).contains("%PDF-")) {
+    require(PdfDocumentCoreEngine.isValidPdfHeader(pdfBytes)) {
       "El documento no tiene una cabecera PDF válida."
     }
     val renderResult =
-      runCatching {
-        val tmp = File(cacheDir, "fallback_render_${System.nanoTime()}.pdf")
-        try {
-          tmp.writeBytes(pdfBytes)
-          ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-            PdfRenderer(pfd).use { renderer ->
-              if (renderer.pageCount <= 0) return@runCatching emptyList()
-              (0 until renderer.pageCount).map { idx ->
-                renderer.openPage(idx).use { page ->
-                  val pw = page.width.toFloat().coerceAtLeast(144f)
-                  val ph = page.height.toFloat().coerceAtLeast(144f)
-                  val scale = (maxSidePx.toFloat() / maxOf(pw, ph)).coerceIn(1f, 3f)
-                  val bmpW = (pw * scale).roundToInt().coerceAtLeast(64)
-                  val bmpH = (ph * scale).roundToInt().coerceAtLeast(64)
-                  val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
-                  try {
-                    Canvas(bmp).drawColor(Color.WHITE)
-                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    val jpg =
-                      if (isPureWhitePage(bmp)) null
-                      else {
-                        val out = ByteArrayOutputStream()
-                        bmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)
-                        LocalPdfVectorWriter.EncodedImage(out.toByteArray(), bmpW, bmpH, isJpeg = true)
-                      }
-                    RenderedSourcePage(pw, ph, jpg)
-                  } finally {
-                    bmp.recycle()
-                  }
+      PdfDocumentCoreEngine.withTempPdfRenderer(cacheDir, pdfBytes, tempPrefix = "fallback_render") { renderer ->
+        (0 until renderer.pageCount).map { idx ->
+          renderer.openPage(idx).use { page ->
+            val pw = page.width.toFloat().coerceAtLeast(144f)
+            val ph = page.height.toFloat().coerceAtLeast(144f)
+            val scale = (maxSidePx.toFloat() / maxOf(pw, ph)).coerceIn(1f, 3f)
+            val bmpW = (pw * scale).roundToInt().coerceAtLeast(64)
+            val bmpH = (ph * scale).roundToInt().coerceAtLeast(64)
+            val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+            try {
+              Canvas(bmp).drawColor(Color.WHITE)
+              page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+              val jpg =
+                if (isPureWhitePage(bmp)) null
+                else {
+                  val out = ByteArrayOutputStream()
+                  bmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)
+                  LocalPdfVectorWriter.EncodedImage(out.toByteArray(), bmpW, bmpH, isJpeg = true)
                 }
-              }
+              RenderedSourcePage(pw, ph, jpg)
+            } finally {
+              bmp.recycle()
             }
           }
-        } finally {
-          runCatching { tmp.delete() }
         }
       }
 

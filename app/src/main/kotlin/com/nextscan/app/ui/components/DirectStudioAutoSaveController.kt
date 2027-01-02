@@ -283,7 +283,7 @@ internal class DirectStudioAutoSaveController(
             updateField(digest, if (origin == null) "" else "${origin.xNorm}:${origin.yNorm}:${origin.widthNorm}:${origin.heightNorm}")
             updateInt(digest, l.richSpans.size)
             l.richSpans.forEach { sp ->
-              updateField(digest, "${sp.start}:${sp.end}:${sp.isBold}:${sp.isItalic}:${sp.textRgb}")
+              updateField(digest, "${sp.start}:${sp.end}:${sp.isBold}:${sp.isItalic}:${sp.textRgb}:${sp.fontScale}")
             }
           }
           is PageComposerLayer.HighlightBox -> {

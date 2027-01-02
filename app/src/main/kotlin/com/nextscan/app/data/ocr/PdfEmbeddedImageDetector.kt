@@ -3,11 +3,12 @@ package com.nextscan.app.data.ocr
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.nextscan.app.core.DocumentSecurityValidator
+import com.nextscan.app.core.PdfDictionaryTokenScanner
+import com.nextscan.app.data.pdf.PdfDocumentCoreEngine
 import com.nextscan.app.data.pdf.PdfPageTreeNavigator
 import com.nextscan.app.data.pdf.PdfRawObjectCodec
 import com.nextscan.app.data.pdf.PdfRawObjectParserHelpers
 import java.io.ByteArrayOutputStream
-import java.util.zip.Inflater
 import kotlin.math.abs
 
 /**
@@ -58,9 +59,9 @@ object PdfEmbeddedImageDetector {
   ): List<DetectedPdfImageObject> {
     if (pdfBytes.size < 16 || page1Based <= 0) return emptyList()
     return runCatching {
-      val info = PdfRawObjectCodec.parseIndirectObjectsWithTrailer(pdfBytes)
-      val byNum = info.objects.associateBy { it.objNum }
-      val pageObj = PdfPageTreeNavigator.collectOrderedPageObjects(byNum, info.rootRef).getOrNull(page1Based - 1) ?: return emptyList()
+      val doc = PdfDocumentCoreEngine.openDocumentStructure(pdfBytes)
+      val byNum = doc.byNum
+      val pageObj = doc.orderedPages.getOrNull(page1Based - 1) ?: return emptyList()
       val geom = resolvePageGeom(pageObj.headerPart, byNum)
       val xObjects = resolveXObjectMap(pageObj.headerPart, byNum)
       if (xObjects.isEmpty()) return emptyList()
@@ -109,18 +110,8 @@ object PdfEmbeddedImageDetector {
   }
 
   private fun resolvePageGeom(pageHeader: String, byNum: Map<Int, PdfRawObjectCodec.ParsedPdfObject>): PageGeom {
-    val box =
-      PdfPageTreeNavigator.findInheritedValue(pageHeader, byNum) { h ->
-        PdfPageTreeNavigator.extractBoxValues(h, "CropBox") ?: PdfPageTreeNavigator.extractBoxValues(h, "MediaBox")
-      } ?: doubleArrayOf(0.0, 0.0, 595.0, 842.0)
-    val rotRaw =
-      PdfPageTreeNavigator.findInheritedValue(pageHeader, byNum) { h ->
-        PdfRawObjectParserHelpers.extractIntField(h, "Rotate")
-      } ?: 0
-    return PageGeom(
-      box[0], box[1], (box[2] - box[0]).coerceAtLeast(72.0), (box[3] - box[1]).coerceAtLeast(72.0),
-      PdfPageTreeNavigator.normalizeRotationDeg(rotRaw),
-    )
+    val metrics = PdfDocumentCoreEngine.resolvePageBoxPt(pageHeader, byNum, minDimPt = 72.0)
+    return PageGeom(metrics.x0, metrics.y0, metrics.widthPt, metrics.heightPt, metrics.rotateDeg)
   }
 
   private fun resolveXObjectMap(
@@ -201,7 +192,12 @@ object PdfEmbeddedImageDetector {
       val raw = obj.streamBytes ?: continue
       val remaining = MAX_INFLATED_CONTENT_BYTES - sb.length
       if (remaining <= 0) break
-      val decoded = if (obj.headerPart.contains("/FlateDecode")) inflateBounded(raw, remaining) else raw.takeIf { it.size <= remaining }
+      val decoded =
+        if (obj.headerPart.contains("/FlateDecode")) {
+          PdfDictionaryTokenScanner.inflateBounded(raw, remaining)
+        } else {
+          raw.takeIf { it.size <= remaining }
+        }
       if (decoded != null) sb.append(String(decoded, Charsets.ISO_8859_1)).append('\n')
     }
     return sb.toString()
@@ -250,7 +246,12 @@ object PdfEmbeddedImageDetector {
                 is XObjectEntry.Form -> {
                   if (depth < MAX_FORM_DEPTH && entry.objNum !in visitedForms) {
                     val raw = entry.streamBytes ?: continue
-                    val decoded = if (entry.headerPart.contains("/FlateDecode")) inflateBounded(raw) else raw.takeIf { it.size <= MAX_INFLATED_CONTENT_BYTES }
+                    val decoded =
+                      if (entry.headerPart.contains("/FlateDecode")) {
+                        PdfDictionaryTokenScanner.inflateBounded(raw, MAX_INFLATED_CONTENT_BYTES)
+                      } else {
+                        raw.takeIf { it.size <= MAX_INFLATED_CONTENT_BYTES }
+                      }
                     if (decoded != null) {
                       val formXObjs = resolveXObjectMap(entry.headerPart, byNum, depth + 1).ifEmpty { xObjects }
                       val formText = String(decoded, Charsets.ISO_8859_1)
@@ -331,24 +332,5 @@ object PdfEmbeddedImageDetector {
       if (!dup) out += item
     }
     return out
-  }
-
-  private fun inflateBounded(data: ByteArray, maxBytes: Int = MAX_INFLATED_CONTENT_BYTES): ByteArray? {
-    val inflater = Inflater()
-    return runCatching {
-      inflater.setInput(data)
-      val out = ByteArrayOutputStream()
-      val buf = ByteArray(8192)
-      while (!inflater.finished()) {
-        val count = inflater.inflate(buf)
-        if (count == 0) {
-          if (inflater.needsInput() || inflater.needsDictionary()) break
-        } else {
-          if (out.size() + count > maxBytes) return@runCatching null
-          out.write(buf, 0, count)
-        }
-      }
-      out.toByteArray()
-    }.getOrNull().also { inflater.end() }
   }
 }

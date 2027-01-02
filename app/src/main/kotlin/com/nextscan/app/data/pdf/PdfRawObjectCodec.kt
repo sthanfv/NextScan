@@ -1,8 +1,8 @@
 package com.nextscan.app.data.pdf
 
+import com.nextscan.app.core.PdfDictionaryTokenScanner
 import java.io.ByteArrayOutputStream
 import java.util.Locale
-import java.util.zip.Inflater
 
 /**
  * Codificador y analizador de objetos indirectos PDF (`N G obj ... endobj`, flujos con `/Length`,
@@ -157,7 +157,7 @@ internal object PdfRawObjectCodec {
     if (count <= 0 || first < 0) return emptyList()
     val data =
       if (obj.headerPart.contains("/FlateDecode")) {
-        inflateBounded(rawStream) ?: return emptyList()
+        PdfDictionaryTokenScanner.inflateBounded(rawStream, MAX_OBJSTM_INFLATED_BYTES) ?: return emptyList()
       } else {
         rawStream
       }
@@ -179,28 +179,6 @@ internal object PdfRawObjectCodec {
     }
     return out
   }
-
-  private fun inflateBounded(compressed: ByteArray): ByteArray? =
-    runCatching {
-      val inflater = Inflater()
-      try {
-        inflater.setInput(compressed)
-        val out = ByteArrayOutputStream(compressed.size * 2)
-        val buf = ByteArray(4096)
-        while (!inflater.finished()) {
-          val n = inflater.inflate(buf)
-          if (n == 0) {
-            if (inflater.needsInput() || inflater.needsDictionary()) break
-          } else {
-            if (out.size() + n > MAX_OBJSTM_INFLATED_BYTES) return null
-            out.write(buf, 0, n)
-          }
-        }
-        out.toByteArray()
-      } finally {
-        inflater.end()
-      }
-    }.getOrNull()
 
   /** Extrae un diccionario `/Encrypt << ... >>` en línea soportando subdiccionarios anidados (`/CF << ... >>`). */
   fun extractInlineEncryptDict(pdfBytes: ByteArray): String? {

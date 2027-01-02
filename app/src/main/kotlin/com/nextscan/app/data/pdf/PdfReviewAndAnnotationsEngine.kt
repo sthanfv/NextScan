@@ -1,12 +1,12 @@
 package com.nextscan.app.data.pdf
 
 import android.graphics.Bitmap
+import com.nextscan.app.core.PdfDictionaryTokenScanner
 import com.nextscan.app.domain.model.PdfExtractedImageItem
 import com.nextscan.app.domain.model.PdfReviewAnnotationSpec
 import com.nextscan.app.domain.model.PdfReviewMarkupType
 import java.io.ByteArrayOutputStream
 import java.util.Locale
-import java.util.zip.Inflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -33,55 +33,41 @@ object PdfReviewAndAnnotationsEngine {
       require(pdfBytes.isNotEmpty() && pdfBytes.size <= MAX_INPUT_PDF_BYTES) {
         "El archivo PDF está vacío o supera el tamaño seguro para anotación."
       }
-      val trailer = PdfRawObjectCodec.parseIndirectObjectsWithTrailer(pdfBytes)
-      val unpacked = PdfRawObjectCodec.unpackObjectStreams(trailer.objects)
-      val byNum = unpacked.associateBy { it.objNum }
-      val orderedPages = PdfPageTreeNavigator.collectOrderedPageObjects(byNum, trailer.rootRef)
-      val pageObj = orderedPages.getOrNull(spec.page1Based - 1)
+      val doc = PdfDocumentCoreEngine.openDocumentStructure(pdfBytes)
+      val byNum = doc.byNum
+      val pageObj = doc.orderedPages.getOrNull(spec.page1Based - 1)
         ?: throw IllegalArgumentException("La página ${spec.page1Based} no existe en el documento.")
 
-      val box =
-        PdfPageTreeNavigator.findInheritedValue(pageObj.headerPart, byNum) { h ->
-          PdfPageTreeNavigator.extractBoxValues(h, "CropBox") ?: PdfPageTreeNavigator.extractBoxValues(h, "MediaBox")
-        } ?: doubleArrayOf(0.0, 0.0, 595.0, 842.0)
-      val pageX0 = minOf(box[0], box[2])
-      val pageY0 = minOf(box[1], box[3])
-      val pageW = kotlin.math.abs(box[2] - box[0]).coerceAtLeast(72.0)
-      val pageH = kotlin.math.abs(box[3] - box[1]).coerceAtLeast(72.0)
+      val box = PdfDocumentCoreEngine.resolvePageBoxPt(pageObj.headerPart, byNum, minDimPt = 72.0)
+      val annotId = doc.maxObjNum + 1
+      val annotDict = buildAnnotationDict(spec, box.x0, box.y0, box.widthPt, box.heightPt)
 
-      val maxId = unpacked.maxOfOrNull { it.objNum } ?: 1
-      val annotId = maxId + 1
-      val annotDict = buildAnnotationDict(spec, pageX0, pageY0, pageW, pageH)
-
-      val raw = String(pdfBytes, Charsets.ISO_8859_1)
-      val xrefIdx = Regex("""(?m)^xref\r?\n""").findAll(raw).lastOrNull()?.range?.first ?: raw.length
-      var body = raw.substring(0, xrefIdx)
-      val pageRegex = Regex("""(?m)^${pageObj.objNum}\s+\d+\s+obj\b(.*?)endobj""", RegexOption.DOT_MATCHES_ALL)
-      val match = pageRegex.find(body) ?: throw IllegalStateException("No se pudo localizar el objeto de la página.")
-      val oldPage = match.groupValues[1]
-      val annotsMatch = ANNOTS_INLINE_REGEX.find(oldPage)
-      val newPage =
-        when {
-          annotsMatch != null ->
-            oldPage.replaceRange(annotsMatch.range, "/Annots [${annotsMatch.groupValues[1].trim()} $annotId 0 R]")
-          oldPage.contains(">>") ->
-            oldPage.replaceFirst(">>", " /Annots [$annotId 0 R] >>")
-          else -> oldPage
-        }
-      body = body.replaceRange(match.range, "${pageObj.objNum} 0 obj${newPage}endobj")
+      val rawBody = PdfDocumentCoreEngine.sliceBodyBeforeXref(pdfBytes)
+      val body =
+        PdfDocumentCoreEngine.patchIndirectObject(rawBody, pageObj.objNum) { oldPage ->
+          val annotsMatch = ANNOTS_INLINE_REGEX.find(oldPage)
+          when {
+            annotsMatch != null ->
+              oldPage.replaceRange(annotsMatch.range, "/Annots [${annotsMatch.groupValues[1].trim()} $annotId 0 R]")
+            oldPage.contains(">>") ->
+              oldPage.replaceFirst(">>", " /Annots [$annotId 0 R] >>")
+            else -> oldPage
+          }
+        } ?: throw IllegalStateException("No se pudo localizar el objeto de la página.")
       val annotObj = "$annotId 0 obj\n$annotDict\nendobj\n"
-      val rootId = trailer.rootRef?.trim()?.split(Regex("""\s+"""))?.firstOrNull()?.toIntOrNull() ?: 1
-      PdfRepairEngine.rebuildCleanXref((body + annotObj).toByteArray(Charsets.ISO_8859_1), overrideRootId = rootId)
+      PdfDocumentCoreEngine.rebuildCleanXref(
+        (body + annotObj).toByteArray(Charsets.ISO_8859_1),
+        overrideRootId = doc.rootId ?: 1,
+      )
     }
 
   /** Extrae todas las imágenes incrustadas (`/Subtype /Image`) del documento PDF. */
   fun extractAllEmbeddedImages(pdfBytes: ByteArray): Result<List<PdfExtractedImageItem>> =
     runCatching {
       require(pdfBytes.isNotEmpty()) { "El archivo PDF está vacío." }
-      val trailer = PdfRawObjectCodec.parseIndirectObjectsWithTrailer(pdfBytes)
-      val unpacked = PdfRawObjectCodec.unpackObjectStreams(trailer.objects)
-      val byNum = unpacked.associateBy { it.objNum }
-      val orderedPages = PdfPageTreeNavigator.collectOrderedPageObjects(byNum, trailer.rootRef)
+      val doc = PdfDocumentCoreEngine.openDocumentStructure(pdfBytes)
+      val byNum = doc.byNum
+      val orderedPages = doc.orderedPages
       val seenObjNums = HashSet<Int>()
       val results = mutableListOf<PdfExtractedImageItem>()
       var idx = 1
@@ -198,7 +184,7 @@ object PdfReviewAndAnnotationsEngine {
     }
     if (!header.contains("/FlateDecode")) return null
     val maxInflate = minOf(w.toLong() * h.toLong() * 4L + 1024L, MAX_INFLATE_IMAGE_BYTES.toLong()).toInt()
-    val raw = inflateBounded(stream, maxInflate) ?: return null
+    val raw = PdfDictionaryTokenScanner.inflateBounded(stream, maxInflate) ?: return null
     val isGray = header.contains("/DeviceGray")
     val bpc = PdfRawObjectParserHelpers.extractIntField(header, "BitsPerComponent") ?: 8
     if (bpc != 8) return null
@@ -231,30 +217,6 @@ object PdfReviewAndAnnotationsEngine {
       }
     }.getOrNull()
   }
-
-  private fun inflateBounded(data: ByteArray, maxBytes: Int): ByteArray? =
-    runCatching {
-      val inflater = Inflater()
-      try {
-        inflater.setInput(data)
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        var total = 0
-        while (!inflater.finished()) {
-          val count = inflater.inflate(buf)
-          if (count == 0) {
-            if (inflater.needsInput() || inflater.needsDictionary()) break
-          } else {
-            total += count
-            if (total > maxBytes) return null
-            out.write(buf, 0, count)
-          }
-        }
-        out.toByteArray()
-      } finally {
-        inflater.end()
-      }
-    }.getOrNull()
 
   private fun fmtRect(x1: Double, y1: Double, x2: Double, y2: Double): String =
     String.format(Locale.US, "[%.2f %.2f %.2f %.2f]", minOf(x1, x2), minOf(y1, y2), maxOf(x1, x2), maxOf(y1, y2))

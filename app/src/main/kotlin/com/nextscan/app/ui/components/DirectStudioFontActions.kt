@@ -313,6 +313,7 @@ internal object DirectStudioFontActions {
       textRgb = paragraph.colorRgb,
       coverBackground = true,
       coverRgb = coverRgb,
+      alignment = paragraph.alignment,
       isBold = paragraph.isBold,
       isItalic = paragraph.isItalic,
       originBounds = com.nextscan.app.domain.model.PdfOriginRect(bx, by, bw, bh),

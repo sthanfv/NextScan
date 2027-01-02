@@ -3,6 +3,7 @@ package com.nextscan.app.ui.components
 import androidx.compose.ui.text.TextRange
 import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.domain.model.TextSpanStyleEngine
+import kotlin.math.roundToInt
 
 /**
  * Utilidades puras para aplicar negrita, cursiva y color en la barra de formato inline:
@@ -118,4 +119,61 @@ internal object ComposerInlineSpanActions {
       )
     return layer.copy(richSpans = nextSpans)
   }
+
+  /** Escala tipográfica efectiva del rango seleccionado (`1.0f` cuando no hay escala personalizada). */
+  fun effectiveFontScale(layer: PageComposerLayer.TextBox, selection: TextRange): Float =
+    if (hasActiveRange(layer, selection)) {
+      TextSpanStyleEngine.effectiveRangeFontScale(
+        layer.text, layer.richSpans, selection.min, selection.max, layer.isBold, layer.isItalic, layer.textRgb,
+      )
+    } else {
+      1.0f
+    }
+
+  /**
+   * Ajusta la escala relativa únicamente sobre el fragmento seleccionado en pasos limpios (`±10 %`)
+   * dentro de `70 % .. 200 %`, reajustando automáticamente el alto de la caja si crece el texto.
+   */
+  fun stepFontScale(
+    layer: PageComposerLayer.TextBox,
+    selection: TextRange,
+    delta: Float,
+  ): PageComposerLayer.TextBox {
+    if (!hasActiveRange(layer, selection)) return layer
+    val current = effectiveFontScale(layer, selection)
+    val nextRaw = (((current + delta) * 10f).roundToInt() / 10f).coerceIn(MIN_QUICK_SCALE, MAX_QUICK_SCALE)
+    val nextSpans =
+      TextSpanStyleEngine.applyStyleToRange(
+        textLength = layer.text.length,
+        currentSpans = layer.richSpans,
+        rangeStart = selection.min,
+        rangeEnd = selection.max,
+        baseBold = layer.isBold,
+        baseItalic = layer.isItalic,
+        baseRgb = layer.textRgb,
+        setFontScale = nextRaw,
+      )
+    return autoFitTextBoxToContent(layer.copy(richSpans = nextSpans))
+  }
+
+  /** Restablece la escala del fragmento seleccionado al tamaño normal (`100 %`). */
+  fun resetFontScale(layer: PageComposerLayer.TextBox, selection: TextRange): PageComposerLayer.TextBox {
+    if (!hasActiveRange(layer, selection)) return layer
+    val nextSpans =
+      TextSpanStyleEngine.applyStyleToRange(
+        textLength = layer.text.length,
+        currentSpans = layer.richSpans,
+        rangeStart = selection.min,
+        rangeEnd = selection.max,
+        baseBold = layer.isBold,
+        baseItalic = layer.isItalic,
+        baseRgb = layer.textRgb,
+        setFontScale = 1.0f,
+      )
+    return autoFitTextBoxToContent(layer.copy(richSpans = nextSpans))
+  }
+
+  const val MIN_QUICK_SCALE = 0.70f
+  const val MAX_QUICK_SCALE = 2.00f
+  const val QUICK_SCALE_STEP = 0.10f
 }

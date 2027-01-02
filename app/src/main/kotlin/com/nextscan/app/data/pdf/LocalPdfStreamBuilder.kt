@@ -1,7 +1,6 @@
 package com.nextscan.app.data.pdf
 
 import java.io.ByteArrayOutputStream
-import java.security.MessageDigest
 import java.util.Locale
 import java.util.zip.Deflater
 
@@ -56,7 +55,7 @@ internal class LocalPdfStreamBuilder {
 
   fun finish(rootId: Int, infoId: Int? = null): ByteArray {
     val maxId = nextId - 1
-    val fileIdHex = computeHexFileId(out.toByteArray())
+    val fileIdHex = PdfDocumentCoreEngine.computePdfFileIdHex(out.toByteArray())
     val xrefOffset = out.size()
     writeAscii("xref\n0 ${maxId + 1}\n0000000000 65535 f \n")
     for (id in 1..maxId) {
@@ -68,15 +67,6 @@ internal class LocalPdfStreamBuilder {
         "startxref\n$xrefOffset\n%%EOF\n",
     )
     return out.toByteArray()
-  }
-
-  private fun computeHexFileId(bodyBytes: ByteArray): String {
-    val digest = MessageDigest.getInstance("SHA-256").digest(bodyBytes)
-    val sb = StringBuilder(32)
-    for (i in 0 until 16) {
-      sb.append(String.format(Locale.US, "%02X", digest[i].toInt() and 0xFF))
-    }
-    return sb.toString()
   }
 
   private fun writeAscii(text: String) = out.write(text.toByteArray(Charsets.ISO_8859_1))

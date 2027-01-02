@@ -1,9 +1,8 @@
 package com.nextscan.app.data.pdf
 
+import com.nextscan.app.core.PdfDictionaryTokenScanner
 import com.nextscan.app.data.storage.VaultOcrIndexStore
 import com.nextscan.app.domain.model.PdfSearchHit
-import java.io.ByteArrayOutputStream
-import java.util.zip.Inflater
 
 /**
  * Extractor de texto digital y buscador multi-página sobre flujos de contenido PDF (`/Contents`).
@@ -32,7 +31,7 @@ object PdfTextSearchExtractor {
         val rawBytes = streamObj.streamBytes ?: continue
         val decodedBytes =
           if (streamObj.headerPart.contains("/FlateDecode")) {
-            inflateBounded(rawBytes) ?: continue
+            PdfDictionaryTokenScanner.inflateBounded(rawBytes, MAX_INFLATE_STREAM_BYTES) ?: continue
           } else {
             rawBytes
           }
@@ -273,26 +272,4 @@ object PdfTextSearchExtractor {
     val suffix = if (end < singleLine.length) "…" else ""
     return "$prefix${singleLine.substring(start, end).trim()}$suffix"
   }
-
-  private fun inflateBounded(compressed: ByteArray): ByteArray? =
-    runCatching {
-      val inflater = Inflater()
-      try {
-        inflater.setInput(compressed)
-        val out = ByteArrayOutputStream((compressed.size * 2).coerceAtMost(65_536))
-        val buf = ByteArray(4096)
-        while (!inflater.finished()) {
-          val n = inflater.inflate(buf)
-          if (n == 0) {
-            if (inflater.needsInput() || inflater.needsDictionary()) break
-          } else {
-            if (out.size() + n > MAX_INFLATE_STREAM_BYTES) return null
-            out.write(buf, 0, n)
-          }
-        }
-        out.toByteArray()
-      } finally {
-        inflater.end()
-      }
-    }.getOrNull()
 }

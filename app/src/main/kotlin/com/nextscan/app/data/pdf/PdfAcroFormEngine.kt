@@ -32,8 +32,7 @@ object PdfAcroFormEngine {
   fun inspectFormFields(pdfBytes: ByteArray): List<PdfAcroFormField> {
     if (pdfBytes.isEmpty()) return emptyList()
     return runCatching {
-      val trailer = PdfRawObjectCodec.parseIndirectObjectsWithTrailer(pdfBytes)
-      val unpacked = PdfRawObjectCodec.unpackObjectStreams(trailer.objects)
+      val unpacked = PdfDocumentCoreEngine.openDocumentStructure(pdfBytes).objects
       val fields = mutableListOf<PdfAcroFormField>()
       for (obj in unpacked) {
         if (fields.size >= MAX_FIELDS) break
@@ -89,29 +88,33 @@ object PdfAcroFormEngine {
         "El archivo PDF está vacío o supera el tamaño seguro para formularios."
       }
       require(updates.isNotEmpty()) { "No hay cambios de formulario para guardar." }
-      val trailer = PdfRawObjectCodec.parseIndirectObjectsWithTrailer(pdfBytes)
-      val rootId = trailer.rootRef?.trim()?.split(Regex("""\s+"""))?.firstOrNull()?.toIntOrNull() ?: 1
-      val raw = String(pdfBytes, Charsets.ISO_8859_1)
-      val xrefIdx = Regex("""(?m)^xref\r?\n""").findAll(raw).lastOrNull()?.range?.first ?: raw.length
-      var body = raw.substring(0, xrefIdx)
+      val doc = PdfDocumentCoreEngine.openDocumentStructure(pdfBytes)
+      val rootId = doc.rootId ?: 1
+      var body = PdfDocumentCoreEngine.sliceBodyBeforeXref(pdfBytes)
       var applied = 0
 
       for (upd in updates.take(MAX_FIELDS)) {
         if (upd.objNum <= 0) continue
-        val objRegex = Regex("""(?m)^${upd.objNum}\s+\d+\s+obj\b(.*?)endobj""", RegexOption.DOT_MATCHES_ALL)
-        val m = objRegex.find(body) ?: continue
-        val oldDict = m.groupValues[1]
-        if (!FT_REGEX.containsMatchIn(oldDict)) continue
-        val ff = FF_REGEX.find(oldDict)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-        if ((ff and 1) != 0) continue
-        val newDict = updateFieldDict(oldDict, upd)
-        body = body.replaceRange(m.range, "${upd.objNum} 0 obj${newDict}endobj")
-        applied++
+        var changed = false
+        val patched =
+          PdfDocumentCoreEngine.patchIndirectObject(body, upd.objNum) { oldDict ->
+            val ff = FF_REGEX.find(oldDict)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            if (!FT_REGEX.containsMatchIn(oldDict) || (ff and 1) != 0) {
+              oldDict
+            } else {
+              changed = true
+              updateFieldDict(oldDict, upd)
+            }
+          }
+        if (patched != null && changed) {
+          body = patched
+          applied++
+        }
       }
       require(applied > 0) { "No se encontraron campos actualizables en el documento." }
 
       body = ensureNeedAppearances(body)
-      PdfRepairEngine.rebuildCleanXref(body.toByteArray(Charsets.ISO_8859_1), overrideRootId = rootId)
+      PdfDocumentCoreEngine.rebuildCleanXref(body.toByteArray(Charsets.ISO_8859_1), overrideRootId = rootId)
     }
 
   /** Empareja un campo de formulario con un dato frecuente guardado del usuario. */
@@ -169,21 +172,15 @@ object PdfAcroFormEngine {
     }
 
   private fun ensureNeedAppearances(body: String): String {
-    val acroId = ACROFORM_REF_REGEX.find(body)?.groupValues?.get(1)?.toIntOrNull()
-    if (acroId != null) {
-      val rx = Regex("""(?m)^$acroId\s+\d+\s+obj\b(.*?)endobj""", RegexOption.DOT_MATCHES_ALL)
-      val m = rx.find(body) ?: return body
-      val oldAcro = m.groupValues[1]
-      val newAcro =
-        when {
-          NEED_APPEARANCES_REGEX.containsMatchIn(oldAcro) ->
-            NEED_APPEARANCES_REGEX.replaceFirst(oldAcro, "/NeedAppearances true")
-          oldAcro.contains(">>") -> oldAcro.replaceFirst(">>", " /NeedAppearances true >>")
-          else -> oldAcro
-        }
-      return body.replaceRange(m.range, "$acroId 0 obj${newAcro}endobj")
-    }
-    return body
+    val acroId = ACROFORM_REF_REGEX.find(body)?.groupValues?.get(1)?.toIntOrNull() ?: return body
+    return PdfDocumentCoreEngine.patchIndirectObject(body, acroId) { oldAcro ->
+      when {
+        NEED_APPEARANCES_REGEX.containsMatchIn(oldAcro) ->
+          NEED_APPEARANCES_REGEX.replaceFirst(oldAcro, "/NeedAppearances true")
+        oldAcro.contains(">>") -> oldAcro.replaceFirst(">>", " /NeedAppearances true >>")
+        else -> oldAcro
+      }
+    } ?: body
   }
 
   private fun unescapePdfString(s: String): String {

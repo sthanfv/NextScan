@@ -157,6 +157,20 @@ internal fun finishInlineEditWithAutoFit(state: DirectStudioStateHolder) {
   state.finishInlineTextEdit()
 }
 
+/**
+ * Extrae el fragmento seleccionado dentro del editor Canva en un nuevo bloque independiente
+ * seleccionable y movible sobre la hoja, registrando un solo paso de Deshacer.
+ */
+internal fun extractInlineSelectionToNewTextBox(state: DirectStudioStateHolder): Boolean {
+  val editId = state.editingTextLayerId ?: return false
+  val current = state.layers.firstOrNull { it.id == editId } as? PageComposerLayer.TextBox ?: return false
+  val split = extractSelectionToIndependentTextBox(current, state.inlineTextSelection) ?: return false
+  val updated = state.layers.map { if (it.id == editId) split.updatedOriginal else it } + split.extractedBox
+  state.commitLayers(updated, selectId = split.extractedBox.id, recordHistory = true)
+  state.finishInlineTextEdit()
+  return true
+}
+
 /** Modos de alineación instantánea de una capa respecto a los márgenes estándar de la hoja. */
 internal enum class LayerPageAlignMode { LEFT_MARGIN, CENTER_H, RIGHT_MARGIN, FULL_WIDTH }
 

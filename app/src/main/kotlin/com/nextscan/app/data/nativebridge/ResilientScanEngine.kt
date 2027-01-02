@@ -171,6 +171,10 @@ class ResilientScanEngine(
       batch.layers.any {
         it is com.nextscan.app.domain.model.PageComposerLayer.TextBox && it.richSpans.isNotEmpty()
       }
+    val hasScaledSpans =
+      batch.layers.any {
+        it is com.nextscan.app.domain.model.PageComposerLayer.TextBox && it.richSpans.any { sp -> sp.fontScale != null }
+      }
     val hasCustomRotation =
       batch.layers.any {
         when (it) {
@@ -181,7 +185,7 @@ class ResilientScanEngine(
         }
       }
     val needsTextFallback = (hasNonLeft || hasRichSpans) && !primaryRust.supportsNativeTextAlignment
-    if (needsTextFallback || hasCustomRotation) {
+    if (needsTextFallback || hasCustomRotation || hasScaledSpans) {
       return fallbackAndroid.composePageLayersOnPdf(pdfBytes, batch)
     }
     return runWithNativeFallback(

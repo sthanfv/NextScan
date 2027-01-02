@@ -40,28 +40,11 @@ internal object PdfBlankPageInserter {
 
   /** Resuelve `(widthPt, heightPt)` reales de [page1Based] prefiriendo `/CropBox` y aplicando `/Rotate`. */
   internal fun extractReferencePageSizePt(pdfBytes: ByteArray, page1Based: Int): Pair<Float, Float> {
-    val parsed = runCatching { PdfRawObjectCodec.parseIndirectObjectsWithTrailer(pdfBytes) }.getOrNull()
-    if (parsed != null && parsed.objects.isNotEmpty()) {
-      val byNum = parsed.objects.associateBy { it.objNum }
-      val pages = PdfPageTreeNavigator.collectOrderedPageObjects(byNum, parsed.rootRef)
-      val pageObj = pages.getOrNull(page1Based - 1) ?: pages.firstOrNull()
-      if (pageObj != null) {
-        val box =
-          PdfPageTreeNavigator.findInheritedValue(pageObj.headerPart, byNum) { h ->
-            PdfPageTreeNavigator.extractBoxValues(h, "CropBox") ?: PdfPageTreeNavigator.extractBoxValues(h, "MediaBox")
-          }
-        val rot =
-          PdfPageTreeNavigator.findInheritedValue(pageObj.headerPart, byNum) { h ->
-            PdfRawObjectParserHelpers.extractIntField(h, "Rotate")
-          } ?: 0
-        if (box != null) {
-          val rawW = (box[2] - box[0]).toFloat()
-          val rawH = (box[3] - box[1]).toFloat()
-          val normRot = PdfPageTreeNavigator.normalizeRotationDeg(rot)
-          val (w, h) = if (normRot == 90 || normRot == 270) rawH to rawW else rawW to rawH
-          return w.coerceIn(144f, 1684f) to h.coerceIn(144f, 2384f)
-        }
-      }
+    val doc = runCatching { PdfDocumentCoreEngine.openDocumentStructure(pdfBytes) }.getOrNull()
+    val pageObj = doc?.orderedPages?.getOrNull(page1Based - 1) ?: doc?.orderedPages?.firstOrNull()
+    if (doc != null && pageObj != null) {
+      val box = PdfDocumentCoreEngine.resolvePageBoxPt(pageObj.headerPart, doc.byNum)
+      return box.visualWidthPt.toFloat().coerceIn(144f, 1684f) to box.visualHeightPt.toFloat().coerceIn(144f, 2384f)
     }
     return 595f to 842f
   }

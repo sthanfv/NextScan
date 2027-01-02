@@ -16,11 +16,10 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.font.FontFamily
@@ -32,6 +31,7 @@ import com.nextscan.app.data.pdf.PdfTtsVoiceOption
 import com.nextscan.app.data.pdf.RawTtsVoiceInfo
 import com.nextscan.app.data.pdf.rankOfflineTtsVoices
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.components.ComposerCanvaTextEditorOverlay
 import com.nextscan.app.ui.components.DirectPageInteractiveCanvas
 import com.nextscan.app.ui.components.ViewerReadAloudBar
 import com.nextscan.app.ui.components.ViewerTtsProActions
@@ -61,7 +61,7 @@ class NextScanInlineSelectionAndVoiceProTest {
   @Test
   fun `al entrar en edicion en linea el lienzo no roba pulsacion larga ni doble toque ni arrastre de las 2 gotas`() {
     val pageBmp = Bitmap.createBitmap(595, 842, Bitmap.Config.ARGB_8888)
-    val textLayer =
+    var textLayer by mutableStateOf(
       PageComposerLayer.TextBox(
         id = "capa_texto_1",
         xNorm = 0.10f,
@@ -70,11 +70,12 @@ class NextScanInlineSelectionAndVoiceProTest {
         heightNorm = 0.16f,
         text = "Contrato de servicios profesionales firmado hoy en la ciudad.",
         fontSizePt = 14f,
-      )
+      ),
+    )
     var editingId by mutableStateOf<String?>(null)
     var selectedId by mutableStateOf<String?>(textLayer.id)
     var longPressCalls = 0
-    var clearedSelectionCalls = 0
+    var closedEditorCalls = 0
 
     composeRule.setContent {
       NextScanTheme {
@@ -88,49 +89,56 @@ class NextScanInlineSelectionAndVoiceProTest {
             selectedLayerId = selectedId,
             resolveTextFont = { FontFamily.SansSerif },
             onSelectDetectedLine = {},
-            onSelectLayer = { next ->
-              if (next == null) clearedSelectionCalls++
-              selectedId = next
-              if (next == null) editingId = null
-            },
+            onSelectLayer = { next -> selectedId = next },
             onTapSelectedLayer = { editingId = it.id },
             onMoveSelectedNorm = { _, _ -> },
             onResizeSelectedNorm = { _, _ -> },
-            editingLayerId = editingId,
             onLongPressPageNorm = { _, _ -> longPressCalls++ },
-            autoFocusZoomEnabled = false,
             modifier = Modifier.fillMaxSize(),
           )
+          if (editingId == textLayer.id) {
+            ComposerCanvaTextEditorOverlay(
+              layer = textLayer,
+              resolveTextFont = { FontFamily.SansSerif },
+              inlineSelection = androidx.compose.ui.text.TextRange.Zero,
+              onTextChange = { textLayer = textLayer.copy(text = it) },
+              onSelectionChange = {},
+              onExtractSelectionToBox = {},
+              onDoneEditing = {
+                closedEditorCalls++
+                editingId = null
+              },
+            )
+          }
         }
       }
     }
     composeRule.waitForIdle()
 
-    // Transición real: primero la hoja abre sin edición activa y luego el usuario entra a editar el párrafo
+    // Transición real: primero la hoja abre sin edición activa y luego el usuario entra al editor sin escala
     composeRule.runOnIdle { editingId = textLayer.id }
     composeRule.waitForIdle()
 
     composeRule.onNodeWithTag("input_inline_lienzo").assertIsDisplayed()
-    // Pulsación larga, doble toque y arrastre con 1 dedo dentro del texto NO deben disparar acciones del lienzo
-    composeRule.onNodeWithTag("input_inline_lienzo").performTouchInput { longClick(center) }
+    // Toque, escritura y arrastre dentro del texto NO deben disparar acciones del lienzo
+    composeRule.onNodeWithTag("input_inline_lienzo").performTouchInput { click(center) }
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("input_inline_lienzo").performTouchInput { doubleClick(center) }
+    composeRule.onNodeWithTag("input_inline_lienzo").performTextInput(" Editado")
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("input_inline_lienzo").performTouchInput {
       swipeRight(startX = width * 0.25f, endX = width * 0.75f, durationMillis = 150)
     }
     composeRule.waitForIdle()
 
-    assertEquals("El lienzo no debe robar la pulsación larga mientras se edita texto", 0, longPressCalls)
-    assertEquals("Las gestos sobre el texto/gotas no deben cerrar la edición", 0, clearedSelectionCalls)
+    assertEquals("El lienzo no debe robar gestos mientras se edita texto", 0, longPressCalls)
+    assertEquals("Los gestos sobre el texto no deben cerrar el editor", 0, closedEditorCalls)
+    assertTrue("El texto editado debe sincronizarse con la capa", textLayer.text.contains("Editado"))
     composeRule.onNodeWithTag("input_inline_lienzo").assertIsDisplayed()
 
-    // Tocar una zona vacía muy abajo fuera del párrafo sí debe salir de edición limpiamente
-    composeRule.onNodeWithTag("input_inline_lienzo").performTouchInput {
-      click(Offset(x = center.x, y = height + 360f))
-    }
+    // Pulsar Listo en la cabecera del editor cierra la edición limpiamente
+    composeRule.onNodeWithTag("btn_listo_editor_canva").performClick()
     composeRule.waitForIdle()
-    assertTrue("Tocar fuera del cuadro debe permitir cerrar la edición en línea", clearedSelectionCalls >= 1)
+    assertTrue("Pulsar Listo debe cerrar la edición limpiamente", closedEditorCalls >= 1)
     pageBmp.recycle()
   }
 

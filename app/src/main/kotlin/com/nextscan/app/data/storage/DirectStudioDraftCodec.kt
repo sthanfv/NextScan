@@ -231,6 +231,7 @@ internal object DirectStudioDraftCodec {
         s.isBold?.let { item.put("b", it) }
         s.isItalic?.let { item.put("i", it) }
         s.textRgb?.let { item.put("c", it and 0xFFFFFF) }
+        TextSpanStyleEngine.sanitizeFontScale(s.fontScale)?.let { item.put("sc", it.toDouble()) }
         out.put(item)
       }
     }
@@ -253,6 +254,7 @@ internal object DirectStudioDraftCodec {
           val s = item.optInt("s", -1).coerceIn(0, textLength)
           val e = item.optInt("e", -1).coerceIn(0, textLength)
           if (e > s) {
+            val rawScale = if (item.has("sc")) item.optDouble("sc", Double.NaN).toFloat() else null
             add(
               TextSpanStyle(
                 start = s,
@@ -260,6 +262,7 @@ internal object DirectStudioDraftCodec {
                 isBold = if (item.has("b")) item.optBoolean("b") else null,
                 isItalic = if (item.has("i")) item.optBoolean("i") else null,
                 textRgb = if (item.has("c")) item.optInt("c") and 0xFFFFFF else null,
+                fontScale = TextSpanStyleEngine.sanitizeFontScale(rawScale),
               )
             )
           }

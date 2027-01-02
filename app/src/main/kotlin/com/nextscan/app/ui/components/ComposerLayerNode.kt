@@ -17,38 +17,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -56,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.nextscan.app.data.pdf.LocalMultiPagePdfCompiler
-import com.nextscan.app.domain.model.AutoPaginationLimits
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.domain.model.TextSpanStyleEngine
@@ -68,6 +55,9 @@ import kotlinx.coroutines.withContext
 /**
  * Nodo visual interactivo de una capa dentro del lienzo del **Compositor Visual Multi-Capa**:
  * renderiza resaltados, cuadros de texto con fuente/alineación real, imágenes de galería y firmas.
+ *
+ * La edición de texto vive fuera del lienzo en [ComposerCanvaTextEditorOverlay] sin escala
+ * (`1:1`) para garantizar que las dos gotas nativas de Android funcionen sin desfase.
  */
 @Composable
 internal fun ComposerLayerNode(
@@ -80,10 +70,6 @@ internal fun ComposerLayerNode(
   layerZIndex: Float = 1f,
   pageHeightPt: Float = 842f,
   isMultiSelected: Boolean = false,
-  isEditingInline: Boolean = false,
-  onInlineTextChange: (String) -> Unit = {},
-  onInlineSelectionChange: (TextRange) -> Unit = {},
-  onInlineCursorRectChange: (Rect) -> Unit = {},
   onTap: () -> Unit,
   onDragStart: () -> Unit,
   onDragEnd: () -> Unit,
@@ -130,7 +116,7 @@ internal fun ComposerLayerNode(
 
   val baseModifier =
     Modifier
-      .zIndex(if (isEditingInline) 1001f else layerZIndex)
+      .zIndex(layerZIndex)
       .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
       .then(sizeModifier)
       .then(
@@ -141,25 +127,18 @@ internal fun ComposerLayerNode(
         },
       )
       .border(borderWidth, borderColor, RoundedCornerShape(3.dp))
-      .then(
-        if (isEditingInline) {
-          Modifier
-        } else {
-          Modifier
-            .clickable { currentOnTap() }
-            .pointerInput(layer.id) {
-              detectDragGestures(
-                onDragStart = { currentOnDragStart() },
-                onDragEnd = { currentOnDragEnd() },
-                onDragCancel = { currentOnDragEnd() },
-                onDrag = { change, drag ->
-                  change.consume()
-                  currentOnDragDelta(drag.x, drag.y)
-                },
-              )
-            }
-        },
-      )
+      .clickable { currentOnTap() }
+      .pointerInput(layer.id) {
+        detectDragGestures(
+          onDragStart = { currentOnDragStart() },
+          onDragEnd = { currentOnDragEnd() },
+          onDragCancel = { currentOnDragEnd() },
+          onDrag = { change, drag ->
+            change.consume()
+            currentOnDragDelta(drag.x, drag.y)
+          },
+        )
+      }
       .then(if (isSelected) Modifier.testTag("caja_activa_estudio") else Modifier.testTag("capa_${layer.id}"))
 
   when (layer) {
@@ -193,8 +172,15 @@ internal fun ComposerLayerNode(
       val fontWeight = if (layer.isBold) FontWeight.Bold else FontWeight.Normal
       val fontStyle = if (layer.isItalic) FontStyle.Italic else FontStyle.Normal
       val annotatedText =
-        remember(layer.text, layer.richSpans, layer.isBold, layer.isItalic, layer.textRgb) {
-          TextSpanStyleEngine.toAnnotatedString(layer.text, layer.richSpans, layer.isBold, layer.isItalic, layer.textRgb)
+        remember(layer.text, layer.richSpans, layer.isBold, layer.isItalic, layer.textRgb, safeFontSp) {
+          TextSpanStyleEngine.toAnnotatedString(
+            text = layer.text,
+            spans = layer.richSpans,
+            baseBold = layer.isBold,
+            baseItalic = layer.isItalic,
+            baseRgb = layer.textRgb,
+            baseFontSp = safeFontSp.value,
+          )
         }
       Box(
         modifier =
@@ -205,101 +191,7 @@ internal fun ComposerLayerNode(
             )
             .padding(horizontal = 2.dp),
       ) {
-        if (isEditingInline) {
-          val focusRequester = remember(layer.id) { FocusRequester() }
-          val keyboardController = LocalSoftwareKeyboardController.current
-          val currentOnSelectionChange by rememberUpdatedState(onInlineSelectionChange)
-          var fieldValue by remember(layer.id) {
-            mutableStateOf(TextFieldValue(annotatedString = annotatedText, selection = TextRange(layer.text.length)))
-          }
-          var lastTextLayout by remember(layer.id) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-          var lastReportedCursorY by remember(layer.id) { mutableFloatStateOf(-1f) }
-          var lastReportedCanvasH by remember(layer.id) { mutableFloatStateOf(-1f) }
-          LaunchedEffect(annotatedText) {
-            if (fieldValue.annotatedString != annotatedText) {
-              val maxLen = annotatedText.length
-              val sel = TextRange(fieldValue.selection.start.coerceIn(0, maxLen), fieldValue.selection.end.coerceIn(0, maxLen))
-              fieldValue = fieldValue.copy(annotatedString = annotatedText, selection = sel)
-            }
-          }
-          LaunchedEffect(layer.id) {
-            focusRequester.requestFocus()
-            keyboardController?.show()
-          }
-          LaunchedEffect(fieldValue.selection) {
-            currentOnSelectionChange(fieldValue.selection)
-          }
-          LaunchedEffect(fieldValue.selection, lastTextLayout, fittedRect.height) {
-            val layout = lastTextLayout ?: return@LaunchedEffect
-            if (!fieldValue.selection.collapsed) return@LaunchedEffect
-            val cursorOffset = fieldValue.selection.end.coerceIn(0, layout.layoutInput.text.length)
-            val rect = layout.getCursorRect(cursorOffset)
-            val cursorMoved = kotlin.math.abs(rect.center.y - lastReportedCursorY) > 1f
-            val viewportResized = kotlin.math.abs(fittedRect.height - lastReportedCanvasH) > 1f
-            if (cursorMoved || viewportResized) {
-              lastReportedCursorY = rect.center.y
-              lastReportedCanvasH = fittedRect.height
-              onInlineCursorRectChange(rect)
-            }
-          }
-          BasicTextField(
-            value = fieldValue,
-            onValueChange = { next ->
-              val bounded =
-                if (next.text.length <= AutoPaginationLimits.MAX_TOTAL_CHARS) {
-                  next
-                } else {
-                  val clipped = next.text.take(AutoPaginationLimits.MAX_TOTAL_CHARS)
-                  TextFieldValue(clipped, TextRange(next.selection.end.coerceAtMost(clipped.length)))
-                }
-              val textChanged = bounded.text != fieldValue.text
-              val styledAnnotated =
-                if (textChanged) {
-                  val adj = TextSpanStyleEngine.adjustSpansForTextEdit(
-                    fieldValue.text, bounded.text, layer.richSpans, layer.isBold, layer.isItalic, layer.textRgb,
-                  )
-                  TextSpanStyleEngine.toAnnotatedString(bounded.text, adj, layer.isBold, layer.isItalic, layer.textRgb)
-                } else {
-                  annotatedText
-                }
-              fieldValue = bounded.copy(annotatedString = styledAnnotated)
-              if (textChanged) onInlineTextChange(bounded.text)
-            },
-            textStyle =
-              TextStyle(
-                color = textColor,
-                fontFamily = fontFamily,
-                fontSize = safeFontSp,
-                letterSpacing = safeLetterSp,
-                lineHeight = safeFontSp * layer.lineSpacingMult,
-                fontWeight = fontWeight,
-                fontStyle = fontStyle,
-                textAlign = textAlign,
-              ),
-            cursorBrush = SolidColor(primary),
-            onTextLayout = { layout ->
-              if (lastTextLayout != layout) lastTextLayout = layout
-            },
-            decorationBox = { innerTextField ->
-              Box(modifier = Modifier.fillMaxWidth()) {
-                if (fieldValue.text.isEmpty()) {
-                  Text(
-                    text = tr("Escribe aquí…", "Type here…"),
-                    color = textColor.copy(alpha = 0.42f),
-                    fontFamily = fontFamily,
-                    fontSize = safeFontSp,
-                    lineHeight = safeFontSp * layer.lineSpacingMult,
-                    fontStyle = FontStyle.Italic,
-                    textAlign = textAlign,
-                    modifier = Modifier.fillMaxWidth(),
-                  )
-                }
-                innerTextField()
-              }
-            },
-            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("input_inline_lienzo"),
-          )
-        } else if (layer.text.isNotBlank()) {
+        if (layer.text.isNotBlank()) {
           Text(
             text = annotatedText,
             color = textColor,

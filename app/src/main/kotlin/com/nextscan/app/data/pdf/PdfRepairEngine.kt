@@ -1,7 +1,6 @@
 package com.nextscan.app.data.pdf
 
 import com.nextscan.app.domain.model.PdfRepairReport
-import java.security.MessageDigest
 import java.util.Locale
 
 /**
@@ -43,7 +42,7 @@ object PdfRepairEngine {
         }
 
       if (!workingLatin.contains("%%EOF")) issues += "Cierre %%EOF ausente; se reconstruyó."
-      if (!Regex("""(?m)^xref\r?\n""").containsMatchIn(workingLatin)) {
+      if (PdfDocumentCoreEngine.findLastXrefTableIndex(workingLatin) < 0) {
         issues += "Tabla xref ausente o dañada; se recalculó por completo."
       }
 
@@ -140,7 +139,7 @@ object PdfRepairEngine {
       val endPad = if (cleanBody.endsWith("\n") || cleanBody.endsWith("\r")) "" else "\n"
       writeAscii("$id $gen obj${cleanBody}${endPad}endobj\n")
     }
-    val fileIdHex = sha256PrefixHex(out.toByteArray())
+    val fileIdHex = PdfDocumentCoreEngine.computePdfFileIdHex(out.toByteArray())
     val xrefOffset = out.size()
     val size = maxId + 1
     writeAscii("xref\n0 $size\n0000000000 65535 f \n")
@@ -152,27 +151,9 @@ object PdfRepairEngine {
     return out.toByteArray()
   }
 
-  /** Reescribe la tabla `xref` exacta a partir de offsets reales (reutilizable por motores de Fase 2). */
-  internal fun rebuildCleanXref(bytes: ByteArray, overrideRootId: Int? = null): ByteArray {
-    val raw = String(bytes, Charsets.ISO_8859_1)
-    val xrefIdx = Regex("""(?m)^xref\r?\n""").findAll(raw).lastOrNull()?.range?.first ?: -1
-    val bodyBytes = if (xrefIdx > 0) bytes.copyOfRange(0, xrefIdx) else bytes
-    val bodyStr = String(bodyBytes, Charsets.ISO_8859_1)
-    val rootId = overrideRootId ?: ROOT_REF_REGEX.find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: 1
-    val offsets = LinkedHashMap<Int, Int>()
-    for (m in Regex("""(?m)^(\d+)\s+\d+\s+obj\b""").findAll(bodyStr)) {
-      m.groupValues[1].toIntOrNull()?.let { offsets[it] = m.range.first }
-    }
-    val maxId = offsets.keys.maxOrNull() ?: return bytes
-    val fileIdHex = sha256PrefixHex(bodyBytes)
-    val sb = StringBuilder("xref\n0 ${maxId + 1}\n0000000000 65535 f \n")
-    for (id in 1..maxId) {
-      val off = offsets[id]
-      sb.append(if (off != null) String.format(Locale.US, "%010d 00000 n \n", off) else "0000000000 65535 f \n")
-    }
-    sb.append("trailer\n<< /Size ${maxId + 1} /Root $rootId 0 R /ID [<$fileIdHex> <$fileIdHex>] >>\nstartxref\n${bodyBytes.size}\n%%EOF\n")
-    return bodyBytes + sb.toString().toByteArray(Charsets.ISO_8859_1)
-  }
+  /** Reescribe la tabla `xref` exacta delegando en el núcleo unificado [PdfDocumentCoreEngine]. */
+  internal fun rebuildCleanXref(bytes: ByteArray, overrideRootId: Int? = null): ByteArray =
+    PdfDocumentCoreEngine.rebuildCleanXref(bytes, overrideRootId)
 
   private fun findMatchingEndObj(raw: String, fromIndex: Int): Int {
     var cursor = fromIndex
@@ -188,12 +169,5 @@ object PdfRepairEngine {
       }
     }
     return -1
-  }
-
-  private fun sha256PrefixHex(bytes: ByteArray): String {
-    val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-    val sb = StringBuilder(32)
-    for (i in 0 until 16) sb.append(String.format(Locale.US, "%02X", digest[i].toInt() and 0xFF))
-    return sb.toString()
   }
 }

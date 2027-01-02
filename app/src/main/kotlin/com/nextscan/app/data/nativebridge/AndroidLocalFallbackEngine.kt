@@ -6,10 +6,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.pdf.PdfRenderer
-import android.os.ParcelFileDescriptor
 import com.nextscan.app.data.pdf.LocalMultiPagePdfCompiler
 import com.nextscan.app.data.pdf.LocalPdfFallbackOperations
+import com.nextscan.app.data.pdf.PdfDocumentCoreEngine
 import com.nextscan.app.domain.model.DocumentQuadModel
 import com.nextscan.app.domain.model.EditablePdfPage
 import com.nextscan.app.domain.model.NormalizedCorner
@@ -85,20 +84,11 @@ class AndroidLocalFallbackEngine(
 
   override fun inspectPdfPageCount(pdfBytes: ByteArray): Result<Int> =
     runCatching {
-      val headerOk = pdfBytes.size >= 5 && String(pdfBytes.copyOfRange(0, minOf(1024, pdfBytes.size))).contains("%PDF-")
-      require(headerOk) { "El documento no tiene una cabecera PDF válida." }
+      require(PdfDocumentCoreEngine.isValidPdfHeader(pdfBytes)) { "El documento no tiene una cabecera PDF válida." }
       val rendererCount =
-        runCatching {
-          val tmp = File(cacheDir, "inspect_${System.nanoTime()}.pdf")
-          try {
-            tmp.writeBytes(pdfBytes)
-            ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-              PdfRenderer(pfd).use { it.pageCount }
-            }
-          } finally {
-            runCatching { tmp.delete() }
-          }
-        }.getOrDefault(0)
+        PdfDocumentCoreEngine.withTempPdfRenderer(cacheDir, pdfBytes, tempPrefix = "inspect") { it.pageCount }
+          .getOrNull()
+          ?: 0
       if (rendererCount > 0) return@runCatching rendererCount
       val structuralCount = Regex("/Type\\s*/Page\\b(?!s)").findAll(String(pdfBytes, Charsets.ISO_8859_1)).count()
       require(structuralCount > 0) { "No se encontraron páginas válidas dentro del PDF." }

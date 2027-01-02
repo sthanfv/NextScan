@@ -70,14 +70,13 @@ object PdfDocumentIntelligenceEngine {
     if (pdfBytes.isEmpty() || pdfBytes.size > MAX_INSPECT_FILE_BYTES) {
       return PdfDocumentIntelligenceSnapshot(pageCount = 0)
     }
-    val trailer = PdfRawObjectCodec.parseIndirectObjectsWithTrailer(pdfBytes)
-    val unpacked = PdfRawObjectCodec.unpackObjectStreams(trailer.objects)
-    val byNum = unpacked.associateBy { it.objNum }
-    val orderedPages = PdfPageTreeNavigator.collectOrderedPageObjects(byNum, trailer.rootRef)
+    val doc = PdfDocumentCoreEngine.openDocumentStructure(pdfBytes)
+    val byNum = doc.byNum
+    val orderedPages = doc.orderedPages
     val pageObjNumToIndex = LinkedHashMap<Int, Int>(orderedPages.size)
     orderedPages.forEachIndexed { idx, pageObj -> pageObjNumToIndex[pageObj.objNum] = idx }
 
-    val outlines = extractOutlines(byNum, trailer.rootRef, pageObjNumToIndex)
+    val outlines = extractOutlines(byNum, doc.trailer.rootRef, pageObjNumToIndex)
     val pagesText = PdfTextSearchExtractor.extractPagesText(byNum, orderedPages)
     val linksByPage = extractLinkHotspots(byNum, orderedPages, pageObjNumToIndex)
     return PdfDocumentIntelligenceSnapshot(
@@ -132,12 +131,10 @@ object PdfDocumentIntelligenceEngine {
     for ((pageIdx, pageObj) in orderedPages.withIndex()) {
       val annotRefs = resolveAnnotRefs(pageObj.headerPart, byNum)
       if (annotRefs.isEmpty()) continue
-      val box =
-        PdfPageTreeNavigator.findInheritedValue(pageObj.headerPart, byNum) { PdfPageTreeNavigator.extractBoxValues(it, "CropBox") }
-          ?: PdfPageTreeNavigator.findInheritedValue(pageObj.headerPart, byNum) { PdfPageTreeNavigator.extractBoxValues(it, "MediaBox") }
-          ?: doubleArrayOf(0.0, 0.0, 595.0, 842.0)
-      val pageW = (box[2] - box[0]).coerceAtLeast(1.0)
-      val pageH = (box[3] - box[1]).coerceAtLeast(1.0)
+      val box = PdfDocumentCoreEngine.resolvePageBoxPt(pageObj.headerPart, byNum, minDimPt = 1.0)
+      val pageW = box.widthPt
+      val pageH = box.heightPt
+      val boxTop = box.y0 + box.heightPt
       val hotspots = ArrayList<PdfInternalLinkHotspot>()
       for (annotNum in annotRefs) {
         if (hotspots.size >= MAX_LINKS_PER_PAGE) break
@@ -147,8 +144,8 @@ object PdfDocumentIntelligenceEngine {
         val targetPage = resolveDestinationPage0Based(annotHeader, byNum, pageIndexByObjNum)
         val httpsUrl = if (targetPage == null) resolveSafeHttpsUri(annotHeader, byNum) else null
         if (targetPage == null && httpsUrl == null) continue
-        val xNorm = ((rect[0] - box[0]) / pageW).toFloat().coerceIn(0f, 0.99f)
-        val yNorm = ((box[3] - rect[3]) / pageH).toFloat().coerceIn(0f, 0.99f)
+        val xNorm = ((rect[0] - box.x0) / pageW).toFloat().coerceIn(0f, 0.99f)
+        val yNorm = ((boxTop - rect[3]) / pageH).toFloat().coerceIn(0f, 0.99f)
         val wNorm = ((rect[2] - rect[0]) / pageW).toFloat().coerceIn(0.02f, 1f - xNorm)
         val hNorm = ((rect[3] - rect[1]) / pageH).toFloat().coerceIn(0.015f, 1f - yNorm)
         hotspots.add(
