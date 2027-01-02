@@ -1,6 +1,6 @@
 # NextScan
 
-![Estado](https://img.shields.io/badge/versión-v2.7.2-2563EB?style=flat-square)
+![Estado](https://img.shields.io/badge/versión-v2.7.3-2563EB?style=flat-square)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--37)-3DDC84?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=flat-square)
@@ -9,7 +9,7 @@
 
 **NextScan** (`com.nextscan.app`) es un **escáner de documentos, visor HD, OCR offline y editor PDF 100 % local y bilingüe (Español / Inglés)** diseñado para funcionar con fluidez incluso en **teléfonos antiguos, con poca RAM, tablets o cámaras con lentes sucias, rayadas o poca luz**.
 
-> **Estado actual:** **Versión `v2.7.2` (`versionCode = 53`) — Negrita/cursiva multi-peso real (`FontListFontFamily`) y botón «Aa» de mayúsculas/minúsculas por fragmento, arrastre translúcido de párrafos (sin losa blanca opaca al reubicarlos), posicionador inteligente libre de colisiones entre barra flotante/sujetador/rotación (`ComposerSmartPlacement`), cabecera `360 dp` pulida y prioridad alta al abrir PDFs externos (`application/pdf`, `application/x-pdf` y `.pdf` como `octet-stream`).** Consulta también la lista de cierre pre-lanzamiento en [`docs/AUDITORIA_BRECHAS_RELEASE_PUBLICO.md`](docs/AUDITORIA_BRECHAS_RELEASE_PUBLICO.md).
+> **Estado actual:** **Versión `v2.7.3` (`versionCode = 54`) — Guardado 100 % vectorial puro en rotación libre de imágenes/firmas/sellos y escala parcial de texto (`F-1`, con paridad nativa Rust + compositor estructural Kotlin sin rasterizar PDFs), doble fuente TrueType real (`Regular` + `Bold` + cursiva oblicua `0.2126`) en tramos enriquecidos (`F-2`), negrita/cursiva multi-peso y botón «Aa» por fragmento, arrastre translúcido de párrafos y posicionador inteligente libre de colisiones.** Consulta también la lista de cierre pre-lanzamiento en [`docs/AUDITORIA_BRECHAS_RELEASE_PUBLICO.md`](docs/AUDITORIA_BRECHAS_RELEASE_PUBLICO.md).
 
 Combina una interfaz nativa **Content-First** con **Skin Adaptativo «Mica / Cristal»** (desenfoque GPU real vía **Haze `1.7.3`** en Android 12+, degradado Mica ligero en equipos modestos y modo plano ante ahorro de batería en **Kotlin + Jetpack Compose Material 3**) y un **backend resiliente de concurrencia controlada** (`ProcessingScheduler` + `ResilientScanEngine`) respaldado por el **núcleo nativo Rust (`nextscan-core`, alineado a páginas ELF de 16 KB)**, **OCR 100 % local (`Tesseract4Android`)** y un **compilador PDF multipágina en *streaming*** (`LocalMultiPagePdfCompiler`).
 

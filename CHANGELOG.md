@@ -4,6 +4,13 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.7.3] - 2027-01-02
+
+### Mejorado
+- **Documentos siempre nítidos y ligeros al girar sellos, firmas o fotos:** al rotar una imagen, firma o sello, o al cambiar el tamaño de una palabra suelta, tus PDFs ahora se guardan manteniendo intacto el texto seleccionable, la nitidez original y un peso mínimo sin convertir la hoja en imagen.
+- **Fuentes descargadas fieles también en negrita y cursiva:** al resaltar palabras o frases en negrita o cursiva usando tus fuentes instaladas o descargadas, el archivo guardado conserva exactamente la misma tipografía elegida en lugar de cambiarla por una letra estándar.
+- **Firma y fecha alineadas al girar:** cuando rotas una firma que incluye fecha, ambas giran juntas como una sola pieza exactamente igual que en pantalla.
+
 ## [2.7.2] - 2027-01-02
 
 ### Corregido
@@ -529,6 +536,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sthanfv/NextScan/compare/v1.6.4...v1.7.0
 [1.6.4]: https://github.com/sthanfv/NextScan/compare/v1.6.3...v1.6.4
+[2.7.3]: https://github.com/sthanfv/NextScan/compare/v2.7.2...v2.7.3
 [2.7.2]: https://github.com/sthanfv/NextScan/compare/v2.7.1...v2.7.2
 [2.7.1]: https://github.com/sthanfv/NextScan/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/sthanfv/NextScan/compare/v2.6.7...v2.7.0

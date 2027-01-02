@@ -127,7 +127,7 @@ class NextScanStudioSurfaceAndContextualUxTest {
     composeRule.onNodeWithTag("btn_pill_editar").assert(hasText("Editar"))
 
     composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-    composeRule.waitForIdle()
+    composeRule.waitUntil(timeoutMillis = 5_000L) { dismissed == 1 }
     assertEquals("El segundo Back debe cerrar el estudio de hojas", 1, dismissed)
   }
 

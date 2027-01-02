@@ -2466,4 +2466,31 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
   2. Recompilar `libnextscan_core.so` (`arm64-v8a` y `armeabi-v7a`) con `.\scripts\build_rust_android.ps1`.
   3. Subir versión a `2.7.3` (`versionCode = 54`) en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md` y `app/src/main/assets/CHANGELOG.md`, y ejecutar `.\gradlew.bat verifyAll :app:assembleRelease`.
 
+---
+
+## Cierre Release oficial — NextScan `v2.7.3` (`versionCode = 54`, 2027-01-02)
+
+### Qué cambió y por qué
+- **Integración verificada de F-1 (`806e997`) + F-2 (`0179d3f`) desde `origin/main`:**
+  - **F-1 — Paridad 100 % vectorial en rotación y escala parcial:** `font_scale` (`"sc"`) en `pdf_rich_spans.rs`/`pdf_rich_spans_layout.rs`, matrices `cm` centradas en `pdf_direct_edit.rs`, `pdf_stamp.rs` (firma + fecha solidarias) y `pdf_shapes.rs`, sonda `nativeGetVectorCapabilities()` y compositor estructural no destructivo en Kotlin (`LocalPdfStructuralOverlayComposer.kt`) sin rasterizar jamás páginas a JPEG.
+  - **F-2 — Tipografía TrueType dual real (`Regular` + `Bold` + cursiva `0.2126`):** `PdfFontCatalogManager.hasDistinctBoldFont`, `customBoldTtfBytes` en `DirectEditModels.kt` / `PageComposerModels.kt`, `loadDualFontBytes` en `DirectStudioFontActions.kt`, `apply_rich_text_box_with_spans_dual_font_on_pdf` en `pdf_rich_spans.rs`, bit `0x10` (`0x1F` total) + `nativeApplyRichTextBoxSpannedDualFontOnPdf` en `jni_vector_ext.rs` y protección explícita con `includedescriptorclasses` en `app/proguard-rules.pro` (39 métodos JNI cubiertos).
+- **Compilación nativa real y pruebas:**
+  - Recompilados ambos binarios `libnextscan_core.so` con Android NDK `27.2.12479018` (`.\scripts\build_rust_android.ps1`), integrando F-1 + F-2 en `arm64-v8a` y `armeabi-v7a`.
+  - Corregida espera asíncrona no determinista en `NextScanStudioSurfaceAndContextualUxTest.kt:131` (`waitUntil(5_000L) { dismissed == 1 }` en lugar de `waitForIdle()` tras el `flushAndWait` en `Dispatchers.IO` de `handleDismissStudioSafely`).
+- **Versionado y documentación sincronizados:**
+  - `version.properties` (`2.7.3` / `VERSION_CODE = 54`), `rust/nextscan-core/Cargo.toml` (`2.7.3`), `CHANGELOG.md` y `app/src/main/assets/CHANGELOG.md` (idénticos byte a byte, `SHA-256: C78AF45B37CBC5ACAEB4162AFC0B8F434A0CA012912A6C07BB110381CD9F8989`, lenguaje cotidiano sin jerga ni marcas externas), `README.md`, `ARCHITECTURE.md` y `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Sin loops ADB ni capturas:** verificación manual delegada al usuario actualizando directo desde el actualizador integrado de NextScan.
+- **Límites inmutables preservados:** `≤ 400` líneas por `.kt`/`.rs` (`src/`), `0` `;` en Kotlin, `0` `.unwrap()`/`.expect()` en Rust `src/`, objetivos táctiles `≥ 48 dp` y cero referencias a marcas externas.
+
+### Estado actual del sistema
+- **Versión publicada:** `2.7.3` (`versionCode = 54`) — GitHub Release oficial: `https://github.com/sthanfv/NextScan/releases/tag/v2.7.3`.
+- **Rust nativo:**
+  - `cargo clippy --all-targets -- -D warnings`: ✅ **`0` advertencias / `0` errores**.
+  - `cargo test`: ✅ **`22 / 22` pruebas reales aprobadas** (incluidas `f1_vectorial_puro_font_scale_y_rotacion_libre_imagen_firma_sello_conserva_texto`, `f2_tramos_doble_fuente_ttf_incrusta_regular_y_bold_y_cursiva_con_sesgo` y `f2_fuente_unica_sin_bold_conserva_contraste_negrita`).
+  - Binarios compilados: `app/src/main/jniLibs/arm64-v8a/libnextscan_core.so` (`2 189 888` B), `app/src/main/jniLibs/armeabi-v7a/libnextscan_core.so` (`1 402 340` B).
+- **Android / Gradle:** `verifyAll :app:assembleRelease` (`task-778`) + `:app:testDebugUnitTest --tests "com.nextscan.app.NextScanStudioSurfaceAndContextualUxTest" :app:lintDebug :app:assembleRelease` (`task-791`): ✅ `:detekt-rules:test`, `:app:detekt` **`0` incidencias**, `:app:lintDebug` y `:app:lintVitalRelease` limpios, **`371 / 371` pruebas aprobadas**.
+- **APK Release firmado (`CN=sthanfv`):** `app/build/outputs/apk/release/app-release.apk` (`23 399 263` bytes), `SHA-256: 2ADD88FBF1F3E9EE7BF46C4776C6883768798AFA407BCB1AC6CD2C6573B6FA0B`.
+
 
