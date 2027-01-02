@@ -3,6 +3,7 @@ package com.nextscan.app.ui.components
 import androidx.compose.ui.text.TextRange
 import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.domain.model.TextSpanStyleEngine
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -171,6 +172,69 @@ internal object ComposerInlineSpanActions {
         setFontScale = 1.0f,
       )
     return autoFitTextBoxToContent(layer.copy(richSpans = nextSpans))
+  }
+
+  /**
+   * Rota mayúsculas/minúsculas (`MAYÚSCULAS → minúsculas → Tipo Título → MAYÚSCULAS`) únicamente
+   * sobre el fragmento seleccionado (o en toda la caja si el cursor está colapsado), preservando
+   * los tramos `richSpans` y devolviendo el rango seleccionado actualizado.
+   */
+  fun cycleCase(layer: PageComposerLayer.TextBox, selection: TextRange): Pair<PageComposerLayer.TextBox, TextRange> {
+    if (layer.text.isEmpty()) return layer to selection
+    if (!hasActiveRange(layer, selection)) {
+      val nextText = cycleSpanishCase(layer.text)
+      val nextSpans =
+        if (nextText.length == layer.text.length) {
+          layer.richSpans
+        } else {
+          TextSpanStyleEngine.adjustSpansForTextEdit(
+            layer.text, nextText, layer.richSpans, layer.isBold, layer.isItalic, layer.textRgb,
+          )
+        }
+      return autoFitTextBoxToContent(layer.copy(text = nextText, richSpans = nextSpans)) to selection
+    }
+    val s = selection.min.coerceIn(0, layer.text.length)
+    val e = selection.max.coerceIn(0, layer.text.length)
+    val sub = layer.text.substring(s, e)
+    val transformed = cycleSpanishCase(sub)
+    val nextText = layer.text.substring(0, s) + transformed + layer.text.substring(e)
+    val nextSpans =
+      if (transformed.length == sub.length) {
+        layer.richSpans
+      } else {
+        TextSpanStyleEngine.adjustSpansForTextEdit(
+          layer.text, nextText, layer.richSpans, layer.isBold, layer.isItalic, layer.textRgb,
+        )
+      }
+    val nextSel = TextRange(s, (s + transformed.length).coerceIn(0, nextText.length))
+    return autoFitTextBoxToContent(layer.copy(text = nextText, richSpans = nextSpans)) to nextSel
+  }
+
+  private fun cycleSpanishCase(input: String): String {
+    if (input.isBlank()) return input
+    val es = Locale.forLanguageTag("es-ES")
+    val upper = input.uppercase(es)
+    val lower = input.lowercase(es)
+    return when {
+      input == upper -> lower
+      input == lower -> toSpanishTitleCase(lower, es)
+      else -> upper
+    }
+  }
+
+  private fun toSpanishTitleCase(lowerText: String, locale: Locale): String {
+    val sb = StringBuilder(lowerText.length)
+    var capNext = true
+    for (ch in lowerText) {
+      if (ch.isLetterOrDigit()) {
+        sb.append(if (capNext) ch.titlecaseChar() else ch)
+        capNext = false
+      } else {
+        sb.append(ch)
+        capNext = ch.isWhitespace() || ch in "-_/(\"«¿¡"
+      }
+    }
+    return sb.toString().ifEmpty { lowerText.uppercase(locale) }
   }
 
   const val MIN_QUICK_SCALE = 0.70f

@@ -64,6 +64,7 @@ internal fun OffsetPlacementHandle(
   onDragStateChange: (Boolean) -> Unit,
   onDragDeltaPx: (Float, Float) -> Unit,
   testTag: String = "manija_precision_desplazada",
+  placement: OffsetHandlePlacement? = null,
 ) {
   val density = LocalDensity.current
   val touchSizeDp = 48.dp
@@ -72,32 +73,22 @@ internal fun OffsetPlacementHandle(
   val stemGapPx = with(density) { 48.dp.toPx() }
   val edgeMarginPx = with(density) { 6.dp.toPx() }
 
-  val targetCenterX = targetLeftPx + targetWidthPx * 0.5f
-  val targetCenterY = targetTopPx + targetHeightPx * 0.5f
-  val targetBottom = targetTopPx + targetHeightPx
-  val targetRight = targetLeftPx + targetWidthPx
-  val maxW = if (containerWidthPx > 0f) containerWidthPx else targetRight + stemGapPx + touchRadiusPx * 2f
-
-  val canPlaceBelow = (targetBottom + stemGapPx + touchRadiusPx) <= (containerHeightPx - edgeMarginPx)
-  val canPlaceAbove = (targetTopPx - stemGapPx - touchRadiusPx) >= edgeMarginPx
-  val canPlaceRight = (targetRight + stemGapPx + touchRadiusPx) <= (maxW - edgeMarginPx)
-  val canPlaceLeft = (targetLeftPx - stemGapPx - touchRadiusPx) >= edgeMarginPx
-
-  val (anchorX, anchorY, rawHandleX, rawHandleY) =
-    when {
-      canPlaceBelow -> listOf(targetCenterX, targetBottom, targetCenterX, targetBottom + stemGapPx)
-      canPlaceAbove -> listOf(targetCenterX, targetTopPx, targetCenterX, targetTopPx - stemGapPx)
-      canPlaceRight -> listOf(targetRight, targetCenterY, targetRight + stemGapPx, targetCenterY)
-      canPlaceLeft -> listOf(targetLeftPx, targetCenterY, targetLeftPx - stemGapPx, targetCenterY)
-      else -> listOf(targetCenterX, targetTopPx, targetCenterX, edgeMarginPx + touchRadiusPx)
-    }
-
-  val minX = edgeMarginPx + touchRadiusPx
-  val maxX = (maxW - edgeMarginPx - touchRadiusPx).coerceAtLeast(minX)
-  val minY = edgeMarginPx + touchRadiusPx
-  val maxY = (containerHeightPx - edgeMarginPx - touchRadiusPx).coerceAtLeast(minY)
-  val handleCenterX = rawHandleX.coerceIn(minX, maxX)
-  val handleCenterY = rawHandleY.coerceIn(minY, maxY)
+  val resolved =
+    placement ?: computeOffsetHandlePlacement(
+      targetLeftPx = targetLeftPx,
+      targetTopPx = targetTopPx,
+      targetWidthPx = targetWidthPx,
+      targetHeightPx = targetHeightPx,
+      containerWidthPx = containerWidthPx,
+      containerHeightPx = containerHeightPx,
+      touchRadiusPx = touchRadiusPx,
+      stemGapPx = stemGapPx,
+      edgeMarginPx = edgeMarginPx,
+    )
+  val anchorX = resolved.anchorX
+  val anchorY = resolved.anchorY
+  val handleCenterX = resolved.centerX
+  val handleCenterY = resolved.centerY
 
   Canvas(modifier = Modifier.fillMaxSize()) {
     drawLine(

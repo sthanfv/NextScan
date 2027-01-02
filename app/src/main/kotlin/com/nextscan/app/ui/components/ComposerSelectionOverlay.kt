@@ -207,23 +207,36 @@ internal fun ComposerSelectionOverlay(
         }
       }
 
-      val isCompactTarget = widthPx < with(density) { 120.dp.toPx() } || heightPx < with(density) { 52.dp.toPx() }
-      if (isCompactTarget) {
+      val showRotationHandle = !isLocked && supportsTwoFingerTransform(selectedLayer) && onRotateLayerToDeg != null
+      val rotationRect =
+        if (showRotationHandle) {
+          computeRotationHandleBounds(
+            boxLeftPx = leftPx, boxTopPx = topPx, boxWidthPx = widthPx, boxHeightPx = heightPx,
+            containerWidthPx = containerWidthPx, currentAngleDeg = rotationDeg,
+            hitHalfPx = hitHalfPx, stemGapPx = with(density) { 30.dp.toPx() },
+            badgeOffsetX = with(density) { 26.dp.toPx() }, badgeWidthPx = with(density) { 54.dp.toPx() },
+          )
+        } else null
+      val isCompactTarget = widthPx < with(density) { 160.dp.toPx() } || heightPx < with(density) { 68.dp.toPx() }
+      val offsetPlacement =
+        if (isCompactTarget) {
+          computeOffsetHandlePlacement(
+            targetLeftPx = leftPx, targetTopPx = topPx, targetWidthPx = widthPx, targetHeightPx = heightPx,
+            containerWidthPx = containerWidthPx, containerHeightPx = containerHeightPx,
+            touchRadiusPx = with(density) { 24.dp.toPx() }, stemGapPx = with(density) { 48.dp.toPx() },
+            edgeMarginPx = with(density) { 6.dp.toPx() }, avoidRects = listOfNotNull(rotationRect),
+          )
+        } else null
+      if (offsetPlacement != null) {
         OffsetPlacementHandle(
-          targetLeftPx = leftPx,
-          targetTopPx = topPx,
-          targetWidthPx = widthPx,
-          targetHeightPx = heightPx,
-          containerHeightPx = containerHeightPx,
-          containerWidthPx = containerWidthPx,
-          accentColor = primary,
-          onDragStateChange = onMoveDragStateChange,
-          onDragDeltaPx = onMoveDeltaPx,
-          testTag = "manija_corrector_pdf",
+          targetLeftPx = leftPx, targetTopPx = topPx, targetWidthPx = widthPx, targetHeightPx = heightPx,
+          containerHeightPx = containerHeightPx, containerWidthPx = containerWidthPx,
+          accentColor = primary, onDragStateChange = onMoveDragStateChange, onDragDeltaPx = onMoveDeltaPx,
+          testTag = "manija_corrector_pdf", placement = offsetPlacement,
         )
       }
 
-      if (supportsTwoFingerTransform(selectedLayer) && onRotateLayerToDeg != null) {
+      if (showRotationHandle && onRotateLayerToDeg != null) {
         ComposerRotationEdgeHandle(
           layerId = selectedLayer.id,
           currentAngleDeg = effectiveLayerRotationDeg(selectedLayer),
@@ -244,45 +257,40 @@ internal fun ComposerSelectionOverlay(
           },
         )
       }
+      val forbiddenRects = listOfNotNull(rotationRect, offsetPlacement?.occupiedRect)
+      ComposerFloatingActionPill(
+        selectedLayer = selectedLayer, isInteracting = isInteracting, isLocked = isLocked,
+        hasDetectedText = hasDetectedText, selectionMode = selectionMode,
+        canBringForward = floatingActions.canBringForward, canSendBackward = floatingActions.canSendBackward,
+        targetLeftPx = leftPx, targetTopPx = topPx, targetWidthPx = widthPx, targetHeightPx = heightPx,
+        containerWidthPx = containerWidthPx, containerHeightPx = containerHeightPx,
+        onEditText = floatingActions.onEditText, onOpenStyle = floatingActions.onOpenStyle,
+        onSelectMode = floatingActions.onSelectMode, onSelectAllPageText = floatingActions.onSelectAllPageText,
+        onDuplicate = floatingActions.onDuplicate, onDelete = floatingActions.onDelete,
+        onToggleLock = floatingActions.onToggleLock, onBringForward = floatingActions.onBringForward,
+        onSendBackward = floatingActions.onSendBackward, onStartMultiSelect = floatingActions.onStartMultiSelect,
+        onOpenPosition = floatingActions.onOpenPosition, preferBelow = showRotationHandle, forbiddenRects = forbiddenRects,
+      )
     }
-
-    ComposerFloatingActionPill(
-      selectedLayer = selectedLayer,
-      isInteracting = isInteracting,
-      isLocked = isLocked,
-      hasDetectedText = hasDetectedText,
-      selectionMode = selectionMode,
-      canBringForward = floatingActions.canBringForward,
-      canSendBackward = floatingActions.canSendBackward,
-      targetLeftPx = leftPx,
-      targetTopPx = topPx,
-      targetWidthPx = widthPx,
-      targetHeightPx = heightPx,
-      containerWidthPx = containerWidthPx,
-      containerHeightPx = containerHeightPx,
-      onEditText = floatingActions.onEditText,
-      onOpenStyle = floatingActions.onOpenStyle,
-      onSelectMode = floatingActions.onSelectMode,
-      onSelectAllPageText = floatingActions.onSelectAllPageText,
-      onDuplicate = floatingActions.onDuplicate,
-      onDelete = floatingActions.onDelete,
-      onToggleLock = floatingActions.onToggleLock,
-      onBringForward = floatingActions.onBringForward,
-      onSendBackward = floatingActions.onSendBackward,
-      onStartMultiSelect = floatingActions.onStartMultiSelect,
-      onOpenPosition = floatingActions.onOpenPosition,
-      preferBelow = isRotatable && onRotateLayerToDeg != null && !isLocked,
-    )
+    if (isLocked) {
+      ComposerFloatingActionPill(
+        selectedLayer = selectedLayer, isInteracting = isInteracting, isLocked = true,
+        hasDetectedText = hasDetectedText, selectionMode = selectionMode,
+        canBringForward = floatingActions.canBringForward, canSendBackward = floatingActions.canSendBackward,
+        targetLeftPx = leftPx, targetTopPx = topPx, targetWidthPx = widthPx, targetHeightPx = heightPx,
+        containerWidthPx = containerWidthPx, containerHeightPx = containerHeightPx,
+        onEditText = floatingActions.onEditText, onOpenStyle = floatingActions.onOpenStyle,
+        onSelectMode = floatingActions.onSelectMode, onSelectAllPageText = floatingActions.onSelectAllPageText,
+        onDuplicate = floatingActions.onDuplicate, onDelete = floatingActions.onDelete,
+        onToggleLock = floatingActions.onToggleLock, onBringForward = floatingActions.onBringForward,
+        onSendBackward = floatingActions.onSendBackward, onStartMultiSelect = floatingActions.onStartMultiSelect,
+        onOpenPosition = floatingActions.onOpenPosition, preferBelow = false,
+      )
+    }
   }
 }
 
-/** Posición calculada en píxeles para la cápsula flotante contextual. */
-internal data class FloatingPillPlacement(val xPx: Float, val yPx: Float)
-
-/**
- * Calcula dónde anclar la cápsula flotante sin tapar el membrete superior ni salirse del lienzo:
- * prioriza arriba si hay espacio, luego abajo, y si la capa ocupa casi toda la hoja se fija al pie.
- */
+/** Delega al posicionador inteligente libre de colisiones manteniendo compatibilidad de firma. */
 internal fun computeFloatingPillPlacement(
   targetLeftPx: Float,
   targetTopPx: Float,
@@ -295,21 +303,9 @@ internal fun computeFloatingPillPlacement(
   gapPx: Float,
   edgeMarginPx: Float,
   preferBelow: Boolean = false,
-): FloatingPillPlacement {
-  val spaceAbove = targetTopPx - edgeMarginPx
-  val spaceBelow = containerHeightPx - (targetTopPx + targetHeightPx) - edgeMarginPx
-  val pillY =
-    when {
-      preferBelow && spaceBelow >= pillHeightPx + gapPx -> targetTopPx + targetHeightPx + gapPx
-      !preferBelow && spaceAbove >= pillHeightPx + gapPx -> targetTopPx - pillHeightPx - gapPx
-      spaceBelow >= pillHeightPx + gapPx -> targetTopPx + targetHeightPx + gapPx
-      spaceAbove >= pillHeightPx + gapPx -> targetTopPx - pillHeightPx - gapPx
-      else -> (containerHeightPx - pillHeightPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
-    }
-  val centerX = targetLeftPx + targetWidthPx * 0.5f
-  val maxX = (containerWidthPx - pillWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
-  return FloatingPillPlacement(
-    xPx = (centerX - pillWidthPx * 0.5f).coerceIn(edgeMarginPx, maxX),
-    yPx = pillY.coerceIn(edgeMarginPx, (containerHeightPx - pillHeightPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)),
+  forbiddenRects: List<Rect> = emptyList(),
+): FloatingPillPlacement =
+  computeSmartFloatingPillPlacement(
+    targetLeftPx, targetTopPx, targetWidthPx, targetHeightPx, pillWidthPx, pillHeightPx,
+    containerWidthPx, containerHeightPx, gapPx, edgeMarginPx, preferBelow, forbiddenRects,
   )
-}

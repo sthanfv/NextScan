@@ -77,6 +77,7 @@ internal fun ComposerFragmentQuickBar(
   onResetScale: () -> Unit,
   onIncreaseScale: () -> Unit,
   onSelectColor: (Int) -> Unit = {},
+  onCycleCase: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   var showColorPalette by remember { mutableStateOf(false) }
@@ -158,6 +159,17 @@ internal fun ComposerFragmentQuickBar(
                 .testTag("btn_quick_frag_italic"),
           ) {
             Icon(Icons.Rounded.FormatItalic, contentDescription = null, modifier = Modifier.size(20.dp))
+          }
+
+          if (onCycleCase != null) {
+            val caseDesc = tr("Cambiar mayúsculas o minúsculas del fragmento", "Toggle uppercase or lowercase for selection")
+            FilledTonalIconButton(
+              onClick = onCycleCase,
+              colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = scheme.surfaceContainerHigh, contentColor = scheme.onSurface),
+              modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = caseDesc }.testTag("btn_quick_frag_case"),
+            ) {
+              Text(text = "Aa", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Clip)
+            }
           }
 
           QuickBarDivider(scheme.outlineVariant.copy(alpha = 0.7f))

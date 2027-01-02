@@ -2353,3 +2353,37 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
   - `M2012K11AG` (`4e948b6b`, `arm64-v8a`, `1080×2400`): instalación `Success` (`versionCode=52`, `versionName=2.7.1`) y `MainActivity` viva (`PID 21150`; teléfono con pantalla de bloqueo activa `mDreamingLockscreen=true`).
 - **Notas `v2.7.0` saneadas:** actualizada la descripción en GitHub Releases (`Diseño más limpio y despejado`) preservando su `SHA-256`.
 - **Observación menor para `v2.7.2`:** en `SM_G610F` (`720×1280`), el botón `?` en el extremo derecho de la fila secundaria con scroll horizontal de `PageComposerHeaderBar` queda ligeramente pegado/recortado al borde derecho.
+
+---
+
+## Cierre Release oficial — NextScan `v2.7.2` (`versionCode = 53`, 2027-01-02)
+
+### Qué cambió y por qué
+1. **Negrita, cursiva y mayúsculas/minúsculas (`Aa`) reales por palabra o frase:**
+   - **Causa raíz:** `PdfFontCatalogManager.loadComposeFontFamily` devolvía `FontFamily(Typeface)` (`LoadedFontFamily` de un solo peso), que en Jetpack Compose ignora `FontWeight.Bold` y `FontStyle.Italic` dentro de `AnnotatedString` (`SpanStyle`). Además, `ComposerFocusedTextCard` inicializaba `fieldValue` con selección colapsada al final del texto sobrescribiendo cualquier `inlineSelection` previa al montar.
+   - **Solución:** `PdfFontCatalogManager.kt` construye ahora `FontFamily(List<Font>)` real (`FontListFontFamily`) con caché `composeFamilyLru(16)` registrando `Normal` + `Bold` distintos para `Arimo`, `Tinos` y `Carlito`, y únicamente `Normal` para `Cousine`/fuentes sin Bold separado para síntesis automática real. `ComposerFocusedTextCard.kt` respeta `inlineSelection` al inicializar y fija `FontSynthesis.All`. `ComposerInlineSpanActions.kt` añade `cycleCase` (`MAYÚSCULAS → minúsculas → Tipo Título → MAYÚSCULAS`) con `Locale("es-ES")`, expuesto como botón `btn_quick_frag_case` (`Aa`, `≥ 48 dp`) en `ComposerFragmentQuickBar.kt` y reutilizado en `ComposerInlineFormatBar.kt`. `DirectPageStudioDialog.kt` cambia `forceBold = true` a `forceBold = null` para alternar negrita en `RangeSelectionActionBar`, y `DirectStudioRangeActions.kt` ensancha `+14 %` una palabra parcial de un solo renglón en negrita para no partirla en 2 líneas.
+2. **Arrastre translúcido y separación real de parche de origen:**
+   - `DirectStudioFontActions.kt`: añadida `hasMovedFromOriginBounds(tb)` (`> 0.012f`); en `expandOriginEraseLayers`, el párrafo reubicado mantiene `erasePatch` opaco en `originBounds` pero exporta el cuadro movido con `coverBackground = false` para no tapar otros textos con blanco.
+   - `ComposerLayerNode.kt` y `DirectStudioCanvas.kt`: añadido `isDraggingLayer = isSelected && isInteracting`; durante el arrastre aplica `alpha = 0.82f` y desactiva el fondo opaco (`showOpaqueCover = layer.coverBackground && !isDraggingLayer && !hasMovedFromOriginBounds(layer)`).
+3. **Posicionamiento inteligente libre de colisiones (Barra flotante + Sujetador + Rotación + Orillas):**
+   - Creado `ComposerSmartPlacement.kt` (`220` líneas, `0` `;`) con `OffsetHandlePlacement`, `computeRotationHandleBounds`, `computeOffsetHandlePlacement` y `computeSmartFloatingPillPlacement`.
+   - Conectado en `PrecisionPlacementHandle.kt`, `ComposerSelectionOverlay.kt` (umbral ampliado `< 160 dp` / `< 68 dp`, calcula primero `rotationRect`, luego `offsetPlacement` evitándola y pasa ambos como `forbiddenRects`) y `ComposerFloatingActionPill.kt`. La papelera permanece integrada solo en la barra flotante.
+4. **Cabecera `360 dp` pulida y prioridad «Abrir con» para PDFs externos:**
+   - `PageComposerHeaderBar.kt`: `padding(start = 8.dp, end = 12.dp, bottom = 4.dp)` en la fila secundaria compacta y `.sizeIn(minWidth = 48.dp, minHeight = 48.dp)` explícito en `btn_composer_guia`.
+   - `AndroidManifest.xml`: `intent-filter` con prioridad `999` (`content` + respaldo para `application/pdf` y `application/x-pdf`) y `950` (`application/octet-stream` con `pathPattern` `.*\.pdf` / `.*\.PDF`).
+   - `IncomingIntentParser.kt`: admite `application/octet-stream` solo cuando la URI termina en `.pdf` (rechazando `text/html` y `.bin` sin mutar `intent.action`).
+
+### Archivos afectados principales
+- **Producción Kotlin:** `PdfFontCatalogManager.kt`, `ComposerInlineSpanActions.kt`, `ComposerFragmentQuickBar.kt`, `ComposerFocusedTextCard.kt`, `ComposerInlineFormatBar.kt`, `DirectPageStudioDialog.kt`, `DirectStudioRangeActions.kt`, `DirectStudioFontActions.kt`, `ComposerLayerNode.kt`, `DirectStudioCanvas.kt`, `ComposerSmartPlacement.kt` (nuevo), `PrecisionPlacementHandle.kt`, `ComposerSelectionOverlay.kt`, `ComposerFloatingActionPill.kt`, `PageComposerHeaderBar.kt`, `IncomingIntentParser.kt`.
+- **Manifiesto y versionado:** `app/src/main/AndroidManifest.xml`, `version.properties` (`2.7.2` / `VERSION_CODE = 53`), `rust/nextscan-core/Cargo.toml` (`2.7.2`).
+- **Pruebas:** `NextScanSmartControlsAndBoldV272Test.kt` (nuevo, 3 pruebas).
+- **Documentación:** `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` (idénticos byte a byte, `SHA-256: 66A0466E39714F3B31E7E121D7D4A2F38B57ACA89865D5C15B080F549F5CAA19`), `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Ahorro estricto de tokens:** sin loops de `uiautomator dump` ni capturas ADB en esta ronda; el usuario verificará visualmente actualizando directo desde el actualizador integrado de NextScan.
+- **Cero regresiones arquitectónicas:** todos los archivos modificados/nuevos cumplen `≤ 400` líneas, `0` `;` en Kotlin, `≥ 48 dp` táctil, 100 % bilingüe ES/EN y cero menciones a marcas externas.
+
+### Estado actual del sistema
+- **Versión publicada:** `2.7.2` (`versionCode = 53`) — GitHub Release oficial: `https://github.com/sthanfv/NextScan/releases/tag/v2.7.2`.
+- **Validación Gradle:** `verifyAll :app:assembleRelease` (`task-658`) + `:app:testDebugUnitTest --tests "com.nextscan.app.NextScanSmartControlsAndBoldV272Test" :app:lintDebug :app:assembleRelease` (`task-671`): ✅ `:detekt-rules:test`, `:app:detekt` **`0` incidencias**, `:app:lintDebug` y `:app:lintVitalRelease` limpios, **`353 / 353` pruebas aprobadas** (`NextScanSmartControlsAndBoldV272Test` `3/3`).
+- **APK Release firmado (`CN=sthanfv`):** `app/build/outputs/apk/release/app-release.apk` (`23 382 651` bytes), `SHA-256: DE83AB3624D573EE1EAB44ABFC9EBAF895D0A673772CF624871DDB23B2E5472C`.

@@ -203,7 +203,7 @@ internal fun ComposerInlineFormatBar(
               hasCopiedStyle = hasCopiedStyle,
               onToggleBullets = { onUpdateTextBox(true) { autoFitTextBoxToContent(it.copy(text = toggleBulletLines(it.text))) } },
               onToggleNumbered = { onUpdateTextBox(true) { autoFitTextBoxToContent(it.copy(text = toggleNumberedLines(it.text))) } },
-              onCycleCase = { onUpdateTextBox(true) { it.copy(text = cycleTextCase(it.text)) } },
+              onCycleCase = { onUpdateTextBox(true) { ComposerInlineSpanActions.cycleCase(it, inlineSelection).first } },
               onInsertDate = { expandedTray = InlineExpandTray.DATETIME },
               onCopyStyle = onCopyStyle,
               onPasteStyle = onPasteStyle,

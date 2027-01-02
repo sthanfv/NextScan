@@ -4,6 +4,16 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.7.2] - 2027-01-02
+
+### Corregido
+- **Negrita, cursiva y cambio de mayúsculas funcionando en cada palabra:** corregido el fallo por el que poner una palabra o frase en negrita o cursiva desde el editor no se notaba en pantalla; ahora las letras cambian al instante y además puedes pasar solo la parte elegida a mayúsculas, minúsculas o formato de título con el nuevo botón «Aa».
+- **Barra flotante inteligente que nunca tapa las manijas:** los botones flotantes ahora reconocen el espacio que ocupan el sujetador de agarre y la manija de giro, reubicándose automáticamente (arriba, abajo, a un lado o junto a la orilla) para que siempre puedas mover y editar sin estorbos.
+
+### Mejorado
+- **Arrastre transparente de párrafos:** al mover un párrafo o cuadro de texto sobre otra zona de la hoja, la caja se vuelve ligeramente translúcida para ver qué hay debajo mientras la acomodas, y si la dejas en otro lugar ya no tapa otros textos con un recuadro blanco opaco.
+- **Mejor visibilidad del botón de ayuda en pantallas pequeñas** y **prioridad al abrir archivos PDF** desde descargas, mensajes o el gestor de archivos del teléfono.
+
 ## [2.7.1] - 2027-01-02
 
 ### Corregido
@@ -519,6 +529,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sthanfv/NextScan/compare/v1.6.4...v1.7.0
 [1.6.4]: https://github.com/sthanfv/NextScan/compare/v1.6.3...v1.6.4
+[2.7.2]: https://github.com/sthanfv/NextScan/compare/v2.7.1...v2.7.2
 [2.7.1]: https://github.com/sthanfv/NextScan/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/sthanfv/NextScan/compare/v2.6.7...v2.7.0
 [2.6.7]: https://github.com/sthanfv/NextScan/compare/v2.6.6...v2.6.7

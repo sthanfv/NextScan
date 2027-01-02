@@ -334,7 +334,7 @@ internal fun DirectPageInteractiveCanvas(
                   if (!isSelected) onSelectLayer(layer.id)
                   beginMoveGesture(layer)
                 },
-                onDragEnd = endInteractiveGesture, onDragDelta = moveByPx,
+                onDragEnd = endInteractiveGesture, onDragDelta = moveByPx, isDraggingLayer = isSelected && isInteracting,
               )
             }
           }

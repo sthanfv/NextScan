@@ -3,7 +3,10 @@ package com.nextscan.app.data.fonts
 import android.content.Context
 import android.graphics.Typeface
 import android.util.LruCache
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import com.nextscan.app.core.runCancelSafeCatching
 import com.nextscan.app.data.nativebridge.NativeScanEngine
 import com.nextscan.app.domain.model.EditorFontDescriptor
@@ -32,10 +35,12 @@ class PdfFontCatalogManager(
     get() = File(cacheDir, REGISTRY_FILE_NAME)
 
   private val typefaceLru = LruCache<String, Typeface>(12)
+  private val composeFamilyLru = LruCache<String, FontFamily>(16)
 
-  /** Libera de inmediato los `Typeface` cacheados cuando Android solicita memoria o al salir. */
+  /** Libera de inmediato los `Typeface` y familias cacheadas cuando Android solicita memoria o al salir. */
   fun clearTypefaceCache() {
     typefaceLru.evictAll()
+    composeFamilyLru.evictAll()
   }
 
   /** Devuelve todas las familias disponibles (las 4 de fábrica + las instaladas por el usuario). */
@@ -116,34 +121,46 @@ class PdfFontCatalogManager(
       }.getOrNull()
     }
 
-  /** Construye el `FontFamily` real de Android/Compose con caché LRU (`12` entradas) liberable. */
-  fun loadComposeFontFamily(descriptor: EditorFontDescriptor, bold: Boolean): FontFamily =
+  /**
+   * Construye un `FontFamily` multi-peso real de Compose (`FontListFontFamily`) indexado por
+   * `descriptor.id` para que `SpanStyle(fontWeight = Bold, fontStyle = Italic)` y la síntesis
+   * tipográfica funcionen en cada palabra o frase sin depender del peso global de la caja.
+   */
+  fun loadComposeFontFamily(descriptor: EditorFontDescriptor, bold: Boolean = false): FontFamily =
     runCatching {
-      val cacheKey = "${descriptor.id}:$bold"
-      val cached = typefaceLru.get(cacheKey)
-      if (cached != null) return FontFamily(cached)
-      val tf: Typeface? =
-        if (descriptor.isBundled) {
-          val asset =
-            if (bold && !descriptor.boldAssetPath.isNullOrBlank()) descriptor.boldAssetPath
-            else descriptor.regularAssetPath
-          asset?.let { Typeface.createFromAsset(context.assets, it) }
-        } else {
-          val path =
-            if (bold && !descriptor.boldFilePath.isNullOrBlank() && File(descriptor.boldFilePath).exists()) {
-              descriptor.boldFilePath
-            } else {
-              descriptor.regularFilePath
-            }
-          path?.let { File(it).takeIf { f -> f.exists() }?.let(Typeface::createFromFile) }
-        }
-      if (tf != null) {
-        typefaceLru.put(cacheKey, tf)
-        FontFamily(tf)
-      } else {
-        fallbackComposeFamily(descriptor.familyClass)
-      }
+      val cached = composeFamilyLru.get(descriptor.id)
+      if (cached != null) return cached
+      val fonts = buildComposeFontsForDescriptor(descriptor)
+      val family = if (fonts.isNotEmpty()) FontFamily(fonts) else fallbackComposeFamily(descriptor.familyClass)
+      composeFamilyLru.put(descriptor.id, family)
+      family
     }.getOrElse { fallbackComposeFamily(descriptor.familyClass) }
+
+  private fun buildComposeFontsForDescriptor(descriptor: EditorFontDescriptor): List<Font> =
+    if (descriptor.isBundled) {
+      val regAsset = descriptor.regularAssetPath
+      val boldAsset = descriptor.boldAssetPath
+      buildList {
+        if (!regAsset.isNullOrBlank()) {
+          add(Font(path = regAsset, assetManager = context.assets, weight = FontWeight.Normal, style = FontStyle.Normal))
+        }
+        // Solo registramos Bold si existe un archivo distinto; así Cousine y similares usan síntesis real
+        if (!boldAsset.isNullOrBlank() && boldAsset != regAsset) {
+          add(Font(path = boldAsset, assetManager = context.assets, weight = FontWeight.Bold, style = FontStyle.Normal))
+        }
+      }
+    } else {
+      val regFile = descriptor.regularFilePath?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf(File::exists)
+      val boldFile =
+        descriptor.boldFilePath
+          ?.takeIf { it.isNotBlank() && it != descriptor.regularFilePath }
+          ?.let(::File)
+          ?.takeIf(File::exists)
+      buildList {
+        if (regFile != null) add(Font(file = regFile, weight = FontWeight.Normal, style = FontStyle.Normal))
+        if (boldFile != null) add(Font(file = boldFile, weight = FontWeight.Bold, style = FontStyle.Normal))
+      }
+    }
 
   private fun fallbackComposeFamily(familyClass: String): FontFamily =
     when (familyClass) {

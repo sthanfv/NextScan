@@ -62,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -116,6 +117,7 @@ internal fun ComposerFloatingActionPill(
   onStartMultiSelect: (() -> Unit)? = null,
   onOpenPosition: (() -> Unit)? = null,
   preferBelow: Boolean = false,
+  forbiddenRects: List<Rect> = emptyList(),
 ) {
   var pillVisible by remember(selectedLayer.id) { mutableStateOf(!isInteracting) }
   var showScopeMenu by remember(selectedLayer.id) { mutableStateOf(false) }
@@ -162,6 +164,7 @@ internal fun ComposerFloatingActionPill(
       gapPx = gap,
       edgeMarginPx = edgeMargin,
       preferBelow = preferBelow,
+      forbiddenRects = forbiddenRects,
     )
   val pillX = placement.xPx
   val pillY = placement.yPx

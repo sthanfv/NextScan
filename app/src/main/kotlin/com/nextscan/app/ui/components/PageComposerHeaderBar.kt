@@ -236,7 +236,10 @@ internal fun PageComposerHeaderBar(
               }
             }
             if (!isCompactWidth && onOpenQuickGuide != null) {
-              IconButton(onClick = onOpenQuickGuide, modifier = Modifier.testTag("btn_composer_guia")) {
+              IconButton(
+                onClick = onOpenQuickGuide,
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_composer_guia"),
+              ) {
                 Icon(
                   Icons.AutoMirrored.Rounded.HelpOutline,
                   contentDescription = tr("Guía rápida del editor", "Quick editor guide"),
@@ -265,7 +268,7 @@ internal fun PageComposerHeaderBar(
                 Modifier
                   .fillMaxWidth()
                   .then(if (scrollSecondary) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
-                  .padding(start = 10.dp, end = 6.dp, bottom = 4.dp),
+                  .padding(start = 8.dp, end = 12.dp, bottom = 4.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -312,7 +315,10 @@ internal fun PageComposerHeaderBar(
                 }
               }
               if (onOpenQuickGuide != null) {
-                IconButton(onClick = onOpenQuickGuide, modifier = Modifier.testTag("btn_composer_guia")) {
+                IconButton(
+                  onClick = onOpenQuickGuide,
+                  modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_composer_guia"),
+                ) {
                   Icon(
                     Icons.AutoMirrored.Rounded.HelpOutline,
                     contentDescription = tr("Guía rápida del editor", "Quick editor guide"),

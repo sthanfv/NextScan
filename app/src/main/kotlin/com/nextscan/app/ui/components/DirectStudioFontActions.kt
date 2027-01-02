@@ -99,6 +99,12 @@ internal object DirectStudioFontActions {
       fontCatalog.registerVerifiedFont(bytes).getOrThrow()
     }
 
+  /** Indica si un cuadro extraído del PDF ya se desplazó significativamente desde su origen. */
+  fun hasMovedFromOriginBounds(tb: PageComposerLayer.TextBox): Boolean {
+    val o = tb.originBounds ?: return false
+    return kotlin.math.abs(tb.xNorm - o.xNorm) > 0.012f || kotlin.math.abs(tb.yNorm - o.yNorm) > 0.012f
+  }
+
   /**
    * Expande automáticamente cualquier bloque movido o achicado desde un texto original del PDF
    * anteponiendo un parche limpiador sobre `originBounds` para evitar duplicados al estampar.
@@ -132,6 +138,9 @@ internal object DirectStudioFontActions {
             ),
           )
         }
+        // El parche ya cubre el hueco original; al moverlo no debe tapar con blanco otros párrafos
+        contentLayers.add(if (hasMovedFromOriginBounds(l)) l.copy(coverBackground = false) else l)
+        continue
       }
       contentLayers.add(l)
     }

@@ -53,6 +53,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -86,7 +87,7 @@ internal fun ComposerFocusedTextCard(
   modifier: Modifier = Modifier,
 ) {
   val primary = MaterialTheme.colorScheme.primary
-  val fontFamily = remember(layer.fontId, layer.isBold) { resolveTextFont(layer) }
+  val fontFamily = remember(layer.fontId) { resolveTextFont(layer) }
   val textColor = Color(0xFF000000L or (layer.textRgb and 0xFFFFFF).toLong())
   val paperColor = remember(layer.coverBackground, layer.coverRgb, layer.textRgb) { resolveFocusedEditorPaperColor(layer) }
   val fontWeight = if (layer.isBold) FontWeight.Bold else FontWeight.Normal
@@ -115,7 +116,13 @@ internal fun ComposerFocusedTextCard(
   val keyboardController = LocalSoftwareKeyboardController.current
   val currentOnSelectionChange by rememberUpdatedState(onSelectionChange)
   var fieldValue by remember(layer.id) {
-    mutableStateOf(TextFieldValue(annotatedString = annotatedText, selection = TextRange(layer.text.length)))
+    val initSel =
+      if (!inlineSelection.collapsed) {
+        TextRange(inlineSelection.start.coerceIn(0, layer.text.length), inlineSelection.end.coerceIn(0, layer.text.length))
+      } else {
+        TextRange(layer.text.length)
+      }
+    mutableStateOf(TextFieldValue(annotatedString = annotatedText, selection = initSel))
   }
 
   LaunchedEffect(annotatedText) {
@@ -183,23 +190,24 @@ internal fun ComposerFocusedTextCard(
         )
 
         ComposerFragmentQuickBar(
-          visible = hasSelection,
-          layer = layer,
-          selection = activeSelection,
+          visible = hasSelection, layer = layer, selection = activeSelection,
           onToggleBold = { onUpdateLayerStyle { ComposerInlineSpanActions.toggleBold(it, activeSelection) } },
           onToggleItalic = { onUpdateLayerStyle { ComposerInlineSpanActions.toggleItalic(it, activeSelection) } },
           onDecreaseScale = {
-            onUpdateLayerStyle {
-              ComposerInlineSpanActions.stepFontScale(it, activeSelection, -ComposerInlineSpanActions.QUICK_SCALE_STEP)
-            }
+            onUpdateLayerStyle { ComposerInlineSpanActions.stepFontScale(it, activeSelection, -ComposerInlineSpanActions.QUICK_SCALE_STEP) }
           },
           onResetScale = { onUpdateLayerStyle { ComposerInlineSpanActions.resetFontScale(it, activeSelection) } },
           onIncreaseScale = {
-            onUpdateLayerStyle {
-              ComposerInlineSpanActions.stepFontScale(it, activeSelection, ComposerInlineSpanActions.QUICK_SCALE_STEP)
-            }
+            onUpdateLayerStyle { ComposerInlineSpanActions.stepFontScale(it, activeSelection, ComposerInlineSpanActions.QUICK_SCALE_STEP) }
           },
           onSelectColor = { rgb -> onUpdateLayerStyle { ComposerInlineSpanActions.applyTextRgb(it, activeSelection, rgb) } },
+          onCycleCase = {
+            val (updated, nextSel) = ComposerInlineSpanActions.cycleCase(layer, activeSelection)
+            onUpdateLayerStyle { updated }
+            val nextAnn =
+              TextSpanStyleEngine.toAnnotatedString(updated.text, updated.richSpans, updated.isBold, updated.isItalic, updated.textRgb, editFontSp.value)
+            fieldValue = TextFieldValue(annotatedString = nextAnn, selection = nextSel)
+          },
         )
 
         Surface(
@@ -253,13 +261,9 @@ internal fun ComposerFocusedTextCard(
               },
               textStyle =
                 TextStyle(
-                  color = textColor,
-                  fontFamily = fontFamily,
-                  fontSize = editFontSp,
+                  color = textColor, fontFamily = fontFamily, fontSize = editFontSp,
                   lineHeight = editFontSp * layer.lineSpacingMult.coerceIn(1.12f, 2.0f),
-                  fontWeight = fontWeight,
-                  fontStyle = fontStyle,
-                  textAlign = textAlign,
+                  fontWeight = fontWeight, fontStyle = fontStyle, fontSynthesis = FontSynthesis.All, textAlign = textAlign,
                 ),
               cursorBrush = SolidColor(primary),
               decorationBox = { innerTextField ->

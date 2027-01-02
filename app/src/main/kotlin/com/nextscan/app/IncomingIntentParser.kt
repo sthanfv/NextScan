@@ -30,10 +30,18 @@ object IncomingIntentParser {
         else -> emptyList()
       }.distinct()
     if (uris.isEmpty()) return null
+    val hasPdfExtension =
+      uris.all { uri ->
+        val cleanLast = uri.lastPathSegment.orEmpty().substringBefore('?').substringBefore('#').lowercase()
+        val cleanFull = uri.toString().substringBefore('?').substringBefore('#').lowercase()
+        cleanLast.endsWith(".pdf") || cleanFull.endsWith(".pdf")
+      }
     val isGenericViewPdf =
       action == Intent.ACTION_VIEW &&
-        (mime.isBlank() || mime == "*/*") &&
-        uris.all { it.scheme.equals("content", ignoreCase = true) || it.toString().lowercase().endsWith(".pdf") }
+        (
+          ((mime.isBlank() || mime == "*/*") && (uris.all { it.scheme.equals("content", ignoreCase = true) } || hasPdfExtension)) ||
+            (mime.equals("application/octet-stream", ignoreCase = true) && hasPdfExtension)
+          )
     val payload =
       when {
         mime.contains("pdf", ignoreCase = true) || isGenericViewPdf ->

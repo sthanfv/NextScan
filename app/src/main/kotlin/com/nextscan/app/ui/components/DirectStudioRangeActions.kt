@@ -113,10 +113,21 @@ internal fun applyOcrRangeQuickStyle(
       matchedFont = matched,
       coverRgb = state.effectiveCoverRgb,
     ) ?: return
+  val nextBold = forceBold ?: !plan.textBox.isBold
+  val isPartialSingleLine = slices.size == 1 && !slices.first().isFullLine
+  val widenedWidth =
+    if (isPartialSingleLine && nextBold) {
+      (plan.textBox.widthNorm * 1.14f)
+        .coerceAtLeast(plan.textBox.widthNorm + 0.012f)
+        .coerceAtMost((0.995f - plan.textBox.xNorm).coerceAtLeast(plan.textBox.widthNorm))
+    } else {
+      plan.textBox.widthNorm
+    }
   val styledBox =
     autoFitTextBoxToContent(
       plan.textBox.copy(
-        isBold = forceBold ?: !plan.textBox.isBold,
+        widthNorm = widenedWidth,
+        isBold = nextBold,
         textRgb = forceTextRgb?.and(0xFFFFFF) ?: plan.textBox.textRgb,
       ),
     )

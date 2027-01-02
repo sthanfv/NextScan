@@ -74,6 +74,7 @@ internal fun ComposerLayerNode(
   onDragStart: () -> Unit,
   onDragEnd: () -> Unit,
   onDragDelta: (Float, Float) -> Unit,
+  isDraggingLayer: Boolean = false,
 ) {
   val density = LocalDensity.current
   val leftPx = fittedRect.left + layer.xNorm * fittedRect.width
@@ -126,13 +127,10 @@ internal fun ComposerLayerNode(
       .zIndex(layerZIndex)
       .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
       .then(sizeModifier)
-      .then(
-        if (supportsTwoFingerTransform(layer)) {
-          Modifier.graphicsLayer { rotationZ = effectiveLayerRotationDeg(layer) }
-        } else {
-          Modifier
-        },
-      )
+      .graphicsLayer {
+        if (supportsTwoFingerTransform(layer)) rotationZ = effectiveLayerRotationDeg(layer)
+        alpha = if (isDraggingLayer) 0.82f else 1f
+      }
       .border(borderWidth, borderColor, RoundedCornerShape(3.dp))
       .clickable { currentOnTap() }
       .pointerInput(layer.id) {
@@ -189,11 +187,12 @@ internal fun ComposerLayerNode(
             baseFontSp = safeFontSp.value,
           )
         }
+      val showOpaqueCover = layer.coverBackground && !isDraggingLayer && !DirectStudioFontActions.hasMovedFromOriginBounds(layer)
       Box(
         modifier =
           baseModifier
             .background(
-              color = if (layer.coverBackground) Color(0xFF000000L or layer.coverRgb.toLong()) else Color.Transparent,
+              color = if (showOpaqueCover) Color(0xFF000000L or layer.coverRgb.toLong()) else Color.Transparent,
               shape = RoundedCornerShape(3.dp),
             )
             .padding(horizontal = 2.dp),

@@ -297,7 +297,7 @@ fun DirectPageStudioDialog(
               onReplaceRangeSelection = { sel -> applyOcrRangeReplaceFromClipboard(context, state, fontCatalog, detectedLines, sel, ::reportStudioNotice, s) },
               onEraseRangeSelection = { sel -> applyOcrRangeErase(state, detectedLines, sel) },
               onCopyRangeSelection = { sel -> copyOcrRangeText(context, detectedLines, layers, sel, ::reportStudioNotice, s) },
-              onQuickBoldRangeSelection = { sel -> applyOcrRangeQuickStyle(state, fontCatalog, detectedLines, sel, forceBold = true) },
+              onQuickBoldRangeSelection = { sel -> applyOcrRangeQuickStyle(state, fontCatalog, detectedLines, sel, forceBold = null) },
               onQuickColorRangeSelection = { sel, rgb -> applyOcrRangeQuickStyle(state, fontCatalog, detectedLines, sel, forceTextRgb = rgb) },
               onExpandRangeToParagraph = { sel -> expandRangeSelectionToParagraph(state, detectedLines, detectedParagraphs, sel) },
               onSelectAllRange = { selectAllLinesInRangeMode(state, detectedLines) },
