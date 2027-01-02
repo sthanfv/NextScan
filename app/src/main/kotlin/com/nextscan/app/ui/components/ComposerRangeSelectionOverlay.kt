@@ -56,6 +56,7 @@ internal fun ComposerDetectedGuidesLayer(
   onCopyRangeSelection: (OcrFragmentSelection) -> Unit,
   renderRangeControlsExternally: Boolean = false,
   isRangeHandleDraggingExternal: Boolean = false,
+  hasSelectedLayer: Boolean = false,
 ) {
   val density = LocalDensity.current
   when (selectionMode) {
@@ -79,6 +80,9 @@ internal fun ComposerDetectedGuidesLayer(
     }
     PageSelectionMode.PARAGRAPHS, PageSelectionMode.LINES -> {
       val useParagraphs = selectionMode == PageSelectionMode.PARAGRAPHS && detectedParagraphs.isNotEmpty() && onSelectDetectedParagraph != null
+      val guideBg = if (hasSelectedLayer) Color.Transparent else primary.copy(alpha = 0.015f)
+      val guideBorder = if (hasSelectedLayer) Color.Transparent else primary.copy(alpha = 0.16f)
+      val guideStroke = if (hasSelectedLayer) 0.dp else 0.55.dp
       if (useParagraphs) {
         detectedParagraphs.forEachIndexed { idx, para ->
           if (DirectStudioFontActions.isGuideCoveredByLayers(para.xNorm, para.yNorm, para.widthNorm, para.heightNorm, layers)) return@forEachIndexed
@@ -88,8 +92,8 @@ internal fun ComposerDetectedGuidesLayer(
           val lh = with(density) { (fittedRect.height * para.heightNorm).toDp().coerceAtLeast(12.dp) }
           Box(
             modifier = Modifier.zIndex(0.4f).offset { IntOffset(lx, ly) }.size(lw, lh)
-              .background(primary.copy(alpha = 0.06f), RoundedCornerShape(4.dp))
-              .border(0.9.dp, primary.copy(alpha = 0.42f), RoundedCornerShape(4.dp))
+              .background(guideBg, RoundedCornerShape(4.dp))
+              .then(if (guideStroke > 0.dp) Modifier.border(guideStroke, guideBorder, RoundedCornerShape(4.dp)) else Modifier)
               .clickable { onSelectDetectedParagraph(para) }.testTag("linea_detectada_$idx"),
           )
         }
@@ -102,8 +106,8 @@ internal fun ComposerDetectedGuidesLayer(
           val lh = with(density) { (fittedRect.height * ln.heightNorm).toDp().coerceAtLeast(8.dp) }
           Box(
             modifier = Modifier.zIndex(0.4f).offset { IntOffset(lx, ly) }.size(lw, lh)
-              .background(primary.copy(alpha = 0.08f), RoundedCornerShape(2.dp))
-              .border(0.75.dp, primary.copy(alpha = 0.38f), RoundedCornerShape(2.dp))
+              .background(guideBg, RoundedCornerShape(2.dp))
+              .then(if (guideStroke > 0.dp) Modifier.border(guideStroke, guideBorder, RoundedCornerShape(2.dp)) else Modifier)
               .clickable { onSelectDetectedLine(ln) }.testTag("linea_detectada_$idx"),
           )
         }

@@ -27,8 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
 import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.fonts.SecureGoogleFontGateway
 import com.nextscan.app.data.ocr.DetectedPdfImageObject
@@ -114,9 +113,8 @@ fun DirectPageStudioDialog(
   LaunchedEffect(smartProfile) { smartProfile?.let { applySmartProfileIfAutomatic(state, it, isNewBlankDocument) } }
   LaunchedEffect(page, smartProfile, detectedImages.size, state.showDiagnosisBanner, state.isDownloadingFont, state.fontStatusNotice) {
     val hasAlert = state.isDownloadingFont || state.fontStatusNotice?.second == true
-    val hasInfo = smartProfile != null || detectedImages.isNotEmpty()
-    if (state.showDiagnosisBanner && !hasAlert && hasInfo) {
-      kotlinx.coroutines.delay(4_500L)
+    if (state.showDiagnosisBanner && !hasAlert && (smartProfile != null || detectedImages.isNotEmpty())) {
+      kotlinx.coroutines.delay(2_600L)
       state.showDiagnosisBanner = false
     }
   }
@@ -139,21 +137,17 @@ fun DirectPageStudioDialog(
     state.selectedFont = desc
     state.missingExternalFont = null
     state.userManuallyPickedStyle = true
-    state.updateSelectedLayer(true) { l ->
-      if (l is PageComposerLayer.TextBox) l.copy(fontId = desc.id, familyClass = desc.familyClass) else l
-    }
+    state.updateSelectedLayer(true) { l -> if (l is PageComposerLayer.TextBox) l.copy(fontId = desc.id, familyClass = desc.familyClass) else l }
     val ok = s.tr("Fuente «${desc.displayName}» verificada y guardada en NextScan.", "Font \"${desc.displayName}\" verified and saved in NextScan.")
     state.fontStatusNotice = ok to false
     reportStudioNotice(ok, false)
   }
-
   val importFontLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     handleImportedComposerFont(scope, context, uri, fontCatalog, s, onSuccess = onFontRegistered) { err ->
       state.fontStatusNotice = err to true
       reportStudioNotice(err, true)
     }
   }
-
   val triggerFontDownload: (String) -> Unit = { fam ->
     state.isDownloadingFont = true
     state.downloadingFontName = fam
@@ -183,9 +177,21 @@ fun DirectPageStudioDialog(
       keepOpen, onApplyComposedLayers, onApplyComposedLayersKeepOpen, onConfirm, afterApply,
     )
   }
+  val selectFontInSheet: (EditorFontDescriptor) -> Unit = { desc ->
+    state.userManuallyPickedStyle = true
+    state.selectedFont = desc
+  }
   val dismissStudio = { handleDismissStudioSafely(scope, state, autoSave, ::reportStudioNotice, onDismiss, s) }
-  Dialog(onDismissRequest = dismissStudio, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-    Surface(modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = MaterialTheme.colorScheme.background) {
+  BackHandler(enabled = !state.isClosingStudio) {
+    when {
+      state.isInlineEditingText -> finishInlineEditWithAutoFit(state)
+      state.multiSelectActive -> state.toggleMultiSelect()
+      state.showQuickPositionBar -> state.showQuickPositionBar = false
+      else -> dismissStudio()
+    }
+  }
+  val replaceSelectedLayer: () -> Unit = { replaceSelectedStudioLayer(state, imagePickerLauncher, onSystemPickerLaunching, onNotice, s) }
+  Surface(modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding().testTag("superficie_estudio_hoja"), color = MaterialTheme.colorScheme.background) {
       ProvideNextScanDisplayProfile(modifier = Modifier.fillMaxSize()) {
         val display = LocalNextScanDisplay.current
         val hPad = display.compactHorizontalPadding.coerceAtLeast(4.dp)
@@ -204,8 +210,7 @@ fun DirectPageStudioDialog(
             smartProfile = smartProfile, activeFont = state.selectedFont, activeFontSizePt = activeTextLayer?.fontSizePt ?: 11.5f,
             missingExternalFont = state.missingExternalFont, isDownloadingFont = state.isDownloadingFont,
             fontStatusNotice = state.fontStatusNotice, onDismiss = dismissStudio,
-            onSelectMode = { mode -> selectStudioPageMode(state, mode) },
-            onSelectAllPageText = { state.selectAllPageText(detectedLines, smartProfile) },
+            onSelectMode = { selectStudioPageMode(state, it) }, onSelectAllPageText = { state.selectAllPageText(detectedLines, smartProfile) },
             onChangePage = { nextP ->
               autoSave.flushNow()
               state.switchPage(nextP)
@@ -274,9 +279,7 @@ fun DirectPageStudioDialog(
               onMoveSelectedNorm = { dxN, dyN ->
                 if (state.multiSelectActive && state.multiSelectedIds.size >= 2) {
                   state.commitLayers(moveLayersGroupNorm(layers, state.multiSelectedIds, dxN, dyN), state.selectedLayerId, false)
-                } else {
-                  state.updateSelectedLayer(false) { moveComposerLayerNorm(it, dxN, dyN) }
-                }
+                } else state.updateSelectedLayer(false) { moveComposerLayerNorm(it, dxN, dyN) }
               },
               onResizeSelectedNorm = { dwN, dhN -> state.updateSelectedLayer(false) { resizeComposerLayerNorm(it, dwN, dhN) } },
               onSetSelectedBoundsNorm = { nx, ny, nw, nh -> state.updateSelectedLayer(false) { it.withBounds(nx, ny, nw, nh) } },
@@ -307,9 +310,8 @@ fun DirectPageStudioDialog(
                 onTextChange = { next -> updateInlineLayerText(state, selectedLayer.id, next) },
                 onSelectionChange = { sel -> state.inlineTextSelection = sel },
                 onExtractSelectionToBox = {
-                  if (extractInlineSelectionToNewTextBox(state)) {
-                    reportStudioNotice(s.tr("Texto separado en una caja independiente.", "Text split into an independent box."), false)
-                  }
+                  val msg = s.tr("Texto separado en una caja independiente.", "Text split into an independent box.")
+                  if (extractInlineSelectionToNewTextBox(state)) reportStudioNotice(msg, false)
                 },
                 onDoneEditing = { finishInlineEditWithAutoFit(state) },
                 onUpdateLayerStyle = { fn -> state.updateSelectedLayer(true) { l -> if (l is PageComposerLayer.TextBox) fn(l) else l } },
@@ -326,10 +328,7 @@ fun DirectPageStudioDialog(
             onUpdateShape = { u -> state.commitLayers(layers.map { if (it.id == u.id) u else it }, u.id, false) },
             onUpdateStamp = { u -> state.commitLayers(layers.map { if (it.id == u.id) u else it }, u.id, false) },
             onDismissVectorStyle = { state.showVectorStyleSheet = false },
-            onSelectFontDescriptor = { desc ->
-              state.userManuallyPickedStyle = true
-              state.selectedFont = desc
-            },
+            onSelectFontDescriptor = selectFontInSheet,
             onUpdateTextBox = { r, fn ->
               state.userManuallyPickedStyle = true
               state.updateSelectedLayer(r) { l -> if (l is PageComposerLayer.TextBox) fn(l) else l }
@@ -340,8 +339,7 @@ fun DirectPageStudioDialog(
             },
             onToggleUseSampledPaper = { on ->
               state.useSampledPaper = on
-              val rgb = state.effectiveCoverRgb
-              state.updateSelectedLayer(true) { l -> if (l is PageComposerLayer.TextBox) l.copy(coverRgb = rgb) else l }
+              state.updateSelectedLayer(true) { l -> if (l is PageComposerLayer.TextBox) l.copy(coverRgb = state.effectiveCoverRgb) else l }
             },
             onApplyBoxPreset = { pw, ph -> state.updateSelectedLayer(true) { computePresetLayerBounds(it, pw, ph) } },
             onDismissStyleSheet = { state.showStyleSheet = false },
@@ -350,14 +348,13 @@ fun DirectPageStudioDialog(
             onAddSignature = { state.showSignaturePad = true }, onAddShapeOrStamp = { state.showShapesSheet = true },
             onAddHighlight = { addHighlightLayerToStudio(state) }, onAddBlankPage = { state.showInsertPageDialog = true },
             onOpenTextBubble = floatingActions.onEditText, onOpenStylePanel = floatingActions.onOpenStyle,
-            onToggleMultiSelect = { state.toggleMultiSelect() }, isInlineEditingText = state.isInlineEditingText,
+            onToggleMultiSelect = state::toggleMultiSelect, isInlineEditingText = state.isInlineEditingText,
             canSplitIntoPages = onApplyAutoPaginatedText != null,
             onSplitIntoPages = { plan -> dispatchInlineAutoSplit(scope, state, page, fontCatalog, plan.chunks, onApplyAutoPaginatedText) },
             onDoneInlineEdit = { finishInlineEditWithAutoFit(state) }, showQuickPositionBar = state.showQuickPositionBar,
-            hasCopiedStyle = state.copiedTextStyle != null,
-            onNudgeSelected = { dx, dy, rec -> nudgeSelectedLayer(state, dx, dy, rec) },
+            hasCopiedStyle = state.copiedTextStyle != null, onNudgeSelected = { dx, dy, rec -> nudgeSelectedLayer(state, dx, dy, rec) },
             onBeginNudgeGesture = state::beginHistoryGesture, onEndNudgeGesture = state::commitHistoryGesture,
-            onAlignSelectedOnPage = { mode -> alignSelectedLayerOnPage(state, mode) },
+            onAlignSelectedOnPage = { alignSelectedLayerOnPage(state, it) },
             onUpdateHighlight = { hi -> state.commitLayers(layers.map { if (it.id == hi.id) hi else it }, hi.id, true) },
             onCopyStyle = { if (state.copyActiveTextStyle()) reportStudioNotice(s.tr("Estilo copiado.", "Style copied."), false) },
             onPasteStyle = { if (state.pasteStyleToSelectedText()) reportStudioNotice(s.tr("Estilo pegado.", "Style pasted."), false) },
@@ -369,7 +366,8 @@ fun DirectPageStudioDialog(
             onOpenLayersDrawer = { state.showLayersDrawer = !state.showLayersDrawer },
             onRotateSelectedToDeg = { deg -> state.updateSelectedLayer(true) { rotateLayerToDegrees(it, deg) } },
             onToggleSelectedImageKeepRatio = { state.updateSelectedLayer(true) { toggleImageKeepAspectRatio(it) } },
-            inlineTextSelection = state.inlineTextSelection,
+            inlineTextSelection = state.inlineTextSelection, floatingActions = floatingActions,
+            onClearSelection = { state.selectedLayerId = null }, onReplaceSelected = replaceSelectedLayer,
           )
         }
         val dockHiddenInRange = state.selectionMode == PageSelectionMode.RANGE && !state.showBottomDockInRange && !state.isInlineEditingText
@@ -384,7 +382,6 @@ fun DirectPageStudioDialog(
           }
         }
       }
-    }
   }
   if (state.showQuickGuideDialog) {
     ComposerQuickGuideDialog {

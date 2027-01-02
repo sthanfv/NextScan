@@ -7,11 +7,11 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -145,37 +145,33 @@ internal fun ComposerCanvaTextEditorOverlay(
       ""
     }
 
-  Box(
-    modifier = modifier.fillMaxSize(),
-    contentAlignment = Alignment.Center,
-  ) {
+  BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val cardMaxHeight = (maxHeight * 0.76f).coerceAtLeast(168.dp)
+    val fieldMaxHeight = (cardMaxHeight - 116.dp).coerceAtLeast(84.dp)
     Box(
       modifier =
         Modifier
           .fillMaxSize()
-          .background(Color.Black.copy(alpha = 0.44f))
-          .clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = onDoneEditing,
-          )
+          .background(Color.Black.copy(alpha = 0.18f))
+          .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDoneEditing)
           .testTag("scrim_editor_texto_canva"),
     )
     Surface(
-      shape = RoundedCornerShape(20.dp),
-      color = MaterialTheme.colorScheme.surfaceContainerHigh,
-      shadowElevation = 10.dp,
+      shape = RoundedCornerShape(22.dp),
+      color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+      border = BorderStroke(1.dp, primary.copy(alpha = 0.28f)),
+      shadowElevation = 8.dp,
       modifier =
         Modifier
           .fillMaxWidth()
-          .widthIn(max = 760.dp)
-          .fillMaxHeight()
+          .widthIn(max = 720.dp)
+          .heightIn(max = cardMaxHeight)
           .padding(horizontal = 10.dp, vertical = 8.dp)
           .pointerInput(Unit) { detectTapGestures { /* absorbe toques dentro de la tarjeta */ } }
           .testTag("editor_texto_canva"),
     ) {
       Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         CanvaEditorHeaderRow(
@@ -203,20 +199,21 @@ internal fun ComposerCanvaTextEditorOverlay(
               ComposerInlineSpanActions.stepFontScale(it, activeSelection, ComposerInlineSpanActions.QUICK_SCALE_STEP)
             }
           },
+          onSelectColor = { rgb -> onUpdateLayerStyle { ComposerInlineSpanActions.applyTextRgb(it, activeSelection, rgb) } },
         )
 
         Surface(
           shape = RoundedCornerShape(14.dp),
-          color = paperColor,
+          color = paperColor.copy(alpha = 0.92f),
           border = BorderStroke(1.5.dp, primary.copy(alpha = 0.50f)),
-          modifier = Modifier.weight(1f).fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().heightIn(min = 84.dp, max = fieldMaxHeight),
         ) {
           Box(
             modifier =
               Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
           ) {
             BasicTextField(
               value = fieldValue,

@@ -4,6 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -216,6 +220,7 @@ class NextScanDirectStudioAndFontsV111Test {
     val confinedDoc = doc.copy(filePath = confinedPdf.absolutePath)
 
     composeRule.setContent {
+      var showStudio by remember { mutableStateOf(true) }
       NextScanTheme(darkTheme = true) {
         ViewerTopGlassCapsule(
           title = "Tutela",
@@ -229,16 +234,18 @@ class NextScanDirectStudioAndFontsV111Test {
           onDismiss = {},
           onExportCurrentPageJpg = { exportedJpg = true },
         )
-        DirectPageStudioDialog(
-          document = confinedDoc,
-          initialPage1Based = 1,
-          thumbnailLoader = PdfThumbnailLoader(),
-          fontCatalog = catalog,
-          fontGateway = gateway,
-          layoutAnalyzer = analyzer,
-          onDismiss = {},
-          onConfirm = { confirmedSpecs += it },
-        )
+        if (showStudio) {
+          DirectPageStudioDialog(
+            document = confinedDoc,
+            initialPage1Based = 1,
+            thumbnailLoader = PdfThumbnailLoader(),
+            fontCatalog = catalog,
+            fontGateway = gateway,
+            layoutAnalyzer = analyzer,
+            onDismiss = { showStudio = false },
+            onConfirm = { confirmedSpecs += it },
+          )
+        }
       }
     }
     composeRule.waitForIdle()
@@ -273,7 +280,9 @@ class NextScanDirectStudioAndFontsV111Test {
     assertTrue(tappedSpec.isBold)
     assertNotNull("Debe adjuntar bytes TTF verificados de fábrica para el texto", tappedSpec.customTtfBytes)
 
-    // 3. El menú superior del visor expone «Guardar esta página como JPG» con texto explícito
+    // 3. Cerrar la superficie real del estudio antes de verificar el menú del visor subyacente
+    composeRule.onNodeWithTag("btn_cerrar_estudio_compositor").assertIsDisplayed().performClick()
+    composeRule.waitForIdle()
     composeRule.onNodeWithTag("visor_btn_mas").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("visor_menu_guardar_jpg").assertIsDisplayed().performClick()

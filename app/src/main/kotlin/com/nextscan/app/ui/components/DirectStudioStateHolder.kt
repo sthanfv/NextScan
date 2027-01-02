@@ -253,7 +253,7 @@ internal class DirectStudioStateHolder(
     showQuickPositionBar = false
     activeRangeSelection = null
     showLayersDrawer = false
-    showDiagnosisBanner = true
+    showDiagnosisBanner = false
     multiSelectActive = false
     multiSelectedIds = emptySet()
     userManuallyPickedStyle = false

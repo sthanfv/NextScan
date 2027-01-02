@@ -36,6 +36,24 @@ internal fun rotateLayerToDegrees(layer: PageComposerLayer, targetDeg: Float): P
 internal fun toggleImageKeepAspectRatio(layer: PageComposerLayer): PageComposerLayer =
   if (layer is PageComposerLayer.ImageBox) layer.copy(keepAspectRatio = !layer.keepAspectRatio) else layer
 
+/** Lanza el flujo de reemplazo de imagen o firma para la capa actualmente seleccionada en el estudio. */
+internal fun replaceSelectedStudioLayer(
+  state: DirectStudioStateHolder,
+  imagePickerLauncher: ActivityResultLauncher<PickVisualMediaRequest>,
+  onSystemPickerLaunching: () -> Unit,
+  onNotice: (String, Boolean) -> Unit,
+  strings: NextScanStrings,
+) {
+  val sel = state.selectedLayer ?: return
+  if (sel is PageComposerLayer.ImageBox) {
+    state.replacingLayerId = sel.id
+    launchComposerGalleryPicker(imagePickerLauncher, onSystemPickerLaunching, onNotice, strings)
+  } else if (sel is PageComposerLayer.SignatureBox) {
+    state.replacingLayerId = sel.id
+    state.showSignaturePad = true
+  }
+}
+
 /** Filtra sellos/imágenes ya extraídos (cubiertos por un parche corrector activo en esa posición). */
 internal fun filterUnliftedDetectedImages(
   detected: List<DetectedPdfImageObject>,

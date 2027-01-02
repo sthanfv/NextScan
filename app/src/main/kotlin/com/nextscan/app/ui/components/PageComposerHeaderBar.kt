@@ -185,7 +185,7 @@ internal fun PageComposerHeaderBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (isUltraNarrow) 0.dp else 2.dp),
           ) {
-            IconButton(onClick = onDismiss) {
+            IconButton(onClick = onDismiss, modifier = Modifier.testTag("btn_cerrar_estudio_compositor")) {
               Icon(Icons.Rounded.Close, contentDescription = tr("Cerrar compositor", "Close editor"))
             }
             if (onUndo != null && onRedo != null) {

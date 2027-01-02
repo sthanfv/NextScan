@@ -186,8 +186,8 @@ fun PdfEditorScreen(
     }
   }
 
-  BackHandler(enabled = isMultiSelectMode) { exitMultiSelect() }
-  BackHandler(enabled = !isMultiSelectMode && document != null && hasPendingChanges) {
+  BackHandler(enabled = !dialogs.showDirectStudio && isMultiSelectMode) { exitMultiSelect() }
+  BackHandler(enabled = !dialogs.showDirectStudio && !isMultiSelectMode && document != null && hasPendingChanges) {
     dialogs = dialogs.copy(showExitGuardDialog = true)
   }
 
@@ -220,9 +220,10 @@ fun PdfEditorScreen(
   var headerHeightPx by remember { mutableIntStateOf(0) }
   val headerTopPadding = with(LocalDensity.current) { headerHeightPx.toDp() }.coerceAtLeast(66.dp) + 8.dp
 
+  val isDirectStudioOpen = dialogs.showDirectStudio && (onApplyRichTextBox != null || onApplyPageComposition != null)
   LaunchedEffect(glassTier) { editorHazeState.blurEnabled = (glassTier == GlassTier.REAL) }
 
-  Box(modifier = modifier.fillMaxSize()) {
+  if (!isDirectStudioOpen) Box(modifier = modifier.fillMaxSize()) {
     LazyVerticalGrid(
       state = gridState,
       columns = if (isWideLayout) GridCells.Adaptive(minSize = 172.dp) else GridCells.Fixed(2),
@@ -358,41 +359,20 @@ fun PdfEditorScreen(
   }
 
   PdfEditorDialogsHost(
-    document = document,
-    initialPage1Based = selectedPage?.sourcePage1Based ?: 1,
-    hasScannedBatch = hasScannedBatch,
-    savedSignaturePng = savedSignaturePng,
-    thumbnailLoader = thumbnailLoader,
-    fontCatalog = effectiveFontCatalog,
-    fontGateway = effectiveFontGateway,
-    layoutAnalyzer = layoutAnalyzer,
-    useWorkingDraftSheet = useWorkingDraftSheet,
-    isNewDocument = isNewDocument,
-    visibility = dialogs,
-    onVisibilityChange = { dialogs = it },
-    onSystemPickerLaunching = onSystemPickerLaunching,
-    onLaunchOverlayImagePicker = launchOverlayImagePicker,
-    onReportNotice = onReportNotice,
-    onExtractRange = onExtractRange,
-    onAppendImageWithConfig = onAppendImageWithConfig,
-    onAppendExternalPdf = onAppendExternalPdf,
-    onAppendBlankPage = onAppendBlankPage,
-    onInsertBlankPageAt = onInsertBlankPageAt,
-    onAppendScanBatch = onAppendScanBatch,
-    onStampSignature = onStampSignature,
-    onAddTextAnnotation = onAddTextAnnotation,
-    onApplyRichTextBox = onApplyRichTextBox,
-    onApplyPageComposition = onApplyPageComposition,
-    onApplyAutoPaginatedText = onApplyAutoPaginatedText,
-    onStampImageOverlay = onStampImageOverlay,
-    onAddHighlightsBatch = onAddHighlightsBatch,
-    onAddWatermark = onAddWatermark,
-    onSaveEdited = onSaveEdited,
-    onCommitDraftOverwrite = onCommitDraftOverwrite,
-    onCommitDraftAsCopy = onCommitDraftAsCopy,
-    onDiscardSession = onDiscardSession,
-    onGoToLibrary = onGoToLibrary,
-    onShareCurrentPdf = onShareCurrentPdf,
-    onOpenUniversalConverter = onOpenUniversalConverter,
+    document = document, initialPage1Based = selectedPage?.sourcePage1Based ?: 1, hasScannedBatch = hasScannedBatch,
+    savedSignaturePng = savedSignaturePng, thumbnailLoader = thumbnailLoader, fontCatalog = effectiveFontCatalog,
+    fontGateway = effectiveFontGateway, layoutAnalyzer = layoutAnalyzer, useWorkingDraftSheet = useWorkingDraftSheet,
+    isNewDocument = isNewDocument, visibility = dialogs, onVisibilityChange = { dialogs = it },
+    onSystemPickerLaunching = onSystemPickerLaunching, onLaunchOverlayImagePicker = launchOverlayImagePicker,
+    onReportNotice = onReportNotice, onExtractRange = onExtractRange, onAppendImageWithConfig = onAppendImageWithConfig,
+    onAppendExternalPdf = onAppendExternalPdf, onAppendBlankPage = onAppendBlankPage,
+    onInsertBlankPageAt = onInsertBlankPageAt, onAppendScanBatch = onAppendScanBatch,
+    onStampSignature = onStampSignature, onAddTextAnnotation = onAddTextAnnotation,
+    onApplyRichTextBox = onApplyRichTextBox, onApplyPageComposition = onApplyPageComposition,
+    onApplyAutoPaginatedText = onApplyAutoPaginatedText, onStampImageOverlay = onStampImageOverlay,
+    onAddHighlightsBatch = onAddHighlightsBatch, onAddWatermark = onAddWatermark, onSaveEdited = onSaveEdited,
+    onCommitDraftOverwrite = onCommitDraftOverwrite, onCommitDraftAsCopy = onCommitDraftAsCopy,
+    onDiscardSession = onDiscardSession, onGoToLibrary = onGoToLibrary,
+    onShareCurrentPdf = onShareCurrentPdf, onOpenUniversalConverter = onOpenUniversalConverter,
   )
 }

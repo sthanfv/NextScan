@@ -4,6 +4,16 @@ Todos los cambios importantes de **NextScan** para quienes usan la aplicación.
 
 El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
 
+## [2.7.0] - 2027-01-02
+
+### Mejorado
+- **Editor de páginas a pantalla completa:** ahora el editor de hojas abre como una pantalla real dentro de la aplicación, haciendo que el teclado y las dos gotas azules para seleccionar texto funcionen con total suavidad, sin saltos ni bloqueos, y respondiendo mejor al botón Atrás.
+- **Nuevo recuadro ligero para escribir texto:** al editar un párrafo aparece una tarjeta cómoda y semitransparente que te deja ver la hoja detrás mientras escribes, con espacio adaptado al teclado y opción para separar una frase en su propia caja.
+- **Diseño más limpio al estilo Canva:** cuando no tienes nada seleccionado la página se ve despejada como papel real, y al tocar un texto, imagen, firma o sello aparecen al instante sus botones claros para editar, mover, duplicar o borrar, junto con guías que facilitan alinear cada elemento.
+
+### Añadido
+- **Color rápido para palabras o frases sueltas:** al marcar un tramo dentro del recuadro de texto puedes cambiar solo su color desde una paleta rápida, además de ponerlo en negrita, cursiva o ajustar su tamaño.
+
 ## [2.6.7] - 2027-01-01
 
 ### Corregido
@@ -498,6 +508,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 [1.8.0]: https://github.com/sthanfv/NextScan/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sthanfv/NextScan/compare/v1.6.4...v1.7.0
 [1.6.4]: https://github.com/sthanfv/NextScan/compare/v1.6.3...v1.6.4
+[2.7.0]: https://github.com/sthanfv/NextScan/compare/v2.6.7...v2.7.0
 [2.6.7]: https://github.com/sthanfv/NextScan/compare/v2.6.6...v2.6.7
 [2.6.6]: https://github.com/sthanfv/NextScan/compare/v2.6.5...v2.6.6
 [2.6.5]: https://github.com/sthanfv/NextScan/compare/v2.6.4...v2.6.5

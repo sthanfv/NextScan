@@ -70,6 +70,7 @@ internal fun ComposerDetectedImagesOverlay(
   fittedRect: Rect,
   accentColor: Color,
   onSelectDetectedImage: (DetectedPdfImageObject) -> Unit,
+  hasSelectedLayer: Boolean = false,
 ) {
   if (detectedImages.isEmpty() || fittedRect.width <= 1f || fittedRect.height <= 1f) return
   val density = LocalDensity.current
@@ -106,31 +107,33 @@ internal fun ComposerDetectedImagesOverlay(
           modifier =
             Modifier
               .size(width = with(density) { rawW.toDp() }, height = with(density) { rawH.toDp() })
-              .background(accentColor.copy(alpha = 0.06f), RoundedCornerShape(4.dp)),
+              .background(if (hasSelectedLayer) Color.Transparent else accentColor.copy(alpha = 0.02f), RoundedCornerShape(4.dp)),
         )
-        Surface(
-          shape = RoundedCornerShape(6.dp),
-          color = accentColor.copy(alpha = 0.88f),
-          contentColor = Color.White,
-          modifier = Modifier.align(Alignment.TopStart).padding(2.dp),
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        if (!hasSelectedLayer) {
+          Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = accentColor.copy(alpha = 0.72f),
+            contentColor = Color.White,
+            modifier = Modifier.align(Alignment.TopStart).padding(2.dp),
           ) {
-            Icon(
-              imageVector = if (obj.kind == PdfEmbeddedObjectKind.SEAL_OR_LOGO) Icons.Rounded.Verified else Icons.Rounded.Image,
-              contentDescription = null,
-              modifier = Modifier.size(10.dp),
-            )
-            Text(
-              text = "$badgeLabel · ${obj.formatLabel}",
-              fontSize = 9.sp,
-              fontWeight = FontWeight.SemiBold,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+              modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+              Icon(
+                imageVector = if (obj.kind == PdfEmbeddedObjectKind.SEAL_OR_LOGO) Icons.Rounded.Verified else Icons.Rounded.Image,
+                contentDescription = null,
+                modifier = Modifier.size(10.dp),
+              )
+              Text(
+                text = "$badgeLabel · ${obj.formatLabel}",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
           }
         }
       }

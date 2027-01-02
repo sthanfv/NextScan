@@ -96,13 +96,20 @@ internal fun ComposerLayerNode(
     return
   }
 
+  val isEmptyTextBox = layer is PageComposerLayer.TextBox && layer.text.isBlank()
   val borderColor =
     when {
       isMultiSelected -> MaterialTheme.colorScheme.tertiary
       isSelected -> primary
-      else -> primary.copy(alpha = 0.35f)
+      isEmptyTextBox -> primary.copy(alpha = 0.22f)
+      else -> Color.Transparent
     }
-  val borderWidth = if (isSelected || isMultiSelected) 2.dp else 0.9.dp
+  val borderWidth =
+    when {
+      isSelected || isMultiSelected -> 2.dp
+      isEmptyTextBox -> 0.75.dp
+      else -> 0.dp
+    }
   val sizeModifier =
     if (layer is PageComposerLayer.TextBox && layer.text.isNotBlank()) {
       Modifier.width(boxW).heightIn(min = boxH)

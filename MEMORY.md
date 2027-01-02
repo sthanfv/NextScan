@@ -2272,3 +2272,40 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - Eliminada captura sin uso `public/assets/aistudio/Screenshot_20270101-121525_Brave_93c9ec0d.png` (~182 KB) y directorios vacíos.
 - Versión subida a **`2.6.7` (`VERSION_CODE = 50`)** en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` y `README.md` (notas en lenguaje sencillo y claro).
 - Validación y compilación ejecutadas con `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`.
+
+---
+
+## Preparación y Validación Release — NextScan `v2.7.0` (`versionCode = 51`, 2027-01-02)
+
+### Qué cambió y por qué
+1. **Sincronización con `origin/main` y limpieza:**
+   - Ejecutado `git pull --ff-only origin main` (`efd3b4f` → `a65c288`), incorporando `PdfDocumentCoreEngine.kt`, `ComposerCanvaTextEditorOverlay.kt`, `ComposerFragmentQuickBar.kt`, `ExtractedTextSplitResult.kt`, `ComposerMagneticGuidesOverlay.kt` y las 3 suites nuevas (`NextScanUnifiedPdfCoreTest`, `NextScanCanvaTextEditorTest`, `NextScanFragmentScaleAndMagneticProTest`).
+   - Eliminada la captura sobrante `public/assets/aistudio/Screenshot_20270101-125115_NextScan_ff206738.png` y las carpetas vacías `public/assets/aistudio`, `public/assets` y `public`.
+2. **Estudio de hojas (`DirectPageStudioDialog`) en superficie real de la `Activity`:**
+   - Eliminada la ventana secundaria `androidx.compose.ui.window.Dialog` para no romper `imePadding()`, las 2 gotas azules nativas ni `TextToolbar`. Montado directamente como `Surface` a pantalla completa (`superficie_estudio_hoja`) con `BackHandler` en cascada (edición de texto → multiselección → barra de posición → cerrar estudio).
+   - En `PdfEditorScreen.kt` se desactivan sus `BackHandler` y se desmonta la cuadrícula inferior mientras el estudio está abierto para evitar colisiones semánticas y ahorrar memoria.
+   - Añadido `btn_cerrar_estudio_compositor` en `PageComposerHeaderBar.kt` y actualizado `NextScanDirectStudioAndFontsV111Test.kt` para cerrar la superficie real antes de probar el menú del visor subyacente.
+3. **Tarjeta translúcida compacta y selector rápido de color por fragmento:**
+   - `ComposerCanvaTextEditorOverlay.kt`: reemplazado `.fillMaxHeight()` opaco por `BoxWithConstraints` con velo sutil (`alpha = 0.18f`), tarjeta flotante translúcida (`surfaceContainerHigh`, `alpha = 0.88f`) acotada al `76 %` de la altura disponible (área de texto `heightIn(min = 84.dp, max = fieldMaxHeight)` sin `weight(1f)`) para mantener visible la hoja PDF detrás con teclado abierto.
+   - `ComposerFragmentQuickBar.kt`: añadido botón `btn_quick_frag_color` y paleta desplegable `fila_colores_fragmento_canva` con 6 tintas estándar (más tinta base si difiere) y objetivos táctiles `≥ 48×48 dp` aplicando el color solo al fragmento seleccionado (`richSpans`).
+4. **Experiencia visual despejada y dock contextual estilo Canva:**
+   - `ComposerLayerNode.kt`: eliminados bordes permanentes en capas no seleccionadas con contenido (solo se conserva contorno suave en cuadros de texto vacíos).
+   - `ComposerRangeSelectionOverlay.kt`, `ComposerDetectedObjectsAndInsertDialog.kt` y `DirectStudioCanvas.kt`: guías OCR y sellos/imágenes detectados atenuados en reposo y ocultados visualmente cuando hay una capa seleccionada.
+   - `DirectStudioStateHolder.kt`: `showDiagnosisBanner = false` al cambiar de página y auto-ocultamiento reducido a `2 600 ms` en `DirectPageStudioDialog.kt`.
+   - `PageComposerUnifiedDock.kt`, `DirectStudioBottomAreaHost.kt` y `DirectStudioPageActions.kt`: barra limpia sin resaltados espurios en reposo y grupo contextual `grupo_contextual_seleccion_dock` al seleccionar una capa (`Editar/Estilo/Posición/Ajustar/Cambiar/Duplicar/Borrar/Listo`, `≥ 48 dp`), con helper `replaceSelectedStudioLayer`.
+
+### Archivos afectados
+- **Modificados (producción Kotlin):** `DirectPageStudioDialog.kt` (`396` líneas), `PdfEditorScreen.kt` (`378`), `PageComposerHeaderBar.kt` (`351`), `ComposerCanvaTextEditorOverlay.kt` (`386`), `ComposerFragmentQuickBar.kt` (`317`), `ComposerLayerNode.kt` (`290`), `ComposerRangeSelectionOverlay.kt` (`298`), `ComposerDetectedObjectsAndInsertDialog.kt` (`328`), `DirectStudioCanvas.kt` (`397`), `DirectStudioStateHolder.kt` (`397`), `DirectStudioBottomAreaHost.kt` (`399`), `DirectStudioPageActions.kt` (`380`), `PageComposerUnifiedDock.kt` (`258`).
+- **Pruebas:** `NextScanStudioSurfaceAndCanvaUxV270Test.kt` (nuevo, 3 pruebas), `NextScanDirectStudioAndFontsV111Test.kt` (actualizado).
+- **Versionado y documentación:** `version.properties` (`2.7.0` / `VERSION_CODE = 51`), `rust/nextscan-core/Cargo.toml` (`2.7.0`), `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` (idénticos byte a byte en lenguaje cotidiano sin jerga técnica), `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+- **Eliminado:** `public/assets/aistudio/Screenshot_20270101-125115_NextScan_ff206738.png` y carpetas vacías.
+
+### Decisiones técnicas tomadas
+- Todos los archivos modificados cumplen estrictamente `≤ 400` líneas, `0` puntos y coma (`;`), objetivos táctiles `≥ 48 dp` y textos 100 % bilingües ES/EN.
+- Publicación en GitHub Releases (`v2.7.0`) autorizada por el usuario y validada en vivo en `SM-G610F` (`3300aebadc113449`).
+
+### Estado actual del sistema
+- **Versión publicada:** `2.7.0` (`versionCode = 51`) — GitHub Release oficial: `https://github.com/sthanfv/NextScan/releases/tag/v2.7.0`.
+- `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ **`BUILD SUCCESSFUL in 14m 53s`** (`:detekt-rules:test`, `:app:detekt` **`0` incidencias**, `:app:testDebugUnitTest` **`67` suites / `348/348` pruebas aprobadas**, `0` fallos, `0` omitidas, `:app:lintDebug` y `:app:lintVitalRelease` en verde).
+- **APK Release firmado:** `app/build/outputs/apk/release/app-release.apk` (`23 348 899` bytes), firmante `CN=sthanfv, OU=Unknown, O=Android, C=ES`, `SHA-256: 89CEE7106DDF44EC2B5F08C7A4551FE6BD50E5EC67035B76655BAF51092EE448`.
+- **Verificación ADB en vivo (`SM-G610F`, `3300aebadc113449`):** instalación `Success` (`versionCode=51`, `versionName=2.7.0`), app abierta (`PID 16764`), navegación real `Crear` → `Nuevo PDF en blanco` → `Crear y diseñar`, confirmados en jerarquía UI `superficie_estudio_hoja` (`[0,40][720,1280]`), `cabecera_cristal_compositor`, `btn_cerrar_estudio_compositor`, `dock_unificado_compositor` y `btn_composer_add_text`; tras pulsar `btn_composer_add_text` y enviar doble Atrás, `superficie_estudio_hoja` siguió activa sin `editor_texto_canva` y `PID 16764` permaneció vivo (`0` crashes/ANRs detectados; nota: `logcat` en esta ROM devolvió `logcat read failure`).

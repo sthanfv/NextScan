@@ -293,6 +293,9 @@ internal fun DirectStudioBottomAreaHost(
   onRotateSelectedToDeg: ((Float) -> Unit)? = null,
   onToggleSelectedImageKeepRatio: (() -> Unit)? = null,
   inlineTextSelection: TextRange = TextRange.Zero,
+  floatingActions: com.nextscan.app.domain.model.ComposerFloatingActions? = null,
+  onClearSelection: (() -> Unit)? = null,
+  onReplaceSelected: (() -> Unit)? = null,
 ) {
   val isVisible = selectionMode != PageSelectionMode.RANGE || showBottomDockInRange || isInlineEditingText
   AnimatedVisibility(
@@ -385,6 +388,9 @@ internal fun DirectStudioBottomAreaHost(
         onToggleMultiSelect = onToggleMultiSelect,
         layersDrawerOpen = layersDrawerOpen,
         onOpenLayersDrawer = onOpenLayersDrawer,
+        floatingActions = floatingActions,
+        onClearSelection = onClearSelection,
+        onReplaceSelected = onReplaceSelected,
       )
     }
   }

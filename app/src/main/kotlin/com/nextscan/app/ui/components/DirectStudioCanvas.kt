@@ -295,7 +295,7 @@ internal fun DirectPageInteractiveCanvas(
 
         if (showLineGuides && selectionMode != PageSelectionMode.HIDDEN) {
           if (detectedImages.isNotEmpty() && onSelectDetectedImage != null && !isRangeMode) {
-            ComposerDetectedImagesOverlay(detectedImages, fittedRect, primary, onSelectDetectedImage)
+            ComposerDetectedImagesOverlay(detectedImages, fittedRect, primary, onSelectDetectedImage, hasSelectedLayer = isSelectedVisible)
           }
           ComposerDetectedGuidesLayer(
             selectionMode = selectionMode, detectedLines = detectedLines, detectedParagraphs = detectedParagraphs,
@@ -303,8 +303,8 @@ internal fun DirectPageInteractiveCanvas(
             activeRangeSelection = activeRangeSelection, onSelectDetectedParagraph = onSelectDetectedParagraph,
             onSelectDetectedLine = onSelectDetectedLine, onRangeSelectionChange = onRangeSelectionChange,
             onEditRangeSelection = onEditRangeSelection, onEraseRangeSelection = onEraseRangeSelection,
-            onCopyRangeSelection = onCopyRangeSelection,
-            renderRangeControlsExternally = true, isRangeHandleDraggingExternal = isRangeHandleDragging,
+            onCopyRangeSelection = onCopyRangeSelection, renderRangeControlsExternally = true,
+            isRangeHandleDraggingExternal = isRangeHandleDragging, hasSelectedLayer = isSelectedVisible,
           )
         }
 
