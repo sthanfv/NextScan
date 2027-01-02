@@ -36,6 +36,9 @@ internal class LocalPdfFallbackOperations(private val cacheDir: File) {
   fun composePageLayers(pdfBytes: ByteArray, batch: PageCompositionBatch): Result<ByteArray> =
     runCatching {
       require(batch.layers.isNotEmpty()) { "Agrega al menos un texto, imagen o firma a la hoja." }
+      // Priorizar siempre la superposición vectorial estructural no destructiva (conserva texto seleccionable)
+      LocalPdfStructuralOverlayComposer.composeOverlayOnPdf(pdfBytes, batch)?.let { return@runCatching it }
+
       val sourcePages = renderOrInspectSourcePages(pdfBytes, maxSidePx = 1800, jpegQuality = 88)
       require(batch.page1Based in 1..sourcePages.size) {
         "La página ${batch.page1Based} está fuera de rango (el PDF tiene ${sourcePages.size} páginas)."
@@ -113,6 +116,7 @@ internal class LocalPdfFallbackOperations(private val cacheDir: File) {
               heightNorm = spec.heightNorm,
               imageBytes = imageBytes,
               keepAspectRatio = spec.keepAspectRatio,
+              rotationDeg = spec.rotationDeg,
             ),
           ),
       ),
@@ -132,6 +136,7 @@ internal class LocalPdfFallbackOperations(private val cacheDir: File) {
               heightNorm = placement.heightNorm,
               signaturePng = signaturePng,
               dateLabel = placement.dateLabel,
+              rotationDeg = placement.rotationDeg,
             ),
           ),
       ),

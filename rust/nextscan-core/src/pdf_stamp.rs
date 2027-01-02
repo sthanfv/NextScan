@@ -28,6 +28,8 @@ pub struct PdfStampRequest {
     pub height_norm: f32,
     /// Etiqueta opcional de sello/fecha impresa en texto vectorial bajo la firma.
     pub date_label: Option<String>,
+    /// Rotación horaria libre en grados (`0.0` sin rotación).
+    pub rotation_deg: f32,
 }
 
 /// Inserta una firma manuscrita PNG transparente (y fecha opcional) como `XObject` sobre la página
@@ -113,28 +115,49 @@ pub fn stamp_signature_on_pdf(
     let sig_res_name = format!("ImNextScanSig{}", sig_xobj_id.0);
     attach_stamp_resources(&mut doc, page_id, &sig_res_name, sig_xobj_id, font_id)?;
 
-    let mut ops = vec![
-        Operation::new("q", vec![]),
-        geom.visual_cm_op(),
-        Operation::new("q", vec![]),
-        Operation::new(
+    let rot_deg = crate::pdf_page_geom::normalize_overlay_rotation_deg(req.rotation_deg);
+    let mut ops = vec![Operation::new("q", vec![]), geom.visual_cm_op()];
+
+    if rot_deg.abs() > 0.1 {
+        let cx = draw_x + draw_w * 0.5;
+        let cy = draw_y + draw_h * 0.5;
+        ops.push(crate::pdf_page_geom::centered_rotation_cm_op(cx, cy, rot_deg));
+        ops.push(Operation::new("q", vec![]));
+        ops.push(Operation::new(
+            "cm",
+            vec![draw_w.into(), 0.into(), 0.into(), draw_h.into(), (-draw_w * 0.5).into(), (-draw_h * 0.5).into()],
+        ));
+        ops.push(Operation::new("Do", vec![Object::Name(sig_res_name.into_bytes())]));
+        ops.push(Operation::new("Q", vec![]));
+        if let Some(date_text) = clean_date {
+            ops.push(Operation::new("q", vec![]));
+            ops.push(Operation::new("BT", vec![]));
+            ops.push(Operation::new("Tf", vec![Object::Name(b"FNextScanSig".to_vec()), 9.into()]));
+            ops.push(Operation::new("rg", vec![0.12_f32.into(), 0.16_f32.into(), 0.23_f32.into()]));
+            ops.push(Operation::new("Td", vec![(-draw_w * 0.5).into(), (-draw_h * 0.5 - 11.0).into()]));
+            ops.push(Operation::new("Tj", vec![crate::pdf_truetype::pdf_winansi_literal(&date_text)]));
+            ops.push(Operation::new("ET", vec![]));
+            ops.push(Operation::new("Q", vec![]));
+        }
+    } else {
+        ops.push(Operation::new("q", vec![]));
+        ops.push(Operation::new(
             "cm",
             vec![draw_w.into(), 0.into(), 0.into(), draw_h.into(), draw_x.into(), draw_y.into()],
-        ),
-        Operation::new("Do", vec![Object::Name(sig_res_name.into_bytes())]),
-        Operation::new("Q", vec![]),
-    ];
-
-    if let Some(date_text) = clean_date {
-        let text_y = (draw_y - 11.0).max(4.0);
-        ops.push(Operation::new("q", vec![]));
-        ops.push(Operation::new("BT", vec![]));
-        ops.push(Operation::new("Tf", vec![Object::Name(b"FNextScanSig".to_vec()), 9.into()]));
-        ops.push(Operation::new("rg", vec![0.12_f32.into(), 0.16_f32.into(), 0.23_f32.into()]));
-        ops.push(Operation::new("Td", vec![draw_x.into(), text_y.into()]));
-        ops.push(Operation::new("Tj", vec![crate::pdf_truetype::pdf_winansi_literal(&date_text)]));
-        ops.push(Operation::new("ET", vec![]));
+        ));
+        ops.push(Operation::new("Do", vec![Object::Name(sig_res_name.into_bytes())]));
         ops.push(Operation::new("Q", vec![]));
+        if let Some(date_text) = clean_date {
+            let text_y = (draw_y - 11.0).max(4.0);
+            ops.push(Operation::new("q", vec![]));
+            ops.push(Operation::new("BT", vec![]));
+            ops.push(Operation::new("Tf", vec![Object::Name(b"FNextScanSig".to_vec()), 9.into()]));
+            ops.push(Operation::new("rg", vec![0.12_f32.into(), 0.16_f32.into(), 0.23_f32.into()]));
+            ops.push(Operation::new("Td", vec![draw_x.into(), text_y.into()]));
+            ops.push(Operation::new("Tj", vec![crate::pdf_truetype::pdf_winansi_literal(&date_text)]));
+            ops.push(Operation::new("ET", vec![]));
+            ops.push(Operation::new("Q", vec![]));
+        }
     }
     ops.push(Operation::new("Q", vec![]));
 

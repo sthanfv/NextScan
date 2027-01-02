@@ -263,3 +263,16 @@ pub(crate) fn detect_jpeg_color_space(jpeg_bytes: &[u8]) -> &'static str {
     }
     "DeviceRGB"
 }
+
+/// Normaliza un ángulo de rotación en grados horarios (`rotationDeg`) a un valor finito en `(-360, 360)`.
+pub(crate) fn normalize_overlay_rotation_deg(raw_deg: f32) -> f32 {
+    if raw_deg.is_finite() { raw_deg % 360.0 } else { 0.0 }
+}
+
+/// Construye la operación PDF `cm` que rota en sentido horario `rotation_deg` grados alrededor del punto `(cx, cy)`.
+pub(crate) fn centered_rotation_cm_op(cx: f32, cy: f32, rotation_deg: f32) -> lopdf::content::Operation {
+    let rad = (-rotation_deg).to_radians();
+    let (c, s) = (rad.cos(), rad.sin());
+    lopdf::content::Operation::new("cm", vec![c.into(), s.into(), (-s).into(), c.into(), cx.into(), cy.into()])
+}
+

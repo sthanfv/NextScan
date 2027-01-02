@@ -65,7 +65,9 @@ internal object RichTextSpanLayoutEngine {
       span.isBold?.let { obj.put("b", it) }
       span.isItalic?.let { obj.put("i", it) }
       span.textRgb?.let { obj.put("c", it and 0xFFFFFF) }
-      span.fontScale?.let { obj.put("sc", it.toDouble()) }
+      TextSpanStyleEngine.sanitizeFontScale(span.fontScale)?.let { safeScale ->
+        obj.put("sc", kotlin.math.round(safeScale * 100.0) / 100.0)
+      }
       arr.put(obj)
     }
     return arr.toString()

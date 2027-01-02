@@ -11,6 +11,7 @@ import com.nextscan.app.domain.model.PdfRichTextBoxSpec
 import com.nextscan.app.domain.model.PdfSignaturePlacement
 import com.nextscan.app.domain.model.PdfTextAnnotation
 import com.nextscan.app.domain.model.ScanFilterMode
+import com.nextscan.app.domain.model.TextSpanStyleEngine
 
 /**
  * Motor resiliente híbrido de NextScan: utiliza el motor nativo en Rust (`libnextscan_core.so`)
@@ -61,7 +62,15 @@ class ResilientScanEngine(
     pdfBytes: ByteArray,
     signaturePng: ByteArray,
     placement: PdfSignaturePlacement,
-  ): Result<ByteArray> = activeEngine().stampSignatureOnPdf(pdfBytes, signaturePng, placement)
+  ): Result<ByteArray> {
+    if (NextScanNativeBridgeHelpers.hasEffectiveRotation(placement.rotationDeg) && !primaryRust.supportsNativeSpanScaleAndRotation) {
+      return fallbackAndroid.stampSignatureOnPdf(pdfBytes, signaturePng, placement)
+    }
+    return runWithNativeFallback(
+      primary = { primaryRust.stampSignatureOnPdf(pdfBytes, signaturePng, placement) },
+      fallback = { fallbackAndroid.stampSignatureOnPdf(pdfBytes, signaturePng, placement) },
+    )
+  }
 
   override fun addTextAnnotationOnPdf(pdfBytes: ByteArray, annotation: PdfTextAnnotation): Result<ByteArray> =
     activeEngine().addTextAnnotationOnPdf(pdfBytes, annotation)
@@ -103,7 +112,12 @@ class ResilientScanEngine(
     activeEngine().inspectPdfPageLayout(pdfBytes, page1Based)
 
   override fun applyRichTextBoxOnPdf(pdfBytes: ByteArray, spec: PdfRichTextBoxSpec): Result<ByteArray> {
-    if (spec.alignment != com.nextscan.app.domain.model.ComposerTextAlignment.LEFT && !primaryRust.supportsNativeTextAlignment) {
+    val needsAlign =
+      spec.alignment != com.nextscan.app.domain.model.ComposerTextAlignment.LEFT && !primaryRust.supportsNativeTextAlignment
+    val needsScale =
+      spec.richSpans.any { TextSpanStyleEngine.sanitizeFontScale(it.fontScale) != null } &&
+        !primaryRust.supportsNativeSpanScaleAndRotation
+    if (needsAlign || needsScale) {
       return fallbackAndroid.applyRichTextBoxOnPdf(pdfBytes, spec)
     }
     return runWithNativeFallback(
@@ -112,8 +126,15 @@ class ResilientScanEngine(
     )
   }
 
-  override fun stampImageOnPdf(pdfBytes: ByteArray, imageBytes: ByteArray, spec: PdfImageOverlaySpec): Result<ByteArray> =
-    activeEngine().stampImageOnPdf(pdfBytes, imageBytes, spec)
+  override fun stampImageOnPdf(pdfBytes: ByteArray, imageBytes: ByteArray, spec: PdfImageOverlaySpec): Result<ByteArray> {
+    if (NextScanNativeBridgeHelpers.hasEffectiveRotation(spec.rotationDeg) && !primaryRust.supportsNativeSpanScaleAndRotation) {
+      return fallbackAndroid.stampImageOnPdf(pdfBytes, imageBytes, spec)
+    }
+    return runWithNativeFallback(
+      primary = { primaryRust.stampImageOnPdf(pdfBytes, imageBytes, spec) },
+      fallback = { fallbackAndroid.stampImageOnPdf(pdfBytes, imageBytes, spec) },
+    )
+  }
 
   override fun stampShapeOnPdf(
     pdfBytes: ByteArray,
@@ -129,11 +150,15 @@ class ResilientScanEngine(
     pdfBytes: ByteArray,
     page1Based: Int,
     stamp: com.nextscan.app.domain.model.PageComposerLayer.StampBox,
-  ): Result<ByteArray> =
-    runWithNativeFallback(
+  ): Result<ByteArray> {
+    if (NextScanNativeBridgeHelpers.hasEffectiveRotation(stamp.rotationDeg) && !primaryRust.supportsNativeSpanScaleAndRotation) {
+      return fallbackAndroid.stampQuickStampOnPdf(pdfBytes, page1Based, stamp)
+    }
+    return runWithNativeFallback(
       primary = { primaryRust.stampQuickStampOnPdf(pdfBytes, page1Based, stamp) },
       fallback = { fallbackAndroid.stampQuickStampOnPdf(pdfBytes, page1Based, stamp) },
     )
+  }
 
   override fun embedInvisibleOcrLayerOnPdf(
     pdfBytes: ByteArray,
@@ -173,19 +198,25 @@ class ResilientScanEngine(
       }
     val hasScaledSpans =
       batch.layers.any {
-        it is com.nextscan.app.domain.model.PageComposerLayer.TextBox && it.richSpans.any { sp -> sp.fontScale != null }
+        it is com.nextscan.app.domain.model.PageComposerLayer.TextBox &&
+          it.richSpans.any { sp -> TextSpanStyleEngine.sanitizeFontScale(sp.fontScale) != null }
       }
     val hasCustomRotation =
       batch.layers.any {
         when (it) {
-          is com.nextscan.app.domain.model.PageComposerLayer.ImageBox -> kotlin.math.abs(it.rotationDeg) > 0.1f
-          is com.nextscan.app.domain.model.PageComposerLayer.SignatureBox -> kotlin.math.abs(it.rotationDeg) > 0.1f
-          is com.nextscan.app.domain.model.PageComposerLayer.StampBox -> kotlin.math.abs(it.rotationDeg) > 0.1f
+          is com.nextscan.app.domain.model.PageComposerLayer.ImageBox ->
+            NextScanNativeBridgeHelpers.hasEffectiveRotation(it.rotationDeg)
+          is com.nextscan.app.domain.model.PageComposerLayer.SignatureBox ->
+            NextScanNativeBridgeHelpers.hasEffectiveRotation(it.rotationDeg)
+          is com.nextscan.app.domain.model.PageComposerLayer.StampBox ->
+            NextScanNativeBridgeHelpers.hasEffectiveRotation(it.rotationDeg)
           else -> false
         }
       }
     val needsTextFallback = (hasNonLeft || hasRichSpans) && !primaryRust.supportsNativeTextAlignment
-    if (needsTextFallback || hasCustomRotation || hasScaledSpans) {
+    val needsScaleOrRotationFallback =
+      (hasCustomRotation || hasScaledSpans) && !primaryRust.supportsNativeSpanScaleAndRotation
+    if (needsTextFallback || needsScaleOrRotationFallback) {
       return fallbackAndroid.composePageLayersOnPdf(pdfBytes, batch)
     }
     return runWithNativeFallback(

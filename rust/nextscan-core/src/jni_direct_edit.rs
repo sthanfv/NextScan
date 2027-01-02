@@ -166,6 +166,7 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
                 width_norm: r[2],
                 height_norm: r[3],
                 keep_aspect_ratio: keep_aspect_ratio != 0,
+                rotation_deg: 0.0,
             },
         )?;
         let arr = env
@@ -310,6 +311,7 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
                 date_label: date_str,
                 family_class: "sans".to_string(),
                 custom_ttf_bytes: None,
+                rotation_deg: 0.0,
             },
         )?;
         let arr = env
@@ -379,6 +381,7 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
                 date_label: date_str,
                 family_class: fam_str,
                 custom_ttf_bytes: ttf_opt,
+                rotation_deg: 0.0,
             },
         )?;
         let arr = env

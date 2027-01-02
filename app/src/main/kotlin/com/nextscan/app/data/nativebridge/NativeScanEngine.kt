@@ -26,6 +26,9 @@ interface NativeScanEngine {
   /** Indica si la implementación soporta alineación vectorial CENTER/RIGHT/JUSTIFY de forma nativa. */
   val supportsNativeTextAlignment: Boolean get() = false
 
+  /** Indica si soporta escala parcial (`fontScale`) y rotación libre (`rotationDeg`) vectoriales en modo nativo. */
+  val supportsNativeSpanScaleAndRotation: Boolean get() = false
+
   fun inspectImageOptical(inputBytes: ByteArray): Result<OpticalDiagnosis>
   fun processDocumentPage(
     inputBytes: ByteArray,
@@ -123,31 +126,9 @@ interface NativeScanEngine {
           is PageComposerLayer.StampBox ->
             stampQuickStampOnPdf(current, batch.page1Based, layer)
           is PageComposerLayer.ImageBox ->
-            stampImageOnPdf(
-              current,
-              layer.imageBytes,
-              PdfImageOverlaySpec(
-                page1Based = batch.page1Based,
-                xNorm = layer.xNorm,
-                yNorm = layer.yNorm,
-                widthNorm = layer.widthNorm,
-                heightNorm = layer.heightNorm,
-                keepAspectRatio = layer.keepAspectRatio,
-              ),
-            )
+            stampImageOnPdf(current, layer.imageBytes, layer.toOverlaySpec(batch.page1Based))
           is PageComposerLayer.SignatureBox ->
-            stampSignatureOnPdf(
-              current,
-              layer.signaturePng,
-              PdfSignaturePlacement(
-                page1Based = batch.page1Based,
-                xNorm = layer.xNorm,
-                yNorm = layer.yNorm,
-                widthNorm = layer.widthNorm,
-                heightNorm = layer.heightNorm,
-                dateLabel = layer.dateLabel,
-              ),
-            )
+            stampSignatureOnPdf(current, layer.signaturePng, layer.toPlacement(batch.page1Based))
         }.getOrElse { return Result.failure(it) }
     }
     return Result.success(current)

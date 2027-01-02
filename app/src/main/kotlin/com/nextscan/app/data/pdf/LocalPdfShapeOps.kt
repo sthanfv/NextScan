@@ -124,6 +124,10 @@ internal object LocalPdfShapeOps {
     stamp: PageComposerLayer.StampBox,
     pageW: Float,
     pageH: Float,
+    fillGsName: String = "GSFill",
+    resolveFontResource: (familyClass: String, bold: Boolean, italic: Boolean) -> String = { fam, bold, italic ->
+      LocalPdfLayerOpsEmitter.resolveFontResource(fam, bold, italic)
+    },
   ) {
     val cleanLabel = stamp.label.trim().uppercase().take(24).ifBlank { "APROBADO" }
     val cleanDate = stamp.dateLabel?.trim()?.take(18)?.takeIf { it.isNotBlank() }
@@ -146,16 +150,12 @@ internal object LocalPdfShapeOps {
 
     ops.append(fmt("q %.4f %.4f %.4f %.4f %.2f %.2f cm\n", c, s, -s, c, cx, cy))
     ops.append(fmt("%.3f %.3f %.3f RG %.3f %.3f %.3f rg\n", r, g, b, r, g, b))
-    ops.append(fmt("q /GSFill gs %.2f %.2f %.2f %.2f re f Q\n", -hw, -hh, boxW, boxH))
+    ops.append(fmt("q /%s gs %.2f %.2f %.2f %.2f re f Q\n", fillGsName, -hw, -hh, boxW, boxH))
     ops.append(fmt("2.2 w 1 j %.2f %.2f %.2f %.2f re S\n", -hw, -hh, boxW, boxH))
     ops.append(fmt("0.9 w %.2f %.2f %.2f %.2f re S\n", -hw + inset, -hh + inset, boxW - inset * 2f, boxH - inset * 2f))
 
-    val (boldFont, regFont) =
-      when (stamp.familyClass.lowercase(Locale.ROOT)) {
-        "serif" -> "FSerifB" to "FSerif"
-        "mono" -> "FMonoB" to "FMono"
-        else -> "FBold" to "FReg"
-      }
+    val boldFont = resolveFontResource(stamp.familyClass, true, false)
+    val regFont = resolveFontResource(stamp.familyClass, false, false)
     val targetTitlePt = (boxH * (if (cleanDate != null) 0.34f else 0.44f)).coerceIn(8f, 26f)
     val maxTitleW = (boxW - inset * 3.2f).coerceAtLeast(24f)
     val rawEstW = LocalPdfStreamBuilder.estimateLineWidthPt(cleanLabel, targetTitlePt).coerceAtLeast(1f)

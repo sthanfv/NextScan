@@ -230,6 +230,7 @@ fn estampar_firma_png_transparente_y_fecha_conserva_estructura_pdf_valida() {
             width_norm: 0.35,
             height_norm: 0.12,
             date_label: Some("Firmado 25/12/2026".to_string()),
+            rotation_deg: 0.0,
         },
     )
     .expect("Estampado de firma debe funcionar");
@@ -510,6 +511,7 @@ fn motor_tipografico_v111_incrusta_ttf_detecta_fuente_y_permite_corrector_puro_e
             width_norm: 0.32,
             height_norm: 0.20,
             keep_aspect_ratio: true,
+            rotation_deg: 0.0,
         },
     )
     .expect("Estampar imagen redimensionada sobre página debe funcionar");
@@ -553,6 +555,7 @@ fn estampar_formas_flechas_casillas_y_sello_rapido_en_pdf_sin_rasterizar() {
             date_label: "27/12/2026".to_string(),
             family_class: "sans".to_string(),
             custom_ttf_bytes: None,
+            rotation_deg: 0.0,
         },
     )
     .expect("Sello rápido con fecha e inclinación debe estamparse");
@@ -815,6 +818,7 @@ fn formas_con_opacidad_personalizada_y_sello_rapido_con_fuente_ttf_incrustada() 
             date_label: "2026-12-29".to_string(),
             family_class: "serif".to_string(),
             custom_ttf_bytes: Some(tinos_bytes),
+            rotation_deg: 0.0,
         },
     )
     .expect("Sello rápido con TTF incrustada debe estamparse");
@@ -972,6 +976,7 @@ fn comprimir_pdf_conserva_smask_firma_y_no_envuelve_dctdecode_en_flatedecode() {
             width_norm: 0.28,
             height_norm: 0.10,
             date_label: Some("2026-12-29".to_string()),
+            rotation_deg: 0.0,
         },
     )
     .expect("Estampar firma transparente antes de comprimir");
@@ -1198,3 +1203,165 @@ endcmap CMapName currentdict /CMap defineresource pop end end";
     assert_eq!(1, lines.len(), "Debe agrupar la línea visible en 1 renglón limpio");
     assert_eq!("inmediato de cualquier medida cautelar", lines[0].text);
 }
+
+#[test]
+fn f1_vectorial_puro_font_scale_y_rotacion_libre_imagen_firma_sello_conserva_texto() {
+    assert_eq!(0x0F, nextscan_core::jni_vector_ext::VECTOR_CAPABILITIES_MASK);
+
+    let blank = build_blank_a4_pdf().expect("PDF A4 base");
+    let with_base_text = add_text_annotation_on_pdf(
+        &blank,
+        PdfTextAnnotationRequest {
+            page_1based: 1,
+            x_norm: 0.10,
+            y_norm: 0.08,
+            font_size_pt: 12.0,
+            rgb_color: [17, 24, 39],
+            cover_background: false,
+            text: "TEXTO_VECTORIAL_ORIGINAL_F1".to_string(),
+        },
+    )
+    .expect("Texto base vectorial");
+
+    // 1. Tramo parcial con font_scale ("sc": 1.5 -> 12 pt * 1.5 = 18 pt)
+    let spans = nextscan_core::parse_rich_spans_compact_json(r#"[{"s":6,"e":18,"b":true,"sc":1.5}]"#);
+    assert_eq!(1, spans.len());
+    assert!((spans[0].font_scale.expect("font_scale debe parsearse") - 1.5).abs() < 0.01);
+
+    let with_scaled = nextscan_core::apply_rich_text_box_with_spans_on_pdf(
+        &with_base_text,
+        nextscan_core::RichTextBoxRequest {
+            page_1based: 1,
+            x_norm: 0.10,
+            y_norm: 0.20,
+            width_norm: 0.78,
+            height_norm: 0.14,
+            font_size_pt: 12.0,
+            line_spacing_mult: 1.25,
+            char_spacing_pt: 0.0,
+            word_spacing_pt: 0.0,
+            text_rgb: [17, 24, 39],
+            cover_background: false,
+            cover_rgb: [255, 255, 255],
+            family_class: "sans".to_string(),
+            is_bold: false,
+            is_italic: false,
+            alignment_code: 0,
+            custom_ttf_bytes: None,
+            text: "Texto DESTACADO_F1 normal".to_string(),
+        },
+        &spans,
+    )
+    .expect("Texto con font_scale debe exportarse vectorial");
+
+    // 2. Imagen rotada 35° en vector puro
+    let sample_jpg = make_sample_jpeg(160, 120, [210, 225, 245]);
+    let with_rot_img = nextscan_core::stamp_image_on_pdf(
+        &with_scaled,
+        &sample_jpg,
+        nextscan_core::PdfImageOverlayRequest {
+            page_1based: 1,
+            x_norm: 0.55,
+            y_norm: 0.42,
+            width_norm: 0.30,
+            height_norm: 0.18,
+            keep_aspect_ratio: true,
+            rotation_deg: 35.0,
+        },
+    )
+    .expect("Imagen rotada vectorial");
+
+    // 3. Firma + fecha rotada -22° solidariamente
+    let mut sig = RgbaImage::from_pixel(64, 24, Rgba([0, 0, 0, 0]));
+    for x in 8..56 {
+        sig.put_pixel(x, 12, Rgba([15, 23, 42, 255]));
+    }
+    let mut sig_png = Vec::new();
+    PngEncoder::new(&mut sig_png)
+        .write_image(sig.as_raw(), 64, 24, image::ExtendedColorType::Rgba8)
+        .expect("PNG de firma válido");
+    let with_rot_sig = stamp_signature_on_pdf(
+        &with_rot_img,
+        &sig_png,
+        PdfStampRequest {
+            page_1based: 1,
+            x_norm: 0.12,
+            y_norm: 0.68,
+            width_norm: 0.32,
+            height_norm: 0.10,
+            date_label: Some("Firmado F1".to_string()),
+            rotation_deg: -22.0,
+        },
+    )
+    .expect("Firma rotada vectorial");
+
+    // 4. Sello rápido con rotation_deg = 45° prevaleciendo sobre tilted = true
+    let final_pdf = nextscan_core::stamp_quick_stamp_on_pdf(
+        &with_rot_sig,
+        nextscan_core::PdfQuickStampRequest {
+            page_1based: 1,
+            x_norm: 0.52,
+            y_norm: 0.72,
+            width_norm: 0.36,
+            height_norm: 0.10,
+            color_rgb: [22, 163, 74],
+            tilted: true,
+            label: "APROBADO".to_string(),
+            date_label: "02/01/2027".to_string(),
+            family_class: "sans".to_string(),
+            custom_ttf_bytes: None,
+            rotation_deg: 45.0,
+        },
+    )
+    .expect("Sello rotado vectorial");
+
+    // Verificación de operadores vectoriales reales (Tf 12 & 18 + matrices cm de 35°, -22° y 45°)
+    let doc = Document::load_mem(&final_pdf).expect("PDF final debe abrir con lopdf");
+    let p1_id = *doc.get_pages().get(&1).expect("Página 1");
+    let content_bytes = doc.get_page_content(p1_id).expect("Streams de página 1");
+    let content = lopdf::content::Content::decode(&content_bytes).expect("Decodificar operadores PDF");
+
+    let mut has_tf_12 = false;
+    let mut has_tf_18 = false;
+    let mut has_cm_35 = false;
+    let mut has_cm_neg22 = false;
+    let mut has_cm_45 = false;
+
+    let to_f32 = |o: &Object| -> Option<f32> {
+        match o {
+            Object::Real(v) => Some(*v),
+            Object::Integer(v) => Some(*v as f32),
+            _ => None,
+        }
+    };
+
+    for op in &content.operations {
+        if op.operator == "Tf" && op.operands.len() >= 2 {
+            if let Some(sz) = to_f32(&op.operands[1]) {
+                if (sz - 12.0).abs() < 0.05 { has_tf_12 = true; }
+                if (sz - 18.0).abs() < 0.05 { has_tf_18 = true; }
+            }
+        } else if op.operator == "cm" && op.operands.len() >= 4 {
+            if let (Some(a), Some(b)) = (to_f32(&op.operands[0]), to_f32(&op.operands[1])) {
+                let rad35 = (-35.0_f32).to_radians();
+                if (a - rad35.cos()).abs() < 0.01 && (b - rad35.sin()).abs() < 0.01 { has_cm_35 = true; }
+                let rad_m22 = (22.0_f32).to_radians();
+                if (a - rad_m22.cos()).abs() < 0.01 && (b - rad_m22.sin()).abs() < 0.01 { has_cm_neg22 = true; }
+                let rad45 = (-45.0_f32).to_radians();
+                if (a - rad45.cos()).abs() < 0.01 && (b - rad45.sin()).abs() < 0.01 { has_cm_45 = true; }
+            }
+        }
+    }
+
+    assert!(has_tf_12, "Debe emitir tamaño base 12 pt en Tf");
+    assert!(has_tf_18, "Debe emitir tamaño escalado 18 pt (1.5x) en Tf");
+    assert!(has_cm_35, "Debe emitir matriz cm de rotación 35° para la imagen");
+    assert!(has_cm_neg22, "Debe emitir matriz cm de rotación -22° para la firma");
+    assert!(has_cm_45, "Debe emitir matriz cm de rotación 45° para el sello rápido");
+
+    // Verificación no destructiva: el texto vectorial original y el nuevo siguen siendo extraíbles
+    let extracted = extract_pdf_page_text(&final_pdf, 1).expect("Texto extraíble tras composición F-1");
+    assert!(extracted.contains("TEXTO_VECTORIAL_ORIGINAL_F1"), "Texto original debe conservarse vectorial: {extracted}");
+    assert!(extracted.contains("DESTACADO_F1"), "Texto escalado debe conservarse vectorial: {extracted}");
+}
+

@@ -322,6 +322,7 @@ pub extern "system" fn Java_com_nextscan_app_data_nativebridge_NextScanNativeBri
                 width_norm,
                 height_norm,
                 date_label: label,
+                rotation_deg: 0.0,
             },
         )?;
         let arr = env

@@ -41,6 +41,7 @@ pub struct PdfQuickStampRequest {
     pub date_label: String,
     pub family_class: String,
     pub custom_ttf_bytes: Option<Vec<u8>>,
+    pub rotation_deg: f32,
 }
 
 /// Estampa una forma geométrica, flecha o casilla (`0..=6`) sin rasterizar la página original.
@@ -228,7 +229,15 @@ pub fn stamp_quick_stamp_on_pdf(pdf_bytes: &[u8], req: PdfQuickStampRequest) -> 
     )?;
 
     let (r, g, b) = to_rgb_f32(req.color_rgb);
-    let rad = if req.tilted { 12.0_f32.to_radians() } else { 0.0_f32 };
+    let rot_norm = crate::pdf_page_geom::normalize_overlay_rotation_deg(req.rotation_deg);
+    let eff_deg = if rot_norm.abs() > 0.1 {
+        -rot_norm
+    } else if req.tilted {
+        12.0_f32
+    } else {
+        0.0_f32
+    };
+    let rad = eff_deg.to_radians();
     let c = rad.cos();
     let s = rad.sin();
 

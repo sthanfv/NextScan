@@ -2387,3 +2387,43 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - **Versión publicada:** `2.7.2` (`versionCode = 53`) — GitHub Release oficial: `https://github.com/sthanfv/NextScan/releases/tag/v2.7.2`.
 - **Validación Gradle:** `verifyAll :app:assembleRelease` (`task-658`) + `:app:testDebugUnitTest --tests "com.nextscan.app.NextScanSmartControlsAndBoldV272Test" :app:lintDebug :app:assembleRelease` (`task-671`): ✅ `:detekt-rules:test`, `:app:detekt` **`0` incidencias**, `:app:lintDebug` y `:app:lintVitalRelease` limpios, **`353 / 353` pruebas aprobadas** (`NextScanSmartControlsAndBoldV272Test` `3/3`).
 - **APK Release firmado (`CN=sthanfv`):** `app/build/outputs/apk/release/app-release.apk` (`23 382 651` bytes), `SHA-256: DE83AB3624D573EE1EAB44ABFC9EBAF895D0A673772CF624871DDB23B2E5472C`.
+
+---
+
+## Remediación Forense F-1 — Paridad Vectorial Pura en Rotación y Escala Parcial (`v2.7.2` en desarrollo, 2027-01-02)
+
+### Qué cambió y por qué
+- **Problema raíz (Hallazgo F-1):** Al aplicar escala parcial por palabra (`fontScale` / `A+`/`A-`) o rotar una imagen, firma o sello (`rotationDeg != 0°`), `ResilientScanEngine` abandonaba Rust y desviaba el guardado a `LocalPdfFallbackOperations.composePageLayers`, el cual renderizaba la página completa a mapa de bits JPEG con `PdfRenderer`, destruyendo silenciosamente el texto vectorial seleccionable, aumentando el peso del PDF y degradando nitidez.
+- **Motor nativo Rust (`rust/nextscan-core/src/`):**
+  - `pdf_rich_spans.rs` + nuevo `pdf_rich_spans_layout.rs`: soporte completo de `font_scale` (`"sc"`, acotado a `0.65..=2.20`) en `RichTextSpan`, medición real por tramo escalado, emisión `Tf` independiente por tramo e interlineado dinámico `current_top_y` por `line_max_scale`.
+  - `pdf_page_geom.rs`: añadidas `normalize_overlay_rotation_deg` y `centered_rotation_cm_op`.
+  - `pdf_direct_edit.rs`, `pdf_stamp.rs`, `pdf_shapes.rs`: añadido `rotation_deg: f32` con matriz centrada `cm` en imágenes, firmas (rotando firma + `date_label` solidariamente) y sellos rápidos (`rotation_deg` prevalece sobre `tilted` cuando `abs > 0.1`).
+  - Nuevo `jni_vector_ext.rs` + `lib.rs`: exportados `nativeGetVectorCapabilities` (máscara `0x0F`), `nativeStampImageRotatedOnPdf`, `nativeStampSignatureRotatedOnPdf` y `nativeStampQuickStampRotatedOnPdf`, conservando los símbolos JNI previos intactos para retrocompatibilidad binaria.
+  - `tests/engine_real_tests.rs`: añadida prueba de integración real `f1_vectorial_puro_font_scale_y_rotacion_libre_imagen_firma_sello_conserva_texto`.
+- **Puente JNI, modelos, R8 y enrutado resiliente (`app/`):**
+  - `DirectEditModels.kt`, `ScanModels.kt`, `PageComposerModels.kt`: propagado `rotationDeg: Float = 0f` en `PdfImageOverlaySpec`, `PdfSignaturePlacement` y sus conversores.
+  - `NativeScanEngine.kt`, `NextScanNativeBridge.kt`, `NextScanNativeBridgeHelpers.kt`: sonda lazy `supportsNativeSpanScaleAndRotation` contra `nativeGetVectorCapabilities()` (capturando `UnsatisfiedLinkError → 0`), normalización segura `normalizeOverlayRotationDeg`/`hasEffectiveRotation` (descartando `±360°`, `NaN` y `±Infinity` con paridad exacta respecto a Rust) y despacho rotado automático.
+  - `ResilientScanEngine.kt`: eliminada la derivación forzada al respaldo cuando el motor nativo reporta soporte F-1 y saneadas las condiciones de desvío mediante `hasEffectiveRotation` y `TextSpanStyleEngine.sanitizeFontScale`, evitando falsos desvíos a `fallbackAndroid` ante `fontScale` neutro/`NaN` o rotaciones equivalentes a `0°`.
+  - `app/proguard-rules.pro`: protegidos explícitamente con `includedescriptorclasses` `native <methods>;` (38 métodos JNI en `NextScanNativeBridge`) y las 6 firmas explícitas de sonda, texto alineado/escalado y rotación (`nativeGetVectorCapabilities`, `nativeApplyRichTextBoxAlignedOnPdf`, `nativeApplyRichTextBoxSpannedOnPdf`, `nativeStampImageRotatedOnPdf`, `nativeStampSignatureRotatedOnPdf`, `nativeStampQuickStampRotatedOnPdf`).
+  - `domain/model/RichTextSpanLayoutEngine.kt`: saneamiento y redondeo a 2 decimales de `fontScale` (`"sc"`) en `encodeCompactJson` mediante `TextSpanStyleEngine.sanitizeFontScale`, evitando ruido `Float -> Double` y excepciones `JSONException` ante `NaN`/`Infinity`.
+- **Paridad vectorial pura en el respaldo Kotlin (`app/src/main/kotlin/com/nextscan/app/data/pdf/`):**
+  - Nuevo `LocalPdfLayerOpsEmitter.kt` + refactor de `LocalPdfVectorWriter.kt` y `LocalPdfShapeOps.kt`: emisor vectorial único con rotación solidaria de firma + fecha alrededor de `(cx, cy)` y nombres de recursos parametrizables.
+  - Nuevo `LocalPdfStructuralOverlayComposer.kt` + integración en `LocalPdfFallbackOperations.kt`: inyección estructural no destructiva de flujo de superposición `q <visual_cm> ... Q` sobre `/Contents` (aislando los flujos previos con `q`/`Q`) y `/Resources` clonado (sin mutar recursos compartidos de otras páginas), respetando `/CropBox`, `/MediaBox` y `/Rotate` (`0°/90°/180°/270°`) sin rasterizar jamás a JPEG. Propagado también `rotationDeg` en `stampImage` y `stampSignature`.
+
+### Archivos afectados
+- **Rust:** `lib.rs`, `pdf_page_geom.rs`, `pdf_rich_spans.rs`, `pdf_rich_spans_layout.rs` (nuevo), `pdf_direct_edit.rs`, `pdf_stamp.rs`, `pdf_shapes.rs`, `jni_bridge.rs`, `jni_direct_edit.rs`, `jni_vector_ext.rs` (nuevo), `tests/engine_real_tests.rs`.
+- **Kotlin producción y R8:** `app/proguard-rules.pro`, `domain/model/DirectEditModels.kt`, `domain/model/ScanModels.kt`, `domain/model/PageComposerModels.kt`, `domain/model/RichTextSpanLayoutEngine.kt`, `data/nativebridge/NativeScanEngine.kt`, `data/nativebridge/NextScanNativeBridge.kt`, `data/nativebridge/NextScanNativeBridgeHelpers.kt`, `data/nativebridge/ResilientScanEngine.kt`, `data/pdf/LocalPdfShapeOps.kt`, `data/pdf/LocalPdfLayerOpsEmitter.kt` (nuevo), `data/pdf/LocalPdfVectorWriter.kt`, `data/pdf/LocalPdfStructuralOverlayComposer.kt` (nuevo), `data/pdf/LocalPdfFallbackOperations.kt`.
+- **Pruebas y documentación:** `app/src/test/kotlin/com/nextscan/app/NextScanVectorF1ParityTest.kt` (nuevo, 5 pruebas), `app/src/test/kotlin/com/nextscan/app/NextScanNativeSerializationAndProguardF1Test.kt` (nuevo, 4 pruebas), `app/src/test/kotlin/com/nextscan/app/NextScanJniContractAndRotationF1Test.kt` (nuevo, 4 pruebas), `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Versionado congelado en `v2.7.2` (`versionCode = 53`):** mantenido sin incrementar durante desarrollo según instrucción expresa del usuario.
+- **Preferencia futura F-4 registrada (fuera de alcance en esta entrega):** estrategia híbrida WinAnsi para texto estándar y `/Type0` + `Identity-H` + `/ToUnicode` solo cuando existan símbolos Unicode fuera de WinAnsi.
+- **Compatibilidad binaria gradual y verificación por reflexión 1:1:** la sonda `nativeGetVectorCapabilities()` (`0x0F`) permite que la app funcione sin fallas incluso antes de recompilar `libnextscan_core.so`; `NextScanNativeSerializationAndProguardF1Test` y `NextScanJniContractAndRotationF1Test` auditan por reflexión los 38 métodos `native` contra `rust/nextscan-core/src/jni_*.rs` y validan las 6 firmas explícitas con `includedescriptorclasses` en `app/proguard-rules.pro`.
+
+### Estado actual del sistema
+- **Versión:** `2.7.2` (`versionCode = 53`, sin cambios en `version.properties`, `Cargo.toml` ni `CHANGELOG.md`).
+- **Validación ejecutada en contenedor cloud:**
+  - `./gradlew :app:detekt :app:testDebugUnitTest`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` **`0` incidencias**, **`366 / 366` pruebas JVM/Robolectric aprobadas**, incluidas `NextScanVectorF1ParityTest` `5/5`, `NextScanNativeSerializationAndProguardF1Test` `4/4`, `NextScanJniContractAndRotationF1Test` `4/4` y `ArchitectureStandardsTest`).
+  - `compile_applet`: ✅ Compilación Android exitosa.
+- **Pendiente en equipo local con Rust/NDK:** ejecutar `.\scripts\build_rust_android.ps1` para recompilar `libnextscan_core.so` (`arm64-v8a` y `armeabi-v7a`) junto con `cargo clippy --all-targets -- -D warnings`, `cargo test` y `.\gradlew.bat verifyAll :app:assembleRelease`.
+

@@ -144,6 +144,7 @@ data class PdfSignaturePlacement(
   val widthNorm: Float,
   val heightNorm: Float,
   val dateLabel: String? = null,
+  val rotationDeg: Float = 0f,
 )
 
 /** Parámetros normalizados para escribir texto libre (con corrector blanco opcional) en un PDF. */

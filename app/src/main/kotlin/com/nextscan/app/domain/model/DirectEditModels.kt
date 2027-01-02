@@ -103,6 +103,7 @@ data class PdfImageOverlaySpec(
   val widthNorm: Float,
   val heightNorm: Float,
   val keepAspectRatio: Boolean = true,
+  val rotationDeg: Float = 0f,
 )
 
 /** Descriptor de una familia tipográfica disponible en el editor (de fábrica o instalada). */

@@ -7,7 +7,9 @@
 use crate::error::{ScanError, ScanResult};
 use crate::geometry::MAX_INPUT_SIDE;
 use crate::pdf_editor::{load_pdf_checked, save_pdf_bytes};
-use crate::pdf_page_geom::resolve_page_visual_geom;
+use crate::pdf_page_geom::{
+    centered_rotation_cm_op, normalize_overlay_rotation_deg, resolve_page_visual_geom,
+};
 use crate::pdf_stamp::{append_content_stream, extract_page_resources_clone};
 use crate::pdf_truetype::{
     embed_font_with_metrics, measure_winansi_line_width, pdf_winansi_literal,
@@ -51,6 +53,7 @@ pub struct PdfImageOverlayRequest {
     pub width_norm: f32,
     pub height_norm: f32,
     pub keep_aspect_ratio: bool,
+    pub rotation_deg: f32,
 }
 
 /// Aplica un parche corrector elástico (del color exacto del papel o blanco) y/o texto vectorial
@@ -241,16 +244,22 @@ pub fn stamp_image_on_pdf(
     let res_name = format!("ImNextScanUser{}", xobj_id.0);
     attach_resource_entry(&mut doc, page_id, "XObject", &res_name, xobj_id)?;
 
-    let ops = vec![
-        Operation::new("q", vec![]),
-        geom.visual_cm_op(),
-        Operation::new(
+    let rot_deg = normalize_overlay_rotation_deg(req.rotation_deg);
+    let mut ops = vec![Operation::new("q", vec![]), geom.visual_cm_op()];
+    if rot_deg.abs() > 0.1 {
+        ops.push(centered_rotation_cm_op(draw_x + draw_w * 0.5, draw_y + draw_h * 0.5, rot_deg));
+        ops.push(Operation::new(
+            "cm",
+            vec![draw_w.into(), 0.into(), 0.into(), draw_h.into(), (-draw_w * 0.5).into(), (-draw_h * 0.5).into()],
+        ));
+    } else {
+        ops.push(Operation::new(
             "cm",
             vec![draw_w.into(), 0.into(), 0.into(), draw_h.into(), draw_x.into(), draw_y.into()],
-        ),
-        Operation::new("Do", vec![Object::Name(res_name.into_bytes())]),
-        Operation::new("Q", vec![]),
-    ];
+        ));
+    }
+    ops.push(Operation::new("Do", vec![Object::Name(res_name.into_bytes())]));
+    ops.push(Operation::new("Q", vec![]));
     let encoded = Content { operations: ops }.encode().map_err(|e| {
         ScanError::ErrorCodificacion(format!("No se pudo codificar la capa de imagen: {e}"))
     })?;

@@ -203,7 +203,7 @@ sealed interface PageComposerLayer {
       copy(xNorm = xNorm, yNorm = yNorm, widthNorm = widthNorm, heightNorm = heightNorm)
 
     fun toOverlaySpec(page1Based: Int): PdfImageOverlaySpec =
-      PdfImageOverlaySpec(page1Based, xNorm, yNorm, widthNorm, heightNorm, keepAspectRatio)
+      PdfImageOverlaySpec(page1Based, xNorm, yNorm, widthNorm, heightNorm, keepAspectRatio, rotationDeg)
 
     override fun equals(other: Any?): Boolean {
       if (this === other) return true
@@ -244,7 +244,7 @@ sealed interface PageComposerLayer {
       copy(xNorm = xNorm, yNorm = yNorm, widthNorm = widthNorm, heightNorm = heightNorm)
 
     fun toPlacement(page1Based: Int): PdfSignaturePlacement =
-      PdfSignaturePlacement(page1Based, xNorm, yNorm, widthNorm, heightNorm, dateLabel)
+      PdfSignaturePlacement(page1Based, xNorm, yNorm, widthNorm, heightNorm, dateLabel, rotationDeg)
 
     override fun equals(other: Any?): Boolean {
       if (this === other) return true
