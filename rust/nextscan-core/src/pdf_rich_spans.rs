@@ -114,13 +114,30 @@ fn parse_single_span_object(body: &str) -> Option<RichTextSpan> {
     })
 }
 
-/// Aplica un cuadro de texto con tramos parciales (`RichTextSpan`) sobre la página PDF indicada.
+/// Aplica un cuadro de texto con tramos parciales (`RichTextSpan`) usando una única fuente opcional.
 pub fn apply_rich_text_box_with_spans_on_pdf(
     pdf_bytes: &[u8],
     req: RichTextBoxRequest,
     spans: &[RichTextSpan],
 ) -> ScanResult<Vec<u8>> {
+    apply_rich_text_box_with_spans_dual_font_on_pdf(pdf_bytes, req, spans, None)
+}
+
+/// Aplica un cuadro de texto con tramos parciales (`RichTextSpan`) soportando doble fuente TrueType
+/// real (`Regular` en `req.custom_ttf_bytes` y `Bold` opcional en `custom_bold_ttf_bytes`) con
+/// sesgo oblicuo vectorial (`0.2126`) para tramos en cursiva.
+pub fn apply_rich_text_box_with_spans_dual_font_on_pdf(
+    pdf_bytes: &[u8],
+    mut req: RichTextBoxRequest,
+    spans: &[RichTextSpan],
+    custom_bold_ttf_bytes: Option<&[u8]>,
+) -> ScanResult<Vec<u8>> {
     if spans.is_empty() {
+        if req.is_bold {
+            if let Some(bold_bytes) = custom_bold_ttf_bytes.filter(|b| !b.is_empty()) {
+                req.custom_ttf_bytes = Some(bold_bytes.to_vec());
+            }
+        }
         return apply_rich_text_box_on_pdf(pdf_bytes, req);
     }
     let coords = [req.x_norm, req.y_norm, req.width_norm, req.height_norm];
@@ -178,6 +195,7 @@ pub fn apply_rich_text_box_with_spans_on_pdf(
             page_id,
             &mut ops,
             &req,
+            custom_bold_ttf_bytes,
             clean_text.trim_end(),
             spans,
             box_x,
@@ -204,6 +222,7 @@ fn append_spanned_text_ops(
     page_id: ObjectId,
     ops: &mut Vec<Operation>,
     req: &RichTextBoxRequest,
+    custom_bold_ttf_bytes: Option<&[u8]>,
     text: &str,
     spans: &[RichTextSpan],
     box_x: f32,
@@ -223,15 +242,17 @@ fn append_spanned_text_ops(
 
     let runs = resolve_runs(text, spans, req.is_bold, req.is_italic, req.text_rgb);
     let mut variants: [Option<FontVariantEntry>; 4] = [None, None, None, None];
-    let custom_slice = req.custom_ttf_bytes.as_deref().filter(|b| !b.is_empty());
+    let primary_slice = req.custom_ttf_bytes.as_deref().filter(|b| !b.is_empty());
+    let bold_slice = custom_bold_ttf_bytes.filter(|b| !b.is_empty());
+    let reg_slice = if !req.is_bold || bold_slice.is_some() { primary_slice } else { None };
 
     for run in &runs {
         let idx = variant_index(run.is_bold, run.is_italic);
         if variants[idx].is_none() {
-            let use_custom = if run.is_bold == req.is_bold && run.is_italic == req.is_italic {
-                custom_slice
+            let use_custom = if run.is_bold {
+                bold_slice.or(if req.is_bold { primary_slice } else { None })
             } else {
-                None
+                reg_slice
             };
             let (font_id, widths) =
                 embed_font_with_metrics(doc, &req.family_class, run.is_bold, run.is_italic, use_custom)?;

@@ -2427,3 +2427,43 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
   - `compile_applet`: ✅ Compilación Android exitosa.
 - **Pendiente en equipo local con Rust/NDK:** ejecutar `.\scripts\build_rust_android.ps1` para recompilar `libnextscan_core.so` (`arm64-v8a` y `armeabi-v7a`) junto con `cargo clippy --all-targets -- -D warnings`, `cargo test` y `.\gradlew.bat verifyAll :app:assembleRelease`.
 
+---
+
+## Remediación Forense F-2 — Tipografía TrueType Dual Real (Regular + Bold + Cursiva) en Tramos Enriquecidos (`v2.7.2` en desarrollo, 2027-01-02)
+
+### Qué cambió y por qué
+- **Problema raíz (Hallazgo F-2):** Cuando un cuadro de texto con tramos parciales (`richSpans`) utilizaba una fuente TrueType propia o descargada (por ejemplo Arimo, Tinos, Carlito, Poppins o Montserrat) y el usuario aplicaba negrita o cursiva a una palabra suelta, `DirectStudioFontActions` solo cargaba un único `ByteArray` (`customTtfBytes`) y `pdf_rich_spans.rs` degradaba los tramos con peso/estilo distinto a fuentes Base-14 (`Helvetica-Bold` / `Helvetica-Oblique`).
+- **Catálogo, modelos y preparación de fuentes (Kotlin):**
+  - `PdfFontCatalogManager.kt`: añadido `hasDistinctBoldFont(descriptor)` que distingue familias con archivo Bold real separado (Arimo, Tinos, Carlito o TTF externos con `boldFilePath != regularFilePath` existente) frente a fuentes de peso único (Cousine o fuentes sin Bold aparte).
+  - `DirectEditModels.kt` y `PageComposerModels.kt`: añadido `customBoldTtfBytes: ByteArray? = null` en `PdfRichTextBoxSpec` y `PageComposerLayer.TextBox`, propagado en `toRichTextBoxSpec` con igualdad por contenido (`contentEqualsNullable`) y `hashCode`.
+  - `DirectStudioFontActions.kt`: añadido helper `loadDualFontBytes(...)` cableado en `enrichAndApplyLayers` y `buildAutoPaginatedBatch` para cargar Regular + Bold únicamente cuando hay `richSpans` y `hasDistinctBoldFont(descriptor)` es verdadero (enviando `customBoldTtfBytes = null` en fuentes de peso único para preservar contraste visual con Base-14 Bold).
+- **Motor nativo Rust (`rust/nextscan-core/`):**
+  - `pdf_rich_spans.rs`: añadida `apply_rich_text_box_with_spans_dual_font_on_pdf(..., custom_bold_ttf_bytes: Option<&[u8]>)` (con `apply_rich_text_box_with_spans_on_pdf` delegando con `None`), incrustando dos recursos TrueType separados cuando ambos archivos existen y aplicando sesgo vectorial oblicuo `0.2126` (`tan(12°)`) sobre los tramos en cursiva con fuente TrueType propia (`Regular`, `Bold`, `Italic` y `BoldItalic`), conservando la caída a Base-14 Bold en fuentes de un solo peso.
+  - `jni_vector_ext.rs` y `lib.rs`: añadido Bit 4 `VECTOR_CAP_DUAL_FONT_SPANS = 1 << 4` (`0x10`, máscara completa `0x1F`), helper `read_optional_font_bytes` y nuevo símbolo JNI retrocompatible `Java_com_nextscan_app_data_nativebridge_NextScanNativeBridge_nativeApplyRichTextBoxSpannedDualFontOnPdf`, dejando intacto `nativeApplyRichTextBoxSpannedOnPdf`.
+  - `tests/engine_real_tests.rs`: actualizada aserción de máscara `0x0F -> 0x1F` y añadidas 2 pruebas reales (`f2_tramos_doble_fuente_ttf_incrusta_regular_y_bold_y_cursiva_con_sesgo` y `f2_fuente_unica_sin_bold_conserva_contraste_negrita`).
+- **Puente JNI, ProGuard y pruebas Robolectric:**
+  - `NativeScanEngine.kt`, `NextScanNativeBridgeHelpers.kt` y `NextScanNativeBridge.kt`: añadido `supportsNativeDualFontSpans` (bit `0x10`), `shouldUseDualFontJni`, `resolveLegacySingleFontBytes` (evita regresión en `.so` antiguos cuando el párrafo base es Bold) y el 39.º método `nativeApplyRichTextBoxSpannedDualFontOnPdf` con respaldo controlado ante `UnsatisfiedLinkError`.
+  - `app/proguard-rules.pro`: protegida explícitamente la firma completa de `nativeApplyRichTextBoxSpannedDualFontOnPdf` bajo `-keep,includedescriptorclasses` (39 métodos JNI cubiertos).
+  - `NextScanJniContractAndRotationF1Test.kt` y `NextScanDualFontSpansF2Test.kt` (5 pruebas Robolectric, `@Config(sdk = [35])`): auditoría del bloque exacto `-keep,includedescriptorclasses` de `NextScanNativeBridge` en `app/proguard-rules.pro` (verificando `native <methods>;` y las 7 firmas explícitas de rotación, sonda y doble fuente frente a los 39 métodos JNI declarados y `jni_*.rs`), más verificación end-to-end de carga simultánea SFNT Regular + Bold y serialización JSON de tramos (`b`, `i`, `c`, `sc`) hacia `primaryRust` vía `ResilientScanEngine` sin detonar `fallbackAndroid`.
+
+### Archivos afectados
+- **Rust:** `rust/nextscan-core/src/pdf_rich_spans.rs`, `rust/nextscan-core/src/jni_vector_ext.rs`, `rust/nextscan-core/src/lib.rs`, `rust/nextscan-core/tests/engine_real_tests.rs`.
+- **Kotlin producción y R8:** `app/proguard-rules.pro`, `app/src/main/kotlin/com/nextscan/app/data/fonts/PdfFontCatalogManager.kt`, `app/src/main/kotlin/com/nextscan/app/domain/model/DirectEditModels.kt`, `app/src/main/kotlin/com/nextscan/app/domain/model/PageComposerModels.kt`, `app/src/main/kotlin/com/nextscan/app/ui/components/DirectStudioFontActions.kt`, `app/src/main/kotlin/com/nextscan/app/data/nativebridge/NativeScanEngine.kt`, `app/src/main/kotlin/com/nextscan/app/data/nativebridge/NextScanNativeBridgeHelpers.kt`, `app/src/main/kotlin/com/nextscan/app/data/nativebridge/NextScanNativeBridge.kt`.
+- **Pruebas y documentación:** `app/src/test/kotlin/com/nextscan/app/NextScanJniContractAndRotationF1Test.kt`, `app/src/test/kotlin/com/nextscan/app/NextScanDualFontSpansF2Test.kt` (nuevo), `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Retrocompatibilidad binaria JNI garantizada:** `nativeApplyRichTextBoxSpannedOnPdf` permanece inalterado; si el `.so` aún no expone el bit `0x10` o falta el símbolo nuevo, el puente usa `resolveLegacySingleFontBytes` para caer sin excepciones al método anterior preservando el peso global del párrafo.
+- **Protección de fuentes de peso único:** enviar `customBoldTtfBytes = null` cuando no existe archivo Bold distinto evita incrustar dos veces el Regular sin grosor y mantiene contraste en negrita mediante Base-14 Bold.
+- **Versionado congelado en nube (`v2.7.2` / `versionCode = 53`):** no se incrementaron `version.properties`, `Cargo.toml` ni `CHANGELOG.md` en este contenedor sin NDK para evitar empaquetar `v2.7.3` con binarios `.so` desactualizados.
+
+### Estado actual del sistema
+- **Versión:** `2.7.2` (`versionCode = 53`, lista para subir a `v2.7.3` / `versionCode = 54` al recompilar `.so` localmente).
+- **Validación en contenedor cloud:**
+  - `./gradlew :app:detekt :app:testDebugUnitTest --console=plain`: ✅ `BUILD SUCCESSFUL` (`:app:detekt` **`0` incidencias**, **`371 / 371` pruebas JVM/Robolectric aprobadas**, incluidas `NextScanDualFontSpansF2Test` `5/5`, `NextScanJniContractAndRotationF1Test` `4/4`, `NextScanNativeSerializationAndProguardF1Test` `4/4`, `NextScanVectorF1ParityTest` `5/5` y `ArchitectureStandardsTest`).
+  - `compile_applet`: ✅ Compilación Android exitosa.
+- **Pendiente en equipo local con Rust/NDK para cierre `v2.7.3` (`versionCode = 54`):**
+  1. Ejecutar `cargo clippy --all-targets -- -D warnings && cargo test` en `rust/nextscan-core/` (validando las 2 nuevas pruebas reales F-2 + la prueba F-1).
+  2. Recompilar `libnextscan_core.so` (`arm64-v8a` y `armeabi-v7a`) con `.\scripts\build_rust_android.ps1`.
+  3. Subir versión a `2.7.3` (`versionCode = 54`) en `version.properties`, `rust/nextscan-core/Cargo.toml`, `CHANGELOG.md` y `app/src/main/assets/CHANGELOG.md`, y ejecutar `.\gradlew.bat verifyAll :app:assembleRelease`.
+
+

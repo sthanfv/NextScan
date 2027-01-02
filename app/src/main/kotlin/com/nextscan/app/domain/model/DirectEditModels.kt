@@ -51,6 +51,7 @@ data class PdfRichTextBoxSpec(
   val isItalic: Boolean = false,
   val alignment: ComposerTextAlignment = ComposerTextAlignment.LEFT,
   val customTtfBytes: ByteArray? = null,
+  val customBoldTtfBytes: ByteArray? = null,
   val text: String = "",
   val richSpans: List<TextSpanStyle> = emptyList(),
 ) {
@@ -75,8 +76,8 @@ data class PdfRichTextBoxSpec(
       alignment == other.alignment &&
       text == other.text &&
       richSpans == other.richSpans &&
-      ((customTtfBytes == null && other.customTtfBytes == null) ||
-        (customTtfBytes != null && other.customTtfBytes != null && customTtfBytes.contentEquals(other.customTtfBytes)))
+      customTtfBytes.contentEqualsNullable(other.customTtfBytes) &&
+      customBoldTtfBytes.contentEqualsNullable(other.customBoldTtfBytes)
   }
 
   override fun hashCode(): Int {
@@ -90,9 +91,13 @@ data class PdfRichTextBoxSpec(
     result = 31 * result + text.hashCode()
     result = 31 * result + richSpans.hashCode()
     result = 31 * result + (customTtfBytes?.contentHashCode() ?: 0)
+    result = 31 * result + (customBoldTtfBytes?.contentHashCode() ?: 0)
     return result
   }
 }
+
+internal fun ByteArray?.contentEqualsNullable(other: ByteArray?): Boolean =
+  (this == null && other == null) || (this != null && other != null && this.contentEquals(other))
 
 /** Especificación para estampar y redimensionar libremente una imagen sobre una página PDF. */
 @Immutable

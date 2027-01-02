@@ -59,7 +59,8 @@ pub use pdf_layout::{
     inspect_pdf_page_layout, inspect_pdf_page_layout_json, PdfDetectedTextLine,
 };
 pub use pdf_rich_spans::{
-    apply_rich_text_box_with_spans_on_pdf, parse_rich_spans_compact_json, RichTextSpan,
+    apply_rich_text_box_with_spans_dual_font_on_pdf, apply_rich_text_box_with_spans_on_pdf,
+    parse_rich_spans_compact_json, RichTextSpan,
 };
 pub use pdf_searchable_redact::{
     embed_invisible_ocr_layer_on_pdf, redact_regions_destructively_on_pdf,

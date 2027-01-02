@@ -213,6 +213,19 @@ internal object DirectStudioFontActions {
     }
   }
 
+  private suspend fun loadDualFontBytes(
+    fontCatalog: PdfFontCatalogManager,
+    descriptor: EditorFontDescriptor,
+    baseBold: Boolean,
+    hasRichSpans: Boolean,
+  ): Pair<ByteArray?, ByteArray?> {
+    if (!hasRichSpans) return fontCatalog.loadFontBytesForPdf(descriptor, baseBold) to null
+    val regBytes = fontCatalog.loadFontBytesForPdf(descriptor, bold = false)
+    val boldBytes = if (fontCatalog.hasDistinctBoldFont(descriptor)) fontCatalog.loadFontBytesForPdf(descriptor, bold = true) else null
+    val primaryBytes = if (baseBold && boldBytes == null) fontCatalog.loadFontBytesForPdf(descriptor, bold = true) else regBytes
+    return primaryBytes to boldBytes
+  }
+
   suspend fun enrichAndApplyLayers(
     page: Int,
     applicableLayers: List<PageComposerLayer>,
@@ -234,7 +247,8 @@ internal object DirectStudioFontActions {
             when {
               l is PageComposerLayer.TextBox && l.text.isNotBlank() -> {
                 val d = availableFonts.firstOrNull { it.id == l.fontId } ?: selectedFont
-                l.copy(customTtfBytes = fontCatalog.loadFontBytesForPdf(d, l.isBold), familyClass = d.familyClass)
+                val (regBytes, boldBytes) = loadDualFontBytes(fontCatalog, d, l.isBold, l.richSpans.isNotEmpty())
+                l.copy(customTtfBytes = regBytes, customBoldTtfBytes = boldBytes, familyClass = d.familyClass)
               }
               l is PageComposerLayer.StampBox -> {
                 val d = l.fontId?.let { fid -> availableFonts.firstOrNull { it.id == fid } } ?: selectedFont
@@ -268,7 +282,7 @@ internal object DirectStudioFontActions {
     firstPageErasePatches: List<PageComposerLayer.TextBox> = emptyList(),
   ): com.nextscan.app.domain.model.AutoPaginatedTextBatch {
     val desc = availableFonts.firstOrNull { it.id == base.fontId } ?: selectedFont
-    val ttf = withContext(Dispatchers.IO) { fontCatalog.loadFontBytesForPdf(desc, isBold) }
+    val (ttf, boldTtf) = withContext(Dispatchers.IO) { loadDualFontBytes(fontCatalog, desc, isBold, base.richSpans.isNotEmpty()) }
     val tpl =
       base.copy(
         alignment = alignment,
@@ -276,6 +290,7 @@ internal object DirectStudioFontActions {
         isItalic = isItalic,
         coverRgb = coverRgb,
         customTtfBytes = ttf,
+        customBoldTtfBytes = boldTtf,
         familyClass = desc.familyClass,
       )
     return com.nextscan.app.domain.model.AutoPaginatedTextBatch(page, tpl, chunks, linkStyle, firstPageErasePatches)

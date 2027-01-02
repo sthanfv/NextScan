@@ -6,12 +6,13 @@
     native <methods>;
 }
 
-# 2. Motor nativo Rust (libnextscan_core.so): conserva siempre la clase puente y los 38 métodos external JNI
+# 2. Motor nativo Rust (libnextscan_core.so): conserva siempre la clase puente y los 39 métodos external JNI
 -keep,includedescriptorclasses class com.nextscan.app.data.nativebridge.NextScanNativeBridge {
     native <methods>;
     private native int nativeGetVectorCapabilities();
     private native byte[] nativeApplyRichTextBoxAlignedOnPdf(byte[], int, float[], int, boolean, int, java.lang.String, boolean, boolean, int, byte[], java.lang.String);
     private native byte[] nativeApplyRichTextBoxSpannedOnPdf(byte[], int, float[], int, boolean, int, java.lang.String, boolean, boolean, int, byte[], java.lang.String, java.lang.String);
+    private native byte[] nativeApplyRichTextBoxSpannedDualFontOnPdf(byte[], int, float[], int, boolean, int, java.lang.String, boolean, boolean, int, byte[], byte[], java.lang.String, java.lang.String);
     private native byte[] nativeStampImageRotatedOnPdf(byte[], byte[], int, float[], boolean, float);
     private native byte[] nativeStampSignatureRotatedOnPdf(byte[], byte[], int, float, float, float, float, java.lang.String, float);
     private native byte[] nativeStampQuickStampRotatedOnPdf(byte[], int, float[], int, boolean, java.lang.String, java.lang.String, java.lang.String, byte[], float);

@@ -97,6 +97,19 @@ class PdfFontCatalogManager(
     return fallback to queryable
   }
 
+  /**
+   * Indica si la familia tipográfica cuenta con un archivo Bold independiente del Regular
+   * (ej. `true` en Arimo, Tinos, Carlito o Google Fonts con peso 700; `false` en Cousine o peso único).
+   */
+  fun hasDistinctBoldFont(descriptor: EditorFontDescriptor): Boolean =
+    if (descriptor.isBundled) {
+      !descriptor.boldAssetPath.isNullOrBlank() && descriptor.boldAssetPath != descriptor.regularAssetPath
+    } else {
+      !descriptor.boldFilePath.isNullOrBlank() &&
+        descriptor.boldFilePath != descriptor.regularFilePath &&
+        File(descriptor.boldFilePath).exists()
+    }
+
   /** Carga los bytes `.ttf` listos para incrustar vectorialmente en el motor Rust. */
   suspend fun loadFontBytesForPdf(
     descriptor: EditorFontDescriptor,

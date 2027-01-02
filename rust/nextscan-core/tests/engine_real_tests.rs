@@ -1206,7 +1206,7 @@ endcmap CMapName currentdict /CMap defineresource pop end end";
 
 #[test]
 fn f1_vectorial_puro_font_scale_y_rotacion_libre_imagen_firma_sello_conserva_texto() {
-    assert_eq!(0x0F, nextscan_core::jni_vector_ext::VECTOR_CAPABILITIES_MASK);
+    assert_eq!(0x1F, nextscan_core::jni_vector_ext::VECTOR_CAPABILITIES_MASK);
 
     let blank = build_blank_a4_pdf().expect("PDF A4 base");
     let with_base_text = add_text_annotation_on_pdf(
@@ -1364,4 +1364,171 @@ fn f1_vectorial_puro_font_scale_y_rotacion_libre_imagen_firma_sello_conserva_tex
     assert!(extracted.contains("TEXTO_VECTORIAL_ORIGINAL_F1"), "Texto original debe conservarse vectorial: {extracted}");
     assert!(extracted.contains("DESTACADO_F1"), "Texto escalado debe conservarse vectorial: {extracted}");
 }
+
+#[test]
+fn f2_tramos_doble_fuente_ttf_incrusta_regular_y_bold_y_cursiva_con_sesgo() {
+    let blank = build_blank_a4_pdf().expect("PDF A4 base");
+    let arimo_reg = std::fs::read("../../app/src/main/assets/fonts/Arimo-Regular.ttf")
+        .expect("Fuente de fábrica Arimo-Regular.ttf debe existir");
+    let arimo_bold = std::fs::read("../../app/src/main/assets/fonts/Arimo-Bold.ttf")
+        .expect("Fuente de fábrica Arimo-Bold.ttf debe existir");
+
+    let text = "Texto normal NEGRITA cursiva ambas";
+    let spans = nextscan_core::parse_rich_spans_compact_json(
+        r#"[{"s":13,"e":20,"b":true},{"s":21,"e":28,"i":true},{"s":29,"e":34,"b":true,"i":true}]"#,
+    );
+    assert_eq!(3, spans.len());
+
+    let out = nextscan_core::apply_rich_text_box_with_spans_dual_font_on_pdf(
+        &blank,
+        nextscan_core::RichTextBoxRequest {
+            page_1based: 1,
+            x_norm: 0.10,
+            y_norm: 0.22,
+            width_norm: 0.78,
+            height_norm: 0.14,
+            font_size_pt: 12.0,
+            line_spacing_mult: 1.25,
+            char_spacing_pt: 0.0,
+            word_spacing_pt: 0.0,
+            text_rgb: [17, 24, 39],
+            cover_background: false,
+            cover_rgb: [255, 255, 255],
+            family_class: "sans".to_string(),
+            is_bold: false,
+            is_italic: false,
+            alignment_code: 0,
+            custom_ttf_bytes: Some(arimo_reg),
+            text: text.to_string(),
+        },
+        &spans,
+        Some(&arimo_bold),
+    )
+    .expect("Exportación vectorial dual TrueType F-2 debe funcionar");
+
+    let doc = Document::load_mem(&out).expect("PDF F-2 debe abrir con lopdf");
+    let mut font_file_hashes = std::collections::BTreeSet::new();
+    for obj in doc.objects.values() {
+        if let Object::Stream(stream) = obj {
+            if let Ok(Object::String(hash_bytes, _)) = stream.dict.get(b"NextScanFontHash") {
+                font_file_hashes.insert(hash_bytes.clone());
+            }
+        }
+    }
+    assert_eq!(
+        2,
+        font_file_hashes.len(),
+        "Debe incrustar exactamente 2 flujos /FontFile2 distintos (Regular y Bold deduplicados por FNV-1a)"
+    );
+
+    let p1_id = *doc.get_pages().get(&1).expect("Página 1");
+    let res_ref = doc
+        .get_dictionary(p1_id)
+        .expect("Dict página")
+        .get(b"Resources")
+        .expect("Resources")
+        .as_reference()
+        .expect("Ref resources");
+    let fonts = doc
+        .get_dictionary(res_ref)
+        .expect("Dict resources")
+        .get(b"Font")
+        .expect("Font")
+        .as_dict()
+        .expect("Dict Font");
+    for (_, v) in fonts.iter() {
+        let fid = v.as_reference().expect("Ref fuente");
+        let fdict = doc.get_dictionary(fid).expect("Dict fuente");
+        let base_font = fdict.get(b"BaseFont").expect("BaseFont").as_name().expect("Name BaseFont");
+        assert!(
+            base_font != b"Helvetica-Bold" && base_font != b"Helvetica-Oblique" && base_font != b"Helvetica-BoldOblique",
+            "No debe degradar a Base-14 cuando existen Regular+Bold TrueType: {:?}",
+            String::from_utf8_lossy(base_font)
+        );
+    }
+
+    let content_bytes = doc.get_page_content(p1_id).expect("Streams página 1");
+    let content = lopdf::content::Content::decode(&content_bytes).expect("Decodificar operadores");
+    let has_italic_skew = content.operations.iter().any(|op| {
+        op.operator == "Tm"
+            && op.operands.len() >= 6
+            && matches!(op.operands[2], Object::Real(v) if (v - 0.2126).abs() < 0.005)
+    });
+    assert!(has_italic_skew, "Los tramos cursivos con TrueType deben emitir matriz Tm con sesgo 0.2126");
+
+    let extracted = extract_pdf_page_text(&out, 1).expect("Extraer texto F-2");
+    assert!(extracted.contains("NEGRITA") && extracted.contains("cursiva") && extracted.contains("ambas"));
+}
+
+#[test]
+fn f2_fuente_unica_sin_bold_conserva_contraste_negrita() {
+    let blank = build_blank_a4_pdf().expect("PDF A4 base");
+    let cousine_reg = std::fs::read("../../app/src/main/assets/fonts/Cousine-Regular.ttf")
+        .expect("Fuente de fábrica Cousine-Regular.ttf debe existir");
+    let spans = nextscan_core::parse_rich_spans_compact_json(r#"[{"s":6,"e":13,"b":true}]"#);
+
+    let out = nextscan_core::apply_rich_text_box_with_spans_dual_font_on_pdf(
+        &blank,
+        nextscan_core::RichTextBoxRequest {
+            page_1based: 1,
+            x_norm: 0.10,
+            y_norm: 0.22,
+            width_norm: 0.78,
+            height_norm: 0.14,
+            font_size_pt: 12.0,
+            line_spacing_mult: 1.25,
+            char_spacing_pt: 0.0,
+            word_spacing_pt: 0.0,
+            text_rgb: [17, 24, 39],
+            cover_background: false,
+            cover_rgb: [255, 255, 255],
+            family_class: "mono".to_string(),
+            is_bold: false,
+            is_italic: false,
+            alignment_code: 0,
+            custom_ttf_bytes: Some(cousine_reg),
+            text: "Texto NEGRITA normal".to_string(),
+        },
+        &spans,
+        None,
+    )
+    .expect("Fuente de peso único sin Bold debe conservar contraste en negrita");
+
+    let doc = Document::load_mem(&out).expect("PDF Cousine F-2 debe abrir con lopdf");
+    let p1_id = *doc.get_pages().get(&1).expect("Página 1");
+    let res_ref = doc
+        .get_dictionary(p1_id)
+        .expect("Dict página")
+        .get(b"Resources")
+        .expect("Resources")
+        .as_reference()
+        .expect("Ref resources");
+    let fonts = doc
+        .get_dictionary(res_ref)
+        .expect("Dict resources")
+        .get(b"Font")
+        .expect("Font")
+        .as_dict()
+        .expect("Dict Font");
+
+    let mut has_base14_courier_bold = false;
+    let mut has_embedded_cousine = false;
+    for (_, v) in fonts.iter() {
+        let fid = v.as_reference().expect("Ref fuente");
+        let fdict = doc.get_dictionary(fid).expect("Dict fuente");
+        let base_font = fdict.get(b"BaseFont").expect("BaseFont").as_name().expect("Name BaseFont");
+        if base_font == b"Courier-Bold" {
+            has_base14_courier_bold = true;
+        }
+        if base_font.starts_with(b"NextScanCousine") {
+            has_embedded_cousine = true;
+        }
+    }
+    assert!(has_embedded_cousine, "El texto regular debe usar Cousine TrueType incrustada");
+    assert!(
+        has_base14_courier_bold,
+        "Sin archivo Bold separado, el tramo en negrita debe recurrir a Courier-Bold para conservar grosor real"
+    );
+}
+
 

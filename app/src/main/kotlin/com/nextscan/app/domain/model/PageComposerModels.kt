@@ -115,6 +115,7 @@ sealed interface PageComposerLayer {
     val isItalic: Boolean = false,
     val alignment: ComposerTextAlignment = ComposerTextAlignment.LEFT,
     val customTtfBytes: ByteArray? = null,
+    val customBoldTtfBytes: ByteArray? = null,
     val originBounds: PdfOriginRect? = null,
     val isErasePatch: Boolean = false,
     val richSpans: List<TextSpanStyle> = emptyList(),
@@ -124,53 +125,24 @@ sealed interface PageComposerLayer {
 
     fun toRichTextBoxSpec(page1Based: Int): PdfRichTextBoxSpec =
       PdfRichTextBoxSpec(
-        page1Based = page1Based,
-        xNorm = xNorm,
-        yNorm = yNorm,
-        widthNorm = widthNorm,
-        heightNorm = heightNorm,
-        fontSizePt = fontSizePt,
-        lineSpacingMult = lineSpacingMult,
-        charSpacingPt = charSpacingPt,
-        wordSpacingPt = wordSpacingPt,
-        textRgb = textRgb,
-        coverBackground = coverBackground,
-        coverRgb = coverRgb,
-        familyClass = familyClass,
-        isBold = isBold,
-        isItalic = isItalic,
-        alignment = alignment,
-        customTtfBytes = customTtfBytes,
-        text = text,
-        richSpans = richSpans,
+        page1Based, xNorm, yNorm, widthNorm, heightNorm, fontSizePt, lineSpacingMult,
+        charSpacingPt, wordSpacingPt, textRgb, coverBackground, coverRgb, familyClass,
+        isBold, isItalic, alignment, customTtfBytes, customBoldTtfBytes, text, richSpans,
       )
 
     override fun equals(other: Any?): Boolean {
       if (this === other) return true
       if (other !is TextBox) return false
-      return id == other.id &&
-        xNorm == other.xNorm &&
-        yNorm == other.yNorm &&
-        widthNorm == other.widthNorm &&
-        heightNorm == other.heightNorm &&
-        text == other.text &&
-        fontId == other.fontId &&
-        familyClass == other.familyClass &&
-        fontSizePt == other.fontSizePt &&
-        lineSpacingMult == other.lineSpacingMult &&
-        charSpacingPt == other.charSpacingPt &&
-        wordSpacingPt == other.wordSpacingPt &&
-        textRgb == other.textRgb &&
-        coverBackground == other.coverBackground &&
-        coverRgb == other.coverRgb &&
-        isBold == other.isBold &&
-        isItalic == other.isItalic &&
-        alignment == other.alignment &&
-        originBounds == other.originBounds &&
-        isErasePatch == other.isErasePatch &&
-        richSpans == other.richSpans &&
-        ((customTtfBytes == null && other.customTtfBytes == null) ||
-          (customTtfBytes != null && other.customTtfBytes != null && customTtfBytes.contentEquals(other.customTtfBytes)))
+      return id == other.id && xNorm == other.xNorm && yNorm == other.yNorm &&
+        widthNorm == other.widthNorm && heightNorm == other.heightNorm && text == other.text &&
+        fontId == other.fontId && familyClass == other.familyClass && fontSizePt == other.fontSizePt &&
+        lineSpacingMult == other.lineSpacingMult && charSpacingPt == other.charSpacingPt &&
+        wordSpacingPt == other.wordSpacingPt && textRgb == other.textRgb &&
+        coverBackground == other.coverBackground && coverRgb == other.coverRgb &&
+        isBold == other.isBold && isItalic == other.isItalic && alignment == other.alignment &&
+        originBounds == other.originBounds && isErasePatch == other.isErasePatch && richSpans == other.richSpans &&
+        customTtfBytes.contentEqualsNullable(other.customTtfBytes) &&
+        customBoldTtfBytes.contentEqualsNullable(other.customBoldTtfBytes)
     }
 
     override fun hashCode(): Int {
@@ -183,6 +155,7 @@ sealed interface PageComposerLayer {
       res = 31 * res + wordSpacingPt.hashCode()
       res = 31 * res + richSpans.hashCode()
       res = 31 * res + (customTtfBytes?.contentHashCode() ?: 0)
+      res = 31 * res + (customBoldTtfBytes?.contentHashCode() ?: 0)
       return res
     }
   }
@@ -340,8 +313,7 @@ sealed interface PageComposerLayer {
         rotationDeg == other.rotationDeg &&
         fontId == other.fontId &&
         familyClass == other.familyClass &&
-        ((customTtfBytes == null && other.customTtfBytes == null) ||
-          (customTtfBytes != null && other.customTtfBytes != null && customTtfBytes.contentEquals(other.customTtfBytes)))
+        customTtfBytes.contentEqualsNullable(other.customTtfBytes)
     }
 
     override fun hashCode(): Int {

@@ -36,8 +36,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Pruebas unitarias Robolectric adicionales para el contrato JNI F-1:
- * - Audita 1:1 los 38 métodos `native` de `NextScanNativeBridge` contra `rust/nextscan-core/src/jni_*.rs`
+ * Pruebas unitarias Robolectric adicionales para el contrato JNI F-1/F-2:
+ * - Audita 1:1 los 39 métodos `native` de `NextScanNativeBridge` contra `rust/nextscan-core/src/jni_*.rs`
  *   y contra las reglas `-keep,includedescriptorclasses` de `app/proguard-rules.pro`.
  * - Verifica normalización segura de `rotationDeg` (`±360°`, `NaN`, `±Infinity`, `405°`) y saneamiento de
  *   `fontScale` neutro sin detonar `fallbackAndroid`.
@@ -81,7 +81,7 @@ class NextScanJniContractAndRotationF1Test {
     }
 
   @Test
-  fun contratoCompleto38MetodosJniCoincideConRustYProguardIncludeDescriptorClasses() {
+  fun contratoCompleto39MetodosJniCoincideConRustYProguardIncludeDescriptorClasses() {
     val proguardFile = listOf(File("proguard-rules.pro"), File("app/proguard-rules.pro")).firstOrNull { it.isFile }
     assertNotNull("Debe existir app/proguard-rules.pro", proguardFile)
     val proguardText = proguardFile!!.readText()
@@ -95,7 +95,7 @@ class NextScanJniContractAndRotationF1Test {
         .joinToString("\n") { it.readText() }
 
     val nativeMethods = NextScanNativeBridge::class.java.declaredMethods.filter { Modifier.isNative(it.modifiers) }
-    assertEquals("NextScanNativeBridge debe exponer exactamente 38 métodos JNI", 38, nativeMethods.size)
+    assertEquals("NextScanNativeBridge debe exponer exactamente 39 métodos JNI", 39, nativeMethods.size)
 
     val jniPrefix = "Java_com_nextscan_app_data_nativebridge_NextScanNativeBridge_"
     for (method in nativeMethods) {
@@ -103,25 +103,28 @@ class NextScanJniContractAndRotationF1Test {
       assertTrue("Falta símbolo Rust JNI para ${method.name}: $expectedRustSymbol", rustJniSources.contains(expectedRustSymbol))
     }
 
-    assertTrue(
-      "Debe conservar los descriptores de todos los métodos native del puente",
-      proguardText.contains("-keep,includedescriptorclasses class com.nextscan.app.data.nativebridge.NextScanNativeBridge") &&
-        proguardText.contains("native <methods>;"),
-    )
+    val bridgeKeepBlock =
+      Regex("""-keep,includedescriptorclasses\s+class\s+com\.nextscan\.app\.data\.nativebridge\.NextScanNativeBridge\s*\{([^}]*)\}""")
+        .find(proguardText)
+        ?.groupValues
+        ?.get(1)
+    assertNotNull("Debe existir bloque -keep,includedescriptorclasses para NextScanNativeBridge", bridgeKeepBlock)
+    assertTrue("El bloque -keep debe conservar native <methods>;", bridgeKeepBlock!!.contains("native <methods>;"))
 
-    val explicitF1Methods =
+    val explicitF1F2Methods =
       listOf(
         "nativeGetVectorCapabilities",
         "nativeApplyRichTextBoxAlignedOnPdf",
         "nativeApplyRichTextBoxSpannedOnPdf",
+        "nativeApplyRichTextBoxSpannedDualFontOnPdf",
         "nativeStampImageRotatedOnPdf",
         "nativeStampSignatureRotatedOnPdf",
         "nativeStampQuickStampRotatedOnPdf",
       )
     val byName = nativeMethods.associateBy { it.name }
-    for (name in explicitF1Methods) {
+    for (name in explicitF1F2Methods) {
       val signature = formatProguardNativeSignature(byName.getValue(name))
-      assertTrue("proguard-rules.pro debe preservar explícitamente: $signature", proguardText.contains(signature))
+      assertTrue("El bloque -keep,includedescriptorclasses debe preservar explícitamente: $signature", bridgeKeepBlock.contains(signature))
     }
   }
 

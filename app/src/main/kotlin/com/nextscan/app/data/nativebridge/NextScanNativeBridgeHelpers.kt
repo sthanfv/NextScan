@@ -18,6 +18,28 @@ internal object NextScanNativeBridgeHelpers {
   /** Máscara de capacidades vectoriales F-1 exigida al binario nativo (`fontScale` + rotación imagen/firma/sello). */
   const val REQUIRED_VECTOR_CAPABILITIES_MASK: Int = 0x0F
 
+  /** Bit 4: soporte de doble fuente TrueType (Regular + Bold) en tramos enriquecidos (`F-2`). */
+  const val VECTOR_CAP_DUAL_FONT_SPANS: Int = 1 shl 4
+
+  /** Máscara completa combinada (`F-1 + F-2 = 0x1F`). */
+  const val FULL_VECTOR_CAPABILITIES_MASK: Int = REQUIRED_VECTOR_CAPABILITIES_MASK or VECTOR_CAP_DUAL_FONT_SPANS
+
+  /** Indica si corresponde despachar al símbolo JNI dual de doble fuente TrueType. */
+  fun shouldUseDualFontJni(supportsDualFont: Boolean, customBoldTtfBytes: ByteArray?): Boolean =
+    supportsDualFont && customBoldTtfBytes != null && customBoldTtfBytes.isNotEmpty()
+
+  /** Selecciona el único `.ttf` seguro para el método JNI clásico si el binario no expone el bit `0x10`. */
+  fun resolveLegacySingleFontBytes(
+    isBold: Boolean,
+    customTtfBytes: ByteArray?,
+    customBoldTtfBytes: ByteArray?,
+  ): ByteArray =
+    when {
+      isBold && customBoldTtfBytes != null && customBoldTtfBytes.isNotEmpty() -> customBoldTtfBytes
+      customTtfBytes != null -> customTtfBytes
+      else -> ByteArray(0)
+    }
+
   /** Normaliza un ángulo de rotación a un valor finito en `(-360f, 360f)` con paridad exacta respecto a Rust. */
   fun normalizeOverlayRotationDeg(rawDeg: Float): Float =
     if (rawDeg.isFinite()) {

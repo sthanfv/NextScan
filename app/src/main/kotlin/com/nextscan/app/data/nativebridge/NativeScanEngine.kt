@@ -29,6 +29,9 @@ interface NativeScanEngine {
   /** Indica si soporta escala parcial (`fontScale`) y rotación libre (`rotationDeg`) vectoriales en modo nativo. */
   val supportsNativeSpanScaleAndRotation: Boolean get() = false
 
+  /** Indica si el binario nativo soporta incrustación TrueType dual (Regular + Bold) en tramos `richSpans` (`0x10`). */
+  val supportsNativeDualFontSpans: Boolean get() = false
+
   fun inspectImageOptical(inputBytes: ByteArray): Result<OpticalDiagnosis>
   fun processDocumentPage(
     inputBytes: ByteArray,

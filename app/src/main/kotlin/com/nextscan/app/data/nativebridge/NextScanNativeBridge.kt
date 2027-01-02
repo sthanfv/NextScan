@@ -60,6 +60,12 @@ object NextScanNativeBridge : NativeScanEngine {
         (vectorCapabilitiesMask and NextScanNativeBridgeHelpers.REQUIRED_VECTOR_CAPABILITIES_MASK) ==
         NextScanNativeBridgeHelpers.REQUIRED_VECTOR_CAPABILITIES_MASK
 
+  override val supportsNativeDualFontSpans: Boolean
+    get() =
+      isNativeLoaded &&
+        (vectorCapabilitiesMask and NextScanNativeBridgeHelpers.VECTOR_CAP_DUAL_FONT_SPANS) ==
+        NextScanNativeBridgeHelpers.VECTOR_CAP_DUAL_FONT_SPANS
+
   private fun ensureLoaded(): Result<Unit> =
     if (loadError == null) Result.success(Unit) else Result.failure(IllegalStateException(loadError))
 
@@ -251,6 +257,11 @@ object NextScanNativeBridge : NativeScanEngine {
     coverRgb: Int, familyClass: String, isBold: Boolean, isItalic: Boolean, alignmentCode: Int,
     customTtfBytes: ByteArray, text: String, spansJson: String,
   ): ByteArray
+  private external fun nativeApplyRichTextBoxSpannedDualFontOnPdf(
+    pdfBytes: ByteArray, page1Based: Int, metrics8: FloatArray, textRgb: Int, coverBackground: Boolean,
+    coverRgb: Int, familyClass: String, isBold: Boolean, isItalic: Boolean, alignmentCode: Int,
+    customTtfBytes: ByteArray, customBoldTtfBytes: ByteArray, text: String, spansJson: String,
+  ): ByteArray
   private external fun nativeEmbedInvisibleOcrLayerOnPdf(
     pdfBytes: ByteArray, page1Based: Int, coordsXywh: FloatArray, words: Array<String>,
   ): ByteArray
@@ -278,24 +289,36 @@ object NextScanNativeBridge : NativeScanEngine {
     ensureLoaded().mapCatching {
       val metrics = NextScanNativeBridgeHelpers.packRichTextMetrics(spec)
       val ttf = spec.customTtfBytes ?: ByteArray(0)
+      val legacyTtf = NextScanNativeBridgeHelpers.resolveLegacySingleFontBytes(spec.isBold, spec.customTtfBytes, spec.customBoldTtfBytes)
       when {
         spec.richSpans.isNotEmpty() -> {
           val spansJson = TextSpanStyleEngine.encodeSpansCompactJson(spec.richSpans)
-          nativeApplyRichTextBoxSpannedOnPdf(
+          val dualResult = if (NextScanNativeBridgeHelpers.shouldUseDualFontJni(supportsNativeDualFontSpans, spec.customBoldTtfBytes)) {
+            try {
+              nativeApplyRichTextBoxSpannedDualFontOnPdf(
+                pdfBytes, spec.page1Based, metrics, spec.textRgb, spec.coverBackground, spec.coverRgb,
+                spec.familyClass, spec.isBold, spec.isItalic, spec.alignment.ordinal,
+                ttf, spec.customBoldTtfBytes ?: ByteArray(0), spec.text, spansJson,
+              )
+            } catch (_: UnsatisfiedLinkError) {
+              null
+            }
+          } else {
+            null
+          }
+          dualResult ?: nativeApplyRichTextBoxSpannedOnPdf(
             pdfBytes, spec.page1Based, metrics, spec.textRgb, spec.coverBackground, spec.coverRgb,
-            spec.familyClass, spec.isBold, spec.isItalic, spec.alignment.ordinal, ttf, spec.text, spansJson,
+            spec.familyClass, spec.isBold, spec.isItalic, spec.alignment.ordinal, legacyTtf, spec.text, spansJson,
           )
         }
-        spec.alignment == ComposerTextAlignment.LEFT ->
-          nativeApplyRichTextBoxOnPdf(
-            pdfBytes, spec.page1Based, metrics, spec.textRgb, spec.coverBackground,
-            spec.coverRgb, spec.familyClass, spec.isBold, spec.isItalic, ttf, spec.text,
-          )
-        else ->
-          nativeApplyRichTextBoxAlignedOnPdf(
-            pdfBytes, spec.page1Based, metrics, spec.textRgb, spec.coverBackground,
-            spec.coverRgb, spec.familyClass, spec.isBold, spec.isItalic, spec.alignment.ordinal, ttf, spec.text,
-          )
+        spec.alignment == ComposerTextAlignment.LEFT -> nativeApplyRichTextBoxOnPdf(
+          pdfBytes, spec.page1Based, metrics, spec.textRgb, spec.coverBackground,
+          spec.coverRgb, spec.familyClass, spec.isBold, spec.isItalic, legacyTtf, spec.text,
+        )
+        else -> nativeApplyRichTextBoxAlignedOnPdf(
+          pdfBytes, spec.page1Based, metrics, spec.textRgb, spec.coverBackground,
+          spec.coverRgb, spec.familyClass, spec.isBold, spec.isItalic, spec.alignment.ordinal, legacyTtf, spec.text,
+        )
       }
     }
 
@@ -310,11 +333,7 @@ object NextScanNativeBridge : NativeScanEngine {
       }
     }
 
-  override fun stampShapeOnPdf(
-    pdfBytes: ByteArray,
-    page1Based: Int,
-    shape: PageComposerLayer.ShapeBox,
-  ): Result<ByteArray> =
+  override fun stampShapeOnPdf(pdfBytes: ByteArray, page1Based: Int, shape: PageComposerLayer.ShapeBox): Result<ByteArray> =
     ensureLoaded().mapCatching {
       val rect = floatArrayOf(shape.xNorm, shape.yNorm, shape.widthNorm, shape.heightNorm)
       try {
@@ -327,11 +346,7 @@ object NextScanNativeBridge : NativeScanEngine {
       }
     }
 
-  override fun stampQuickStampOnPdf(
-    pdfBytes: ByteArray,
-    page1Based: Int,
-    stamp: PageComposerLayer.StampBox,
-  ): Result<ByteArray> =
+  override fun stampQuickStampOnPdf(pdfBytes: ByteArray, page1Based: Int, stamp: PageComposerLayer.StampBox): Result<ByteArray> =
     ensureLoaded().mapCatching {
       val rect = floatArrayOf(stamp.xNorm, stamp.yNorm, stamp.widthNorm, stamp.heightNorm)
       val ttf = stamp.customTtfBytes ?: ByteArray(0)
@@ -354,21 +369,13 @@ object NextScanNativeBridge : NativeScanEngine {
       }
     }
 
-  override fun embedInvisibleOcrLayerOnPdf(
-    pdfBytes: ByteArray,
-    page1Based: Int,
-    words: List<OcrWordBoxSpec>,
-  ): Result<ByteArray> =
+  override fun embedInvisibleOcrLayerOnPdf(pdfBytes: ByteArray, page1Based: Int, words: List<OcrWordBoxSpec>): Result<ByteArray> =
     ensureLoaded().mapCatching {
       val (coords, texts) = NextScanNativeBridgeHelpers.packOcrWords(words)
       nativeEmbedInvisibleOcrLayerOnPdf(pdfBytes, page1Based, coords, texts)
     }
 
-  override fun redactRegionsDestructivelyOnPdf(
-    pdfBytes: ByteArray,
-    page1Based: Int,
-    rects: List<PdfRedactionRect>,
-  ): Result<ByteArray> =
+  override fun redactRegionsDestructivelyOnPdf(pdfBytes: ByteArray, page1Based: Int, rects: List<PdfRedactionRect>): Result<ByteArray> =
     ensureLoaded().mapCatching {
       nativeRedactRegionsDestructivelyOnPdf(pdfBytes, page1Based, NextScanNativeBridgeHelpers.packRedactionRects(rects))
     }
