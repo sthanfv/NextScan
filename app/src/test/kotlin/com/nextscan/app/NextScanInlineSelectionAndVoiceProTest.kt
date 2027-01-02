@@ -31,7 +31,7 @@ import com.nextscan.app.data.pdf.PdfTtsVoiceOption
 import com.nextscan.app.data.pdf.RawTtsVoiceInfo
 import com.nextscan.app.data.pdf.rankOfflineTtsVoices
 import com.nextscan.app.domain.model.PageComposerLayer
-import com.nextscan.app.ui.components.ComposerCanvaTextEditorOverlay
+import com.nextscan.app.ui.components.ComposerFocusedTextCard
 import com.nextscan.app.ui.components.DirectPageInteractiveCanvas
 import com.nextscan.app.ui.components.ViewerReadAloudBar
 import com.nextscan.app.ui.components.ViewerTtsProActions
@@ -97,7 +97,7 @@ class NextScanInlineSelectionAndVoiceProTest {
             modifier = Modifier.fillMaxSize(),
           )
           if (editingId == textLayer.id) {
-            ComposerCanvaTextEditorOverlay(
+            ComposerFocusedTextCard(
               layer = textLayer,
               resolveTextFont = { FontFamily.SansSerif },
               inlineSelection = androidx.compose.ui.text.TextRange.Zero,
@@ -136,7 +136,7 @@ class NextScanInlineSelectionAndVoiceProTest {
     composeRule.onNodeWithTag("input_inline_lienzo").assertIsDisplayed()
 
     // Pulsar Listo en la cabecera del editor cierra la edición limpiamente
-    composeRule.onNodeWithTag("btn_listo_editor_canva").performClick()
+    composeRule.onNodeWithTag("btn_listo_editor_texto").performClick()
     composeRule.waitForIdle()
     assertTrue("Pulsar Listo debe cerrar la edición limpiamente", closedEditorCalls >= 1)
     pageBmp.recycle()

@@ -44,8 +44,10 @@ import com.nextscan.app.domain.model.PdfExportProfile
 import com.nextscan.app.domain.model.ScanFilterMode
 import com.nextscan.app.domain.model.ScannedPageItem
 import com.nextscan.app.ui.components.CameraViewportCard
+import com.nextscan.app.ui.components.LiveOpticalHint
 import com.nextscan.app.ui.components.LiveQuadOverlay
 import com.nextscan.app.ui.components.QuadStabilityTracker
+import com.nextscan.app.ui.components.evaluateLiveLumaCondition
 import com.nextscan.app.ui.components.ScannerBottomControlBar
 import com.nextscan.app.ui.components.ScannerDialogsHost
 import com.nextscan.app.ui.components.ScannerTopFloatingBar
@@ -131,6 +133,7 @@ fun ScannerScreen(
   var stabilityProgress by remember { mutableFloatStateOf(0f) }
   var waitingForNextPage by remember { mutableStateOf(false) }
   var focusPointNorm by remember { mutableStateOf<Offset?>(null) }
+  var liveOpticalHint by remember { mutableStateOf(LiveOpticalHint.CLEAR) }
   var prevPageCount by remember { mutableIntStateOf(scannedPages.size) }
   val stabilityTracker = remember { QuadStabilityTracker() }
 
@@ -263,8 +266,10 @@ fun ScannerScreen(
             { luma, width, height, rotationDegrees ->
               val rawQuad = runCatching { analyzer(luma, width, height) }.getOrNull()
               val quad = rawQuad?.let { QuadStabilityTracker.rotateNormalizedQuad(it, rotationDegrees) }
+              val hint = evaluateLiveLumaCondition(luma, width, height, torchEnabled)
               scope.launch(Dispatchers.Main.immediate) {
                 detectedLiveQuad = quad
+                liveOpticalHint = hint
                 val captureReady = isActiveTab && autoCaptureEnabled && canCaptureNow && imageCapture != null
                 val noModalOpen = !showBatchDialog && inspectingPageId == null && !showExitBatchConfirm
                 if (captureReady && noModalOpen) {
@@ -296,6 +301,7 @@ fun ScannerScreen(
         stabilityProgress = stabilityProgress,
         waitingForNextPage = waitingForNextPage,
         focusPointNorm = focusPointNorm,
+        opticalHint = liveOpticalHint,
         modifier = Modifier.fillMaxSize(),
       )
     }

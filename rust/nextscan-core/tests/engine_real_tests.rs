@@ -1094,3 +1094,107 @@ fn pdf_rich_spans_exporta_negrita_y_color_parcial_en_mismo_parrafo() {
     let extracted = extract_pdf_page_text(&out, 1).expect("Extraer texto multi-estilo");
     assert!(extracted.contains("IMPORTANTE") && extracted.contains("cursivo"));
 }
+
+#[test]
+fn pdf_layout_type0_cid_tj_kerning_y_capa_3tr_no_entrelaza_palabras_juridicas() {
+    use lopdf::content::{Content, Operation};
+    use lopdf::{Stream, StringFormat};
+
+    let mut doc = Document::with_version("1.5");
+    let pages_id = doc.new_object_id();
+    let to_unicode_cmap = b"/CIDInit /ProcSet findresource begin
+12 dict begin begincmap
+/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def
+/CMapName /Adobe-Identity-UCS def /CMapType 2 def
+1 begincodespacerange <0000> <FFFF> endcodespacerange
+13 beginbfchar
+<0001> <0069> <0002> <006E> <0003> <006D> <0004> <0065> <0005> <0064>
+<0006> <0061> <0007> <0074> <0008> <006F> <0009> <0063> <000A> <0075>
+<000B> <006C> <000C> <0071> <000D> <0072>
+endbfchar
+endcmap CMapName currentdict /CMap defineresource pop end end";
+    let cmap_id = doc.add_object(Stream::new(dictionary! {}, to_unicode_cmap.to_vec()));
+    let cid_desc = doc.add_object(dictionary! {
+        "Type" => "FontDescriptor",
+        "FontName" => "ABCDEF+ArialMT",
+        "Flags" => 32,
+        "ItalicAngle" => 0,
+        "StemV" => 80,
+    });
+    let cid_font = doc.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "CIDFontType2",
+        "BaseFont" => "ABCDEF+ArialMT",
+        "DW" => 1000,
+        // Anchos reales para CIDs 1..13 y ancho intencionalmente engañoso en CID 97 ('a')
+        "W" => vec![
+            Object::Integer(1),
+            Object::Array(vec![240.into(), 556.into(), 833.into(), 556.into(), 556.into(), 556.into(), 278.into(), 556.into(), 500.into(), 556.into(), 222.into(), 556.into(), 333.into()]),
+            Object::Integer(97),
+            Object::Array(vec![980.into()]),
+        ],
+        "FontDescriptor" => cid_desc,
+    });
+    let type0_font = doc.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type0",
+        "BaseFont" => "ABCDEF+ArialMT",
+        "Encoding" => "Identity-H",
+        "DescendantFonts" => vec![Object::Reference(cid_font)],
+        "ToUnicode" => cmap_id,
+    });
+    let encode_cid = |s: &str| -> Vec<u8> {
+        let mut out = Vec::with_capacity(s.len() * 2);
+        for ch in s.chars() {
+            let cid: u16 = match ch {
+                'i' => 1, 'n' => 2, 'm' => 3, 'e' => 4, 'd' => 5, 'a' => 6,
+                't' => 7, 'o' => 8, 'c' => 9, 'u' => 10, 'l' => 11, 'q' => 12, 'r' => 13, _ => 1,
+            };
+            out.extend_from_slice(&cid.to_be_bytes());
+        }
+        out
+    };
+    let tj_word = |w: &str| -> Object {
+        let mut arr = Vec::new();
+        for (idx, ch) in w.chars().enumerate() {
+            if idx > 0 { arr.push(Object::Integer(if idx % 2 == 0 { 4 } else { -3 })); }
+            arr.push(Object::String(encode_cid(&ch.to_string()), StringFormat::Hexadecimal));
+        }
+        Object::Array(arr)
+    };
+    let ops = vec![
+        Operation::new("BT", vec![]),
+        Operation::new("Tf", vec!["F1".into(), 11.into()]),
+        Operation::new("Tm", vec![1.into(), 0.into(), 0.into(), 1.into(), 72.into(), 700.into()]),
+        Operation::new("TJ", vec![tj_word("inmediato")]),
+        Operation::new("Tm", vec![1.into(), 0.into(), 0.into(), 1.into(), 126.into(), 700.into()]),
+        Operation::new("TJ", vec![tj_word("de")]),
+        Operation::new("Tm", vec![1.into(), 0.into(), 0.into(), 1.into(), 144.into(), 700.into()]),
+        Operation::new("TJ", vec![tj_word("cualquier")]),
+        Operation::new("Tm", vec![1.into(), 0.into(), 0.into(), 1.into(), 194.into(), 700.into()]),
+        Operation::new("TJ", vec![tj_word("medida")]),
+        Operation::new("Tm", vec![1.into(), 0.into(), 0.into(), 1.into(), 236.into(), 700.into()]),
+        Operation::new("TJ", vec![tj_word("cautelar")]),
+        // Capa OCR invisible 3 Tr superpuesta con ligero desplazamiento que antes entrelazaba letras
+        Operation::new("Tr", vec![3.into()]),
+        Operation::new("Tm", vec![1.into(), 0.into(), 0.into(), 1.into(), 146.into(), 700.into()]),
+        Operation::new("TJ", vec![tj_word("cualquier")]),
+        Operation::new("ET", vec![]),
+    ];
+    let content_id = doc.add_object(Stream::new(dictionary! {}, Content { operations: ops }.encode().expect("Encode content")));
+    let resources_id = doc.add_object(dictionary! { "Font" => dictionary! { "F1" => type0_font } });
+    let page_id = doc.add_object(dictionary! {
+        "Type" => "Page", "Parent" => pages_id,
+        "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+        "Resources" => resources_id, "Contents" => content_id,
+    });
+    doc.objects.insert(pages_id, Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => vec![page_id.into()], "Count" => 1 }));
+    let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    doc.trailer.set("Root", catalog_id);
+    let mut pdf_bytes = Vec::new();
+    doc.save_to(&mut pdf_bytes).expect("Guardar PDF Type0 CID");
+
+    let lines = nextscan_core::inspect_pdf_page_layout(&pdf_bytes, 1).expect("Inspeccionar layout Type0 CID");
+    assert_eq!(1, lines.len(), "Debe agrupar la línea visible en 1 renglón limpio");
+    assert_eq!("inmediato de cualquier medida cautelar", lines[0].text);
+}

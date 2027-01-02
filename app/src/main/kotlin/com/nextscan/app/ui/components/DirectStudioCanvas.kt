@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,13 +45,16 @@ import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.ComposerFloatingActions
 import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.PageComposerLayer
+import com.nextscan.app.ui.theme.LocalBackdropHazeState
 import com.nextscan.app.ui.theme.nextScanStrings
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 
 /**
  * Lienzo interactivo multi-capa del Compositor Visual de Página:
  * - Renderiza múltiples capas simultáneas (resaltados, cuadros de texto con alineación, imágenes y firmas).
  * - Calibra el desplazamiento y redimensión por `canvasZoom` (`1×..3.5×`) para precisión exacta con zoom.
- * - Mantiene la página libre de `BasicTextField` escalado; la escritura ocurre en [ComposerCanvaTextEditorOverlay].
+ * - Mantiene la página libre de `BasicTextField` escalado; la escritura ocurre en [ComposerFocusedTextCard].
  */
 @Composable
 internal fun DirectPageInteractiveCanvas(
@@ -94,6 +98,7 @@ internal fun DirectPageInteractiveCanvas(
   onRotateLayerToDeg: ((Float) -> Unit)? = null,
   onBeginRotate: (() -> Unit)? = null,
   onEndRotate: (() -> Unit)? = null,
+  pageHazeState: HazeState? = null,
   modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
@@ -278,75 +283,74 @@ internal fun DirectPageInteractiveCanvas(
           translationY = displayPanY
         },
     ) {
-      if (pageBmp != null) {
-        Image(
-          bitmap = pageBmp.asImageBitmap(),
-          contentDescription = strings.tr("Página $pageNumber", "Page $pageNumber"),
-          contentScale = ContentScale.Fit,
-          modifier = Modifier.fillMaxSize().padding(6.dp).zIndex(-1f),
-        )
-      } else if (fittedRect.width > 1f && fittedRect.height > 1f) {
-        PageCanvasLoadingPlaceholder(fittedRect = fittedRect, primary = primary, strings = strings)
-      }
-
-      if (fittedRect.width > 1f && fittedRect.height > 1f) {
-        val visibleLayers = if (hiddenLayerIds.isEmpty()) layers else layers.filterNot { it.id in hiddenLayerIds }
-        ComposerOriginErasePatches(layers = visibleLayers, fittedRect = fittedRect)
-
-        if (showLineGuides && selectionMode != PageSelectionMode.HIDDEN) {
-          if (detectedImages.isNotEmpty() && onSelectDetectedImage != null && !isRangeMode) {
-            ComposerDetectedImagesOverlay(detectedImages, fittedRect, primary, onSelectDetectedImage, hasSelectedLayer = isSelectedVisible)
+      // Aísla hazeSource únicamente sobre el papel y sus capas para impedir ciclos en cápsulas flotantes
+      Box(modifier = Modifier.fillMaxSize().then(if (pageHazeState != null) Modifier.hazeSource(pageHazeState) else Modifier)) {
+        CompositionLocalProvider(LocalBackdropHazeState provides null) {
+          if (pageBmp != null) {
+            Image(
+              bitmap = pageBmp.asImageBitmap(),
+              contentDescription = strings.tr("Página $pageNumber", "Page $pageNumber"),
+              contentScale = ContentScale.Fit,
+              modifier = Modifier.fillMaxSize().padding(6.dp).zIndex(-1f),
+            )
+          } else if (fittedRect.width > 1f && fittedRect.height > 1f) {
+            PageCanvasLoadingPlaceholder(fittedRect = fittedRect, primary = primary, strings = strings)
           }
-          ComposerDetectedGuidesLayer(
-            selectionMode = selectionMode, detectedLines = detectedLines, detectedParagraphs = detectedParagraphs,
-            layers = visibleLayers, fittedRect = fittedRect, canvasZoom = canvasZoom, primary = primary,
-            activeRangeSelection = activeRangeSelection, onSelectDetectedParagraph = onSelectDetectedParagraph,
-            onSelectDetectedLine = onSelectDetectedLine, onRangeSelectionChange = onRangeSelectionChange,
-            onEditRangeSelection = onEditRangeSelection, onEraseRangeSelection = onEraseRangeSelection,
-            onCopyRangeSelection = onCopyRangeSelection, renderRangeControlsExternally = true,
-            isRangeHandleDraggingExternal = isRangeHandleDragging, hasSelectedLayer = isSelectedVisible,
-          )
+          if (fittedRect.width > 1f && fittedRect.height > 1f) {
+            val visibleLayers = if (hiddenLayerIds.isEmpty()) layers else layers.filterNot { it.id in hiddenLayerIds }
+            ComposerOriginErasePatches(layers = visibleLayers, fittedRect = fittedRect)
+            if (showLineGuides && selectionMode != PageSelectionMode.HIDDEN) {
+              if (detectedImages.isNotEmpty() && onSelectDetectedImage != null && !isRangeMode) {
+                ComposerDetectedImagesOverlay(detectedImages, fittedRect, primary, onSelectDetectedImage, hasSelectedLayer = isSelectedVisible)
+              }
+              ComposerDetectedGuidesLayer(
+                selectionMode = selectionMode, detectedLines = detectedLines, detectedParagraphs = detectedParagraphs,
+                layers = visibleLayers, fittedRect = fittedRect, canvasZoom = canvasZoom, primary = primary,
+                activeRangeSelection = activeRangeSelection, onSelectDetectedParagraph = onSelectDetectedParagraph,
+                onSelectDetectedLine = onSelectDetectedLine, onRangeSelectionChange = onRangeSelectionChange,
+                onEditRangeSelection = onEditRangeSelection, onEraseRangeSelection = onEraseRangeSelection,
+                onCopyRangeSelection = onCopyRangeSelection, renderRangeControlsExternally = true,
+                isRangeHandleDraggingExternal = isRangeHandleDragging, hasSelectedLayer = isSelectedVisible,
+              )
+            }
+            if (isInteracting && isSelectedVisible) {
+              val guideSnapshot = activeGuideState ?: snapMoveToMagneticGuides(
+                selectedLayer.xNorm, selectedLayer.yNorm, selectedLayer.widthNorm, selectedLayer.heightNorm, referenceBounds = referenceBounds,
+              )
+              ComposerMagneticGuidesOverlay(
+                fittedRect = fittedRect, guideState = guideSnapshot,
+                guideBlueColor = MaterialTheme.colorScheme.primary, centerGuideColor = MaterialTheme.colorScheme.tertiary,
+              )
+            }
+            layers.forEachIndexed { idx, layer ->
+              if (layer.id in hiddenLayerIds) return@forEachIndexed
+              val isSelected = layer.id == selectedLayerId
+              ComposerLayerNode(
+                layer = layer, isSelected = isSelected, fittedRect = fittedRect, primary = primary,
+                resolveTextFont = resolveTextFont, resolveStampFont = resolveStampFont, layerZIndex = (idx + 1).toFloat(),
+                pageHeightPt = pageHeightPt, isMultiSelected = layer.id in multiSelectedIds,
+                onTap = { if (isSelected) onTapSelectedLayer(layer) else onSelectLayer(layer.id) },
+                onDragStart = {
+                  if (!isSelected) onSelectLayer(layer.id)
+                  beginMoveGesture(layer)
+                },
+                onDragEnd = endInteractiveGesture, onDragDelta = moveByPx,
+              )
+            }
+          }
         }
-
-        if (isInteracting && isSelectedVisible) {
-          val guideSnapshot = activeGuideState ?: snapMoveToMagneticGuides(
-            selectedLayer.xNorm, selectedLayer.yNorm, selectedLayer.widthNorm, selectedLayer.heightNorm, referenceBounds = referenceBounds,
-          )
-          ComposerMagneticGuidesOverlay(
-            fittedRect = fittedRect, guideState = guideSnapshot,
-            guideBlueColor = MaterialTheme.colorScheme.primary, centerGuideColor = MaterialTheme.colorScheme.tertiary,
-          )
-        }
-        layers.forEachIndexed { idx, layer ->
-          if (layer.id in hiddenLayerIds) return@forEachIndexed
-          val isSelected = layer.id == selectedLayerId
-          ComposerLayerNode(
-            layer = layer, isSelected = isSelected, fittedRect = fittedRect, primary = primary,
-            resolveTextFont = resolveTextFont, resolveStampFont = resolveStampFont, layerZIndex = (idx + 1).toFloat(),
-            pageHeightPt = pageHeightPt, isMultiSelected = layer.id in multiSelectedIds,
-            onTap = { if (isSelected) onTapSelectedLayer(layer) else onSelectLayer(layer.id) },
-            onDragStart = {
-              if (!isSelected) onSelectLayer(layer.id)
-              beginMoveGesture(layer)
-            },
-            onDragEnd = endInteractiveGesture, onDragDelta = moveByPx,
-          )
-        }
-
-        if (isSelectedVisible && !isRangeMode) {
-          ComposerSelectionOverlay(
-            selectedLayer = selectedLayer, fittedRect = fittedRect,
-            containerWidthPx = previewBoxSize.width.toFloat(), containerHeightPx = previewBoxSize.height.toFloat(),
-            canvasZoom = canvasZoom, primary = primary, isInteracting = isInteracting,
-            hasDetectedText = detectedLines.isNotEmpty(), selectionMode = selectionMode, floatingActions = floatingActions,
-            onBeginResize = beginResizeHandle, onEndGesture = endInteractiveGesture, onResizeHandleDeltaPx = resizeHandleByPx,
-            onMoveDragStateChange = { dragging -> if (dragging) beginMoveGesture(selectedLayer) else endInteractiveGesture() },
-            onMoveDeltaPx = moveByPx,
-            onRotateLayerToDeg = onRotateLayerToDeg,
-            onBeginRotate = onBeginRotate,
-            onEndRotate = onEndRotate,
-          )
-        }
+      }
+      if (fittedRect.width > 1f && fittedRect.height > 1f && isSelectedVisible && !isRangeMode) {
+        ComposerSelectionOverlay(
+          selectedLayer = selectedLayer, fittedRect = fittedRect,
+          containerWidthPx = previewBoxSize.width.toFloat(), containerHeightPx = previewBoxSize.height.toFloat(),
+          canvasZoom = canvasZoom, primary = primary, isInteracting = isInteracting,
+          hasDetectedText = detectedLines.isNotEmpty(), selectionMode = selectionMode, floatingActions = floatingActions,
+          onBeginResize = beginResizeHandle, onEndGesture = endInteractiveGesture, onResizeHandleDeltaPx = resizeHandleByPx,
+          onMoveDragStateChange = { dragging -> if (dragging) beginMoveGesture(selectedLayer) else endInteractiveGesture() },
+          onMoveDeltaPx = moveByPx, onRotateLayerToDeg = onRotateLayerToDeg,
+          onBeginRotate = onBeginRotate, onEndRotate = onEndRotate,
+        )
       }
     }
     val hasFittedPage = fittedRect.width > 1f && fittedRect.height > 1f
@@ -384,12 +388,8 @@ internal fun DirectPageInteractiveCanvas(
       val guideForHud = if (rangeDragFocus == null) activeGuideState else null
       val snapLabel = guideForHud?.let { g -> if (g.snapLabelEs != null && g.snapLabelEn != null) strings.tr(g.snapLabelEs, g.snapLabelEn) else null }
       PrecisionPageMagnifier(
-        pageBitmap = pageBmp,
-        focusXNorm = magnifierFocus.first,
-        focusYNorm = magnifierFocus.second,
-        accentColor = primary,
-        snapLabel = snapLabel,
-        isSnapped = guideForHud?.hasAnySnap == true,
+        pageBitmap = pageBmp, focusXNorm = magnifierFocus.first, focusYNorm = magnifierFocus.second,
+        accentColor = primary, snapLabel = snapLabel, isSnapped = guideForHud?.hasAnySnap == true,
         snappedAccentColor = MaterialTheme.colorScheme.tertiary,
       )
     }

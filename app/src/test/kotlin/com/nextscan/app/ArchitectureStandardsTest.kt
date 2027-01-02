@@ -317,4 +317,24 @@ class ArchitectureStandardsTest {
       assertTrue("$rel debe desactivar caché HTTP (no-store)", text.contains("no-store"))
     }
   }
+
+  @Test
+  fun codigoYDocumentacionMantienenIdentidadPropiaSinMarcasExternas() {
+    val root = projectRoot()
+    val brandRegex = Regex("(?i)\\bcanva(?![s])")
+    val violations = mutableListOf<String>()
+    File(root, "app/src/main").walkTopDown()
+      .filter { it.isFile && (it.extension == "kt" || it.extension == "md" || it.extension == "xml") }
+      .forEach { file ->
+        file.readLines().forEachIndexed { idx, line ->
+          if (brandRegex.containsMatchIn(line)) violations += "${file.name}:${idx + 1}"
+        }
+      }
+    listOf("README.md", "CHANGELOG.md", "ARCHITECTURE.md").forEach { rel ->
+      File(root, rel).readLines().forEachIndexed { idx, line ->
+        if (brandRegex.containsMatchIn(line)) violations += "$rel:${idx + 1}"
+      }
+    }
+    assertTrue("No debe haber referencias a marcas externas en NextScan:\n${violations.joinToString("\n")}", violations.isEmpty())
+  }
 }

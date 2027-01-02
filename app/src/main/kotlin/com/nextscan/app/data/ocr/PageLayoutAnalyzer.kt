@@ -21,12 +21,50 @@ import kotlinx.coroutines.withContext
  *    HOCR sin conexión para devolver las coordenadas reales de cada renglón, estimando tamaño en `pt`
  *    y muestreando el color real de la tinta y del papel.
  */
+/** Resultado de una sola lectura del PDF digital: líneas de texto y objetos de imagen detectados. */
+data class DigitalPageElements(
+  val lines: List<DetectedPdfTextLine>,
+  val images: List<DetectedPdfImageObject>,
+  val inspectedDigital: Boolean,
+)
+
 class PageLayoutAnalyzer(
   private val context: Context,
   private val nativeEngine: NativeScanEngine,
   private val ocrEngine: OfflineOcrEngine? = null,
   private val scheduler: ProcessingScheduler? = null,
 ) {
+
+  /**
+   * Lee el archivo PDF una sola vez bajo presupuesto de E/S para inspeccionar simultáneamente
+   * líneas de texto digital y objetos de imagen/sellos incrustados en [page1Based].
+   */
+  suspend fun inspectDigitalPageOnce(filePath: String, page1Based: Int): DigitalPageElements {
+    if (!DocumentVaultRepository.isPathConfinedToVault(context, filePath)) {
+      return DigitalPageElements(emptyList(), emptyList(), inspectedDigital = true)
+    }
+    val file = File(filePath)
+    if (!file.exists() || file.length() > MAX_DIGITAL_INSPECT_BYTES) {
+      return DigitalPageElements(emptyList(), emptyList(), inspectedDigital = true)
+    }
+    val task: suspend () -> DigitalPageElements = {
+      runCancelSafeCatching {
+        val bytes = file.readBytes()
+        val lines = nativeEngine.inspectPdfPageLayout(bytes, page1Based).getOrDefault(emptyList())
+        val images = PdfEmbeddedImageDetector.detectImagesOnPage(bytes, page1Based, null)
+        DigitalPageElements(lines = lines, images = images, inspectedDigital = true)
+      }.getOrDefault(DigitalPageElements(emptyList(), emptyList(), inspectedDigital = true))
+    }
+    return if (scheduler != null) scheduler.runIoTask(task) else withContext(Dispatchers.IO) { task() }
+  }
+
+  /** Ejecuta únicamente el respaldo HOCR local sobre [renderedPageBitmap] para páginas escaneadas. */
+  suspend fun detectScannedLinesOnly(renderedPageBitmap: Bitmap?): List<DetectedPdfTextLine> {
+    val bmp = renderedPageBitmap ?: return emptyList()
+    val ocr = ocrEngine ?: return emptyList()
+    if (ocr.ensureSpanishModelReady().isFailure) return emptyList()
+    return runSuspendCatching { extractScannedLinesViaHocr(bmp) }.getOrDefault(emptyList())
+  }
 
   /** Detecta todos los renglones tocables de la página (`1-indexada`) sobre su `Bitmap` ya cargado. */
   suspend fun detectEditableLines(

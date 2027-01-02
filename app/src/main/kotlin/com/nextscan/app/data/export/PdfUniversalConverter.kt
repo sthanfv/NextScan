@@ -42,7 +42,7 @@ enum class ExportConversionFormat(
   ),
   PRESENTACION_PPTX(
     titleEs = "Presentación (.PPTX)",
-    subtitleEs = "Convierte cada página en una diapositiva panorámica HD para PowerPoint o Canva",
+    subtitleEs = "Convierte cada página en una diapositiva panorámica HD editable",
     extension = "pptx",
     mimeType = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   ),

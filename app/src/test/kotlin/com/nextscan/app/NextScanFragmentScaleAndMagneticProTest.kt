@@ -22,7 +22,7 @@ import com.nextscan.app.data.pdf.LocalPdfVectorWriter
 import com.nextscan.app.data.storage.DirectStudioDraftCodec
 import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.domain.model.TextSpanStyleEngine
-import com.nextscan.app.ui.components.ComposerCanvaTextEditorOverlay
+import com.nextscan.app.ui.components.ComposerFocusedTextCard
 import com.nextscan.app.ui.components.ComposerInlineSpanActions
 import com.nextscan.app.ui.components.DirectStudioAutoSaveController
 import com.nextscan.app.ui.components.NormalizedBounds
@@ -135,7 +135,7 @@ class NextScanFragmentScaleAndMagneticProTest {
 
     composeRule.setContent {
       NextScanTheme {
-        ComposerCanvaTextEditorOverlay(
+        ComposerFocusedTextCard(
           layer = activeBox,
           resolveTextFont = { FontFamily.SansSerif },
           inlineSelection = selectedWord,
@@ -149,7 +149,7 @@ class NextScanFragmentScaleAndMagneticProTest {
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("barra_rapida_fragmento_canva").assertIsDisplayed()
+    composeRule.onNodeWithTag("barra_rapida_fragmento_texto").assertIsDisplayed()
     val quickTags =
       listOf(
         "btn_quick_frag_bold",

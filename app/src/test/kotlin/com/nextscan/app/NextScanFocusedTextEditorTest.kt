@@ -24,7 +24,7 @@ import com.nextscan.app.domain.model.DetectedPdfTextLine
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.domain.model.PageComposerLayer
 import com.nextscan.app.domain.model.TextSpanStyle
-import com.nextscan.app.ui.components.ComposerCanvaTextEditorOverlay
+import com.nextscan.app.ui.components.ComposerFocusedTextCard
 import com.nextscan.app.ui.components.ComposerInlineFormatBar
 import com.nextscan.app.ui.components.DirectStudioFontActions
 import com.nextscan.app.ui.components.DirectStudioStateHolder
@@ -51,7 +51,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w360dp-h780dp-xxhdpi")
-class NextScanCanvaTextEditorTest {
+class NextScanFocusedTextEditorTest {
 
   @get:Rule
   val composeRule = createComposeRule()
@@ -165,13 +165,13 @@ class NextScanCanvaTextEditorTest {
   }
 
   @Test
-  fun editorCanvaSinEscalaAplicaNegritaParcialSeparaCajaYCumple48Dp() {
+  fun editorDirectoSinEscalaAplicaNegritaParcialSeparaCajaYCumple48Dp() {
     val text = "Texto legal con ANTECEDENTES destacados."
     val wordStart = text.indexOf("ANTECEDENTES")
     val wordEnd = wordStart + "ANTECEDENTES".length
     var layer by mutableStateOf(
       PageComposerLayer.TextBox(
-        id = "capa_canva_1",
+        id = "capa_texto_1",
         xNorm = 0.08f,
         yNorm = 0.18f,
         widthNorm = 0.84f,
@@ -187,7 +187,7 @@ class NextScanCanvaTextEditorTest {
     composeRule.setContent {
       NextScanTheme {
         Column(modifier = Modifier.fillMaxSize()) {
-          ComposerCanvaTextEditorOverlay(
+          ComposerFocusedTextCard(
             layer = layer,
             resolveTextFont = { FontFamily.SansSerif },
             inlineSelection = selection,
@@ -217,10 +217,10 @@ class NextScanCanvaTextEditorTest {
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("editor_texto_canva").assertIsDisplayed()
+    composeRule.onNodeWithTag("editor_texto_directo").assertIsDisplayed()
     val inputBounds = composeRule.onNodeWithTag("input_inline_lienzo").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
     assertTrue("El campo sin escala debe ocupar ancho legible en pantalla (w=${inputBounds.width})", inputBounds.width > 180f)
-    composeRule.onNodeWithTag("badge_seleccion_editor_canva").assertIsDisplayed()
+    composeRule.onNodeWithTag("badge_seleccion_editor_directo").assertIsDisplayed()
 
     // Aplicar negrita en la barra inferior afecta únicamente a la palabra seleccionada
     composeRule.onNodeWithTag("btn_burbuja_negrita").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
@@ -232,8 +232,8 @@ class NextScanCanvaTextEditorTest {
     assertEquals(true, layer.richSpans.first().isBold)
 
     // Botones Separar y Listo cumplen 48 dp y responden al clic
-    composeRule.onNodeWithTag("btn_separar_seleccion_canva").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
-    composeRule.onNodeWithTag("btn_listo_editor_canva").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+    composeRule.onNodeWithTag("btn_separar_seleccion_texto").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+    composeRule.onNodeWithTag("btn_listo_editor_texto").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
     assertEquals(1, extractClicks)
     assertEquals(1, doneClicks)
   }

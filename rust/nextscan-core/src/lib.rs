@@ -16,6 +16,7 @@ pub mod live_scan;
 pub mod optics;
 pub mod pdf_annotate;
 pub mod pdf_builder;
+pub mod pdf_cid_layout;
 pub mod pdf_compress;
 pub mod pdf_direct_edit;
 pub mod pdf_editor;

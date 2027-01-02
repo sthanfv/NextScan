@@ -99,7 +99,7 @@ private data class AxisSnapCandidate(
 )
 
 /**
- * Aplica atracción magnética inteligente estilo Canva al mover una capa:
+ * Aplica atracción magnética inteligente al mover una capa:
  * - Imanta contra el centro horizontal/vertical de la hoja, los 4 márgenes seguros de impresión
  *   y los bordes/centros de otros bloques visibles o párrafos detectados ([referenceBounds]).
  * - Fuera de [threshold], preserva libertad total de ubicación.

@@ -68,13 +68,13 @@ import com.nextscan.app.ui.theme.tr
 import kotlin.math.abs
 
 /**
- * Editor de texto sin escala (`1:1`, cero `graphicsLayer`) estilo Canva móvil.
+ * Tarjeta de edición de texto sin escala (`1:1`, cero `graphicsLayer`) propia de NextScan.
  *
  * Al operar fuera del lienzo con zoom, las dos gotas nativas de Android, el menú del sistema
  * (Copiar/Cortar/Pegar) y el ajuste de renglón funcionan con precisión exacta y sin recorte lateral.
  */
 @Composable
-internal fun ComposerCanvaTextEditorOverlay(
+internal fun ComposerFocusedTextCard(
   layer: PageComposerLayer.TextBox,
   resolveTextFont: (PageComposerLayer.TextBox) -> FontFamily,
   inlineSelection: TextRange,
@@ -88,7 +88,7 @@ internal fun ComposerCanvaTextEditorOverlay(
   val primary = MaterialTheme.colorScheme.primary
   val fontFamily = remember(layer.fontId, layer.isBold) { resolveTextFont(layer) }
   val textColor = Color(0xFF000000L or (layer.textRgb and 0xFFFFFF).toLong())
-  val paperColor = remember(layer.coverBackground, layer.coverRgb, layer.textRgb) { resolveCanvaEditorPaperColor(layer) }
+  val paperColor = remember(layer.coverBackground, layer.coverRgb, layer.textRgb) { resolveFocusedEditorPaperColor(layer) }
   val fontWeight = if (layer.isBold) FontWeight.Bold else FontWeight.Normal
   val fontStyle = if (layer.isItalic) FontStyle.Italic else FontStyle.Normal
   val textAlign =
@@ -154,7 +154,7 @@ internal fun ComposerCanvaTextEditorOverlay(
           .fillMaxSize()
           .background(Color.Black.copy(alpha = 0.18f))
           .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDoneEditing)
-          .testTag("scrim_editor_texto_canva"),
+          .testTag("scrim_editor_texto_directo"),
     )
     Surface(
       shape = RoundedCornerShape(22.dp),
@@ -168,13 +168,13 @@ internal fun ComposerCanvaTextEditorOverlay(
           .heightIn(max = cardMaxHeight)
           .padding(horizontal = 10.dp, vertical = 8.dp)
           .pointerInput(Unit) { detectTapGestures { /* absorbe toques dentro de la tarjeta */ } }
-          .testTag("editor_texto_canva"),
+          .testTag("editor_texto_directo"),
     ) {
       Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        CanvaEditorHeaderRow(
+        FocusedTextEditorHeaderRow(
           hasSelection = hasSelection,
           selectedPreview = selectedPreview,
           canExtract = canExtract,
@@ -303,7 +303,7 @@ internal fun ComposerCanvaTextEditorOverlay(
 }
 
 @Composable
-private fun CanvaEditorHeaderRow(
+private fun FocusedTextEditorHeaderRow(
   hasSelection: Boolean,
   selectedPreview: String,
   canExtract: Boolean,
@@ -319,7 +319,7 @@ private fun CanvaEditorHeaderRow(
       Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
-        modifier = Modifier.weight(1f).testTag("badge_seleccion_editor_canva"),
+        modifier = Modifier.weight(1f).testTag("badge_seleccion_editor_directo"),
       ) {
         Text(
           text = tr("Selección: «$selectedPreview»", "Selection: \"$selectedPreview\""),
@@ -346,7 +346,7 @@ private fun CanvaEditorHeaderRow(
         onClick = onExtractSelectionToBox,
         shape = RoundedCornerShape(12.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_separar_seleccion_canva"),
+        modifier = Modifier.heightIn(min = 48.dp).testTag("btn_separar_seleccion_texto"),
       ) {
         Icon(Icons.Rounded.ContentCut, contentDescription = null, modifier = Modifier.size(17.dp))
         Spacer(modifier = Modifier.width(6.dp))
@@ -356,7 +356,7 @@ private fun CanvaEditorHeaderRow(
 
     FilledTonalIconButton(
       onClick = onDoneEditing,
-      modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_listo_editor_canva"),
+      modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_listo_editor_texto"),
     ) {
       Icon(
         imageVector = Icons.Rounded.Check,
@@ -367,7 +367,7 @@ private fun CanvaEditorHeaderRow(
   }
 }
 
-private fun resolveCanvaEditorPaperColor(layer: PageComposerLayer.TextBox): Color {
+private fun resolveFocusedEditorPaperColor(layer: PageComposerLayer.TextBox): Color {
   val textLum = relativeLuminance(layer.textRgb)
   if (layer.coverBackground) {
     val bgLum = relativeLuminance(layer.coverRgb)

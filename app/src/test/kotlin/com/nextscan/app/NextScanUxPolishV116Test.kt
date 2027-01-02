@@ -81,7 +81,7 @@ class NextScanUxPolishV116Test {
     assertEquals(0.015f, freeOutside.yNorm, 0.0005f)
     assertTrue(freeOutside.crossesSafeMargin)
 
-    // Al estirar el ancho cerca del margen derecho de impresión (estilo Canva), se alinea al borde seguro
+    // Al estirar el ancho cerca del margen derecho de impresión, se alinea al borde seguro
     val rightMargin = 1f - marginX
     val snappedResize = snapResizeToMagneticGuides(xNorm = marginX, yNorm = 0.20f, rawWidth = (rightMargin - marginX) - 0.007f, rawHeight = 0.10f)
     assertEquals(rightMargin - marginX, snappedResize.widthNorm, 0.0005f)

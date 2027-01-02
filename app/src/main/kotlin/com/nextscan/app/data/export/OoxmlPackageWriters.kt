@@ -30,7 +30,7 @@ internal data class PptxSlideAsset(
 
 /**
  * Escritores nativos ISO/IEC 29500 (Open Packaging Conventions) en Kotlin puro sin librerías pesadas:
- * genera paquetes `.docx` (Word / Google Docs / LibreOffice) y `.pptx` (PowerPoint / Google Slides / Canva)
+ * genera paquetes `.docx` (Word / Google Docs / LibreOffice) y `.pptx` (PowerPoint / Google Slides / Impress)
  * 100 % válidos, con jerarquía completa de relaciones, estilos, maestro y tema.
  */
 internal object OoxmlPackageWriters {

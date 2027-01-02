@@ -1,5 +1,6 @@
 package com.nextscan.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,15 +32,20 @@ import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.ViewHeadline
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,16 +58,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.nextscan.app.core.GlassTier
 import com.nextscan.app.ui.theme.AdaptiveSingleLineText
-import com.nextscan.app.ui.theme.GlassVisualVariant
-import com.nextscan.app.ui.theme.LocalBackdropHazeState
-import com.nextscan.app.ui.theme.LocalGlassTier
 import com.nextscan.app.ui.theme.LocalNextScanDisplay
-import com.nextscan.app.ui.theme.NextScanGlassSurface
 import com.nextscan.app.ui.theme.tr
 
-/** Píldora guía sutil en cristal líquido cuando el modo de selección está activo pero aún vacío. */
+private val RANGE_BAR_BG = Color(0xEC0F172A)
+private val RANGE_BAR_FG = Color(0xFFF8FAFC)
+private val RANGE_BAR_ACCENT = Color(0xFF93C5FD)
+private val RANGE_BAR_BORDER = Color(0x4594A3B8)
+
+/** Píldora guía de alto contraste cuando el modo de selección está activo pero aún vacío. */
 @Composable
 internal fun RangeSelectionEmptyHintPill(
   hasLines: Boolean,
@@ -69,48 +75,51 @@ internal fun RangeSelectionEmptyHintPill(
   onExit: (() -> Unit)?,
   modifier: Modifier = Modifier,
 ) {
-  val tier = LocalGlassTier.current
-  val haze = LocalBackdropHazeState.current
-  NextScanGlassSurface(
+  Surface(
     shape = RoundedCornerShape(18.dp),
-    hazeState = haze,
-    overrideTier = if (tier == GlassTier.FLAT) GlassTier.FLAT else tier,
-    visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
+    color = RANGE_BAR_BG,
+    contentColor = RANGE_BAR_FG,
+    shadowElevation = 6.dp,
+    border = BorderStroke(1.dp, RANGE_BAR_BORDER),
     modifier = modifier.padding(horizontal = 12.dp).testTag("guia_seleccion_rango"),
   ) {
-    Row(
-      modifier = Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      Icon(
-        Icons.Rounded.TouchApp,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size(16.dp),
-      )
-      AdaptiveSingleLineText(
-        text =
-          if (hasLines) tr("Toca un renglón", "Tap a line")
-          else tr("Sin texto OCR", "No OCR text"),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Medium,
-      )
-      if (onRevealTools != null) {
-        TextButton(onClick = onRevealTools, modifier = Modifier.heightIn(min = 48.dp).testTag("btn_rango_herramientas")) {
-          AdaptiveSingleLineText(tr("Herramientas", "Tools"))
+    CompositionLocalProvider(LocalContentColor provides RANGE_BAR_FG) {
+      Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = RANGE_BAR_ACCENT, modifier = Modifier.size(16.dp))
+        AdaptiveSingleLineText(
+          text = if (hasLines) tr("Toca un renglón", "Tap a line") else tr("Sin texto OCR", "No OCR text"),
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.Medium,
+          color = RANGE_BAR_FG,
+        )
+        if (onRevealTools != null) {
+          TextButton(
+            onClick = onRevealTools,
+            colors = ButtonDefaults.textButtonColors(contentColor = RANGE_BAR_ACCENT),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("btn_rango_herramientas"),
+          ) {
+            AdaptiveSingleLineText(tr("Herramientas", "Tools"))
+          }
         }
-      }
-      if (onExit != null) {
-        IconButton(onClick = onExit, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_rango_salir")) {
-          Icon(Icons.Rounded.Close, contentDescription = tr("Salir de selección", "Exit selection"), modifier = Modifier.size(18.dp))
+        if (onExit != null) {
+          IconButton(
+            onClick = onExit,
+            colors = IconButtonDefaults.iconButtonColors(contentColor = RANGE_BAR_FG),
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_rango_salir"),
+          ) {
+            Icon(Icons.Rounded.Close, contentDescription = tr("Salir de selección", "Exit selection"), modifier = Modifier.size(18.dp))
+          }
         }
       }
     }
   }
 }
 
-/** Barra flotante contextual Liquid Glass en coordenadas de pantalla con desbordamiento ordenado. */
+/** Barra flotante contextual de alto contraste garantizado en coordenadas de pantalla. */
 @Composable
 internal fun RangeSelectionActionBar(
   lineCount: Int,
@@ -126,18 +135,18 @@ internal fun RangeSelectionActionBar(
   onSelectAll: (() -> Unit)? = null,
   onCancel: () -> Unit,
 ) {
-  val tier = LocalGlassTier.current
-  val haze = LocalBackdropHazeState.current
   var overflowExpanded by remember { mutableStateOf(false) }
   var colorMenuExpanded by remember { mutableStateOf(false) }
   val hasOverflow = onExpandParagraph != null || onSelectAll != null
-  NextScanGlassSurface(
+  Surface(
     shape = RoundedCornerShape(16.dp),
-    hazeState = haze,
-    overrideTier = if (tier == GlassTier.FLAT) GlassTier.FLAT else tier,
-    visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
+    color = RANGE_BAR_BG,
+    contentColor = RANGE_BAR_FG,
+    shadowElevation = 6.dp,
+    border = BorderStroke(1.dp, RANGE_BAR_BORDER),
     modifier = Modifier.zIndex(7f).offset { offset }.widthIn(max = maxWidth).testTag("barra_rango_ocr"),
   ) {
+    CompositionLocalProvider(LocalContentColor provides RANGE_BAR_FG) {
     Row(
       modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -252,6 +261,7 @@ internal fun RangeSelectionActionBar(
       IconButton(onClick = onCancel, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_rango_cancelar")) {
         Icon(Icons.Rounded.Close, contentDescription = tr("Cancelar selección", "Cancel selection"), modifier = Modifier.size(18.dp))
       }
+    }
     }
   }
 }

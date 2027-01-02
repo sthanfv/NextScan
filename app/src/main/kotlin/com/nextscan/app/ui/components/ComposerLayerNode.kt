@@ -56,7 +56,7 @@ import kotlinx.coroutines.withContext
  * Nodo visual interactivo de una capa dentro del lienzo del **Compositor Visual Multi-Capa**:
  * renderiza resaltados, cuadros de texto con fuente/alineación real, imágenes de galería y firmas.
  *
- * La edición de texto vive fuera del lienzo en [ComposerCanvaTextEditorOverlay] sin escala
+ * La edición de texto vive fuera del lienzo en [ComposerFocusedTextCard] sin escala
  * (`1:1`) para garantizar que las dos gotas nativas de Android funcionen sin desfase.
  */
 @Composable

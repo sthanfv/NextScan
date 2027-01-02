@@ -24,7 +24,7 @@ import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.ComposerTextAlignment
 import com.nextscan.app.domain.model.EditorFontDescriptor
 import com.nextscan.app.domain.model.PageComposerLayer
-import com.nextscan.app.ui.components.ComposerCanvaTextEditorOverlay
+import com.nextscan.app.ui.components.ComposerFocusedTextCard
 import com.nextscan.app.ui.components.ComposerInlineFormatBar
 import com.nextscan.app.ui.components.PageComposerHeaderBar
 import com.nextscan.app.ui.components.computeInlineFocusCamera
@@ -202,7 +202,7 @@ class NextScanInlineEditorV260Test {
     composeRule.setContent {
       NextScanTheme {
         Box(modifier = Modifier.fillMaxSize()) {
-          ComposerCanvaTextEditorOverlay(
+          ComposerFocusedTextCard(
             layer = box,
             resolveTextFont = { FontFamily.SansSerif },
             inlineSelection = androidx.compose.ui.text.TextRange.Zero,

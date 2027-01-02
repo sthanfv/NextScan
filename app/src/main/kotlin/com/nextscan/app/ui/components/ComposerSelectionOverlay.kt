@@ -275,3 +275,41 @@ internal fun ComposerSelectionOverlay(
     )
   }
 }
+
+/** Posición calculada en píxeles para la cápsula flotante contextual. */
+internal data class FloatingPillPlacement(val xPx: Float, val yPx: Float)
+
+/**
+ * Calcula dónde anclar la cápsula flotante sin tapar el membrete superior ni salirse del lienzo:
+ * prioriza arriba si hay espacio, luego abajo, y si la capa ocupa casi toda la hoja se fija al pie.
+ */
+internal fun computeFloatingPillPlacement(
+  targetLeftPx: Float,
+  targetTopPx: Float,
+  targetWidthPx: Float,
+  targetHeightPx: Float,
+  pillWidthPx: Float,
+  pillHeightPx: Float,
+  containerWidthPx: Float,
+  containerHeightPx: Float,
+  gapPx: Float,
+  edgeMarginPx: Float,
+  preferBelow: Boolean = false,
+): FloatingPillPlacement {
+  val spaceAbove = targetTopPx - edgeMarginPx
+  val spaceBelow = containerHeightPx - (targetTopPx + targetHeightPx) - edgeMarginPx
+  val pillY =
+    when {
+      preferBelow && spaceBelow >= pillHeightPx + gapPx -> targetTopPx + targetHeightPx + gapPx
+      !preferBelow && spaceAbove >= pillHeightPx + gapPx -> targetTopPx - pillHeightPx - gapPx
+      spaceBelow >= pillHeightPx + gapPx -> targetTopPx + targetHeightPx + gapPx
+      spaceAbove >= pillHeightPx + gapPx -> targetTopPx - pillHeightPx - gapPx
+      else -> (containerHeightPx - pillHeightPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+    }
+  val centerX = targetLeftPx + targetWidthPx * 0.5f
+  val maxX = (containerWidthPx - pillWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+  return FloatingPillPlacement(
+    xPx = (centerX - pillWidthPx * 0.5f).coerceIn(edgeMarginPx, maxX),
+    yPx = pillY.coerceIn(edgeMarginPx, (containerHeightPx - pillHeightPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)),
+  )
+}

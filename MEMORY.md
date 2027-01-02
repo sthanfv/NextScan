@@ -2309,3 +2309,47 @@ Se aplicaron como parche SemVer (`2.3.3` → `2.3.4`, `versionCode = 38`) las **
 - `.\gradlew.bat verifyAll :app:assembleRelease --console=plain`: ✅ **`BUILD SUCCESSFUL in 14m 53s`** (`:detekt-rules:test`, `:app:detekt` **`0` incidencias**, `:app:testDebugUnitTest` **`67` suites / `348/348` pruebas aprobadas**, `0` fallos, `0` omitidas, `:app:lintDebug` y `:app:lintVitalRelease` en verde).
 - **APK Release firmado:** `app/build/outputs/apk/release/app-release.apk` (`23 348 899` bytes), firmante `CN=sthanfv, OU=Unknown, O=Android, C=ES`, `SHA-256: 89CEE7106DDF44EC2B5F08C7A4551FE6BD50E5EC67035B76655BAF51092EE448`.
 - **Verificación ADB en vivo (`SM-G610F`, `3300aebadc113449`):** instalación `Success` (`versionCode=51`, `versionName=2.7.0`), app abierta (`PID 16764`), navegación real `Crear` → `Nuevo PDF en blanco` → `Crear y diseñar`, confirmados en jerarquía UI `superficie_estudio_hoja` (`[0,40][720,1280]`), `cabecera_cristal_compositor`, `btn_cerrar_estudio_compositor`, `dock_unificado_compositor` y `btn_composer_add_text`; tras pulsar `btn_composer_add_text` y enviar doble Atrás, `superficie_estudio_hoja` siguió activa sin `editor_texto_canva` y `PID 16764` permaneció vivo (`0` crashes/ANRs detectados; nota: `logcat` en esta ROM devolvió `logcat read failure`).
+
+---
+
+## Cierre Release oficial — NextScan `v2.7.1` (`versionCode = 52`, 2027-01-02)
+
+### Qué cambió y por qué
+1. **Barra flotante siempre visible y de alto contraste (`≥ 11:1`) — corrección de causa raíz de ciclo Haze:**
+   - **Causa raíz:** `DirectPageInteractiveCanvas` aplicaba `.hazeSource(studioHazeState)` en el contenedor padre mientras `ComposerFloatingActionPill` se dibujaba dentro usando `.hazeEffect(studioHazeState)`. Haze 1.7.3 suprimía el fondo para evitar un ciclo de `RenderNode`, dejando iconos blancos casi invisibles sobre papel blanco (solo resaltaba la papelera roja).
+   - **Solución:** `DirectStudioCanvas.kt` aísla `.hazeSource(pageHazeState)` solo sobre la hoja, parches de borrado, superposiciones detectadas, guías magnéticas y `ComposerLayerNode`; `ComposerSelectionOverlay` queda fuera de `.hazeSource`. `ComposerFloatingActionPill.kt` y `ComposerRangeActionBar.kt` adoptan superficie obsidiana firme (`0xEE0F172A` / `0xFFF8FAFC` / borde `0x4D94A3B8`) y botón primario `btn_pill_editar` («Editar»).
+2. **Extracción exacta de párrafos en PDFs legales (`/Type0` CID + `Tr`/`3 Tr` + `TJ`):**
+   - **Causa raíz:** en `pdf_layout.rs`, las fuentes `/Type0` CID escribían anchos CID en `byte_widths` ASCII, emitían `RichSpan` sueltos por cada ajuste `TJ` y mezclaban spans invisibles OCR (`3 Tr`) con texto visible antes de ordenar por `x`, produciendo palabras entrelazadas (ej. `"cumaledidqa ucaierutelar"`).
+   - **Solución:** creado `rust/nextscan-core/src/pdf_cid_layout.rs` (aislado `≤ 400` líneas), actualizados `pdf_font_meta.rs` y `pdf_layout.rs` (separación de capas `Tr`/`3 Tr`, coalescencia `TJ`, deduplicación por solapamiento exacto y prueba `pdf_layout_type0_cid_tj_kerning_y_capa_3tr_no_entrelaza_palabras_juridicas`). Recompilados ambos `.so` con NDK `27.2.12479018`.
+3. **Optimización de apertura en estudio y aviso óptico en vivo en el escáner:**
+   - `PageLayoutAnalyzer.kt` + `DirectPageStudioDialog.kt`: lectura única de bytes mediante `inspectDigitalPageOnce` en paralelo al render de la hoja y respaldo HOCR perezoso.
+   - `QuadStabilityTracker.kt` + `LiveQuadOverlay.kt` + `ScannerScreen.kt`: detección en vivo `LiveOpticalHint` (`CLEAR`, `LOW_LIGHT`, `GLARE_HOTSPOT`) con píldora superior `aviso_optico_vivo`.
+4. **Identidad 100 % propia sin menciones a marcas externas:**
+   - Renombrados `ComposerFocusedTextCard.kt`, `NextScanFocusedTextEditorTest.kt` y `NextScanStudioSurfaceAndContextualUxTest.kt` (más referencias en producción, pruebas, `README.md`, `CHANGELOG.md`, `ARCHITECTURE.md` y notas del release `v2.7.0` en GitHub).
+   - Añadida la guardia automática `codigoYDocumentacionMantienenIdentidadPropiaSinMarcasExternas` en `ArchitectureStandardsTest.kt` con límite de palabra `(?i)\bcanva(?![s])` sobre `app/src/main`, `README.md`, `CHANGELOG.md` y `ARCHITECTURE.md`.
+5. **Ajustes de cierre y pruebas:**
+   - Corregida la aserción de `btn_pill_editar` en `NextScanStudioSurfaceAndContextualUxTest.kt:127` (`hasText("Editar")`, porque `Button` fusiona su descendiente con `MergeDescendants = true`).
+   - Refinada la expresión regular de `ArchitectureStandardsTest.kt` con `\b` tras detectar falso positivo en `NextScanVaultV110Test` (`ARCHITECTURE.md:124`).
+
+### Archivos afectados principales
+- **Rust:** `rust/nextscan-core/Cargo.toml` (`2.7.1`), `Cargo.lock`, `src/lib.rs`, `src/pdf_cid_layout.rs` (nuevo), `src/pdf_font_meta.rs`, `src/pdf_layout.rs`, `tests/engine_real_tests.rs`, `app/src/main/jniLibs/arm64-v8a/libnextscan_core.so` (`2 177 760` B), `app/src/main/jniLibs/armeabi-v7a/libnextscan_core.so` (`1 392 740` B).
+- **Android / Kotlin (producción):** `DirectPageStudioDialog.kt`, `DirectStudioCanvas.kt`, `DirectStudioActionBuilders.kt`, `ComposerFloatingActionPill.kt`, `ComposerSelectionOverlay.kt`, `ComposerRangeActionBar.kt`, `ComposerFocusedTextCard.kt` (renombrado), `ComposerFragmentQuickBar.kt`, `ComposerLayerNode.kt`, `ComposerMagneticGuides.kt`, `ComposerMagneticGuidesOverlay.kt`, `PageComposerUnifiedDock.kt`, `PageLayoutAnalyzer.kt`, `QuadStabilityTracker.kt`, `LiveQuadOverlay.kt`, `ScannerScreen.kt`, `OoxmlPackageWriters.kt`, `PdfUniversalConverter.kt`.
+- **Pruebas:** `ArchitectureStandardsTest.kt`, `NextScanFocusedTextEditorTest.kt` (renombrado), `NextScanStudioSurfaceAndContextualUxTest.kt` (renombrado), `NextScanFragmentScaleAndMagneticProTest.kt`, `NextScanInlineEditorV260Test.kt`, `NextScanInlineSelectionAndVoiceProTest.kt`, `NextScanUxPolishV116Test.kt`.
+- **Versionado y documentación:** `version.properties` (`2.7.1` / `VERSION_CODE = 52`), `CHANGELOG.md`, `app/src/main/assets/CHANGELOG.md` (idénticos byte a byte, `SHA-256: D6B86A9DEA80B1D78DDEF32FC7D4E42C7AEF7DE2E2F78B954630639DA90BCF5D`), `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Superficie obsidiana sobre Haze en barras flotantes:** priorizada legibilidad `≥ 11:1` sobre papel blanco y eliminación de ciclos `RenderNode` de `hazeSource`/`hazeEffect`.
+- **Cero menciones a marcas externas en código/docs/notas:** garantizado por prueba automática en `ArchitectureStandardsTest.kt`.
+- **Límites estrictos mantenidos:** todos los `.kt` y `.rs` en `≤ 400` líneas, `0` `;` en Kotlin, `0` `.unwrap()`/`.expect()` en Rust `src/`, objetivos táctiles `≥ 48 dp` y 100 % bilingüe ES/EN.
+
+### Estado actual del sistema
+- **Versión publicada:** `2.7.1` (`versionCode = 52`) — GitHub Release oficial: `https://github.com/sthanfv/NextScan/releases/tag/v2.7.1`.
+- **Rust nativo:** `cargo test` **`19 / 19` aprobadas**, `cargo clippy --all-targets -- -D warnings` **`0` warnings / `0` errores**.
+- **Android / Gradle:**
+  - `.\gradlew.bat verifyAll :app:assembleRelease` (`task-413`) + `verifyAll` (`task-450`) + `:app:detekt :app:testDebugUnitTest --tests "com.nextscan.app.ArchitectureStandardsTest"` (`task-494`): ✅ `:detekt-rules:test`, `:app:detekt` **`0` incidencias**, `:app:lintDebug` y `:app:lintVitalRelease` limpios, **`350 / 350` pruebas unitarias/Compose aprobadas** (`NextScanStudioSurfaceAndContextualUxTest` `4/4`, `ArchitectureStandardsTest` `10/10`).
+- **APK Release firmado (`CN=sthanfv`):** `app/build/outputs/apk/release/app-release.apk` (`23 365 627` bytes), `SHA-256: 932D778D496419C298E4B08C5113B8F1F6B77485DBE26B3B1B0FAD0D6F6D48B8`.
+- **Verificación ADB en vivo:**
+  - `SM_G610F` (`3300aebadc113449`, `armeabi-v7a`, `720×1280`): instalación `Success` (`versionCode=52`, `versionName=2.7.1`), flujo `Crear` → `Nuevo PDF en blanco (diseño libre)` → `Crear y diseñar` → `btn_composer_add_text` → doble Atrás; confirmados en jerarquía UI y captura visual real `superficie_estudio_hoja`, `capsula_flotante_capa` (barra obsidiana nítida), `btn_pill_editar` (`"Editar"`) y `PID 21767` vivo sin cierres.
+  - `M2012K11AG` (`4e948b6b`, `arm64-v8a`, `1080×2400`): instalación `Success` (`versionCode=52`, `versionName=2.7.1`) y `MainActivity` viva (`PID 21150`; teléfono con pantalla de bloqueo activa `mDreamingLockscreen=true`).
+- **Notas `v2.7.0` saneadas:** actualizada la descripción en GitHub Releases (`Diseño más limpio y despejado`) preservando su `SHA-256`.
+- **Observación menor para `v2.7.2`:** en `SM_G610F` (`720×1280`), el botón `?` en el extremo derecho de la fila secundaria con scroll horizontal de `PageComposerHeaderBar` queda ligeramente pegado/recortado al borde derecho.

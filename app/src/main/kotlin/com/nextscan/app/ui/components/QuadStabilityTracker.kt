@@ -147,3 +147,40 @@ class QuadStabilityTracker(
     }
   }
 }
+
+/** Aviso óptico rápido en cámara antes de capturar un documento. */
+enum class LiveOpticalHint { CLEAR, LOW_LIGHT, GLARE_HOTSPOT }
+
+/** Evalúa en tiempo real (`O(1)` sobre muestra central) poca luz o reflejos intensos en el plano Y. */
+fun evaluateLiveLumaCondition(luma: ByteArray, width: Int, height: Int, torchEnabled: Boolean): LiveOpticalHint {
+  if (width < 32 || height < 32 || luma.size < width * height) return LiveOpticalHint.CLEAR
+  val x0 = width / 5
+  val x1 = (width * 4) / 5
+  val y0 = height / 5
+  val y1 = (height * 4) / 5
+  val step = (minOf(width, height) / 28).coerceAtLeast(16)
+  var sum = 0L
+  var count = 0
+  var glare = 0
+  var y = y0
+  while (y < y1) {
+    val row = y * width
+    var x = x0
+    while (x < x1) {
+      val v = luma[row + x].toInt() and 0xFF
+      sum += v
+      if (v >= 248) glare++
+      count++
+      x += step
+    }
+    y += step
+  }
+  if (count < 16) return LiveOpticalHint.CLEAR
+  val mean = sum.toFloat() / count
+  val glareRatio = glare.toFloat() / count
+  return when {
+    mean < 52f && !torchEnabled -> LiveOpticalHint.LOW_LIGHT
+    mean in 75f..205f && glareRatio > 0.08f -> LiveOpticalHint.GLARE_HOTSPOT
+    else -> LiveOpticalHint.CLEAR
+  }
+}

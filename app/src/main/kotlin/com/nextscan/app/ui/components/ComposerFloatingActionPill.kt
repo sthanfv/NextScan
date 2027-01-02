@@ -7,15 +7,20 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,6 +42,8 @@ import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -44,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -61,16 +69,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.nextscan.app.core.GlassTier
 import com.nextscan.app.data.ocr.PageSelectionMode
 import com.nextscan.app.domain.model.PageComposerLayer
-import com.nextscan.app.ui.theme.GlassVisualVariant
-import com.nextscan.app.ui.theme.LocalBackdropHazeState
-import com.nextscan.app.ui.theme.LocalGlassTier
-import com.nextscan.app.ui.theme.NextScanGlassSurface
+import com.nextscan.app.ui.theme.AdaptiveSingleLineText
 import com.nextscan.app.ui.theme.tr
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+
+/** Superficie obsidiana de alto contraste garantizado (`≥ 11:1` sobre papel blanco y fondo oscuro). */
+internal val FLOATING_PILL_BG_COLOR = Color(0xEE0F172A)
+internal val FLOATING_PILL_CONTENT_COLOR = Color(0xFFF8FAFC)
+internal val FLOATING_PILL_BORDER_COLOR = Color(0x4D94A3B8)
 
 /**
  * **Cápsula Flotante Contextual Inteligente de NextScan**:
@@ -135,7 +144,8 @@ internal fun ComposerFloatingActionPill(
       3 // Duplicar + Eliminar + Más
   val edgeMargin = with(density) { 8.dp.toPx() }
   val maxPillW = (containerWidthPx - edgeMargin * 2f).coerceAtLeast(1f)
-  val estPillW = with(density) { (btnCount * 48 + (btnCount - 1) * 2 + 12).dp.toPx() }.coerceAtMost(maxPillW)
+  val editExtraPx = if (isText) with(density) { 46.dp.toPx() } else 0f
+  val estPillW = (with(density) { (btnCount * 48 + (btnCount - 1) * 2 + 16).dp.toPx() } + editExtraPx).coerceAtMost(maxPillW)
   val pillH = with(density) { 52.dp.toPx() }
   val gap = with(density) { 12.dp.toPx() }
 
@@ -162,33 +172,40 @@ internal fun ComposerFloatingActionPill(
         .zIndex(1002f)
         .offset { IntOffset(pillX.roundToInt(), pillY.roundToInt()) },
   ) {
-    val pillGlassTier = LocalGlassTier.current
-    val backdropHaze = LocalBackdropHazeState.current
     AnimatedVisibility(
       visible = pillVisible,
       enter = fadeIn() + scaleIn(initialScale = 0.90f, animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium)),
       exit = fadeOut() + scaleOut(targetScale = 0.92f),
     ) {
-      NextScanGlassSurface(
+      Surface(
         shape = RoundedCornerShape(24.dp),
-        hazeState = backdropHaze,
-        overrideTier = if (pillGlassTier == GlassTier.FLAT) GlassTier.FLAT else pillGlassTier,
-        forceDark = true,
-        visualVariant = GlassVisualVariant.WINDOWS_LIQUID,
+        color = FLOATING_PILL_BG_COLOR,
+        contentColor = FLOATING_PILL_CONTENT_COLOR,
+        shadowElevation = 8.dp,
+        border = BorderStroke(1.dp, FLOATING_PILL_BORDER_COLOR),
         modifier = Modifier.testTag("capsula_flotante_capa"),
       ) {
-        CompositionLocalProvider(LocalContentColor provides Color(0xFFF3F5FA)) {
+        CompositionLocalProvider(LocalContentColor provides FLOATING_PILL_CONTENT_COLOR) {
         Row(
-          modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp),
+          modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
           if (isText) {
-            IconButton(
+            Button(
               onClick = onEditText,
-              modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_pill_editar"),
+              shape = RoundedCornerShape(18.dp),
+              colors =
+                ButtonDefaults.buttonColors(
+                  containerColor = MaterialTheme.colorScheme.primary,
+                  contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+              modifier = Modifier.heightIn(min = 48.dp).testTag("btn_pill_editar"),
             ) {
-              Icon(Icons.Rounded.Edit, contentDescription = tr("Editar texto", "Edit text"), modifier = Modifier.size(19.dp))
+              Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(modifier = Modifier.width(4.dp))
+              AdaptiveSingleLineText(tr("Editar", "Edit"), fontWeight = FontWeight.SemiBold)
             }
           }
           if (isText || isVector) {
@@ -351,43 +368,5 @@ internal fun ComposerFloatingActionPill(
       }
     }
   }
-}
-
-/** Posición calculada en píxeles para la cápsula flotante contextual. */
-internal data class FloatingPillPlacement(val xPx: Float, val yPx: Float)
-
-/**
- * Calcula dónde anclar la cápsula flotante sin tapar el membrete superior ni salirse del lienzo:
- * prioriza arriba si hay espacio, luego abajo, y si la capa ocupa casi toda la hoja se fija al pie.
- */
-internal fun computeFloatingPillPlacement(
-  targetLeftPx: Float,
-  targetTopPx: Float,
-  targetWidthPx: Float,
-  targetHeightPx: Float,
-  pillWidthPx: Float,
-  pillHeightPx: Float,
-  containerWidthPx: Float,
-  containerHeightPx: Float,
-  gapPx: Float,
-  edgeMarginPx: Float,
-  preferBelow: Boolean = false,
-): FloatingPillPlacement {
-  val spaceAbove = targetTopPx - edgeMarginPx
-  val spaceBelow = containerHeightPx - (targetTopPx + targetHeightPx) - edgeMarginPx
-  val pillY =
-    when {
-      preferBelow && spaceBelow >= pillHeightPx + gapPx -> targetTopPx + targetHeightPx + gapPx
-      !preferBelow && spaceAbove >= pillHeightPx + gapPx -> targetTopPx - pillHeightPx - gapPx
-      spaceBelow >= pillHeightPx + gapPx -> targetTopPx + targetHeightPx + gapPx
-      spaceAbove >= pillHeightPx + gapPx -> targetTopPx - pillHeightPx - gapPx
-      else -> (containerHeightPx - pillHeightPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
-    }
-  val centerX = targetLeftPx + targetWidthPx * 0.5f
-  val maxX = (containerWidthPx - pillWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
-  return FloatingPillPlacement(
-    xPx = (centerX - pillWidthPx * 0.5f).coerceIn(edgeMarginPx, maxX),
-    yPx = pillY.coerceIn(edgeMarginPx, (containerHeightPx - pillHeightPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)),
-  )
 }
 

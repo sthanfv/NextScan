@@ -2,7 +2,9 @@
 //! limpia prefijos de subconjunto (`ABCDEF+TimesNewRomanPS-BoldMT` → `Times New Roman`),
 //! detecta familia (`sans`, `serif`, `mono`), peso (`bold`) y cursiva (`italic`), y serializa a JSON.
 
+use crate::pdf_cid_layout::parse_type0_cid_widths;
 use lopdf::{Dictionary, Document, Object};
+use std::collections::BTreeMap;
 
 /// Línea o bloque de texto detectado en una página PDF con toda su huella tipográfica y geométrica.
 #[derive(Debug, Clone, PartialEq)]
@@ -66,6 +68,9 @@ pub(crate) struct FontMeta {
     pub is_italic: bool,
     pub byte_widths: [u16; 256],
     pub has_explicit_widths: bool,
+    pub is_type0_cid: bool,
+    pub cid_default_width: u16,
+    pub cid_widths: BTreeMap<u16, u16>,
 }
 
 impl Default for FontMeta {
@@ -77,6 +82,9 @@ impl Default for FontMeta {
             is_italic: false,
             byte_widths: build_fallback_widths(false, false),
             has_explicit_widths: false,
+            is_type0_cid: false,
+            cid_default_width: 0,
+            cid_widths: BTreeMap::new(),
         }
     }
 }
@@ -118,7 +126,7 @@ pub(crate) fn parse_font_meta(doc: &Document, dict: &Dictionary) -> FontMeta {
     };
     let lower = stripped.to_ascii_lowercase();
 
-    let descendant_dict = resolve_descendant_cid_font(doc, dict);
+    let (descendant_dict, cid_table) = parse_type0_cid_widths(doc, dict);
     let desc_source = descendant_dict.unwrap_or(dict);
     let mut desc_bold = false;
     let mut desc_italic = false;
@@ -209,18 +217,6 @@ pub(crate) fn parse_font_meta(doc: &Document, dict: &Dictionary) -> FontMeta {
             }
         }
     }
-    if !has_explicit_widths {
-        if let Some(cid_dict) = descendant_dict {
-            if let Some(dw) = cid_dict.get(b"DW").ok().map(obj_num_f32).filter(|&w| w > 40.0 && w <= 2400.0) {
-                let dw_u16 = dw.round() as u16;
-                for slot in &mut byte_widths[32..256] {
-                    *slot = dw_u16;
-                }
-            }
-            apply_cid_w_array(doc, cid_dict, &mut byte_widths);
-        }
-    }
-
     FontMeta {
         clean_family,
         family_class: family_class.to_string(),
@@ -228,60 +224,9 @@ pub(crate) fn parse_font_meta(doc: &Document, dict: &Dictionary) -> FontMeta {
         is_italic,
         byte_widths,
         has_explicit_widths,
-    }
-}
-
-fn resolve_descendant_cid_font<'a>(doc: &'a Document, dict: &'a Dictionary) -> Option<&'a Dictionary> {
-    let desc_arr = match dict.get(b"DescendantFonts").ok()? {
-        Object::Array(arr) => arr,
-        Object::Reference(r) => doc.get_object(*r).ok()?.as_array().ok()?,
-        _ => return None,
-    };
-    match desc_arr.first()? {
-        Object::Reference(r) => doc.get_dictionary(*r).ok(),
-        Object::Dictionary(d) => Some(d),
-        _ => None,
-    }
-}
-
-fn apply_cid_w_array(doc: &Document, cid_dict: &Dictionary, byte_widths: &mut [u16; 256]) {
-    let arr = match cid_dict.get(b"W").ok() {
-        Some(Object::Array(a)) => a,
-        Some(Object::Reference(r)) => match doc.get_object(*r).ok().and_then(|o| o.as_array().ok()) {
-            Some(a) => a,
-            None => return,
-        },
-        _ => return,
-    };
-    let mut i = 0_usize;
-    while i + 1 < arr.len() {
-        let start = arr[i].as_i64().unwrap_or(-1);
-        match &arr[i + 1] {
-            Object::Array(widths) => {
-                if start >= 0 {
-                    for (off, v) in widths.iter().enumerate() {
-                        let idx = start as usize + off;
-                        let w = obj_num_f32(v);
-                        if idx < 256 && w > 40.0 && w <= 2400.0 {
-                            byte_widths[idx] = w.round() as u16;
-                        }
-                    }
-                }
-                i += 2;
-            }
-            _ if i + 2 < arr.len() => {
-                let end = arr[i + 1].as_i64().unwrap_or(-1);
-                let w = obj_num_f32(&arr[i + 2]);
-                if start >= 0 && end >= start && w > 40.0 && w <= 2400.0 {
-                    let w_u16 = w.round() as u16;
-                    for slot in byte_widths.iter_mut().take(end.min(255) as usize + 1).skip(start as usize) {
-                        *slot = w_u16;
-                    }
-                }
-                i += 3;
-            }
-            _ => break,
-        }
+        is_type0_cid: cid_table.is_type0_cid,
+        cid_default_width: cid_table.default_width,
+        cid_widths: cid_table.widths,
     }
 }
 

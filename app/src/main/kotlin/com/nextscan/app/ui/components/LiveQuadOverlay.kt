@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextscan.app.domain.model.DocumentQuadModel
@@ -57,6 +58,7 @@ fun LiveQuadOverlay(
   stabilityProgress: Float = 0f,
   waitingForNextPage: Boolean = false,
   focusPointNorm: Offset? = null,
+  opticalHint: LiveOpticalHint = LiveOpticalHint.CLEAR,
   modifier: Modifier = Modifier,
 ) {
   val accentColor =
@@ -162,6 +164,25 @@ fun LiveQuadOverlay(
           style = Stroke(width = 1.dp.toPx()),
         )
         drawCircle(color = Color(0xFFFACC15), radius = 3.dp.toPx(), center = center)
+      }
+    }
+
+    if (opticalHint != LiveOpticalHint.CLEAR && !waitingForNextPage) {
+      Surface(
+        shape = RoundedCornerShape(50),
+        color = Color(0xE6101626),
+        modifier = Modifier.align(Alignment.TopCenter).padding(top = 112.dp, start = 20.dp, end = 20.dp).testTag("aviso_optico_vivo"),
+      ) {
+        val hintText =
+          if (opticalHint == LiveOpticalHint.GLARE_HOTSPOT) {
+            tr("Reflejo detectado · inclina levemente", "Glare detected · tilt slightly")
+          } else {
+            tr("Poca luz · activa la linterna", "Low light · turn on flash")
+          }
+        Text(
+          text = hintText, color = Color(0xFFF8FAFC), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+          maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+        )
       }
     }
 

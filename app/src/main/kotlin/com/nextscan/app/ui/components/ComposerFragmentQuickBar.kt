@@ -106,7 +106,7 @@ internal fun ComposerFragmentQuickBar(
       tonalElevation = 4.dp,
       shadowElevation = 4.dp,
       border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.28f)),
-      modifier = Modifier.fillMaxWidth().testTag("barra_rapida_fragmento_canva"),
+      modifier = Modifier.fillMaxWidth().testTag("barra_rapida_fragmento_texto"),
     ) {
       Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -270,7 +270,7 @@ private fun QuickFragmentColorRow(
         .fillMaxWidth()
         .horizontalScroll(rememberScrollState())
         .padding(start = 6.dp, end = 6.dp, bottom = 6.dp)
-        .testTag("fila_colores_fragmento_canva"),
+        .testTag("fila_colores_fragmento_texto"),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {

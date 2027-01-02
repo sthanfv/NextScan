@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 import com.nextscan.app.data.fonts.PdfFontCatalogManager
 import com.nextscan.app.data.fonts.SecureGoogleFontGateway
-import com.nextscan.app.data.ocr.DetectedPdfImageObject
+import com.nextscan.app.data.ocr.DigitalPageElements
 import com.nextscan.app.data.ocr.DocumentSmartDiagnosis
 import com.nextscan.app.data.ocr.PageLayoutAnalyzer
 import com.nextscan.app.data.ocr.PageParagraphGrouper
@@ -51,7 +51,6 @@ import com.nextscan.app.ui.theme.LocalNextScanDisplay
 import com.nextscan.app.ui.theme.ProvideNextScanDisplayProfile
 import com.nextscan.app.ui.theme.nextScanStrings
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 
 /** Compositor Visual Multi-Capa y Estudio Directo de Página (`v2.5.0`). */
@@ -99,13 +98,17 @@ fun DirectPageStudioDialog(
     value = null
     value = thumbnailLoader.loadPdfPageThumbnail(document.filePath, page - 1, document.updatedAtMs, targetWidthPx = 1360)
   }
-  val detectedLines by produceState<List<DetectedPdfTextLine>>(emptyList(), document.filePath, page, pageBmp) {
-    value = layoutAnalyzer?.detectEditableLines(document.filePath, page, pageBmp).orEmpty()
+  val digitalElements by produceState(DigitalPageElements(emptyList(), emptyList(), false), document.filePath, page, document.updatedAtMs) {
+    value = layoutAnalyzer?.inspectDigitalPageOnce(document.filePath, page) ?: DigitalPageElements(emptyList(), emptyList(), true)
   }
-  val rawDetectedImages by produceState<List<DetectedPdfImageObject>>(emptyList(), document.filePath, page, pageBmp, document.updatedAtMs) {
-    value = layoutAnalyzer?.detectEmbeddedImages(document.filePath, page, pageBmp).orEmpty()
+  val ocrFallbackLines by produceState<List<DetectedPdfTextLine>>(
+    emptyList(), document.filePath, page, document.updatedAtMs, digitalElements.inspectedDigital, digitalElements.lines.isEmpty(), pageBmp,
+  ) {
+    val needOcr = digitalElements.inspectedDigital && digitalElements.lines.isEmpty() && pageBmp != null
+    value = if (needOcr) layoutAnalyzer?.detectScannedLinesOnly(pageBmp).orEmpty() else emptyList()
   }
-  val detectedImages = remember(rawDetectedImages, layers) { filterUnliftedDetectedImages(rawDetectedImages, layers) }
+  val detectedLines = digitalElements.lines.ifEmpty { ocrFallbackLines }
+  val detectedImages = remember(digitalElements.images, layers) { filterUnliftedDetectedImages(digitalElements.images, layers) }
   val detectedParagraphs = remember(detectedLines) { PageParagraphGrouper.groupIntoParagraphs(detectedLines) }
   val smartProfile = remember(document, detectedLines, state.availableFonts) {
     if (detectedLines.isEmpty()) null else DocumentSmartDiagnosis.analyzePage(document, detectedLines, true, fontCatalog)
@@ -122,9 +125,8 @@ fun DirectPageStudioDialog(
   LaunchedEffect(pageBmp, state.useSampledPaper, boxBoundsKey) {
     activeTextLayer?.let { b ->
       state.sampledPaperRgb = PageLayoutAnalyzer.samplePaperBackgroundRgb(pageBmp, b.xNorm, b.yNorm, b.widthNorm, b.heightNorm)
-      val rgb = state.effectiveCoverRgb
-      if (b.coverRgb != rgb) {
-        state.setLayersDirect(layers.map { if (it.id == b.id && it is PageComposerLayer.TextBox) it.copy(coverRgb = rgb) else it })
+      if (b.coverRgb != state.effectiveCoverRgb) {
+        state.setLayersDirect(layers.map { if (it.id == b.id && it is PageComposerLayer.TextBox) it.copy(coverRgb = state.effectiveCoverRgb) else it })
       }
     }
   }
@@ -162,7 +164,9 @@ fun DirectPageStudioDialog(
     }
   }
 
-  val estPageHeightPt = remember(pageBmp) { pageBmp?.let { if (it.width > 0) (595f * it.height / it.width).coerceIn(280f, 1684f) else 842f } ?: 842f }
+  val estPageHeightPt = remember(pageBmp) {
+    pageBmp?.let { if (it.width > 0) (595f * it.height / it.width).coerceIn(280f, 1684f) else 842f } ?: 842f
+  }
   val applicableLayers = remember(layers, state.hiddenLayerIds) {
     layers.filter { l -> l.id !in state.hiddenLayerIds && (l !is PageComposerLayer.TextBox || l.text.isNotBlank() || l.coverBackground) }
   }
@@ -302,10 +306,10 @@ fun DirectPageStudioDialog(
               detectedImages = detectedImages, hiddenLayerIds = state.hiddenLayerIds, onSelectDetectedImage = { state.pendingDetectedImage = it },
               onRotateLayerToDeg = { deg -> state.updateSelectedLayer(false) { rotateLayerToDegrees(it, deg) } },
               onBeginRotate = state::beginHistoryGesture, onEndRotate = state::commitHistoryGesture,
-              modifier = Modifier.fillMaxSize().hazeSource(studioHazeState),
+              pageHazeState = studioHazeState, modifier = Modifier.fillMaxSize(),
             )
             if (state.isInlineEditingText && selectedLayer is PageComposerLayer.TextBox) {
-              ComposerCanvaTextEditorOverlay(
+              ComposerFocusedTextCard(
                 layer = selectedLayer, resolveTextFont = resolveTextFontFamily, inlineSelection = state.inlineTextSelection,
                 onTextChange = { next -> updateInlineLayerText(state, selectedLayer.id, next) },
                 onSelectionChange = { sel -> state.inlineTextSelection = sel },

@@ -55,7 +55,7 @@ import com.nextscan.app.ui.theme.nextScanSpringPress
 import com.nextscan.app.ui.theme.tr
 
 /**
- * Barra inferior unificada estilo Canva del Compositor Visual:
+ * Barra inferior unificada contextual del Estudio de Página:
  * - Sin selección muestra las herramientas de inserción limpias sin botones pre-resaltados.
  * - Al tocar un elemento coloca primero sus controles contextuales (`Editar`, `Estilo`, `Posición`,
  *   `Cambiar`, `Duplicar`, `Borrar`, `Listo`) separados por un divisor del resto de herramientas.

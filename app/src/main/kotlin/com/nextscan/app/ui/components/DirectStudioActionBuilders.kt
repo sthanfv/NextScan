@@ -158,7 +158,7 @@ internal fun finishInlineEditWithAutoFit(state: DirectStudioStateHolder) {
 }
 
 /**
- * Extrae el fragmento seleccionado dentro del editor Canva en un nuevo bloque independiente
+ * Extrae el fragmento seleccionado dentro de la tarjeta de edición directa en un nuevo bloque independiente
  * seleccionable y movible sobre la hoja, registrando un solo paso de Deshacer.
  */
 internal fun extractInlineSelectionToNewTextBox(state: DirectStudioStateHolder): Boolean {

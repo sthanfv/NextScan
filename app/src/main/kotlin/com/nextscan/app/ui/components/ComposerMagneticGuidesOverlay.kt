@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 
 /**
- * Superposición vectorial de guías inteligentes estilo Canva:
+ * Superposición vectorial de guías inteligentes de alineación:
  * - Marco editorial discreto con marcas de esquina tipo registro en los márgenes seguros.
  * - Líneas magnéticas vivas con anclajes en los extremos al alinear contra el centro, márgenes
  *   u otros bloques de texto/objetos de la hoja.
